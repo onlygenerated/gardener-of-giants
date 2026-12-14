@@ -1,0 +1,246 @@
+# Gardener of Giants: MVP PRD
+
+Dec 13, 2026 · @Phil
+
+## Goal and player experience
+
+The MVP plays the whole loop once in about 30 minutes: leave camp, find the first corpse, clear it, come home, and spend what you found on the first garden upgrade. It ends when the guest hut, a camp building paid for with garden resin, brings in the Spotter. Its job is to show whether exploring inside a giant, fighting in simultaneous turns, and growing camp from loot are fun together on a phone.
+
+Source of truth for the world and the decisions behind this doc: the concept doc "Gardener of Giants: game world concept" (Dec 13). Where this PRD picks something the concept doc leaves open, it is marked **Default** and repeated under Defaults and open questions.
+
+What the player should feel:
+
+- **Discovery:** the first jungle looks ordinary, and clues build until the player realizes it was a body.
+- **Outsmarting, not luck:** wind-ups and ghost planning let the player read and beat enemies. Early fights are won 80 to 90% of the time.
+- **Real stakes, short losses:** a dead hero is gone for good, but a full restart costs minutes, not an hour.
+- **Strategy over operating:** the interesting choices are who leads, what to bring, and what to build. Moving and small fights stay light.
+- **A squad with voices:** the Hunter and the Brewer react to what they see in short lines of banter.
+
+## Core loop
+
+The MVP is one straight run through these beats, played once. Later builds repeat the middle with more corpses.
+
+1. **Camp:** the game opens in your base with only the Hunter. You see the stockpile and the Hunter's loadout.
+2. **Overworld:** you step out into fogged hexes around camp and meet your first beast, a moss-backed boar, in a manual fight.
+3. **The hook:** your own garden starts to wilt. The Brewer notices, traces the sickness to a nearby hill, and joins you.
+4. **Prepare:** back at camp you pick a leader and loadouts for the Hunter and the Brewer.
+5. **The Mossback:** entering the hill opens a new map, one fogged body explored room by room: belly, flank, ribs, heart, hump lookout. Most rooms are discoveries. A few hold fights, including the moss lynx.
+6. **The heart:** a full manual battle against the strangler orchid. Beating it frees a glowing cutting.
+7. **The reveal:** from the hump lookout the squad sees the jungle is a giant body, and a pale patch spreading toward home.
+8. **Home:** loot goes to the shared stockpile, heroes level up, and the cleared Mossback becomes your first garden.
+9. **Build:** you spend the harvest on the first garden upgrade, then spend garden resin on the guest hut. You can also craft the one weapon.
+10. **End:** the Spotter walks into camp, the squad trades a few lines, and an end screen closes the first chapter.
+
+## Features and acceptance criteria
+
+Each feature below lists what it must do in the MVP. The boxes can be ticked off as each build is checked on a phone.
+
+### Camp
+
+Camp is the home screen: heroes, loadouts, the shared stockpile, and what you can build.
+
+- [ ] The game opens at camp with only the Hunter on the first launch.
+- [ ] Each hero shows level, chosen path, weapon, armor and item slots.
+- [ ] Before leaving, each hero picks a weapon and armor from what the stockpile holds, and the Brewer picks a kit.
+- [ ] The stockpile lists every resource and artifact found, with counts, shared by all heroes.
+- [ ] A crafting goal can be pinned: the game shows the one craftable weapon and what it still needs.
+- [ ] A build menu shows the guest hut, its cost, and whether you can afford it.
+- [ ] Leaving camp goes to the overworld; returning from the overworld always lands here.
+
+### Overworld
+
+A small fogged hex map around camp, moved across with the leader.
+
+- [ ] Camp, your wilting garden, a forest edge and the Mossback hill sit on one map of about 60 hexes (**Default**).
+- [ ] Fog lifts by the leader's sight range and stays lifted.
+- [ ] Tapping a hex moves the leader there by the shortest path; followers trail one hex behind.
+- [ ] Regular beasts (moss-backed boar, hollow deer) wait at set spots. Walking into one starts a fight on an open-field hex board.
+- [ ] A retreat option during any overworld fight sends the squad back to camp, as long as one hero can reach the board edge (**Default**).
+- [ ] Stepping onto the Mossback hill asks to enter, then opens the corpse map.
+
+### The hook and the Brewer joining
+
+- [ ] After the Hunter wins the first fight, the next return toward camp triggers a short scene at the wilting garden (**Default**).
+- [ ] The Brewer appears, names the sickness, points to the hill, and joins the squad at level 1.
+- [ ] The Mossback cannot be entered until the Brewer has joined.
+
+### Corpse map and fog
+
+The Mossback is one top-down hex map of about 10 chambers, grouped into five zones: belly, flank, ribs, heart and hump lookout (**Default** for the count).
+
+- [ ] Only the entry chamber is visible at first; each chamber reveals when the leader enters or sees into it.
+- [ ] Early chambers look like plain jungle. Deeper chambers show ribs, narrowing vein tunnels and a beating floor.
+- [ ] Sight range comes from the leader and items: the Spotter sees farther, a torch or glowing fungus pushes fog back, thick vines block sight.
+- [ ] Room types in the MVP: Grove (harvest), Thicket (fight), Bloom (gamble), Spore vent (hazard to cross), Memory node (lore line) and Heart hollow (boss) (**Default**: Keeper's nook and Root gate wait for later).
+- [ ] Each hero has 3 item slots (**Default**). Finds beyond that go to a run pack that is lost if the whole crew falls.
+- [ ] The squad can walk back out the belly at any time and keep what it carries. Cleared chambers stay cleared.
+
+### Leader and followers
+
+- [ ] Before each outing you choose a leader. On the map you steer only the leader.
+- [ ] Leader perks: the Hunter shows tracks of hidden enemies near the fog edge, the Brewer finds extra herbs in Groves (**Default** values).
+- [ ] When a fight starts, every hero spreads onto their own hex, and the leader gets a small fight bonus, such as acting first on the first turn (**Default**).
+
+### Fights
+
+Fights use Sightline's classic simultaneous rounds. Each hero queues actions in an independent 60-tick lane. The Go button plays all lanes together. Unused time counts as waiting.
+
+- [ ] Everyone plans, then all moves resolve at once.
+- [ ] Each planned move shows a ghost where the hero will end up. Later heroes plan around ghosts: a hex being left is open, a claimed hex is blocked, and allies can swap or step forward in a line.
+- [ ] If a hero and an enemy aim for the same hex, both stop one hex short facing each other. No two units end a turn on one hex.
+- [ ] Kept from Sightline: hex sight lines and cover, fog by each hero's sight range, wind-ups shown a turn ahead, no friendly fire.
+- [ ] Living terrain: roots that slow, spore patches that hurt, vines that block sight and can be cut.
+- [ ] Retreat inside a corpse pulls the squad back one chamber.
+- [ ] Small, easy skirmishes run on their own. Bigger fights are manual, and so is any fight that introduces a new environment or game mechanic. In the MVP, the first overworld fight, the first Thicket, the moss lynx and the boss are manual; later Thickets run on their own (**Default**).
+- [ ] Automatic fights: you set a stance (aggressive or careful) and watch. You can step in to use an item, pull a hero back, retreat, or switch to manual at any time. A health warning offers to switch to manual.
+- [ ] Enemies in the MVP: moss boar, vine snake, puffcap and glow beetles inside; moss-backed boar and hollow deer outside; the moss lynx; the strangler orchid.
+
+### The strangler orchid
+
+- [ ] A rooted boss in the heart hollow; it never moves.
+- [ ] Vine lash with a readable tell a turn ahead; drifting pollen clouds that move each turn; a feed action that heals it from the heart.
+- [ ] Its feeding roots are separate targets. Cutting all of them stops the healing.
+- [ ] Once the roots are cut, a fair fight ends within a few rounds.
+- [ ] Winning frees the glowing cutting, which goes to the stockpile as a story item with no effect yet.
+
+### Heroes and leveling
+
+- [ ] Three heroes exist: Hunter (marks a weak spot so the squad hits harder, reads wind-ups a turn early), Brewer (bombs and salves from what the squad gathers), Spotter (range and extra sight; joins at the end).
+- [ ] Heroes earn experience from fights and finds. Each can reach level 2 in one normal run (**Default**).
+- [ ] Each hero has one level-up path: Hunter as Tracker, Brewer as Salvemaker, Spotter as Lookout (**Default** names). Choosing it at camp gives a clear, visible bonus.
+
+### Stockpile, loadout and crafting
+
+- [ ] Resources in the MVP: amber resin, spore sacs, sinew, bone and moss (**Default** list).
+- [ ] The Brewer's bombs and salves are made from resin and spore sacs, so what you gather is what the Brewer throws.
+- [ ] One craftable weapon: an Ember spear for the Hunter that sets fungus and moss creatures burning (**Default**). The crafting screen shows its recipe and what is missing.
+- [ ] There is no sorting, dropping or selling of loot piles.
+
+### Garden and the guest hut
+
+- [ ] After the heart is cleared, the Mossback becomes a garden that shows a development level of 0.
+- [ ] The garden yields resin each time the squad comes home (**Default**: one yield per return, not real time).
+- [ ] Raising the garden to level 1 raises its resin yield (**Default**: the exact yield). The guest hut is a separate camp building in the build menu, paid for with garden resin.
+- [ ] Building the guest hut brings the Spotter into camp right away (**Default**: no waiting for days in the MVP).
+
+### Recruiting, permadeath and game over
+
+- [ ] A hero who dies is gone for good; the fight goes on with whoever is left.
+- [ ] Items a dead hero carried are lost.
+- [ ] If every fielded hero dies and nobody waits at camp, the game is over and offers a quick restart.
+- [ ] If one hero dies inside the Mossback, the survivor can push on alone and finish the run, though fights are balanced for two heroes (**decided**). A lone survivor can also build the guest hut and reach the end screen.
+
+### Story moments
+
+- [ ] The game pauses briefly on key discoveries: warm ground, moving moss, the rib ridge, the heartbeat, the seed, the view from the hump.
+- [ ] Lines come from the heroes, not a narrator, and depend on who is in the squad.
+- [ ] About 10 to 15 lines in total, each dismissed with one tap (**Default**).
+- [ ] A simple bestiary journal gets an entry the first time each creature is seen.
+
+### Saving
+
+- [ ] Autosave only, one save slot, no manual saves.
+- [ ] Saves happen at camp and each time the squad enters a new chamber in a corpse.
+- [ ] On the overworld, saves happen when you leave camp and after each fight (**Default**).
+- [ ] Closing the game mid-fight returns you to the start of that fight on reload.
+- [ ] A death is saved at once, so reloading cannot undo it.
+
+## Platform and controls
+
+One mobile-first web build that also plays in a desktop browser from the same link.
+
+- [ ] Runs as a static web page with no server, hosted like Sightline on GitHub Pages (**Default**).
+- [ ] The save lives in the browser on that device (**Default**: no accounts and no cloud sync).
+- [ ] Phone: portrait layout, hex board on top, controls in a bar at the bottom within thumb reach. Tap targets are at least 44 pixels.
+- [ ] Desktop: wider layout with a side panel for squad, plan and log.
+- [ ] Phone input is taps only: tap a hero, tap a hex to plan, tap a button to end the turn. Long-press shows details.
+- [ ] Desktop input is mouse plus a few keys: Enter ends a turn, Escape cancels targeting or undoes the last action, number keys pick heroes.
+- [ ] A first load on a mid-range phone takes under 5 seconds (**Default**).
+- [ ] The game survives the phone locking or the tab closing at any point, as Saving describes.
+
+## Look and feel
+
+The target is a botanical field guide: ink lines and watercolor washes, like a naturalist's sketchbook. The MVP gets there only in spirit and stays cheap to change.
+
+- [ ] Placeholder art: simple shapes, a paper-colored background, dark ink outlines and a few muted watercolor greens, ambers and bone whites.
+- [ ] All colors, fonts and sprites live in one theme file and one art folder, so a later art pass touches nothing else.
+- [ ] Each creature has a distinct silhouette or icon, readable at phone size without color.
+- [ ] Wind-ups, ghosts, fog and pollen clouds are clear at a glance on a small screen.
+- [ ] The bestiary journal uses the field guide look in its simplest form: a sketch slot, a name and one or two notes.
+- [ ] No sound in the MVP.
+
+## Balance targets
+
+Early fights should be won 80 to 90% of the time, and a Mossback run should take about 15 minutes.
+
+| Target | Value |
+| --- | --- |
+| Fight win rate, early game | 80 to 90% |
+| First Hunter-only fight | won nearly every time, close to 100% (**Default**) |
+| Mossback run, entry to lookout | about 15 minutes |
+| Whole MVP, first launch to end screen | about 30 minutes (**Default**) |
+| Strangler orchid, roots cut | ends within a few rounds |
+| Fights per Mossback run | 4 or 5, including the boss (**Default**) |
+| Resources from one run | enough for the first garden upgrade, with the garden's first resin paying for the guest hut and the Ember spear needing a little more (**Default**) |
+
+To check these, the build keeps a simple local log of each fight's result and each run's length, viewable from a debug screen.
+
+## Build order
+
+Twelve milestones, each small enough to be one coding prompt and each playable on a phone when done. Each one names what it needs from earlier milestones, so it can be handed over on its own.
+
+1. **Shell and hex board:** an empty web page with the adaptive phone and desktop layout, a hex board that draws and scrolls, tap and mouse input, and the theme file with placeholder colors. Done when a hex can be tapped on a phone and on a desktop.
+2. **Fight engine:** bring over Sightline's classic simultaneous turns, with ghost planning, ally swaps and chains, clashes that stop one hex short, sight lines, cover, fog by sight range, wind-ups and no friendly fire. Uses 1. Done when a test fight of two heroes against two enemies plays start to finish.
+3. **Heroes and creatures:** data and actions for the Hunter, Brewer and Spotter, and for the six regular creatures. Permadeath inside a fight. Uses 2. Done when each creature can be fought in a test arena.
+4. **Living terrain and retreat:** roots, spore patches, cuttable vines, and retreat from a fight. Uses 2. Done when a test board shows all three terrain types working.
+5. **Overworld:** the fogged map around camp, leader and followers, set encounters that open fights, retreat to camp. Uses 1 to 3. Done when the Hunter can walk out, fight a boar and walk home.
+6. **Camp:** heroes, loadouts, Brewer kit, the shared stockpile and the build menu, all with placeholder screens. Uses 3. Done when loadouts chosen at camp show up in the next fight.
+7. **Saving and game over:** autosave at camp, on overworld fights and on chamber entry, restart of an interrupted fight, death saved at once, game over and quick restart. Uses 5 and 6. Done when closing the tab at each point and reopening puts you where the rules say.
+8. **The Mossback map:** the single corpse map with about 10 chambers in five zones, fog and reveal, room types, item slots, run pack and walking back out. Uses 5 and 7. Done when the squad can explore every chamber and leave.
+9. **Automatic fights:** stances, watching, stepping in, switching to manual, the health warning, and the manual-or-auto rule for each fight. Uses 2 and 8. Done when a later Thicket plays itself and can be taken over mid-fight.
+10. **The strangler orchid and the moss lynx:** both set-piece fights, including the orchid's feeding roots and healing. Uses 2 to 4. Done when the orchid can be beaten by cutting its roots first and the lynx stalks along the flank.
+11. **Story and hook:** the wilting garden scene, the Brewer joining, the banter lines, story pauses, the hump lookout reveal, and the bestiary journal. Uses 5, 8 and 10. Done when a full run shows every story moment once.
+12. **After the run and the ending:** experience and level-up paths, the Mossback garden and its yield, the Ember spear recipe, the guest hut, the Spotter arriving, the end screen, and the balance log. Uses 6 to 11. Done when a fresh start reaches the end screen in about 30 minutes.
+
+## Not in the MVP
+
+- Other giant species and garden strains, the age dial, and any corpse besides the Mossback.
+- Unwoven and freed giants on the surface, the Titan reveal, and beasts fighting beside the squad.
+- Cuttings as a mechanic. The glowing cutting is a story item only.
+- The Spindlings beyond a lore hint in a Memory node.
+- The story turn from parasites to keepers.
+- Cutter, Grafter and Listener heroes, and leadership trained as its own skill.
+- Keeper's nooks, Root gates, and farm security upkeep.
+- Newcomers arriving every few days, and rescued travelers inside corpses.
+- Sound, manual saves, accounts and cloud sync.
+- Any link to Unfolding or its portals.
+
+## Defaults and open questions
+
+These are the calls this PRD made where the concept doc was silent or pulled two ways. Each can be changed before the milestone that depends on it.
+
+1. **The guest hut (decided):** a separate camp building paid for with garden resin, not the garden's own upgrade. Raising the Mossback garden to level 1 raises its resin yield (**Default**). Milestone 12.
+2. **Manual or automatic fights (decided):** small, easy skirmishes run on their own; bigger fights are manual, and so is any fight that introduces a new environment or game mechanic. Milestone 9.
+3. **One hero left (decided):** if one hero dies inside the Mossback, the survivor can push on alone and finish the run. Milestone 7.
+4. **When the Brewer joins:** after the Hunter's first win, on the way back toward camp. Milestone 11.
+5. **Time at camp:** the garden yields once per return home, and the Spotter arrives as soon as the hut is built, with no waiting for days. Milestone 12.
+6. **Overworld saves:** on leaving camp and after each fight. Milestone 7.
+7. **Corpse size:** about 10 chambers in five zones, with 4 or 5 fights per run. Milestone 8.
+8. **Room types:** Grove, Thicket, Bloom, Spore vent, Memory node and Heart hollow; Keeper's nook and Root gate later. Milestone 8.
+9. **Item slots:** 3 per hero, with a run pack lost if the whole crew falls. Milestone 8.
+10. **Leveling:** level 2 reachable in one run; paths named Tracker, Salvemaker and Lookout. Milestone 12.
+11. **The craftable weapon:** an Ember spear for the Hunter, fire against fungus and moss. Milestone 12.
+12. **Resources:** amber resin, spore sacs, sinew, bone and moss. Milestone 6.
+13. **Hosting and saves:** a static page on GitHub Pages, saved in the browser on one device. Milestone 1.
+14. **Where the code lives:** the self-contained `games/gardener-of-giants/` workspace in game-experiments, beside Sightline. Milestone 1.
+15. **What Sightline code carries over:** Milestone 2 adapts the classic hex math, ghost reservations from PR 169 and simultaneous movement in a standalone TypeScript arena. Prototype hero costs are Step 15, Dash 25, Quick shot 20 and Aimed shot 40 ticks. At each action start, shots lock aim before simultaneous movement and land afterward. The first Milestone 3 playtest pairs Hunter and Brewer against moss-backed boar and hollow deer.
+
+### Milestone 3 arena defaults
+
+- Use an open field for this playtest. All 37 hexes are visible, with no rocks or fog. Keep attack ranges and unit collisions.
+- Group simultaneous actions by tick during playback. Show movement, targets and health changes on the board. Allow pause, stepping and replay before the next planning phase.
+
+- The 60-tick planner stays in place. Arena allows either hero, either foe or both on each side. Fallen heroes stay down until a fresh fight.
+- Hunter has Quick, Aimed and Mark. Mark costs 20 ticks and adds 2 damage per hit on one foe for the squad through the end of the round, including hits on the marking tick. A living Hunter reveals later attack times during planning. Without Hunter only immediate attacks are shown.
+- Brewer has Quick, Bomb (30 ticks, 4 damage to enemies on or adjacent to a chosen hex) and Salve (20 ticks, restore 4 HP to one living hero before damage). Two bombs and two salves per fight stand in for camp supplies.
+- The moss-backed boar rushes up to two hexes in a straight line and strikes adjacent heroes. The hollow deer tries to leave melee and sends insects at the weakest hero within three hexes.
