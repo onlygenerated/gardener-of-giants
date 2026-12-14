@@ -109,6 +109,8 @@ interface Props {
   cutDown: Hex[];
   /** Heroes who will end the round in spores. */
   hazards: HazardView[];
+  /** Hexes pollen will drift onto after this round (milestone 10), drawn as a faint dashed outline. */
+  drift: Hex[];
   /** Draw the rim of the board: the hexes a squad can retreat from. */
   rim: boolean;
   shots: ShotView[];
@@ -307,6 +309,11 @@ export function FightOverlay(p: Props) {
           </g>
         );
       })}
+
+      {/* Where the pollen drifts next, so the squad can plan a round ahead. */}
+      {p.drift.map((h) => (
+        <polygon key={`drift${hexKey(h)}`} points={polygonPoints(h, size, size * 0.8)} fill="none" stroke={colors.amber} strokeWidth={2} strokeDasharray="2 5" strokeLinecap="round" />
+      ))}
 
       {/* Heroes who end the round in spores: what it will cost. */}
       {p.hazards.map((hz) => {

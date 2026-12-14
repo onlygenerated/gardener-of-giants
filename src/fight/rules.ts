@@ -22,6 +22,8 @@ export type Side = 'hero' | 'foe';
  * - heal: on its first tick it restores hit points to one living hero within `range`, before any damage lands.
  * - cut: on its first tick, after moves, it hacks down the vines on one hex next to the hero (milestone 4).
  * - retreat: on its first tick, after damage, the hero pulls the whole squad out if it still stands on a board-edge hex.
+ * - feed: the strangler orchid draws on the heart through its feeding roots (milestone 10). On its first tick, before any
+ *   damage lands, it heals itself `heal` hit points for every feeding root still alive.
  */
 export type ActionId =
   | 'step'
@@ -46,14 +48,22 @@ export type ActionId =
   | 'lash'
   | 'nip'
   | 'bite'
-  | 'sporeBurst';
+  | 'sporeBurst'
+  // The moss lynx and the strangler orchid (milestone 10).
+  | 'claw'
+  | 'crouch'
+  | 'pounce'
+  | 'feed'
+  | 'thorn'
+  | 'drawBack'
+  | 'vineLash';
 
 export interface ActionDef {
   name: string;
   /** Fits a lane block. */
   short: string;
   cost: number;
-  effect: 'move' | 'shot' | 'windup' | 'strike' | 'mark' | 'lob' | 'heal' | 'cut' | 'retreat';
+  effect: 'move' | 'shot' | 'windup' | 'strike' | 'mark' | 'lob' | 'heal' | 'cut' | 'retreat' | 'feed';
   reach?: number;
   damage?: number;
   /** In hexes. A shot cannot be planned at, or land on, a foe farther away. */
@@ -63,7 +73,7 @@ export interface ActionDef {
   shape?: 'arc' | 'burst' | 'line';
   /** mark: extra damage on each hit against the marked foe. */
   bonus?: number;
-  /** heal: hit points restored. */
+  /** heal: hit points restored. feed: hit points restored for each feeding root still alive. */
   heal?: number;
   /** One line for the details view. */
   note?: string;
@@ -121,6 +131,15 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   lash: { name: 'Lash', short: 'Lash', cost: 30, effect: 'shot', damage: 3, range: 2 },
   nip: { name: 'Nip', short: 'Nip', cost: 20, effect: 'shot', damage: 1, range: 1 },
   bite: { name: 'Bite', short: 'Bite', cost: 25, effect: 'shot', damage: 1, range: 1 },
+  // The moss lynx: it crouches where the squad can read it, then pounces on the hexes round its target.
+  claw: { name: 'Claw', short: 'Claw', cost: 20, effect: 'shot', damage: 3, range: 1 },
+  crouch: { name: 'Crouch', short: 'Crouch', cost: 20, effect: 'windup', strike: 'pounce', shape: 'burst' },
+  pounce: { name: 'Pounce', short: 'Pounce', cost: 15, effect: 'strike', damage: 6 },
+  // The strangler orchid: a feed that closes its wounds, thorns for anyone close, and a vine lash with a tell a round ahead.
+  feed: { name: 'Feed', short: 'Feed', cost: 25, effect: 'feed', heal: 3, note: 'Heals the orchid 3 for every feeding root still alive.' },
+  thorn: { name: 'Thorn', short: 'Thorn', cost: 25, effect: 'shot', damage: 3, range: 2 },
+  drawBack: { name: 'Draw back', short: 'Draw', cost: 20, effect: 'windup', strike: 'vineLash', shape: 'burst' },
+  vineLash: { name: 'Vine lash', short: 'Lash', cost: 15, effect: 'strike', damage: 6 },
   // Not in any kit: what a puffcap does when it dies.
   sporeBurst: { name: 'Spore burst', short: 'Burst', cost: 0, effect: 'strike', damage: 3 },
 };
@@ -151,12 +170,17 @@ export interface UnitKind {
   hides?: boolean;
   /** Per fight, in place of the camp supplies of a later milestone. */
   stock?: Partial<Record<ActionId, number>>;
+  /** Moving gives it away: a creature that hides is seen on any round it moves, not only when it attacks. */
+  movesGiveAway?: boolean;
+  /** A part of a bigger creature (a feeding root): it falls the moment the creature named here does. */
+  partOf?: KindId;
 }
 
-export type KindId = 'hunter' | 'brewer' | 'spotter' | 'boar' | 'mossBoar' | 'deer' | 'vineSnake' | 'puffcap' | 'glowBeetle';
+export type KindId = 'hunter' | 'brewer' | 'spotter' | 'boar' | 'mossBoar' | 'deer' | 'vineSnake' | 'puffcap' | 'glowBeetle' | 'mossLynx' | 'orchid' | 'feedRoot';
 
 export const HERO_KINDS: KindId[] = ['hunter', 'brewer', 'spotter'];
-export const FOE_KINDS: KindId[] = ['boar', 'deer', 'mossBoar', 'vineSnake', 'puffcap', 'glowBeetle'];
+/** The creatures a fight can pick. The orchid brings its feeding roots with it, so the roots are not listed. */
+export const FOE_KINDS: KindId[] = ['boar', 'deer', 'mossBoar', 'vineSnake', 'puffcap', 'glowBeetle', 'mossLynx', 'orchid'];
 
 export const UNIT_KINDS: Record<KindId, UnitKind> = {
   hunter: {
@@ -237,6 +261,33 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
     swarm: 1,
     note: 'Weak alone. Its bite does 1 more while another beetle stands next to the victim. A bomb is the answer.',
   },
+  mossLynx: {
+    name: 'Moss lynx',
+    side: 'foe',
+    hp: 16,
+    sight: 5,
+    actions: ['step', 'dash', 'claw', 'crouch', 'pounce'],
+    hides: true,
+    movesGiveAway: true,
+    note: 'Stalks the squad hidden in moss, seen only on a round it moves. It crouches a round before it pounces on the hexes round its target, then closes in to claw. Step clear of the marked hexes.',
+  },
+  orchid: {
+    name: 'Strangler orchid',
+    side: 'foe',
+    hp: 26,
+    sight: 6,
+    actions: ['feed', 'thorn', 'drawBack', 'vineLash'],
+    note: 'Rooted, it never moves. A vine draws back a round before it lashes the hexes round its target, and pollen drifts across the floor. It feeds from the heart and heals while any feeding root lives: cut the roots first.',
+  },
+  feedRoot: {
+    name: 'Feeding root',
+    side: 'foe',
+    hp: 5,
+    sight: 2,
+    actions: [],
+    partOf: 'orchid',
+    note: 'A thick root from the heart to the orchid. Each one still alive lets the orchid heal 3 when it feeds. Shoot them down. They wither when the orchid falls.',
+  },
 };
 
 export function unitKind(id: KindId): UnitKind {
@@ -249,6 +300,9 @@ export const LIVING = {
   rootDrag: 10,
   /** Spore patches: a unit standing in one as the round ends takes this much, heroes and creatures alike. */
   sporeDamage: 2,
+  /** Pollen clouds (milestone 10): they hurt like spores, and drift this many hexes along the wind each round. */
+  pollenDamage: 2,
+  pollenDrift: 1,
 };
 
 export const FIGHT = {
@@ -285,6 +339,10 @@ export const ARENA = {
   radius: 3,
   /** Glow beetles always come as a swarm. */
   swarmSize: 3,
+  /** The orchid always comes with this many feeding roots (milestone 10). */
+  rootCount: 3,
+  /** How many pollen clouds the heart hollow starts with. */
+  pollenClouds: 3,
 };
 
 /** Creature AI tunables. Chances are per round. */
@@ -315,6 +373,23 @@ export const AI = {
   },
   glowBeetle: {
     maxMoves: 2,
+  },
+  mossLynx: {
+    /** It stalks to about this many hexes from its target and no closer, until it crouches. */
+    stalkDistance: 3,
+    /** Chance, once it is within stalk distance, to crouch this round instead of holding still in the moss. */
+    crouchChance: 0.6,
+    /** Chance, when it is next to its target, to end the round crouching instead of clawing again. */
+    meleeCrouchChance: 0.3,
+    maxMoves: 2,
+  },
+  orchid: {
+    /** It only draws a vine back at a hero this close (a lash reaches across most of the hollow). */
+    lashRange: 6,
+    /** It feeds once it is missing this many hit points, as long as a root lives. */
+    feedMissing: 4,
+    /** It thorns a hero this close, as often as its lane has room. */
+    thornRange: 2,
   },
   /** With two or more heroes alive, chance to pick a random one instead of the nearest. */
   spread: 0.25,

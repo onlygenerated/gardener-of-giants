@@ -73,6 +73,8 @@ export interface FightState {
   explored: string[];
   /** False in the open test arena: every hex is always seen. Missing means fog is on. */
   fog?: boolean;
+  /** The way pollen clouds drift each round (milestone 10), as a hex step. Missing means nothing drifts. */
+  wind?: Hex;
 }
 
 export function makeUnit(id: string, kind: KindId, at: Hex, name?: string): Unit {
@@ -110,6 +112,7 @@ export function walkable(board: Board, h: Hex): boolean {
 export function cloneFight(s: FightState): FightState {
   return {
     ...s,
+    wind: s.wind && { ...s.wind },
     units: s.units.map((u) => ({
       ...u,
       hex: { ...u.hex },

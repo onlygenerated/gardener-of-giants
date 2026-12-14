@@ -18,6 +18,10 @@ export function frameLines(frame: Frame, s: FightState): string[] {
     else out.push(`${The(m.by)}'s Mark finds nothing in reach.`);
   }
   for (const h of frame.heals) {
+    if (h.by === h.target && s.units.find((u) => u.id === h.by)?.kind === 'orchid') {
+      out.push(h.ok ? (h.amount > 0 ? `${The(h.by)} feeds from the heart through its roots and heals ${h.amount}.` : `${The(h.by)} feeds, but it is already whole.`) : `${The(h.by)} reaches for the heart, but its roots are cut. Nothing comes.`);
+      continue;
+    }
     if (!h.ok) out.push(`${The(h.by)}'s Salve finds nobody in reach.`);
     else if (h.amount > 0) out.push(`${The(h.by)}'s Salve restores ${h.amount} to the ${name(h.target)}.`);
   }

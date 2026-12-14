@@ -7,7 +7,7 @@ import { outcomeLine } from '../fight/describe';
 import { autoPlanHeroes, healthWarning, STANCES, warningKey, type Stance, type Warning } from '../fight/autoplay';
 import { addAction, allLegalMoves, bombHexes, cutHexes, healTargets, planPath, posAfter, removeAction, schedule, stockLeft, timeLeft, undo, whyNot } from '../fight/plan';
 import { endTickOf, nextStepTick, playbackAt, prevStepTick } from '../fight/playback';
-import { resolveRound, type Frame } from '../fight/resolve';
+import { pollenNext, resolveRound, type Frame } from '../fight/resolve';
 import { ACTIONS, AUTO, FIGHT, UNIT_KINDS, type ActionId } from '../fight/rules';
 import { allHexes, isConcealed, lineOfSight, squadVision, visionOf } from '../fight/sight';
 import { cloneFight, living, terrainAt, unitAt, unitById, type FightState } from '../fight/state';
@@ -201,6 +201,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     const blocks = shown.map((e) => ({ i: e.i, start: e.start, cost: e.cost, label: ACTIONS[e.action.type].short, effect: ACTIONS[e.action.type].effect }));
     let note = '';
     if (v.alive && u.side === 'hero' && planning) note = timeLeft(u) ? `Wait ${timeLeft(u)}` : '';
+    else if (v.alive && u.side === 'foe' && UNIT_KINDS[u.kind].actions.length === 0) note = 'rooted';
     else if (v.alive && u.side === 'foe' && !seen) note = v.hidden && vision.has(hexKey(v.hex)) ? 'hiding' : 'in the fog';
     else if (v.alive && u.side === 'foe' && !replay) {
       const t = unitById(fight, intentOf(u));
@@ -550,6 +551,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
       cutting={cutting}
       cutDown={view?.cuts ?? []}
       hazards={hazards}
+      drift={planning ? pollenNext(fight) : []}
       rim={planning}
       shots={view?.shots ?? []}
       strikes={view?.strikes ?? []}

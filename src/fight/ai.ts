@@ -131,6 +131,52 @@ function weakest(from: Hex, list: Unit[]): Unit | undefined {
   return [...list].sort((a, b) => a.hp - b.hp || hexDistance(from, a.hex) - hexDistance(from, b.hex))[0];
 }
 
+/** True when the terrain under `h` lets a creature that hides lie unseen. */
+function hidesAt(s: FightState, h: Hex): boolean {
+  return !!terrainAt(s.board, h)?.hides;
+}
+
+/**
+ * The moss lynx stalks. Far off it creeps toward its target through moss, then holds about `stalkDistance` hexes
+ * out, hidden, until it crouches (a wind-up the squad can see, a round before the pounce). After a pounce it closes
+ * in and claws.
+ */
+function planLynx(s: FightState, u: Unit, target: Unit): void {
+  const T = AI.mossLynx;
+  if (u.plan.length) {
+    // It just pounced: the strike opens the round, then it closes in on whoever is nearest and claws.
+    return planMelee(s, u, target, T.maxMoves, 'claw');
+  }
+  if (hexDistance(u.hex, target.hex) <= 1) return planMelee(s, u, target, T.maxMoves, 'claw', 'crouch', T.meleeCrouchChance);
+  const field = distanceField(s, target.hex);
+  // Lower is better: distance to the target, and moss is a little better than open ground.
+  const score = (h: Hex) => (field.get(hexKey(h)) ?? 99) - (hidesAt(s, h) ? 0.5 : 0);
+  for (let moves = 0; moves < T.maxMoves && hexDistance(posAfter(u), target.hex) > T.stalkDistance; moves++) {
+    const m = bestMove(s, u, timeLeft(u), score);
+    if (!m) break;
+    u.plan.push(moveAction(m));
+  }
+  const d = hexDistance(posAfter(u), target.hex);
+  if (d <= T.stalkDistance && d > 1 && timeLeft(u) >= cost('crouch') && nextRand(s) < T.crouchChance) u.plan.push({ type: 'crouch', target: target.id });
+}
+
+/**
+ * The strangler orchid never moves. Each round: the lash it drew back last round lands first; it feeds when it is hurt
+ * and a root lives; it thorns any hero within reach; and it draws a vine back at the nearest hero in lash range, which the
+ * squad can read a round ahead. It does not draw a vine back in the round its last lash lands.
+ */
+function planOrchid(s: FightState, u: Unit, heroes: Unit[]): void {
+  const T = AI.orchid;
+  const roots = s.units.filter((v) => v.alive && UNIT_KINDS[v.kind].partOf === u.kind).length;
+  if (roots && u.maxHp - u.hp >= T.feedMissing && timeLeft(u) >= cost('feed')) u.plan.push({ type: 'feed' });
+  // A vine that just lashed needs a round to coil again, so the squad gets a quiet round between lashes.
+  const lashAt = u.pending ? undefined : nearest(u.hex, heroes.filter((h) => hexDistance(u.hex, h.hex) <= T.lashRange));
+  const keep = lashAt ? cost('drawBack') : 0;
+  const close = nearest(u.hex, heroes.filter((h) => hexDistance(u.hex, h.hex) <= T.thornRange));
+  if (close) while (timeLeft(u) - keep >= cost('thorn')) u.plan.push({ type: 'thorn', target: close.id });
+  if (lashAt && timeLeft(u) >= cost('drawBack')) u.plan.push({ type: 'drawBack', target: lashAt.id });
+}
+
 function planFoe(s: FightState, u: Unit): void {
   const heroes = foesOf(s, u);
   if (!heroes.length) return;
@@ -152,6 +198,10 @@ function planFoe(s: FightState, u: Unit): void {
       const goal = chooseTarget(s, u)!;
       return planShooter(s, u, goal, { attack: 'lash', standOff: AI.vineSnake.standOff, maxMoves: AI.vineSnake.maxMoves, avoidHeroes: false, pick: (from, list) => list.find((v) => v === goal) ?? weakest(from, list) });
     }
+    case 'mossLynx':
+      return planLynx(s, u, chooseTarget(s, u)!);
+    case 'orchid':
+      return planOrchid(s, u, heroes);
     default:
       return;
   }

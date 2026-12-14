@@ -2,8 +2,8 @@ import { isEdge } from '../board/board';
 import { hexDistance, hexKey, type Hex } from '../hex/hex';
 import { isMarked } from './ai';
 import { distanceField } from './paths';
-import { addAction, allLegalMoves, bombHexes, clearPlan, healTargets, pickTarget, posAfter, stockLeft, visibleFoes, whyNot, type MoveOption } from './plan';
-import { ACTIONS, AUTO, type ActionId } from './rules';
+import { addAction, allLegalMoves, bombHexes, clearPlan, healTargets, pickTarget, posAfter, stockLeft, timeLeft, visibleFoes, whyNot, type MoveOption } from './plan';
+import { ACTIONS, AUTO, UNIT_KINDS, type ActionId } from './rules';
 import { foesOf, living, nearest, terrainAt, unitById, type FightState, type Unit } from './state';
 
 // The plan the heroes make for themselves in an automatic fight (milestone 9). Each hero steps off marked
@@ -32,6 +32,11 @@ export const STANCES: { id: Stance; name: string; note: string }[] = [
   { id: 'careful', name: 'Careful', note: 'Keep some space from the foes, step back when they close in, and heal sooner.' },
 ];
 
+/** The orchid's feeding roots the squad can see: while one lives, shooting the orchid only feeds it. */
+function seenRoots(s: FightState, u: Unit): Unit[] {
+  return visibleFoes(s, u).filter((v) => !!UNIT_KINDS[v.kind].partOf);
+}
+
 function markedByAnyone(s: FightState): string | undefined {
   for (const u of living(s, 'hero')) for (const a of u.plan) if (ACTIONS[a.type].effect === 'mark') return a.target;
   return undefined;
@@ -51,10 +56,12 @@ function addMove(s: FightState, u: Unit, m: MoveOption): boolean {
   return addAction(s, u, { type: m.type, by: m.by });
 }
 
-/** Steps off a hex marked for a strike, if there is a safe hex to step to. */
+/** Gets off a hex marked for a strike: a step if one is clear, else a dash (a burst marks the hexes round its target too). */
 function dodge(s: FightState, u: Unit): void {
   if (!isMarked(s, u.hex)) return;
-  const safe = allLegalMoves(s, u).find((m) => m.type === 'step' && !isMarked(s, m.to));
+  const safe = allLegalMoves(s, u)
+    .filter((m) => !isMarked(s, m.to) && !bad(s, m.to))
+    .sort((a, b) => ACTIONS[a.type].cost - ACTIONS[b.type].cost)[0];
   if (safe) addMove(s, u, safe);
 }
 
@@ -80,8 +87,12 @@ function stepAway(s: FightState, u: Unit): boolean {
 function planStrikes(s: FightState, u: Unit): void {
   const has = (t: ActionId) => u.kit.includes(t) && stockLeft(u, t) > 0;
 
-  if (has('mark') && !markedByAnyone(s)) {
+  // A mark is only worth its time when a shot follows it in the same lane.
+  const shotCosts = u.kit.filter((t) => ACTIONS[t].effect === 'shot').map((t) => ACTIONS[t].cost);
+  const markFits = timeLeft(u) >= ACTIONS.mark.cost + Math.min(...shotCosts, Infinity);
+  if (has('mark') && markFits && !markedByAnyone(s)) {
     const strongest = visibleFoes(s, u)
+      .filter((v) => !UNIT_KINDS[v.kind].partOf)
       .filter((v) => hexDistance(posAfter(u), v.hex) <= (ACTIONS.mark.range ?? 0))
       .sort((a, b) => b.hp - a.hp)[0];
     if (strongest) addAction(s, u, { type: 'mark', target: strongest.id });
@@ -100,19 +111,23 @@ function planStrikes(s: FightState, u: Unit): void {
 function planShots(s: FightState, u: Unit, stance: Stance): void {
   const shots = u.kit.filter((t) => ACTIONS[t].effect === 'shot').sort((a, b) => (ACTIONS[b].damage ?? 0) - (ACTIONS[a].damage ?? 0));
   for (let guard = 0; guard < 6; guard++) {
-    const focus = markedByAnyone(s);
+    const roots = seenRoots(s, u);
+    // Feeding roots first: the nearest one is the focus while any lives, and a hero out of reach of every root walks to one.
+    const focus = roots.length ? nearest(posAfter(u), roots)?.id : markedByAnyone(s);
     let fired = false;
     for (const type of shots) {
       const target = pickTarget(s, u, type, focus);
+      if (roots.length && target && !roots.includes(target)) continue;
       if (target && !whyNot(s, u, type, target.id) && addAction(s, u, { type, target: target.id })) {
         fired = true;
         break;
       }
     }
     if (fired) continue;
-    if (shots.some((t) => pickTarget(s, u, t))) break;
-    // Nobody in reach: step toward the nearest foe, seen or not.
-    const goal = nearest(posAfter(u), visibleFoes(s, u).length ? visibleFoes(s, u) : foesOf(s, u));
+    if (!roots.length && shots.some((t) => pickTarget(s, u, t))) break;
+    if (roots.length && shots.some((t) => { const p = pickTarget(s, u, t, focus); return !!p && roots.includes(p); })) break;
+    // Nobody in reach: step toward the nearest foe (a feeding root first), seen or not.
+    const goal = nearest(posAfter(u), roots.length ? roots : visibleFoes(s, u).length ? visibleFoes(s, u) : foesOf(s, u));
     if (!goal) break;
     const field = distanceField(s, goal.hex);
     const here = field.get(hexKey(posAfter(u))) ?? 99;

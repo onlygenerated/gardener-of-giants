@@ -34,6 +34,11 @@ export const sprites = {
   },
   // Vines: strands hanging from the top edge with a leaf each.
   vines: { d: 'M-0.45 -0.65 Q-0.3 -0.2 -0.45 0.3 Q-0.5 0.55 -0.3 0.62 M-0.05 -0.7 Q0.1 -0.25 -0.05 0.2 Q-0.1 0.5 0.1 0.6 M0.4 -0.65 Q0.25 -0.2 0.4 0.3 Q0.45 0.5 0.28 0.62 M-0.45 0.05 L-0.68 -0.05 M0.4 0.05 L0.62 -0.08' },
+  // Pollen: a drifting cloud of dots trailing wisps to the right.
+  pollen: {
+    d: 'M-0.45 -0.15 m-0.1 0 a0.1 0.1 0 1 0 0.2 0 a0.1 0.1 0 1 0 -0.2 0 M-0.1 0.2 m-0.09 0 a0.09 0.09 0 1 0 0.18 0 a0.09 0.09 0 1 0 -0.18 0 M0.25 -0.2 m-0.1 0 a0.1 0.1 0 1 0 0.2 0 a0.1 0.1 0 1 0 -0.2 0 M0.45 0.25 m-0.07 0 a0.07 0.07 0 1 0 0.14 0 a0.07 0.07 0 1 0 -0.14 0 M-0.7 0.45 Q-0.4 0.3 -0.2 0.45 M0 -0.5 Q0.3 -0.65 0.55 -0.45',
+    fill: true,
+  },
   // Cut vines: short stubs and a fallen strand.
   cutVines: { d: 'M-0.45 -0.65 L-0.45 -0.4 M-0.05 -0.7 L-0.05 -0.45 M0.4 -0.65 L0.4 -0.4 M-0.5 0.4 Q-0.1 0.2 0.2 0.45 Q0.4 0.55 0.55 0.35' },
   // Inside a corpse (milestone 8). Dense growth: three crowded trunks.
@@ -107,6 +112,18 @@ export const sprites = {
   // Glow beetle: an oval shell split down the middle, with feelers.
   glowBeetle: {
     d: 'M0 0.5 Q0.42 0.5 0.42 0 Q0.42 -0.42 0 -0.42 Q-0.42 -0.42 -0.42 0 Q-0.42 0.5 0 0.5 Z M0 -0.42 L0 0.5 M-0.1 -0.42 L-0.3 -0.72 M0.1 -0.42 L0.3 -0.72 M-0.55 0.1 L-0.82 0.02 M0.55 0.1 L0.82 0.02',
+  },
+  // Moss lynx: a crouched cat, tufted ears and a tail up behind.
+  mossLynx: {
+    d: 'M-0.6 0.45 Q-0.6 0 -0.25 -0.05 L-0.3 -0.5 L-0.12 -0.28 L0.05 -0.28 L0.22 -0.5 L0.2 -0.05 Q0.55 0 0.6 0.45 Z M-0.6 0.3 Q-0.85 0.2 -0.8 -0.2 M-0.08 -0.1 L-0.08 -0.05 M0.1 -0.1 L0.1 -0.05',
+  },
+  // Strangler orchid: a drooping bloom on a thick stalk with a curling vine.
+  orchid: {
+    d: 'M0 0.7 L0 -0.05 M0 0.7 Q-0.4 0.55 -0.6 0.7 M0 0.7 Q0.4 0.55 0.6 0.7 M0 -0.05 Q-0.7 -0.1 -0.65 -0.5 Q-0.3 -0.45 0 -0.05 M0 -0.05 Q0.7 -0.1 0.65 -0.5 Q0.3 -0.45 0 -0.05 M0 -0.05 Q-0.15 -0.7 0 -0.75 Q0.15 -0.7 0 -0.05 M0.05 0.3 Q0.6 0.25 0.6 -0.15 Q0.6 -0.3 0.45 -0.25',
+  },
+  // Feeding root: a thick root curling down into the ground, with two rootlets.
+  feedRoot: {
+    d: 'M-0.1 -0.65 Q0.35 -0.4 0 -0.05 Q-0.4 0.3 -0.05 0.6 M0 -0.05 L0.45 0.15 M-0.2 0.2 L-0.55 0.15',
   },
 } satisfies Record<string, Sprite>;
 

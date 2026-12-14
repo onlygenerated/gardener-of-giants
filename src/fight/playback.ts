@@ -1,7 +1,7 @@
-import type { Hex } from '../hex/hex';
+import { hexEquals, type Hex } from '../hex/hex';
 import { frameLines } from './describe';
 import type { Frame } from './resolve';
-import { ACTIONS, FIGHT, type Side } from './rules';
+import { ACTIONS, FIGHT, UNIT_KINDS, type Side } from './rules';
 import type { FightState } from './state';
 
 // What a replay shows at any tick, worked out from the round's frames alone. Nothing here is stored between
@@ -97,6 +97,8 @@ export function playbackAt(fight: FightState, frames: Frame[], tick: number, lin
   const exposed = new Set<string>(fight.units.filter((u) => u.exposed).map((u) => u.id));
   let caption: string[] = [];
   let captionTick: number | null = null;
+  /** Creatures that hide and are given away by moving (the moss lynx). */
+  const stalkers = new Set(fight.units.filter((u) => UNIT_KINDS[u.kind].movesGiveAway).map((u) => u.id));
 
   for (const f of frames) {
     if (f.tick > tick) break;
@@ -106,6 +108,8 @@ export function playbackAt(fight: FightState, frames: Frame[], tick: number, lin
     for (const c of f.cuts) if (c.ok) cuts.push(c.at);
     for (const sh of f.shots) exposed.add(sh.by);
     for (const st of f.strikes) exposed.add(st.by);
+    for (const w of f.windups) exposed.add(w.by);
+    for (const m of f.moves) if (!m.blocked && !hexEquals(m.from, m.to) && stalkers.has(m.id)) exposed.add(m.id);
     const recent = tick - f.tick < linger;
     for (const st of f.strikes) {
       delete windups[st.by];

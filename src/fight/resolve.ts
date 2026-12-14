@@ -1,8 +1,8 @@
-import { isEdge, withTerrain } from '../board/board';
+import { cellAt, isEdge, withTerrain } from '../board/board';
 import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { planFoes } from './ai';
 import { schedule } from './plan';
-import { ACTIONS, FIGHT, UNIT_KINDS } from './rules';
+import { ACTIONS, FIGHT, LIVING, UNIT_KINDS } from './rules';
 import { angleBetween, castShot, updateExplored } from './sight';
 import { cloneFight, living, nearest, terrainAt, unitById, walkable, type Action, type FightState, type Unit } from './state';
 
@@ -251,8 +251,10 @@ export function resolveRound(s: FightState): RoundResult {
   const frames: Frame[] = [];
   const sched = new Map(next.units.map((u) => [u.id, schedule(u.plan)]));
   const aim = new Map<string, { angle: number; target: string }>();
-  /** Everyone who struck this round: a creature that hides is given away by it. */
+  /** Everyone who struck or wound up this round: a creature that hides is given away by it. */
   const attacked = new Set<string>();
+  /** Everyone who moved this round: that gives away a creature that stalks (the moss lynx). */
+  const moved = new Set<string>();
   let retreated = false;
 
   for (let tick = 0; tick < FIGHT.roundTicks; tick++) {
@@ -318,13 +320,21 @@ export function resolveRound(s: FightState): RoundResult {
       frame.cuts.push({ by: id, at: { ...a.at }, ok });
     }
 
-    // 3. Salves heal first, then shots, bombs and strikes land against where units stand now.
+    // 3. Salves heal first (and the orchid feeds from its roots), then shots, bombs and strikes land against where units stand now.
     for (const [id, who] of healLock) {
       if (!who) continue;
       const def = ACTIONS[starting.get(id)!.type];
       const amount = Math.min(def.heal ?? 0, who.maxHp - who.hp);
       who.hp += amount;
       frame.heals.push({ by: id, target: who.id, amount, ok: true });
+    }
+    for (const [id, a] of starting) {
+      if (ACTIONS[a.type].effect !== 'feed') continue;
+      const u = unitById(next, id)!;
+      const roots = next.units.filter((v) => v.alive && UNIT_KINDS[v.kind].partOf === u.kind).length;
+      const amount = Math.min((ACTIONS[a.type].heal ?? 0) * roots, u.maxHp - u.hp);
+      u.hp += amount;
+      frame.heals.push({ by: id, target: id, amount, ok: roots > 0 });
     }
     const dealt: { unit: Unit; damage: number }[] = [];
     for (const [id, a] of starting) {
@@ -381,6 +391,16 @@ export function resolveRound(s: FightState): RoundResult {
         fallen.push(u);
       }
     }
+    // A creature's parts wither with it: the orchid's feeding roots fall the moment the orchid does.
+    for (const u of fallen) {
+      for (const v of next.units) {
+        if (v.alive && UNIT_KINDS[v.kind].partOf === u.kind) {
+          v.alive = false;
+          v.pending = null;
+          frame.fell.push(v.id);
+        }
+      }
+    }
     for (const u of fallen) {
       const burst = UNIT_KINDS[u.kind].onDeath;
       if (!burst) continue;
@@ -410,6 +430,8 @@ export function resolveRound(s: FightState): RoundResult {
     }
     for (const e of frame.shots) attacked.add(e.by);
     for (const e of frame.strikes) attacked.add(e.by);
+    for (const e of frame.windups) attacked.add(e.by);
+    for (const e of frame.moves) if (!e.blocked && !hexEquals(e.from, e.to)) moved.add(e.id);
     frame.after = snapshot(next);
     frames.push(frame);
     if (!living(next, 'hero').length || !living(next, 'foe').length) break;
@@ -439,16 +461,16 @@ export function resolveRound(s: FightState): RoundResult {
     }
   }
 
-  finishRound(next, attacked, retreated);
+  finishRound(next, attacked, moved, retreated);
   return { frames, state: next };
 }
 
 /** Clears the plans, checks for the end, and lets the foes plan the next round. */
-function finishRound(s: FightState, attacked: Set<string>, retreated: boolean): void {
+function finishRound(s: FightState, attacked: Set<string>, moved: Set<string>, retreated: boolean): void {
   for (const u of s.units) {
     u.plan = [];
     u.marked = false;
-    u.exposed = attacked.has(u.id);
+    u.exposed = attacked.has(u.id) || (!!UNIT_KINDS[u.kind].movesGiveAway && moved.has(u.id));
   }
   updateExplored(s);
   if (!living(s, 'hero').length) s.phase = 'lost';
@@ -457,6 +479,46 @@ function finishRound(s: FightState, attacked: Set<string>, retreated: boolean): 
   else if (s.round >= FIGHT.maxRounds) s.phase = 'draw';
   else {
     s.round += 1;
+    driftPollen(s);
     planFoes(s);
   }
+}
+
+/**
+ * Pollen clouds drift (milestone 10): each moves `LIVING.pollenDrift` hexes along the wind, and one that would leave the
+ * board comes back in on the far side of its row. The old hex goes back to beating floor, and a cloud never settles on a hex
+ * that is not beating floor or already holds a cloud. Runs as a round ends, so the clouds the squad sees when it plans are
+ * the clouds that hurt at the end of that round.
+ */
+export function driftPollen(s: FightState): void {
+  if (!s.wind) return;
+  const clouds = s.board.cells.filter((c) => c.terrain === 'pollen').map((c) => c.hex);
+  if (!clouds.length) return;
+  const wind = s.wind;
+  const back = { q: -wind.q, r: -wind.r };
+  const targets = clouds.map((h) => {
+    let p = h;
+    for (let k = 0; k < LIVING.pollenDrift; k++) {
+      const n = hexAdd(p, wind);
+      if (cellAt(s.board, n)) p = n;
+      else {
+        p = h;
+        while (cellAt(s.board, hexAdd(p, back))) p = hexAdd(p, back);
+        break;
+      }
+    }
+    return p;
+  });
+  let board = s.board;
+  for (const h of clouds) board = withTerrain(board, h, 'heartFloor');
+  for (const h of targets) if (cellAt(board, h)?.terrain === 'heartFloor') board = withTerrain(board, h, 'pollen');
+  s.board = board;
+}
+
+/** The hexes pollen will drift onto at the end of this round, for showing the squad where it is heading. */
+export function pollenNext(s: FightState): Hex[] {
+  if (!s.wind) return [];
+  const probe = { ...s, board: s.board };
+  driftPollen(probe);
+  return probe.board.cells.filter((c) => c.terrain === 'pollen' && cellAt(s.board, c.hex)?.terrain !== 'pollen').map((c) => c.hex);
 }

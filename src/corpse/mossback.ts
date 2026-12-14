@@ -2,7 +2,7 @@ import type { SpriteId } from '../art/sprites';
 import { makeBoard, type Board, type Cell } from '../board/board';
 import type { TerrainId } from '../board/terrain';
 import { CAMP, type Cost } from '../camp/items';
-import type { ArenaBoard } from '../fight/testFight';
+import { HEART_AT, LYNX_AT, type ArenaBoard } from '../fight/testFight';
 import { rectangleHexes } from '../fight/state';
 import type { KindId } from '../fight/rules';
 import { hexKey, type Hex } from '../hex/hex';
@@ -210,8 +210,8 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     type: 'thicket',
     line: 'Hanging vines and a narrow climb. Something keeps pace in the moss, seen only when it moves.',
     feature: [2, 17],
-    // A stand-in until the moss lynx arrives (milestone 10): a vine snake that starts hidden in the vines.
-    fight: { foes: ['vineSnake'], board: 'living', foeAt: [{ q: 2, r: -2 }], intro: 'Something lunges from the vines. Here it is a vine snake; the moss lynx comes later.', loot: ['f-sinew'] },
+    // The moss lynx (milestone 10): lying in the moss, seen only when it moves. Manual.
+    fight: { foes: ['mossLynx'], board: 'moss', foeAt: LYNX_AT, intro: 'The moss that kept pace with you stops, and a moss lynx steps out of it.', loot: ['f-sinew', 'f-pelt'] },
   },
   {
     id: 'g',
@@ -246,8 +246,8 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     type: 'heart',
     line: 'A round chamber, glowing soft green. The floor beats in a slow, steady rhythm.',
     feature: [6, 5],
-    // A stand-in until the strangler orchid arrives (milestone 10).
-    fight: { foes: ['mossBoar', 'puffcap'], board: 'open', intro: 'A moss boar has made its den against the beating wall. Here it guards the heart; the strangler orchid comes later.', loot: ['j-resin'] },
+    // The strangler orchid (milestone 10): the boss, with its feeding roots. Manual. Beating it frees the glowing cutting.
+    fight: { foes: ['orchid'], board: 'heart', foeAt: HEART_AT, intro: 'A huge orchid grips the heart with thick roots. Pale pollen drifts over the floor, and a vine begins to draw back.', loot: ['j-resin', 'j-cutting'] },
   },
   {
     id: 'k',
@@ -289,8 +289,10 @@ export const ITEMS: Record<string, ItemDef> = {
   'b-sinew': { name: 'Boar sinew', note: 'From the moss boar.', gives: { sinew: 1 } },
   'b-bone': { name: 'Boar tusk', note: 'From the moss boar.', gives: { bone: 1 } },
   'd-spores': { name: 'Puffcap sacs', note: 'What is left of the puffcaps.', gives: { sporeSacs: 2 } },
-  'f-sinew': { name: 'Snake sinew', note: 'Long and tough.', gives: { sinew: 1 } },
+  'f-sinew': { name: 'Lynx sinew', note: 'Long and tough.', gives: { sinew: 1 } },
+  'f-pelt': { name: 'Lynx claw', note: 'Curved and pale, with moss still caught in it.', gives: { bone: 1 } },
   'j-resin': { name: 'Heart sap', note: 'Thick amber sap from the heart hollow.', gives: { resin: 3 } },
+  'j-cutting': { name: 'Glowing cutting', note: 'A cutting from the orchid that keeps glowing in your hand. It does nothing yet.', artifact: 'Glowing cutting' },
   'e-seeds': { name: 'Bloom seeds', note: 'They rattle like spore sacs.', gives: { sporeSacs: 2 } },
 };
 

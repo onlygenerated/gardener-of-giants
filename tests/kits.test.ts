@@ -375,7 +375,7 @@ describe('the test arena', () => {
     expect(s.board.cells).toHaveLength(37);
     expect(s.fog).toBe(false);
     expect(s.units.filter((u) => u.side === 'hero')).toHaveLength(3);
-    expect(s.units.filter((u) => u.side === 'foe')).toHaveLength(5 + ARENA.swarmSize);
+    expect(s.units.filter((u) => u.side === 'foe')).toHaveLength(7 + ARENA.swarmSize + ARENA.rootCount);
     const spots = s.units.map((u) => hexKey(u.hex));
     expect(new Set(spots).size).toBe(spots.length);
     expect(arenaRoster({ heroes: ['spotter'], foes: ['puffcap'] }).map((r) => r.id)).toEqual(['spotter', 'puffcap']);
