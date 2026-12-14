@@ -186,7 +186,7 @@ export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave, 
                 </span>
               ))}
             </span>
-            <span className="camp-detail">Finds from inside a corpse go here.</span>
+            <span className="camp-detail">Filled with finds inside the Mossback, and emptied into the stockpile when the squad walks out.</span>
           </div>
         </div>
 

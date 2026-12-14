@@ -152,9 +152,12 @@ export function returnToCamp(s: OverworldState, world: World = WORLD): Overworld
   return reveal({ ...s, squad: s.squad.map((m) => ({ ...m, hp: m.maxHp })), at: world.camp, trail: [world.camp] }, world);
 }
 
-/** The Mossback cannot be entered until the Brewer has joined the squad. */
-export function canEnterHill(s: OverworldState): boolean {
-  return s.squad.some((m) => m.kind === 'brewer');
+/**
+ * The Mossback cannot be entered until the Brewer has joined the squad. Once the squad has been inside, it can go
+ * back in without the Brewer, so a lone survivor can still finish the run.
+ */
+export function canEnterHill(s: OverworldState, beenInside = false): boolean {
+  return beenInside || s.squad.some((m) => m.kind === 'brewer');
 }
 
 /** A Hunter leader reads tracks of beasts hiding just past the fog edge: the hexes where tracks show. */
@@ -168,7 +171,7 @@ export function trackHexes(s: OverworldState, world: World = WORLD): Hex[] {
 export function startEncounter(s: OverworldState, enc: Encounter, seed: number): FightState {
   const heroHp = Object.fromEntries(s.squad.map((m) => [m.kind, m.hp]));
   const gear = Object.fromEntries(s.squad.flatMap((m) => (m.gear ? [[m.kind, m.gear]] : [])));
-  return newArena({ heroes: s.squad.map((m) => m.kind), foes: enc.foes, heroHp, foeHp: enc.foeHp, gear }, seed);
+  return newArena({ heroes: s.squad.map((m) => m.kind), foes: enc.foes, heroHp, foeHp: enc.foeHp, gear, leader: s.leader }, seed);
 }
 
 /**

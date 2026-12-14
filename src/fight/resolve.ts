@@ -227,7 +227,7 @@ function resolveMoves(s: FightState, movers: Map<string, Action>, out: MoveEvent
 /**
  * Damage one hit does to `unit`, from `base`. In order: cover halves a ranged hit (rounded up); armor takes
  * its share off, to a least of 1; a swarm hit does more while a packmate stands next to the victim; and the
- * Hunter's mark adds its bonus to any hero hit.
+ * Hunter's mark adds its bonus to any hero hit. The squad leader's first hit of the fight adds its first-strike bonus.
  */
 export function hitDamage(s: FightState, source: Unit, unit: Unit, base: number, ranged: boolean): { damage: number; cover: boolean } {
   const cover = ranged && !!terrainAt(s.board, unit.hex)?.cover && hexDistance(source.hex, unit.hex) > 1;
@@ -236,6 +236,7 @@ export function hitDamage(s: FightState, source: Unit, unit: Unit, base: number,
   const swarm = UNIT_KINDS[source.kind].swarm ?? 0;
   if (swarm && s.units.some((v) => v.alive && v !== source && v.kind === source.kind && hexDistance(v.hex, unit.hex) === 1)) damage += swarm;
   if (unit.marked && source.side === 'hero') damage += ACTIONS.mark.bonus ?? 0;
+  if (source.firstStrike) damage += source.firstStrike;
   return { damage, cover };
 }
 
@@ -340,6 +341,7 @@ export function resolveRound(s: FightState): RoundResult {
           ev.damage = d.damage;
           ev.cover = d.cover;
           dealt.push({ unit: hit.unit, damage: d.damage });
+          u.firstStrike = 0;
         }
         frame.shots.push(ev);
       } else if (def.effect === 'lob') {
@@ -352,6 +354,7 @@ export function resolveRound(s: FightState): RoundResult {
           dealt.push({ unit: v, damage: d.damage });
           ev.hits.push({ id: v.id, damage: d.damage });
         }
+        if (ev.hits.length) u.firstStrike = 0;
         frame.strikes.push(ev);
       } else if (def.effect === 'strike') {
         const p = u.pending;

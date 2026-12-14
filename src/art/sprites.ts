@@ -36,6 +36,30 @@ export const sprites = {
   vines: { d: 'M-0.45 -0.65 Q-0.3 -0.2 -0.45 0.3 Q-0.5 0.55 -0.3 0.62 M-0.05 -0.7 Q0.1 -0.25 -0.05 0.2 Q-0.1 0.5 0.1 0.6 M0.4 -0.65 Q0.25 -0.2 0.4 0.3 Q0.45 0.5 0.28 0.62 M-0.45 0.05 L-0.68 -0.05 M0.4 0.05 L0.62 -0.08' },
   // Cut vines: short stubs and a fallen strand.
   cutVines: { d: 'M-0.45 -0.65 L-0.45 -0.4 M-0.05 -0.7 L-0.05 -0.45 M0.4 -0.65 L0.4 -0.4 M-0.5 0.4 Q-0.1 0.2 0.2 0.45 Q0.4 0.55 0.55 0.35' },
+  // Inside a corpse (milestone 8). Dense growth: three crowded trunks.
+  thicket: { d: 'M-0.45 0.6 L-0.45 -0.55 M0 0.6 L0 -0.65 M0.45 0.6 L0.45 -0.55 M-0.65 -0.25 L0.65 -0.25 M-0.6 0.2 L0.6 0.2' },
+  // Rib ridge: two long curved bones.
+  rib: { d: 'M-0.7 0.35 Q0 -0.55 0.7 0.35 M-0.6 0.62 Q0 -0.15 0.6 0.62' },
+  // Glistening wall: folds.
+  flesh: { d: 'M-0.6 -0.4 Q-0.3 -0.6 0 -0.4 T0.6 -0.4 M-0.6 0 Q-0.3 -0.2 0 0 T0.6 0 M-0.6 0.4 Q-0.3 0.2 0 0.4 T0.6 0.4' },
+  // Vein tunnel floor: a branching vessel.
+  vein: { d: 'M-0.6 0.45 Q-0.1 0.2 0 -0.1 Q0.1 -0.4 0.55 -0.5 M0 -0.1 Q0.3 0.05 0.5 0.35' },
+  // Beating floor: a pulse line.
+  heartFloor: { d: 'M-0.65 0.1 L-0.3 0.1 L-0.18 -0.35 L0 0.45 L0.15 -0.15 L0.25 0.1 L0.65 0.1' },
+  // Corpse map features. The way out: an arch.
+  mouth: { d: 'M-0.6 0.6 L-0.6 0 Q-0.6 -0.6 0 -0.6 Q0.6 -0.6 0.6 0 L0.6 0.6 M-0.3 0.6 L-0.3 0.05 Q-0.3 -0.3 0 -0.3 Q0.3 -0.3 0.3 0.05 L0.3 0.6' },
+  // A find: a tied bundle.
+  find: { d: 'M-0.45 -0.05 Q-0.5 0.55 0 0.55 Q0.5 0.55 0.45 -0.05 Z M-0.45 -0.05 L0.45 -0.05 M-0.15 -0.05 L-0.3 -0.45 M0.15 -0.05 L0.3 -0.45 M-0.3 -0.45 L0.3 -0.45' },
+  // A bloom: five petals round a center.
+  bloom: {
+    d: 'M0 -0.12 Q-0.25 -0.6 0 -0.68 Q0.25 -0.6 0 -0.12 M0.12 -0.03 Q0.55 -0.3 0.65 -0.05 Q0.6 0.2 0.12 -0.03 M0.08 0.1 Q0.4 0.5 0.2 0.62 Q-0.05 0.6 0.08 0.1 M-0.08 0.1 Q-0.4 0.5 -0.2 0.62 Q0.05 0.6 -0.08 0.1 M-0.12 -0.03 Q-0.55 -0.3 -0.65 -0.05 Q-0.6 0.2 -0.12 -0.03',
+  },
+  // A memory node: a web of threads round a knot.
+  memory: { d: 'M0 0 m-0.12 0 a0.12 0.12 0 1 0 0.24 0 a0.12 0.12 0 1 0 -0.24 0 M0 -0.12 L0 -0.65 M0.1 0.07 L0.55 0.35 M-0.1 0.07 L-0.55 0.35 M0.12 0 L0.6 -0.3 M-0.12 0 L-0.6 -0.3 M0 0.12 L0 0.65' },
+  // The heart: a rounded heart with a root wrapped round it.
+  heart: { d: 'M0 0.6 Q-0.7 0.05 -0.45 -0.4 Q-0.2 -0.65 0 -0.3 Q0.2 -0.65 0.45 -0.4 Q0.7 0.05 0 0.6 Z M-0.55 0 Q0 0.25 0.55 -0.1' },
+  // The lookout: a peak with a flag.
+  lookout: { d: 'M-0.7 0.55 L0 -0.25 L0.7 0.55 Z M0 -0.25 L0 -0.7 L0.35 -0.55 L0 -0.42' },
   // Overworld landmarks. Camp: a tent with its flap open.
   camp: { d: 'M-0.65 0.5 L0 -0.55 L0.65 0.5 Z M0 -0.55 L0 0.5 M-0.22 0.5 L0 0.1 L0.22 0.5 M0 -0.55 L0 -0.78' },
   // Garden: a drooping plant in a bed.

@@ -260,6 +260,8 @@ export const FIGHT = {
   coverFactor: 0.5,
   /** How wide a unit is to a shot, in hex sizes (center to corner is 1, neighbors are about 1.73 apart). */
   unitRadius: 0.6,
+  /** The leader's first hit in a fight does this much more (milestone 8). */
+  leaderFirstStrike: 2,
   /** Replay speed. 60 ticks at 55 ms is a little over 3 seconds a round. */
   replayTickMs: 55,
 };

@@ -3,6 +3,7 @@ import { CAMP, type ResourceId } from '../camp/items';
 import { bury, newCamp, type CampState } from '../camp/camp';
 import { WORLD } from '../overworld/map';
 import { newOverworld, withoutFallen, type OverworldState } from '../overworld/world';
+import { chamberOfFight, dropFallen, type CorpseState } from '../corpse/corpse';
 
 // Saving (milestone 7). One slot, autosave only, kept in the browser. This file is plain data and rules with no
 // drawing, so what is saved and what a load puts back can be tested without a browser.
@@ -10,7 +11,8 @@ import { newOverworld, withoutFallen, type OverworldState } from '../overworld/w
 // Save points, as the PRD gives them:
 // - at camp: every change there, and every time the squad gets home;
 // - on the overworld: when the squad leaves camp, when a fight starts and after each fight;
-// - in a corpse: on entering each chamber (the corpse map is milestone 8; it will call the same save).
+// - in a corpse (milestone 8): on walking in, on entering each chamber, when a fight starts, after each fight and
+//   on walking out.
 // A fight is never saved halfway. The save written when it began says "this fight is waiting", so closing the tab
 // in the middle puts you back at its start. A death is the one exception: the hero is struck from the squad and
 // the roster at once, so reloading cannot undo it.
@@ -34,6 +36,10 @@ export interface Snapshot {
   fight: PendingFight | null;
   /** How many fights have begun, so each gets its own seed. */
   fights: number;
+  /** Is the squad inside the Mossback? Only while it is out. */
+  inside: boolean;
+  /** The Mossback as the squad left it: fog, cleared chambers, finds taken, and while inside, where it stands and what it carries. Null until first entered. */
+  corpse: CorpseState | null;
 }
 
 /** Where the save lives. The browser's local storage in the game; a plain object in tests. */
@@ -92,7 +98,7 @@ export function browserStore(key: string = SAVE_KEY): Store {
 
 /** A new game: camp with only the Hunter, nothing out on the map. */
 export function freshSnapshot(): Snapshot {
-  return { version: SAVE_VERSION, camp: newCamp(), world: newOverworld(['hunter']), out: false, fight: null, fights: 0 };
+  return { version: SAVE_VERSION, camp: newCamp(), world: newOverworld(['hunter']), out: false, fight: null, fights: 0, inside: false, corpse: null };
 }
 
 /** Seed for the nth fight of a game. */
@@ -107,18 +113,26 @@ export function fightSeed(n: number): number {
  * - a fight that names a beast that is not there, or is already beaten, is dropped.
  */
 export function settle(snap: Snapshot): Snapshot {
-  let { camp, world, out, fight } = snap;
+  let { camp, world, out, fight, inside, corpse } = snap;
   if (out && !world.squad.length) out = false;
   if (!out) fight = null;
+  if (!out || !corpse) inside = false;
+  // Nothing is carried outside the corpse: a crew that fell lost it, and a squad that walked out banked it.
+  if (!inside && corpse && (corpse.pack.length || Object.keys(corpse.slots).length)) corpse = { ...corpse, slots: {}, pack: [] };
   if (fight) {
-    const enc = WORLD.encounters.find((e) => e.id === fight!.enc);
-    if (!enc || world.defeated.includes(enc.id)) fight = null;
+    const ch = chamberOfFight(fight.enc);
+    if (ch) {
+      if (!inside || !corpse || corpse.cleared.includes(ch.id)) fight = null;
+    } else {
+      const enc = WORLD.encounters.find((e) => e.id === fight!.enc);
+      if (inside || !enc || world.defeated.includes(enc.id)) fight = null;
+    }
   }
   if (!out && !camp.going.length && camp.roster.length) {
     const going = camp.roster.slice(0, 1);
     camp = { ...camp, going, leader: going[0] };
   }
-  return { ...snap, camp, world, out, fight };
+  return { ...snap, camp, world, out, fight, inside, corpse };
 }
 
 /**
@@ -127,7 +141,9 @@ export function settle(snap: Snapshot): Snapshot {
  */
 export function buryFallen(snap: Snapshot, fallen: KindId[]): Snapshot {
   if (!fallen.length) return snap;
-  return { ...snap, camp: bury(snap.camp, fallen), world: withoutFallen(snap.world, fallen) };
+  const world = withoutFallen(snap.world, fallen);
+  const corpse = snap.corpse && dropFallen(snap.corpse, world.squad.map((m) => m.kind));
+  return { ...snap, camp: bury(snap.camp, fallen), world, corpse };
 }
 
 export function encode(snap: Snapshot): string {
@@ -163,7 +179,18 @@ export function decode(text: string | null): Snapshot | null {
   const fight = f && typeof f.enc === 'string' && isNum(f.seed) ? { enc: f.enc, seed: f.seed } : null;
   const defaults = newCamp();
   const camp: CampState = { ...defaults, ...(c as CampState), loadouts: { ...defaults.loadouts, ...(c.loadouts ?? {}) } };
-  return settle({ version: SAVE_VERSION, camp, world: w as OverworldState, out: r.out, fight, fights: isNum(r.fights) ? r.fights : 0 });
+  const corpse = readCorpse(r.corpse);
+  return settle({ version: SAVE_VERSION, camp, world: w as OverworldState, out: r.out, fight, fights: isNum(r.fights) ? r.fights : 0, inside: r.inside === true && !!corpse, corpse });
+}
+
+/** The corpse part of a save, or null when it is missing or does not look right (saves from before milestone 8 have none). */
+function readCorpse(x: unknown): CorpseState | null {
+  if (!x || typeof x !== 'object') return null;
+  const c = x as Partial<CorpseState>;
+  if (!isHex(c.at) || !Array.isArray(c.trail) || !c.trail.every(isHex) || !isStrings(c.explored) || !isStrings(c.entered)) return null;
+  if (!isStrings(c.cleared) || !isStrings(c.taken) || !isStrings(c.done) || !isStrings(c.pack) || typeof c.chamber !== 'string' || !isNum(c.seed)) return null;
+  if (!c.slots || typeof c.slots !== 'object' || !Object.entries(c.slots).every(([k, v]) => isKind(k) && isStrings(v))) return null;
+  return { ...(c as CorpseState), prev: typeof c.prev === 'string' ? c.prev : null };
 }
 
 export function saveGame(store: Store, snap: Snapshot): void {

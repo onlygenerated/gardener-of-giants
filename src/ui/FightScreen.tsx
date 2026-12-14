@@ -61,6 +61,8 @@ export interface FightSession {
   onDone(final: FightState): void;
   /** Called the moment a round is worked out, before its replay plays, so a death can be saved at once. */
   onProgress?(state: FightState): void;
+  /** What the button that leaves a finished fight says, where it differs: a retreat inside a corpse pulls back a chamber. */
+  doneLabels?: Partial<Record<FightState['phase'], string>>;
 }
 
 const DONE_LABEL: Record<FightState['phase'], string> = { plan: '', won: 'Walk on', lost: 'Continue', draw: 'Continue', retreated: 'Back to camp' };
@@ -526,7 +528,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     <div className="fight-actions">
       {session ? (
         <button type="button" className="act act-go" onClick={() => session.onDone(fight)}>
-          <span className="act-name">{DONE_LABEL[fight.phase]}</span>
+          <span className="act-name">{session.doneLabels?.[fight.phase] ?? DONE_LABEL[fight.phase]}</span>
         </button>
       ) : (
         <button type="button" className="act act-go" onClick={restart}>
@@ -583,7 +585,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
             {session ? (
               <div className="setup-go">
                 <button type="button" className="act-go" onClick={() => session.onDone(fight)}>
-                  {DONE_LABEL[fight.phase]}
+                  {session.doneLabels?.[fight.phase] ?? DONE_LABEL[fight.phase]}
                 </button>
               </div>
             ) : (

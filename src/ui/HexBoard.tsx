@@ -200,6 +200,7 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
         return (
           <g key={hexKey(cell.hex)}>
             <polygon
+              className={`terrain-${cell.terrain}`}
               points={polygonPoints(cell.hex, hexSize)}
               fill={colors[t.wash]}
               stroke={colors.ink}

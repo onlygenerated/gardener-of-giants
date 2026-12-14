@@ -45,6 +45,8 @@ export interface Unit {
   kit: ActionId[];
   /** Taken off every hit to a least of 1: its kind's armor, or the armor a hero wears from camp. */
   armor: number;
+  /** The squad's leader strikes first (milestone 8): this much extra damage on its first hit of the fight, then gone. */
+  firstStrike?: number;
 }
 
 /** What camp hands a hero for one fight (milestone 6). Anything left out is the kind's own value. */

@@ -23,6 +23,7 @@ import {
   type OverworldState,
 } from '../overworld/world';
 import { board as boardTheme } from '../theme';
+import { firstStrikeLine } from '../fight/describe';
 import { FightScreen } from './FightScreen';
 import { HeroIcon } from './HeroIcon';
 import { HexBoard, type HexBoardHandle } from './HexBoard';
@@ -32,9 +33,9 @@ import { OverworldOverlay } from './OverworldOverlay';
 // shortest path, followers trailing one hex behind. Walking into a beast starts a fight on an open field, and
 // a retreat sends the squad home. Camp is its own screen (milestone 6): the squad comes out of it with the loadouts
 // chosen there, and every way home (walking onto camp, retreat, a lost fight) hands the survivors back to it.
-// The Mossback is a stub until milestone 8.
+// Entering the Mossback hill opens the corpse map (milestone 8).
 
-type Phase = 'map' | 'fight' | 'hill' | 'inside';
+type Phase = 'map' | 'fight' | 'hill';
 
 interface ActiveFight {
   enc: Encounter;
@@ -67,9 +68,15 @@ interface Props {
   onCheckpoint(world: OverworldState, fight: PendingFight | null): void;
   /** Heroes fell in a fight. They are gone from the squad and the roster at once and the game is saved. */
   onFallen(kinds: KindId[]): void;
+  /** The squad goes into the Mossback. */
+  onEnter(): void;
+  /** The squad has been inside the Mossback before, so it can go back in without the Brewer. */
+  beenInside: boolean;
+  /** The first hint line, such as what the squad brought out of the Mossback. */
+  note?: string;
 }
 
-export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, fight, nextSeed, onCheckpoint, onFallen }: Props) {
+export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, fight, nextSeed, onCheckpoint, onFallen, onEnter, beenInside, note }: Props) {
   // A save that was closed mid-fight starts that fight again from its beginning.
   const resumed = useMemo(() => {
     const enc = fight && WORLD.encounters.find((e) => e.id === fight.enc);
@@ -77,7 +84,7 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [phase, setPhase] = useState<Phase>(resumed ? 'fight' : 'map');
   const [queue, setQueue] = useState<Hex[]>([]);
-  const [hint, setHint] = useState(START_HINT);
+  const [hint, setHint] = useState(note || START_HINT);
   const [fightOn, setFightOn] = useState<ActiveFight | null>(resumed);
   const boardRef = useRef<HexBoardHandle>(null);
   const hexSize = isDesktop ? boardTheme.hexSizeDesktop : boardTheme.hexSizePhone;
@@ -198,7 +205,7 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
         session={{
           fight: fightOn.state,
           seed: fightOn.seed,
-          intro: `A ${fightOn.enc.foes.map((f) => UNIT_KINDS[f].name.toLowerCase()).join(' and a ')} bars the way. Retreat sends the squad back to camp.`,
+          intro: `A ${fightOn.enc.foes.map((f) => UNIT_KINDS[f].name.toLowerCase()).join(' and a ')} bars the way. ${firstStrikeLine(world.leader)}Retreat sends the squad back to camp.`,
           onDone: finishFight,
           onProgress: (state) => {
             const fallen = world.squad.filter((m) => state.units.some((u) => u.id === m.kind && !u.alive)).map((m) => m.kind);
@@ -256,14 +263,14 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
       {phase === 'hill' && (
         <div className="fight-end" role="dialog" aria-label="The Mossback hill">
           <h2>The Mossback hill</h2>
-          {canEnterHill(world) ? (
+          {canEnterHill(world, beenInside) ? (
             <>
               <p>The ground is warm and slowly rises and falls, like breathing. Go in?</p>
               <div className="setup-go">
                 <button type="button" onClick={() => setPhase('map')}>
                   Not yet
                 </button>
-                <button type="button" className="act-go" onClick={() => setPhase('inside')}>
+                <button type="button" className="act-go" onClick={onEnter}>
                   Enter
                 </button>
               </div>
@@ -278,17 +285,6 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
               </div>
             </>
           )}
-        </div>
-      )}
-      {phase === 'inside' && (
-        <div className="fight-end" role="dialog" aria-label="Inside the Mossback">
-          <h2>Inside the Mossback</h2>
-          <p>The corpse map is milestone 8 and is not built yet. For now the squad turns back at the mouth of the hill.</p>
-          <div className="setup-go">
-            <button type="button" className="act-go" onClick={() => setPhase('map')}>
-              Walk back out
-            </button>
-          </div>
         </div>
       )}
     </>

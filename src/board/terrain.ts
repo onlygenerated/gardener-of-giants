@@ -6,7 +6,22 @@ import type { colors } from '../theme';
 // milestone 4 added living terrain: roots that slow, spore patches that hurt, and vines that block sight
 // and can be cut. The numbers behind the living ones are in LIVING (rules.ts).
 
-export type TerrainId = 'meadow' | 'fern' | 'moss' | 'stone' | 'pool' | 'roots' | 'spores' | 'vines' | 'cutVines';
+export type TerrainId =
+  | 'meadow'
+  | 'fern'
+  | 'moss'
+  | 'stone'
+  | 'pool'
+  | 'roots'
+  | 'spores'
+  | 'vines'
+  | 'cutVines'
+  // Inside a corpse (milestone 8): walls of growth, rib and flesh, and the floors deeper in.
+  | 'thicket'
+  | 'rib'
+  | 'flesh'
+  | 'vein'
+  | 'heartFloor';
 
 export interface Terrain {
   id: TerrainId;
@@ -43,5 +58,10 @@ export const TERRAIN: Record<TerrainId, Terrain> = {
   roots: { id: 'roots', name: 'Grasping roots', note: `Knotted roots that drag at your feet. Stepping in costs ${LIVING.rootDrag} extra ticks, for anyone.`, wash: 'root', sprite: 'roots', blocksMove: false, blocksSight: false, cover: false, drag: LIVING.rootDrag },
   spores: { id: 'spores', name: 'Spore patch', note: `A drifting cloud over the ground. Anyone standing in it as the round ends takes ${LIVING.sporeDamage}. Puffcaps are unharmed.`, wash: 'spore', sprite: 'spores', blocksMove: false, blocksSight: false, cover: false, hurts: LIVING.sporeDamage },
   vines: { id: 'vines', name: 'Hanging vines', note: 'A thick curtain. Blocks sight and shots, and a vine snake can hide in it. A hero next to it can Cut it down.', wash: 'vine', sprite: 'vines', blocksMove: false, blocksSight: true, cover: false, hides: true, cutInto: 'cutVines' },
+  thicket: { id: 'thicket', name: 'Dense growth', note: 'Trunks, roots and leaves packed too tight to pass or see through.', wash: 'thicket', sprite: 'thicket', blocksMove: true, blocksSight: true, cover: false },
+  rib: { id: 'rib', name: 'Rib ridge', note: 'A long curved ridge under the moss, smooth and hard. Too steep to climb, too high to see over.', wash: 'boneDeep', sprite: 'rib', blocksMove: true, blocksSight: true, cover: false },
+  flesh: { id: 'flesh', name: 'Glistening wall', note: 'Wet, warm and faintly ridged, like the inside of something. No way through.', wash: 'flesh', sprite: 'flesh', blocksMove: true, blocksSight: true, cover: false },
+  vein: { id: 'vein', name: 'Vein tunnel floor', note: 'Slick and ridged, and it narrows the deeper it goes.', wash: 'veinFloor', sprite: 'vein', blocksMove: false, blocksSight: false, cover: false },
+  heartFloor: { id: 'heartFloor', name: 'Beating floor', note: 'The ground rises and falls under your feet in a slow, steady beat.', wash: 'heart', sprite: 'heartFloor', blocksMove: false, blocksSight: false, cover: false },
   cutVines: { id: 'cutVines', name: 'Cut vines', note: 'Limp, hacked-down vines. Open ground now.', wash: 'fern', sprite: 'cutVines', blocksMove: false, blocksSight: false, cover: false },
 };

@@ -1,7 +1,7 @@
 import type { TerrainId } from '../board/terrain';
 import { hexKey, hexesInRange, type Hex } from '../hex/hex';
 import { planFoes } from './ai';
-import { ARENA, FOE_KINDS, HERO_KINDS, UNIT_KINDS, type KindId } from './rules';
+import { ARENA, FIGHT, FOE_KINDS, HERO_KINDS, UNIT_KINDS, type KindId } from './rules';
 import { updateExplored } from './sight';
 import { boardFrom, makeUnit, type FightState, type HeroGear, type Unit } from './state';
 
@@ -22,6 +22,10 @@ export interface ArenaConfig {
   foeHp?: Partial<Record<KindId, number>>;
   /** What camp gave each hero for this fight: weapon, armor and flasks. The kind's own kit when missing. */
   gear?: Partial<Record<KindId, HeroGear>>;
+  /** The squad's leader, who strikes first: its first hit of the fight does more (milestone 8). */
+  leader?: KindId;
+  /** Where each creature starts, in lane order, in place of the usual slots. A hiding creature can start in the vines this way. */
+  foeAt?: Hex[];
 }
 
 /**
@@ -75,7 +79,8 @@ export function newArena(config: ArenaConfig, seed: number = 1): FightState {
   const heroSlots = HERO_SLOTS[Math.min(3, Math.max(1, heroCount))];
   let h = 0;
   let f = 0;
-  const units: Unit[] = roster.map((r) => makeUnit(r.id, r.kind, UNIT_KINDS[r.kind].side === 'hero' ? heroSlots[h++] : FOE_SLOTS[f++ % FOE_SLOTS.length], r.name));
+  const foeSlots = config.foeAt?.length ? config.foeAt : FOE_SLOTS;
+  const units: Unit[] = roster.map((r) => makeUnit(r.id, r.kind, UNIT_KINDS[r.kind].side === 'hero' ? heroSlots[h++] : foeSlots[f++ % foeSlots.length], r.name));
   for (const u of units) {
     if (u.side === 'hero') {
       const gear = config.gear?.[u.kind];
@@ -85,6 +90,7 @@ export function newArena(config: ArenaConfig, seed: number = 1): FightState {
         if (gear.hpBonus) u.hp = u.maxHp = Math.max(1, u.maxHp + gear.hpBonus);
         if (gear.stock) u.stock = { ...gear.stock };
       }
+      if (config.leader === u.kind && heroCount > 0) u.firstStrike = FIGHT.leaderFirstStrike;
       const hp = config.heroHp?.[u.kind];
       if (hp !== undefined) u.hp = Math.max(1, Math.min(u.maxHp, hp));
     } else {

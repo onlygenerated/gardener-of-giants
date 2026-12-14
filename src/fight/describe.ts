@@ -1,4 +1,4 @@
-import { ACTIONS } from './rules';
+import { ACTIONS, FIGHT, UNIT_KINDS, type KindId } from './rules';
 import type { Frame } from './resolve';
 import type { FightState } from './state';
 
@@ -48,4 +48,9 @@ export function outcomeLine(s: FightState): string {
   if (s.phase === 'retreated') return `Retreated in round ${s.round}. The squad pulls out and every hero still standing gets away.`;
   if (s.phase === 'draw') return `Called off after ${s.round} rounds. Both sides back away.`;
   return '';
+}
+
+/** The intro's line about the leader striking first (milestone 8). */
+export function firstStrikeLine(leader: KindId): string {
+  return `The ${UNIT_KINDS[leader].name} leads and strikes first: +${FIGHT.leaderFirstStrike} on its first hit. `;
 }

@@ -21,6 +21,12 @@ export const colors = {
   root: '#c9a878',
   spore: '#d6d58f',
   vine: '#5f8a55',
+  /** Inside a corpse (milestone 8): walls of dense growth, bone ridges, flesh, and the floors deeper in. */
+  thicket: '#3f4d37',
+  boneDeep: '#ddd1b6',
+  flesh: '#b98a7c',
+  veinFloor: '#cfa79a',
+  heart: '#c78f86',
   fog: '#d9cfb9',
   fogDeep: '#bfb399',
   focus: '#b5642f',
