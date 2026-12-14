@@ -290,3 +290,16 @@ The calls milestone 5 made where the PRD left numbers and rules open. The map an
 - A Hunter leader shows paw-print tracks on beasts that are hiding up to 2 hexes past the edge of the fog. Other leader perks wait for the Mossback map.
 - The Mossback hill asks to enter when the leader steps onto it. Without the Brewer in the squad the prompt only says the squad is not ready. With the Brewer it offers Enter, which for now opens a stub card that sends the squad back out; the corpse map is milestone 8. The wilting garden is a landmark with a line of text; the hook scene is milestone 11.
 - Nothing is saved yet. A reload starts a new run at camp. Saving is milestone 7.
+
+### Milestone 6 built defaults
+
+The calls milestone 6 made where the PRD left numbers and rules open. The numbers live in `src/camp/items.ts` (`CAMP`, `WEAPONS`, `ARMORS`) and the weapon shots in `src/fight/rules.ts`.
+
+- Camp is its own screen, and the game opens there with only the Hunter. The squad leaves from it and every way home lands back on it: walking onto the camp hex, the Camp button there, a retreat, or a lost fight. Everyone heals fully on arrival.
+- The starting stockpile is 4 amber resin, 3 spore sacs, 2 sinew, 2 bone and 3 moss, with every piece of gear below. No artifacts yet.
+- Weapons swap a hero's shots and belong to one hero. Hunter: Hunting bow (Quick, Aimed) or Short bow (Snap 15 ticks, 2 damage, range 3; Steady 35 ticks, 4 damage, range 4). Brewer: Gnarled staff (Quick) or Blowgun (Dart 10 ticks, 1 damage, range 5). Spotter: Sling and javelins, or Heavy javelins (one throw, 50 ticks, 5 damage, range 7).
+- Armor is shared stock, worn by one hero at a time. Field clothes are always there (no bonus). Padded hide adds 2 hit points. Bark plate takes 1 off every hit (to a least of 1) and takes 2 hit points away.
+- The Brewer's kit is up to 4 flasks. A bomb uses 1 spore sac and a salve 1 amber resin, taken from the stockpile when the squad leaves. Flasks not used come back as resources when the squad gets home, and they carry from fight to fight on the overworld.
+- Each hero can go out or stay, and one of those going leads (at least one hero always goes). Level shows as 1, the path as none yet, and the three item slots as empty until milestones 8 and 12 fill them.
+- The crafting goal is the Ember spear: 3 sinew, 2 bone, 2 moss and 2 amber resin. It can be pinned, and camp shows what is missing. The guest hut costs 8 amber resin. Both buttons stay off until milestone 12.
+- A fallen hero leaves the roster for good and their armor goes back to the stockpile. If every hero who went out falls and nobody waits at camp, the game is over with a restart. Test recruit buttons add the Brewer and Spotter until milestones 11 and 12 replace them.

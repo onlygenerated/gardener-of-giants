@@ -2,7 +2,7 @@ import { hexDistance, hexKey } from '../hex/hex';
 import { isMarked } from './ai';
 import { distanceField } from './paths';
 import { addAction, allLegalMoves, bombHexes, clearPlan, healTargets, pickTarget, posAfter, stockLeft, visibleFoes, whyNot } from './plan';
-import { ACTIONS, UNIT_KINDS, type ActionId } from './rules';
+import { ACTIONS, type ActionId } from './rules';
 import { foesOf, living, nearest, unitById, type FightState, type Unit } from './state';
 
 // A plain planner for the heroes, so tests can play a whole fight without a person. Each hero steps off marked
@@ -16,7 +16,7 @@ function markedByAnyone(s: FightState): string | undefined {
 }
 
 function planHero(s: FightState, u: Unit): void {
-  const kit = UNIT_KINDS[u.kind].actions;
+  const kit = u.kit;
   const has = (t: ActionId) => kit.includes(t) && stockLeft(u, t) > 0;
 
   if (isMarked(s, u.hex)) {

@@ -35,6 +35,10 @@ export type ActionId =
   | 'retreat'
   | 'sling'
   | 'javelin'
+  | 'snap'
+  | 'steady'
+  | 'dart'
+  | 'heavyJavelin'
   | 'gore'
   | 'pawGround'
   | 'trample'
@@ -105,6 +109,11 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   },
   sling: { name: 'Sling', short: 'Sling', cost: 20, effect: 'shot', damage: 2, range: 6 },
   javelin: { name: 'Javelin', short: 'Javelin', cost: 40, effect: 'shot', damage: 4, range: 7 },
+  // Weapons chosen at camp (milestone 6) swap these in for a hero's shots. The numbers live here with every other action.
+  snap: { name: 'Snap shot', short: 'Snap', cost: 15, effect: 'shot', damage: 2, range: 3 },
+  steady: { name: 'Steady shot', short: 'Steady', cost: 35, effect: 'shot', damage: 4, range: 4 },
+  dart: { name: 'Blowgun dart', short: 'Dart', cost: 10, effect: 'shot', damage: 1, range: 5 },
+  heavyJavelin: { name: 'Heavy javelin', short: 'Heavy', cost: 50, effect: 'shot', damage: 5, range: 7 },
   gore: { name: 'Gore', short: 'Gore', cost: 20, effect: 'shot', damage: 3, range: 1 },
   pawGround: { name: 'Paw the ground', short: 'Paw', cost: 20, effect: 'windup', strike: 'trample', shape: 'line' },
   trample: { name: 'Trample', short: 'Trample', cost: 15, effect: 'strike', damage: 5 },

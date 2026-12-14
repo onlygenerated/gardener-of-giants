@@ -1,6 +1,6 @@
 import { isEdge } from '../board/board';
 import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
-import { ACTIONS, FIGHT, UNIT_KINDS, type ActionId } from './rules';
+import { ACTIONS, FIGHT, type ActionId } from './rules';
 import { unitSpotted, squadVision } from './sight';
 import { foesOf, terrainAt, unitById, walkable, type Action, type FightState, type Unit } from './state';
 
@@ -131,7 +131,7 @@ export function legalMoves(s: FightState, u: Unit, type: ActionId): MoveOption[]
 /** Every move the hero can add next, Step and Dash together. */
 export function allLegalMoves(s: FightState, u: Unit): MoveOption[] {
   const left = timeLeft(u);
-  return UNIT_KINDS[u.kind].actions
+  return u.kit
     .filter((t) => ACTIONS[t].effect === 'move' && cost(t) <= left)
     .flatMap((t) => legalMoves(s, u, t));
 }
@@ -192,7 +192,7 @@ function markable(s: FightState, u: Unit, type: ActionId): Unit[] {
 export function whyNot(s: FightState, u: Unit, type: ActionId, target?: string | null, at?: Hex | null): string | null {
   if (s.phase !== 'plan') return 'The fight is over';
   if (!u.alive) return `${u.name} is down`;
-  if (!UNIT_KINDS[u.kind].actions.includes(type)) return 'Not in this kit';
+  if (!u.kit.includes(type)) return 'Not in this kit';
   const def = ACTIONS[type];
   if (stockLeft(u, type) <= 0) return `None left`;
   const left = timeLeft(u);

@@ -34,7 +34,7 @@ function bestMove(s: FightState, u: Unit, left: number, score: (h: Hex) => numbe
   // Creatures keep out of spore patches they would have to stand in as the round ends, unless they are already in one.
   const hurts = (h: Hex) => !UNIT_KINDS[u.kind].sporeproof && !!terrainAt(s.board, h)?.hurts;
   const inSpores = hurts(from);
-  for (const type of UNIT_KINDS[u.kind].actions) {
+  for (const type of u.kit) {
     if (ACTIONS[type].effect !== 'move' || cost(type) > left) continue;
     for (const m of moveOptions(s, type, from, blockedFor(s, u))) {
       if (cost(type) + m.drag > left || (!inSpores && hurts(m.to))) continue;

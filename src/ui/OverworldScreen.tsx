@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { sprites } from '../art/sprites';
 import { cellAt } from '../board/board';
 import { TERRAIN } from '../board/terrain';
 import type { FightState } from '../fight/state';
-import { HERO_KINDS, UNIT_KINDS, type KindId } from '../fight/rules';
+import { UNIT_KINDS } from '../fight/rules';
 import { hexEquals, type Hex } from '../hex/hex';
 import { OVERWORLD, WORLD, type Encounter } from '../overworld/map';
 import {
@@ -12,27 +11,28 @@ import {
   encounterAt,
   findPath,
   isExplored,
-  newOverworld,
   poiAt,
   returnToCamp,
   squadTokens,
   startEncounter,
   stepTo,
   trackHexes,
-  withSquad,
   type FightOutcome,
   type OverworldState,
 } from '../overworld/world';
 import { board as boardTheme } from '../theme';
 import { FightScreen } from './FightScreen';
+import { HeroIcon } from './HeroIcon';
 import { HexBoard, type HexBoardHandle } from './HexBoard';
 import { OverworldOverlay } from './OverworldOverlay';
 
 // The overworld (milestone 5): a small fogged map around camp. Tap a hex and the leader walks there by the
 // shortest path, followers trailing one hex behind. Walking into a beast starts a fight on an open field, and
-// a retreat sends the squad home. Camp is a placeholder until milestone 6, and the Mossback is a stub until milestone 8.
+// a retreat sends the squad home. Camp is its own screen (milestone 6): the squad comes out of it with the loadouts
+// chosen there, and every way home (walking onto camp, retreat, a lost fight) hands the survivors back to it.
+// The Mossback is a stub until milestone 8.
 
-type Phase = 'camp' | 'map' | 'fight' | 'hill' | 'inside' | 'over';
+type Phase = 'map' | 'fight' | 'hill' | 'inside';
 
 interface ActiveFight {
   enc: Encounter;
@@ -42,14 +42,6 @@ interface ActiveFight {
 
 const START_HINT = 'Tap a hex to walk there. Drag to look around.';
 
-function Icon({ kind }: { kind: KindId }) {
-  return (
-    <svg className="setup-icon" viewBox="-1 -1 2 2" aria-hidden="true">
-      <path d={sprites[kind].d} fill="none" stroke="currentColor" strokeWidth={0.1} strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 const OUTCOME_HINT: Record<FightOutcome, string> = {
   won: 'The beast is down. Walk on.',
   lost: '',
@@ -57,9 +49,18 @@ const OUTCOME_HINT: Record<FightOutcome, string> = {
   draw: 'Both sides backed away. The beast is still there.',
 };
 
-export function OverworldScreen({ isDesktop, switcher }: { isDesktop: boolean; switcher: ReactNode }) {
-  const [world, setWorld] = useState<OverworldState>(() => newOverworld(['hunter']));
-  const [phase, setPhase] = useState<Phase>('camp');
+interface Props {
+  isDesktop: boolean;
+  switcher: ReactNode;
+  /** The overworld, kept by the app so fog and beaten beasts outlast a visit to camp. */
+  world: OverworldState;
+  setWorld(w: OverworldState): void;
+  /** The squad is home: the survivors, healed, and a line for camp to show. */
+  onHome(world: OverworldState, note: string): void;
+}
+
+export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome }: Props) {
+  const [phase, setPhase] = useState<Phase>('map');
   const [queue, setQueue] = useState<Hex[]>([]);
   const [hint, setHint] = useState(START_HINT);
   const [fightOn, setFightOn] = useState<ActiveFight | null>(null);
@@ -102,8 +103,7 @@ export function OverworldScreen({ isDesktop, switcher }: { isDesktop: boolean; s
       const poi = poiAt(next);
       if (hexEquals(next, WORLD.camp)) {
         setQueue([]);
-        setWorld(returnToCamp(moved));
-        setPhase('camp');
+        onHome(returnToCamp(moved), 'The squad walked home. Everyone rests and heals.');
       } else if (hexEquals(next, WORLD.hill)) {
         setQueue([]);
         setPhase('hill');
@@ -111,7 +111,7 @@ export function OverworldScreen({ isDesktop, switcher }: { isDesktop: boolean; s
       else if (!queue.slice(1).length) setHint(START_HINT);
     }, OVERWORLD.stepMs);
     return () => window.clearTimeout(id);
-  }, [phase, queue, world, beginFight]);
+  }, [phase, queue, world, beginFight, setWorld, onHome]);
 
   // Keep the leader in view as it walks.
   useEffect(() => {
@@ -122,7 +122,7 @@ export function OverworldScreen({ isDesktop, switcher }: { isDesktop: boolean; s
     if (phase !== 'map') return;
     if (hexEquals(h, world.at)) {
       setQueue([]);
-      if (onCamp) setPhase('camp');
+      if (onCamp) onHome(returnToCamp(world), 'The squad is back at camp. Everyone rests and heals.');
       else if (onHill) setPhase('hill');
       else {
         const poi = poiAt(h);
@@ -162,35 +162,16 @@ export function OverworldScreen({ isDesktop, switcher }: { isDesktop: boolean; s
   const finishFight = (final: FightState) => {
     if (!fightOn) return;
     const { state, outcome } = applyFight(world, fightOn.enc, final);
-    setWorld(state);
     setFightOn(null);
     if (outcome === 'lost') {
-      setPhase('over');
+      onHome(state, 'The squad was lost in the fight.');
     } else if (outcome === 'retreated') {
-      setPhase('camp');
-      setHint('The squad made it back to camp. Everyone rests and heals.');
+      onHome(state, 'The squad retreated and made it back to camp. Everyone rests and heals.');
     } else {
+      setWorld(state);
       setPhase('map');
       setHint(OUTCOME_HINT[outcome]);
     }
-  };
-
-  // ---- camp (placeholder until milestone 6) ----
-  const squadKinds = world.squad.map((m) => m.kind);
-  const toggleHero = (kind: KindId) => {
-    const kinds = HERO_KINDS.filter((k) => (k === kind ? !squadKinds.includes(k) : squadKinds.includes(k)));
-    if (!kinds.length) return;
-    setWorld(withSquad(world, kinds, world.leader));
-  };
-  const leaveCamp = () => {
-    setPhase('map');
-    setHint(START_HINT);
-  };
-  const startOver = () => {
-    setWorld(newOverworld(['hunter']));
-    setQueue([]);
-    setPhase('camp');
-    setHint(START_HINT);
   };
 
   if (phase === 'fight' && fightOn) {
@@ -215,16 +196,16 @@ export function OverworldScreen({ isDesktop, switcher }: { isDesktop: boolean; s
 
   const squadRows = world.squad.map((m) => (
     <li key={m.kind} className={`squad-row${m.kind === world.leader ? ' is-leader' : ''}`}>
-      <Icon kind={m.kind} />
+      <HeroIcon kind={m.kind} />
       <span className="squad-name">
         {UNIT_KINDS[m.kind].name}
         {m.kind === world.leader && <span className="squad-tag"> leads</span>}
       </span>
-      <span className="squad-hp" aria-label={`${m.hp} of ${UNIT_KINDS[m.kind].hp} hit points`}>
-        <span className="squad-hp-fill" style={{ width: `${(100 * m.hp) / UNIT_KINDS[m.kind].hp}%` }} />
+      <span className="squad-hp" aria-label={`${m.hp} of ${m.maxHp} hit points`}>
+        <span className="squad-hp-fill" style={{ width: `${(100 * m.hp) / m.maxHp}%` }} />
       </span>
       <span className="squad-hpn">
-        {m.hp}/{UNIT_KINDS[m.kind].hp}
+        {m.hp}/{m.maxHp}
       </span>
     </li>
   ));
@@ -235,14 +216,13 @@ export function OverworldScreen({ isDesktop, switcher }: { isDesktop: boolean; s
       {hint}
     </p>
   );
-  const sight = UNIT_KINDS[world.leader].sight + OVERWORLD.sightBonus;
   const walking = queue.length > 0;
   const mapActions = (
     <div className="fight-actions">
       <button type="button" className="act" disabled={!walking} onClick={() => setQueue([])}>
         <span className="act-name">Stop</span>
       </button>
-      <button type="button" className="act" disabled={!onCamp || walking} onClick={() => setPhase('camp')}>
+      <button type="button" className="act" disabled={!onCamp || walking} onClick={() => onHome(returnToCamp(world), 'The squad is back at camp. Everyone rests and heals.')}>
         <span className="act-name">Camp</span>
       </button>
       <button type="button" className="act" onClick={() => boardRef.current?.focus(world.at)}>
@@ -253,39 +233,6 @@ export function OverworldScreen({ isDesktop, switcher }: { isDesktop: boolean; s
 
   const cards = (
     <>
-      {phase === 'camp' && (
-        <div className="fight-end camp-card" role="dialog" aria-label="Camp">
-          <h2>Camp</h2>
-          <p className="setup-lead">A placeholder until the real camp arrives. Everyone rests and heals here. The test squad below stands in for heroes you will recruit.</p>
-          {squadList}
-          <h3>Test squad</h3>
-          <div className="setup-presets">
-            {HERO_KINDS.map((k) => (
-              <button key={k} type="button" className={squadKinds.includes(k) ? 'is-on' : ''} aria-pressed={squadKinds.includes(k)} onClick={() => toggleHero(k)}>
-                {UNIT_KINDS[k].name}
-              </button>
-            ))}
-          </div>
-          {world.squad.length > 1 && (
-            <>
-              <h3>Leader</h3>
-              <div className="setup-presets">
-                {world.squad.map((m) => (
-                  <button key={m.kind} type="button" className={m.kind === world.leader ? 'is-on' : ''} aria-pressed={m.kind === world.leader} onClick={() => setWorld(withSquad(world, squadKinds, m.kind))}>
-                    {UNIT_KINDS[m.kind].name}
-                  </button>
-                ))}
-              </div>
-              <p className="setup-lead">The leader sees {sight} hexes through the fog. A Hunter leader also shows tracks of beasts just past the fog.</p>
-            </>
-          )}
-          <div className="setup-go">
-            <button type="button" className="act-go" onClick={leaveCamp}>
-              Leave camp
-            </button>
-          </div>
-        </div>
-      )}
       {phase === 'hill' && (
         <div className="fight-end" role="dialog" aria-label="The Mossback hill">
           <h2>The Mossback hill</h2>
@@ -320,17 +267,6 @@ export function OverworldScreen({ isDesktop, switcher }: { isDesktop: boolean; s
           <div className="setup-go">
             <button type="button" className="act-go" onClick={() => setPhase('map')}>
               Walk back out
-            </button>
-          </div>
-        </div>
-      )}
-      {phase === 'over' && (
-        <div className="fight-end" role="dialog" aria-label="Game over">
-          <h2>Game over</h2>
-          <p>Every hero is down for good. Nobody waits at camp.</p>
-          <div className="setup-go">
-            <button type="button" className="act-go" onClick={startOver}>
-              Start again
             </button>
           </div>
         </div>

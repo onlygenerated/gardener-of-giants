@@ -232,8 +232,7 @@ function resolveMoves(s: FightState, movers: Map<string, Action>, out: MoveEvent
 export function hitDamage(s: FightState, source: Unit, unit: Unit, base: number, ranged: boolean): { damage: number; cover: boolean } {
   const cover = ranged && !!terrainAt(s.board, unit.hex)?.cover && hexDistance(source.hex, unit.hex) > 1;
   let damage = cover ? Math.ceil(base * FIGHT.coverFactor) : base;
-  const armor = UNIT_KINDS[unit.kind].armor ?? 0;
-  if (armor) damage = Math.max(1, damage - armor);
+  if (unit.armor) damage = Math.max(1, damage - unit.armor);
   const swarm = UNIT_KINDS[source.kind].swarm ?? 0;
   if (swarm && s.units.some((v) => v.alive && v !== source && v.kind === source.kind && hexDistance(v.hex, unit.hex) === 1)) damage += swarm;
   if (unit.marked && source.side === 'hero') damage += ACTIONS.mark.bonus ?? 0;

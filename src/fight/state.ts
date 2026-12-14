@@ -41,6 +41,20 @@ export interface Unit {
   exposed?: boolean;
   /** What is left of its limited actions this fight, such as the Brewer's bombs and salves. */
   stock: Partial<Record<ActionId, number>>;
+  /** The actions it can use. A hero's weapon from camp swaps its shots; otherwise its kind's list. */
+  kit: ActionId[];
+  /** Taken off every hit to a least of 1: its kind's armor, or the armor a hero wears from camp. */
+  armor: number;
+}
+
+/** What camp hands a hero for one fight (milestone 6). Anything left out is the kind's own value. */
+export interface HeroGear {
+  kit?: ActionId[];
+  armor?: number;
+  /** Added to the kind's hit points, negative for heavy armor. */
+  hpBonus?: number;
+  /** The Brewer's flasks: replaces the kind's per-fight stock. */
+  stock?: Partial<Record<ActionId, number>>;
 }
 
 /** `retreated`: a hero left by the board edge and the squad pulled out. The fight is over and the survivors go home. */
@@ -61,7 +75,7 @@ export interface FightState {
 
 export function makeUnit(id: string, kind: KindId, at: Hex, name?: string): Unit {
   const k = UNIT_KINDS[kind];
-  return { id, kind, side: k.side, name: name ?? k.name, hex: { ...at }, hp: k.hp, maxHp: k.hp, alive: true, plan: [], pending: null, marked: false, stock: { ...k.stock } };
+  return { id, kind, side: k.side, name: name ?? k.name, hex: { ...at }, hp: k.hp, maxHp: k.hp, alive: true, plan: [], pending: null, marked: false, stock: { ...k.stock }, kit: [...k.actions], armor: k.armor ?? 0 };
 }
 
 export function unitById(s: FightState, id: string | null | undefined): Unit | undefined {
@@ -99,6 +113,7 @@ export function cloneFight(s: FightState): FightState {
       hex: { ...u.hex },
       plan: u.plan.map((a) => ({ ...a, by: a.by && { ...a.by }, at: a.at && { ...a.at } })),
       stock: { ...u.stock },
+      kit: [...u.kit],
       pending: u.pending && { ...u.pending, hexes: u.pending.hexes.map((h) => ({ ...h })) },
     })),
     explored: [...s.explored],

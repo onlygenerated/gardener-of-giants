@@ -1,6 +1,6 @@
 import { cellAt } from '../board/board';
 import { TERRAIN } from '../board/terrain';
-import type { FightState } from '../fight/state';
+import type { FightState, HeroGear } from '../fight/state';
 import { UNIT_KINDS, type KindId } from '../fight/rules';
 import { newArena } from '../fight/testFight';
 import { hexDistance, hexEquals, hexKey, hexesInRange, neighbors, type Hex } from '../hex/hex';
@@ -13,6 +13,21 @@ import { OVERWORLD, WORLD, type Encounter, type Poi, type World } from './map';
 export interface Member {
   kind: KindId;
   hp: number;
+  /** Full health, which armor from camp can raise or lower. */
+  maxHp: number;
+  /** What camp gave this hero: weapon shots, armor and, for the Brewer, the flasks left. The kind's own kit when missing. */
+  gear?: HeroGear;
+}
+
+/** A hero going out, with what camp handed over. */
+export interface Hero {
+  kind: KindId;
+  gear?: HeroGear;
+}
+
+function member(h: Hero): Member {
+  const maxHp = Math.max(1, UNIT_KINDS[h.kind].hp + (h.gear?.hpBonus ?? 0));
+  return { kind: h.kind, hp: maxHp, maxHp, gear: h.gear };
 }
 
 export interface OverworldState {
@@ -43,14 +58,19 @@ function reveal(s: OverworldState, world: World): OverworldState {
 
 /** A fresh squad of these heroes at full health, standing at camp. The first one leads unless another is named. */
 export function newOverworld(kinds: KindId[] = ['hunter'], leader: KindId = kinds[0], world: World = WORLD): OverworldState {
-  const squad = kinds.map((kind) => ({ kind, hp: UNIT_KINDS[kind].hp }));
+  const squad = kinds.map((kind) => member({ kind }));
   return reveal({ leader: kinds.includes(leader) ? leader : kinds[0], squad, at: world.camp, trail: [world.camp], explored: [], defeated: [] }, world);
 }
 
 /** The same world and beasts, with a new squad of full-health heroes at camp. Fog and beaten beasts are kept. */
 export function withSquad(s: OverworldState, kinds: KindId[], leader: KindId, world: World = WORLD): OverworldState {
-  const squad = kinds.map((kind) => ({ kind, hp: UNIT_KINDS[kind].hp }));
-  return reveal({ ...s, squad, leader: kinds.includes(leader) ? leader : kinds[0], at: world.camp, trail: [world.camp] }, world);
+  return withHeroes(s, kinds.map((kind) => ({ kind })), leader, world);
+}
+
+/** Like withSquad, for heroes that carry gear from camp. */
+export function withHeroes(s: OverworldState, heroes: Hero[], leader: KindId, world: World = WORLD): OverworldState {
+  const kinds = heroes.map((h) => h.kind);
+  return reveal({ ...s, squad: heroes.map(member), leader: kinds.includes(leader) ? leader : kinds[0], at: world.camp, trail: [world.camp] }, world);
 }
 
 export function isExplored(s: OverworldState, h: Hex): boolean {
@@ -122,7 +142,7 @@ export function squadTokens(s: OverworldState): Token[] {
 
 /** Camp: the squad is back, everyone heals fully. */
 export function returnToCamp(s: OverworldState, world: World = WORLD): OverworldState {
-  return reveal({ ...s, squad: s.squad.map((m) => ({ ...m, hp: UNIT_KINDS[m.kind].hp })), at: world.camp, trail: [world.camp] }, world);
+  return reveal({ ...s, squad: s.squad.map((m) => ({ ...m, hp: m.maxHp })), at: world.camp, trail: [world.camp] }, world);
 }
 
 /** The Mossback cannot be entered until the Brewer has joined the squad. */
@@ -140,7 +160,8 @@ export function trackHexes(s: OverworldState, world: World = WORLD): Hex[] {
 /** The fight a beast starts: the squad as it stands, wounds and all, against the beast on an open field. */
 export function startEncounter(s: OverworldState, enc: Encounter, seed: number): FightState {
   const heroHp = Object.fromEntries(s.squad.map((m) => [m.kind, m.hp]));
-  return newArena({ heroes: s.squad.map((m) => m.kind), foes: enc.foes, heroHp, foeHp: enc.foeHp }, seed);
+  const gear = Object.fromEntries(s.squad.flatMap((m) => (m.gear ? [[m.kind, m.gear]] : [])));
+  return newArena({ heroes: s.squad.map((m) => m.kind), foes: enc.foes, heroHp, foeHp: enc.foeHp, gear }, seed);
 }
 
 /**
@@ -154,7 +175,8 @@ export function startEncounter(s: OverworldState, enc: Encounter, seed: number):
 export function applyFight(s: OverworldState, enc: Encounter, fight: FightState, world: World = WORLD): { state: OverworldState; outcome: FightOutcome } {
   const squad = s.squad.flatMap((m) => {
     const u = fight.units.find((x) => x.id === m.kind);
-    return u && u.alive ? [{ kind: m.kind, hp: u.hp }] : [];
+    // What is left of the Brewer's flasks goes with the hero to the next fight.
+    return u && u.alive ? [{ ...m, hp: u.hp, gear: m.gear?.stock ? { ...m.gear, stock: { ...u.stock } } : m.gear }] : [];
   });
   const leader = squad.some((m) => m.kind === s.leader) ? s.leader : (squad[0]?.kind ?? s.leader);
   const base: OverworldState = { ...s, squad, leader };

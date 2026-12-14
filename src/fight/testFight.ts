@@ -3,7 +3,7 @@ import { hexKey, hexesInRange, type Hex } from '../hex/hex';
 import { planFoes } from './ai';
 import { ARENA, FOE_KINDS, HERO_KINDS, UNIT_KINDS, type KindId } from './rules';
 import { updateExplored } from './sight';
-import { boardFrom, makeUnit, type FightState, type Unit } from './state';
+import { boardFrom, makeUnit, type FightState, type HeroGear, type Unit } from './state';
 
 // The test arena (milestone 3): an open hexagon of meadow, 37 hexes at radius 3, no rocks and no fog. Pick any
 // heroes and any of the six creatures, then fight. Heroes start along the south edge, creatures five hexes off along the north.
@@ -20,6 +20,8 @@ export interface ArenaConfig {
   heroHp?: Partial<Record<KindId, number>>;
   /** Hit points a creature starts with, kept for beasts that are weaker than their kind (a young boar). Its kind's full health when missing. */
   foeHp?: Partial<Record<KindId, number>>;
+  /** What camp gave each hero for this fight: weapon, armor and flasks. The kind's own kit when missing. */
+  gear?: Partial<Record<KindId, HeroGear>>;
 }
 
 /**
@@ -76,6 +78,13 @@ export function newArena(config: ArenaConfig, seed: number = 1): FightState {
   const units: Unit[] = roster.map((r) => makeUnit(r.id, r.kind, UNIT_KINDS[r.kind].side === 'hero' ? heroSlots[h++] : FOE_SLOTS[f++ % FOE_SLOTS.length], r.name));
   for (const u of units) {
     if (u.side === 'hero') {
+      const gear = config.gear?.[u.kind];
+      if (gear) {
+        if (gear.kit) u.kit = [...gear.kit];
+        if (gear.armor !== undefined) u.armor = gear.armor;
+        if (gear.hpBonus) u.hp = u.maxHp = Math.max(1, u.maxHp + gear.hpBonus);
+        if (gear.stock) u.stock = { ...gear.stock };
+      }
       const hp = config.heroHp?.[u.kind];
       if (hp !== undefined) u.hp = Math.max(1, Math.min(u.maxHp, hp));
     } else {

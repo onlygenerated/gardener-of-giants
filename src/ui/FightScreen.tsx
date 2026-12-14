@@ -475,7 +475,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     />
   );
 
-  const kitButtons = (activeHero ? UNIT_KINDS[activeHero.kind].actions : []).filter((t) => ACTIONS[t].effect !== 'move').map((type) => {
+  const kitButtons = (activeHero ? activeHero.kit : []).filter((t) => ACTIONS[t].effect !== 'move').map((type) => {
     const def = ACTIONS[type];
     const why = activeHero ? whyNot(fight, activeHero, type, def.effect === 'shot' || def.effect === 'mark' ? targetId : null) : 'Pick a hero';
     const armed = tool === type;
