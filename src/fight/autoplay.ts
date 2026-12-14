@@ -1,35 +1,84 @@
-import { hexDistance, hexKey } from '../hex/hex';
+import { isEdge } from '../board/board';
+import { hexDistance, hexKey, type Hex } from '../hex/hex';
 import { isMarked } from './ai';
 import { distanceField } from './paths';
-import { addAction, allLegalMoves, bombHexes, clearPlan, healTargets, pickTarget, posAfter, stockLeft, visibleFoes, whyNot } from './plan';
-import { ACTIONS, type ActionId } from './rules';
-import { foesOf, living, nearest, unitById, type FightState, type Unit } from './state';
+import { addAction, allLegalMoves, bombHexes, clearPlan, healTargets, pickTarget, posAfter, stockLeft, visibleFoes, whyNot, type MoveOption } from './plan';
+import { ACTIONS, AUTO, type ActionId } from './rules';
+import { foesOf, living, nearest, terrainAt, unitById, type FightState, type Unit } from './state';
 
-// A plain planner for the heroes, so tests can play a whole fight without a person. Each hero steps off marked
+// The plan the heroes make for themselves in an automatic fight (milestone 9). Each hero steps off marked
 // hexes, then uses its kit the obvious way: the Brewer salves a hurt ally and bombs the thickest knot of foes,
 // the Hunter marks the strongest foe in reach, and everyone shoots, the marked foe first, with the biggest hit
-// that fits. With nothing in reach a hero walks toward the nearest foe. Milestone 9's automatic fights grow from here.
+// that fits. With nothing in reach a hero walks toward the nearest foe.
+//
+// The stance changes how heroes carry themselves:
+// - aggressive: walk up to the foes, salve only when an ally is well hurt;
+// - careful: keep some space, stepping back from foes that get close and never walking up to one, and salve sooner.
+// On top of the stance the player can pull one hero back (it keeps clear of the fight and only heals) or call a
+// retreat (every hero heads for the board edge and the first to reach it pulls the squad out).
+
+export type Stance = 'aggressive' | 'careful';
+
+export interface AutoOptions {
+  stance?: Stance;
+  /** Hero ids the player pulled back: they keep clear of the foes and only heal. */
+  heldBack?: string[];
+  /** Everyone heads for the board edge and retreats from it. */
+  retreat?: boolean;
+}
+
+export const STANCES: { id: Stance; name: string; note: string }[] = [
+  { id: 'aggressive', name: 'Aggressive', note: 'Close in on the foes and use the whole kit.' },
+  { id: 'careful', name: 'Careful', note: 'Keep some space from the foes, step back when they close in, and heal sooner.' },
+];
 
 function markedByAnyone(s: FightState): string | undefined {
   for (const u of living(s, 'hero')) for (const a of u.plan) if (ACTIONS[a.type].effect === 'mark') return a.target;
   return undefined;
 }
 
-function planHero(s: FightState, u: Unit): void {
-  const kit = u.kit;
-  const has = (t: ActionId) => kit.includes(t) && stockLeft(u, t) > 0;
+function foeDistance(s: FightState, u: Unit, h: Hex): number {
+  const foes = foesOf(s, u);
+  return foes.length ? Math.min(...foes.map((f) => hexDistance(h, f.hex))) : Infinity;
+}
 
-  if (isMarked(s, u.hex)) {
-    const safe = allLegalMoves(s, u).find((m) => m.type === 'step' && !isMarked(s, m.to));
-    if (safe) addAction(s, u, { type: 'step', by: safe.by });
-  }
+/** A hex a hero would rather not end on: marked for a strike, or ground that hurts. */
+function bad(s: FightState, h: Hex): boolean {
+  return isMarked(s, h) || (terrainAt(s.board, h)?.hurts ?? 0) > 0;
+}
 
-  if (has('salve')) {
-    const hurt = healTargets(s, u, 'salve')
-      .filter((v) => v.maxHp - v.hp >= 4)
-      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
-    if (hurt) addAction(s, u, { type: 'salve', target: hurt.id });
-  }
+function addMove(s: FightState, u: Unit, m: MoveOption): boolean {
+  return addAction(s, u, { type: m.type, by: m.by });
+}
+
+/** Steps off a hex marked for a strike, if there is a safe hex to step to. */
+function dodge(s: FightState, u: Unit): void {
+  if (!isMarked(s, u.hex)) return;
+  const safe = allLegalMoves(s, u).find((m) => m.type === 'step' && !isMarked(s, m.to));
+  if (safe) addMove(s, u, safe);
+}
+
+function salveIfHurt(s: FightState, u: Unit, missing: number): void {
+  if (!u.kit.includes('salve') || stockLeft(u, 'salve') <= 0) return;
+  const hurt = healTargets(s, u, 'salve')
+    .filter((v) => v.maxHp - v.hp >= missing)
+    .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+  if (hurt) addAction(s, u, { type: 'salve', target: hurt.id });
+}
+
+/** The move that puts the most hexes between this hero and the foes, if any is better than staying. Keeps off bad ground. */
+function stepAway(s: FightState, u: Unit): boolean {
+  const here = foeDistance(s, u, posAfter(u));
+  const best = allLegalMoves(s, u)
+    .filter((m) => !bad(s, m.to))
+    .map((m) => ({ m, d: foeDistance(s, u, m.to) }))
+    .filter((o) => o.d > here)
+    .sort((a, b) => b.d - a.d || ACTIONS[a.m.type].cost - ACTIONS[b.m.type].cost)[0];
+  return !!best && addMove(s, u, best.m);
+}
+
+function planStrikes(s: FightState, u: Unit): void {
+  const has = (t: ActionId) => u.kit.includes(t) && stockLeft(u, t) > 0;
 
   if (has('mark') && !markedByAnyone(s)) {
     const strongest = visibleFoes(s, u)
@@ -39,15 +88,17 @@ function planHero(s: FightState, u: Unit): void {
   }
 
   if (has('bomb')) {
-    let best: { at: { q: number; r: number }; hits: number } | null = null;
+    let best: { at: Hex; hits: number } | null = null;
     for (const h of bombHexes(s, u, 'bomb')) {
       const hits = foesOf(s, u).filter((f) => hexDistance(f.hex, h) <= 1).length;
       if (hits && (!best || hits > best.hits)) best = { at: h, hits };
     }
     if (best) addAction(s, u, { type: 'bomb', at: best.at });
   }
+}
 
-  const shots = kit.filter((t) => ACTIONS[t].effect === 'shot').sort((a, b) => (ACTIONS[b].damage ?? 0) - (ACTIONS[a].damage ?? 0));
+function planShots(s: FightState, u: Unit, stance: Stance): void {
+  const shots = u.kit.filter((t) => ACTIONS[t].effect === 'shot').sort((a, b) => (ACTIONS[b].damage ?? 0) - (ACTIONS[a].damage ?? 0));
   for (let guard = 0; guard < 6; guard++) {
     const focus = markedByAnyone(s);
     let fired = false;
@@ -66,14 +117,88 @@ function planHero(s: FightState, u: Unit): void {
     const field = distanceField(s, goal.hex);
     const here = field.get(hexKey(posAfter(u))) ?? 99;
     const step = allLegalMoves(s, u)
-      .filter((m) => m.type === 'step' && !isMarked(s, m.to))
+      .filter((m) => m.type === 'step' && !isMarked(s, m.to) && (stance === 'aggressive' || (!bad(s, m.to) && foeDistance(s, u, m.to) > AUTO.carefulSpace)))
       .sort((a, b) => (field.get(hexKey(a.to)) ?? 99) - (field.get(hexKey(b.to)) ?? 99))[0];
     if (!step || (field.get(hexKey(step.to)) ?? 99) >= here || hexDistance(step.to, goal.hex) < 1) break;
-    if (!addAction(s, u, { type: 'step', by: step.by })) break;
+    if (!addMove(s, u, step)) break;
   }
 }
 
-export function autoPlanHeroes(s: FightState): void {
+function planFighter(s: FightState, u: Unit, stance: Stance): void {
+  dodge(s, u);
+  salveIfHurt(s, u, AUTO.salveMissing[stance]);
+  if (stance === 'careful') {
+    // Foes close in: give ground first, then shoot from where the hero ends up.
+    for (let n = 0; n < 2 && foeDistance(s, u, posAfter(u)) <= AUTO.carefulSpace; n++) if (!stepAway(s, u)) break;
+  }
+  planStrikes(s, u);
+  planShots(s, u, stance);
+}
+
+/** A hero pulled back keeps clear of the foes and only heals. */
+function planHeldBack(s: FightState, u: Unit): void {
+  dodge(s, u);
+  salveIfHurt(s, u, 1);
+  for (let n = 0; n < 2; n++) if (!stepAway(s, u)) break;
+}
+
+/** Heads for the nearest hex on the board's edge, then retreats from it. */
+function planRetreat(s: FightState, u: Unit): void {
+  dodge(s, u);
+  const rim = s.board.cells.map((c) => c.hex).filter((h) => isEdge(s.board, h));
+  const toRim = (h: Hex) => Math.min(...rim.map((r) => hexDistance(h, r)));
+  for (let guard = 0; guard < 6; guard++) {
+    if (!whyNot(s, u, 'retreat')) {
+      addAction(s, u, { type: 'retreat' });
+      return;
+    }
+    const here = toRim(posAfter(u));
+    const next = allLegalMoves(s, u)
+      .filter((m) => !isMarked(s, m.to))
+      .map((m) => ({ m, d: toRim(m.to) }))
+      .filter((o) => o.d < here)
+      .sort((a, b) => a.d - b.d || ACTIONS[a.m.type].cost - ACTIONS[b.m.type].cost)[0];
+    if (!next || !addMove(s, u, next.m)) return;
+  }
+}
+
+/** Plans every living hero's lane for the round. Clears whatever was planned before. */
+export function autoPlanHeroes(s: FightState, opts: AutoOptions = {}): void {
+  const stance = opts.stance ?? 'aggressive';
+  const held = opts.heldBack ?? [];
   for (const u of living(s, 'hero')) clearPlan(s, u);
-  for (const u of living(s, 'hero')) planHero(s, unitById(s, u.id)!);
+  for (const hero of living(s, 'hero')) {
+    const u = unitById(s, hero.id)!;
+    if (opts.retreat) planRetreat(s, u);
+    else if (held.includes(u.id)) planHeldBack(s, u);
+    else planFighter(s, u, stance);
+  }
+}
+
+/** Something the player should see before the next round of an automatic fight: a hero in trouble, or one who fell. */
+export interface Warning {
+  hero: string;
+  name: string;
+  kind: 'hurt' | 'down';
+  hp: number;
+  maxHp: number;
+}
+
+/**
+ * The first hero the player has not been warned about yet who is badly hurt or down, or null. A hero is
+ * warned about once, as hurt and again as down if it falls anyway. `warned` holds `hurt:id` and `down:id`.
+ */
+export function healthWarning(s: FightState, warned: string[]): Warning | null {
+  for (const u of s.units) {
+    if (u.side !== 'hero') continue;
+    if (!u.alive && !warned.includes(`down:${u.id}`)) return { hero: u.id, name: u.name, kind: 'down', hp: 0, maxHp: u.maxHp };
+    if (u.alive && u.hp / u.maxHp <= AUTO.warnShare && !warned.includes(`hurt:${u.id}`) && !warned.includes(`down:${u.id}`)) {
+      return { hero: u.id, name: u.name, kind: 'hurt', hp: u.hp, maxHp: u.maxHp };
+    }
+  }
+  return null;
+}
+
+export function warningKey(w: Warning): string {
+  return `${w.kind}:${w.hero}`;
 }

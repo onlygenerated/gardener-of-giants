@@ -11,6 +11,7 @@ import {
   corpseTokens,
   corpseTracks,
   fightId,
+  fightIsAuto,
   fightWaits,
   holderOf,
   isSeen,
@@ -195,7 +196,7 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
     const find = finds.find((f) => hexEquals(f.hex, h));
     if (find) return `${itemLine(find.id)}. ${itemDef(find.id).note}`;
     if (ch?.at && hexEquals(ch.at, h)) {
-      if (ch.fight && waiting.has(ch.id)) return `${ch.fight.foes.map((f) => UNIT_KINDS[f].name).join(' and ')} waits here.`;
+      if (ch.fight && waiting.has(ch.id)) return `${ch.fight.foes.map((f) => UNIT_KINDS[f].name).join(' and ')} waits here.${ch.fight.auto ? ' The squad will handle it on its own.' : ''}`;
       if (ch.type === 'entry') return 'The belly mouth: the way out.';
       if (ch.type === 'bloom') return corpse.done.includes(ch.id) ? 'The bloom, closed now.' : 'A strange bloom. Step on it to decide whether to touch it.';
       if (ch.card) return corpse.done.includes(ch.id) ? `${ch.card.title}, seen.` : `${ch.card.title}. Step on it to look.`;
@@ -264,7 +265,8 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
         session={{
           fight: fightOn.state,
           seed: fightOn.seed,
-          intro: `${fightOn.chamber.fight!.intro} ${firstStrikeLine(world.leader)}Retreat pulls the squad back one chamber.`,
+          auto: fightIsAuto(fightOn.chamber),
+          intro: `${fightOn.chamber.fight!.intro} ${firstStrikeLine(world.leader)}${fightIsAuto(fightOn.chamber) ? 'The squad plays this one itself: switch stance, step in or take over any time. ' : ''}Retreat pulls the squad back one chamber.`,
           onDone: finishFight,
           doneLabels: { retreated: 'Pull back', draw: 'Pull back' },
           onProgress: (state) => {

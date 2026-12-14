@@ -335,6 +335,11 @@ export function chamberOfFight(id: string, map: Corpse = MOSSBACK_MAP): Chamber 
   return id.startsWith('mossback:') ? chamberById(id.slice('mossback:'.length), map) : undefined;
 }
 
+/** True when this chamber's fight runs on its own and the player only watches, steps in or takes over. */
+export function fightIsAuto(ch: Chamber | undefined): boolean {
+  return !!ch?.fight?.auto;
+}
+
 /** The fight a chamber starts: the squad as it stands, wounds and all, with its leader striking first. */
 export function startChamberFight(world: OverworldState, ch: Chamber, seed: number): FightState {
   const f = ch.fight!;

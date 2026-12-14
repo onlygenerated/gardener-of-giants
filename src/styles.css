@@ -1223,3 +1223,19 @@ span.item-chip.is-empty {
   font-size: 16px;
   line-height: 1.45;
 }
+
+/* Automatic fights (milestone 9). */
+.auto-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.topbar-auto {
+  font: 700 12px var(--f-ui);
+  padding: 2px 8px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 999px;
+  background: var(--c-amberSoft);
+  white-space: nowrap;
+}

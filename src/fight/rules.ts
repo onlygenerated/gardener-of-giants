@@ -266,6 +266,20 @@ export const FIGHT = {
   replayTickMs: 55,
 };
 
+/** Automatic fights (milestone 9). */
+export const AUTO = {
+  /** A health warning shows when a hero is at or below this share of its hit points. */
+  warnShare: 0.4,
+  /** A salve is worth a round once an ally is missing this many hit points. Careful heroes heal sooner. */
+  salveMissing: { aggressive: 4, careful: 3 },
+  /** A careful hero steps back when a foe is this close or closer, and does not walk up to a foe closer than this. */
+  carefulSpace: 2,
+  /** How long the planned round stays on the board before Go is pressed for the player, in ms. */
+  planMs: 1200,
+  /** How long a finished replay stays before the next round is planned, in ms. */
+  restMs: 700,
+};
+
 /** The open test arena: a hexagon this many hexes from the middle to the edge (radius 3 is 37 hexes). */
 export const ARENA = {
   radius: 3,

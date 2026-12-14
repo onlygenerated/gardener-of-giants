@@ -135,6 +135,12 @@ export interface ChamberFight {
   board: ArenaBoard;
   /** Where each creature starts on the fight board, in lane order, when not the usual slots. */
   foeAt?: Hex[];
+  /**
+   * Runs on its own (milestone 9): the squad plays it by a stance and the player watches, steps in or takes over.
+   * Small, easy skirmishes only. The first Thicket, the lynx and the boss are manual, and so is any fight that
+   * introduces a new environment or mechanic.
+   */
+  auto?: boolean;
   /** One line shown as the fight opens. */
   intro: string;
   /** What the squad takes from the fight when it wins: item ids. */
@@ -187,7 +193,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     type: 'thicket',
     line: 'The ground starts to climb. A rotten log lies across the roots, and something waddles inside it.',
     feature: [3, 20],
-    fight: { foes: ['puffcap', 'glowBeetle'], board: 'open', intro: 'Puffcaps and a swarm of glow beetles spill out of the log.', loot: ['d-spores'] },
+    fight: { foes: ['puffcap', 'glowBeetle'], board: 'open', auto: true, intro: 'Puffcaps and a swarm of glow beetles spill out of the log.', loot: ['d-spores'] },
   },
   {
     id: 'e',

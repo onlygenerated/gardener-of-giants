@@ -4,10 +4,11 @@ import { cellAt, withTerrain } from '../board/board';
 import { hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { intentOf, revealedPlan } from '../fight/ai';
 import { outcomeLine } from '../fight/describe';
+import { autoPlanHeroes, healthWarning, STANCES, warningKey, type Stance, type Warning } from '../fight/autoplay';
 import { addAction, allLegalMoves, bombHexes, cutHexes, healTargets, planPath, posAfter, removeAction, schedule, stockLeft, timeLeft, undo, whyNot } from '../fight/plan';
 import { endTickOf, nextStepTick, playbackAt, prevStepTick } from '../fight/playback';
 import { resolveRound, type Frame } from '../fight/resolve';
-import { ACTIONS, FIGHT, UNIT_KINDS, type ActionId } from '../fight/rules';
+import { ACTIONS, AUTO, FIGHT, UNIT_KINDS, type ActionId } from '../fight/rules';
 import { allHexes, isConcealed, lineOfSight, squadVision, visionOf } from '../fight/sight';
 import { cloneFight, living, terrainAt, unitAt, unitById, type FightState } from '../fight/state';
 import { DEFAULT_ARENA, newArena, type ArenaConfig } from '../fight/testFight';
@@ -61,6 +62,11 @@ export interface FightSession {
   onDone(final: FightState): void;
   /** Called the moment a round is worked out, before its replay plays, so a death can be saved at once. */
   onProgress?(state: FightState): void;
+  /**
+   * Runs on its own (milestone 9): the squad plans every round by a stance and the round plays when planned. The
+   * player can change the stance, pull a hero back, retreat, step in for a round or take over for good.
+   */
+  auto?: boolean;
   /** What the button that leaves a finished fight says, where it differs: a retreat inside a corpse pulls back a chamber. */
   doneLabels?: Partial<Record<FightState['phase'], string>>;
 }
@@ -79,6 +85,19 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
   const [log, setLog] = useState<LogLine[]>([]);
   const [replay, setReplay] = useState<Replay | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
+  // Automatic fights (milestone 9).
+  const [auto, setAuto] = useState(!!session?.auto);
+  /** The test arena's own choice, so Fight again starts the same way. */
+  const [arenaAuto, setArenaAuto] = useState(false);
+  const [stance, setStance] = useState<Stance>('aggressive');
+  const [heldBack, setHeldBack] = useState<string[]>([]);
+  const [retreating, setRetreating] = useState(false);
+  /** The player stepped in: the next round waits for them, then automatic play carries on. */
+  const [steppingIn, setSteppingIn] = useState(false);
+  const [warned, setWarned] = useState<string[]>([]);
+  const [warning, setWarning] = useState<Warning | null>(null);
+  /** Which round, stance and orders the plan on the board was made for. */
+  const [plannedKey, setPlannedKey] = useState('');
   const nextLogId = useRef(1);
   const boardRef = useRef<HexBoardHandle>(null);
   const hexSize = isDesktop ? boardTheme.hexSizeDesktop : boardTheme.hexSizePhone;
@@ -89,6 +108,8 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
   }, []);
 
   const planning = fight.phase === 'plan' && !replay && !setupOpen;
+  /** While an automatic fight plays itself, the player does not edit the plan. */
+  const autoLocked = auto && !steppingIn;
   const active = planning ? unitById(fight, activeId) : undefined;
   const activeHero = active?.alive && active.side === 'hero' ? active : undefined;
 
@@ -235,17 +256,18 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
   };
 
   const undoLast = () => {
-    if (!activeHero) return;
+    if (!activeHero || autoLocked) return;
     edit((s) => undo(s, unitById(s, activeHero.id)!));
   };
 
   const removeFrom = (i: number) => {
-    if (!activeHero) return;
+    if (!activeHero || autoLocked) return;
     edit((s) => removeAction(s, unitById(s, activeHero.id)!, i));
   };
 
   const onTap = (h: Hex) => {
     if (!planning) return;
+    if (autoLocked) return onLongPress(h);
     const there = unitAt(fight, h);
     if (tool && activeHero) {
       const def = ACTIONS[tool];
@@ -308,6 +330,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     addLog([`Round ${fight.round}.`]);
     setHint('');
     setTool(null);
+    setSteppingIn(false);
     setReplay({ frames: result.frames, next: result.state, tick: -1, endTick: endTickOf(result.frames, ended), playing: true });
   };
 
@@ -388,8 +411,17 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
   };
 
   // ---- starting fights ----
-  const start = (cfg: ArenaConfig, nextSeed: number) => {
+  const start = (cfg: ArenaConfig, nextSeed: number, autoOn: boolean = arenaAuto) => {
     const s = newArena(cfg, nextSeed);
+    setArenaAuto(autoOn);
+    setAuto(autoOn);
+    setStance('aggressive');
+    setHeldBack([]);
+    setRetreating(false);
+    setSteppingIn(false);
+    setWarned([]);
+    setWarning(null);
+    setPlannedKey('');
     setConfig(cfg);
     setSeed(nextSeed);
     setFight(s);
@@ -413,6 +445,51 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seed, hexSize]);
+
+  // ---- automatic fights: plan each round for the heroes, show it a moment, then play it ----
+  const planKey = `${fight.round}|${stance}|${heldBack.join(',')}|${retreating}`;
+  useEffect(() => {
+    if (!auto || !planning || warning) return;
+    // Stepped in: the round is planned once for the player to edit, then left alone.
+    if (steppingIn && plannedKey.startsWith(`${fight.round}|`)) return;
+    if (plannedKey === planKey) return;
+    if (!steppingIn) {
+      const w = healthWarning(fight, warned);
+      if (w) {
+        setWarning(w);
+        return;
+      }
+    }
+    const next = cloneFight(fight);
+    autoPlanHeroes(next, { stance, heldBack, retreat: retreating });
+    setFight(next);
+    setPlannedKey(planKey);
+    setHint(
+      steppingIn
+        ? `You stepped in. Edit the plan, use a flask, then press Go. Automatic play carries on after.`
+        : retreating
+          ? 'Retreating: heading for the edge of the board.'
+          : `Round ${fight.round} planned, ${stance}${heldBack.length ? `, ${heldBack.length} held back` : ''}. Playing in a moment.`,
+    );
+  }, [auto, planning, warning, steppingIn, plannedKey, planKey, fight, warned, stance, heldBack, retreating]);
+
+  const goRef = useRef(go);
+  goRef.current = go;
+  const finishRef = useRef(continueOn);
+  finishRef.current = continueOn;
+  useEffect(() => {
+    if (!auto || !planning || steppingIn || warning || plannedKey !== planKey) return;
+    const id = window.setTimeout(() => goRef.current(), AUTO.planMs);
+    return () => window.clearTimeout(id);
+  }, [auto, planning, steppingIn, warning, plannedKey, planKey]);
+
+  // When a round has played out, rest a moment and carry on to the next.
+  const replayDone = !!replay && !replay.playing && replay.tick >= replay.endTick;
+  useEffect(() => {
+    if (!auto || !replayDone) return;
+    const id = window.setTimeout(() => finishRef.current(), AUTO.restMs);
+    return () => window.clearTimeout(id);
+  }, [auto, replayDone]);
 
   // ---- keys: Enter ends the turn, Escape drops the tool, the target or the last action, number keys pick heroes ----
   const keys = { go, undoLast, selectHero, continueOn, togglePlay, stepForward, stepBack, replayAgain, tool, targetId, heroes: fight.units.filter((u) => u.side === 'hero').map((u) => u.id) };
@@ -496,7 +573,92 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
   });
 
   const atEnd = !!replay && replay.tick >= replay.endTick;
-  const controls = replay ? (
+
+  // ---- the controls of an automatic fight: a stance, orders for single heroes, and a way to step in ----
+  const pullBack = (id: string) => setHeldBack((cur) => (cur.includes(id) ? cur.filter((h) => h !== id) : [...cur, id]));
+  /** Stepping in holds the plan on the board for the player to edit; handing back lets the timer play it. */
+  const stepIn = (on: boolean) => {
+    setSteppingIn(on);
+    if (planning && plannedKey === planKey) setHint(on ? 'You stepped in. Edit the plan, use a flask, then press Go. Automatic play carries on after.' : 'Handed back. Playing in a moment.');
+  };
+  const takeOver = () => {
+    setAuto(false);
+    setSteppingIn(false);
+    setWarning(null);
+    setHint('You have the fight. Plan the round yourself.');
+  };
+  const autoBar = auto ? (
+    <div className="auto-bar">
+      <div className="fight-actions">
+        {STANCES.map((st) => (
+          <button key={st.id} type="button" className={`act${stance === st.id ? ' is-armed' : ''}`} aria-pressed={stance === st.id} title={st.note} onClick={() => setStance(st.id)}>
+            <span className="act-name">{st.name}</span>
+            <span className="act-sub">{stance === st.id ? 'stance' : 'switch'}</span>
+          </button>
+        ))}
+        <button type="button" className={`act${retreating ? ' is-armed' : ''}`} aria-pressed={retreating} title="Everyone heads for the edge of the board and the first there pulls the squad out." onClick={() => setRetreating((r) => !r)}>
+          <span className="act-name">Retreat</span>
+          <span className="act-sub">{retreating ? 'heading out' : 'to the edge'}</span>
+        </button>
+      </div>
+      <div className="fight-actions">
+        {living(fight, 'hero').map((u) => (
+          <button key={u.id} type="button" className={`act${heldBack.includes(u.id) ? ' is-armed' : ''}`} aria-pressed={heldBack.includes(u.id)} title={`Keeps the ${u.name} clear of the foes. It only heals.`} onClick={() => pullBack(u.id)}>
+            <span className="act-name">{u.name}</span>
+            <span className="act-sub">{heldBack.includes(u.id) ? 'pulled back' : 'pull back'}</span>
+          </button>
+        ))}
+        <button type="button" className={`act${steppingIn ? ' is-armed' : ''}`} aria-pressed={steppingIn} title="Plan the next round by hand, flasks included, then carry on automatically." onClick={() => stepIn(!steppingIn)}>
+          <span className="act-name">Step in</span>
+          <span className="act-sub">{steppingIn ? 'next round' : 'one round'}</span>
+        </button>
+        <button type="button" className="act" title="Plan every round yourself from now on." onClick={takeOver}>
+          <span className="act-name">Manual</span>
+          <span className="act-sub">take over</span>
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  /** Answers the health warning: the warned hero is not warned about again, and the player carries on, pulls the hero back or takes over. */
+  const answerWarning = (how: 'watch' | 'pullBack' | 'takeOver') => {
+    if (!warning) return;
+    // One answer covers everyone who is in trouble right now, so two hurt heroes do not mean two cards in a row.
+    setWarned((cur) => {
+      const all = [...cur, warningKey(warning)];
+      for (let w = healthWarning(fight, all); w; w = healthWarning(fight, all)) all.push(warningKey(w));
+      return all;
+    });
+    setWarning(null);
+    if (how === 'pullBack') setHeldBack((cur) => (cur.includes(warning.hero) ? cur : [...cur, warning.hero]));
+    if (how === 'takeOver') takeOver();
+  };
+
+  const controls = replay && auto ? (
+    <>
+      <div className="fight-actions">
+        <button type="button" className="act" onClick={togglePlay}>
+          <span className="act-name">{replay.playing ? 'Pause' : 'Play'}</span>
+        </button>
+        <button type="button" className="act" onClick={replayAgain}>
+          <span className="act-name">Replay</span>
+        </button>
+        <button type="button" className="act act-go" onClick={continueOn}>
+          <span className="act-name">{replay.next.phase === 'plan' ? 'Next' : 'Finish'}</span>
+        </button>
+      </div>
+      {autoBar}
+    </>
+  ) : planning && autoLocked ? (
+    <>
+      <div className="fight-actions">
+        <button type="button" className="act act-go" onClick={go}>
+          <span className="act-name">Play now</span>
+        </button>
+      </div>
+      {autoBar}
+    </>
+  ) : replay ? (
     <div className="fight-actions">
       <button type="button" className="act" onClick={togglePlay}>
         <span className="act-name">{replay.playing ? 'Pause' : 'Play'}</span>
@@ -520,6 +682,12 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
       <button type="button" className="act" disabled={!activeHero?.plan.length} onClick={undoLast}>
         <span className="act-name">Undo</span>
       </button>
+      {(session?.auto || arenaAuto) && (!auto || steppingIn) && (
+        <button type="button" className="act" title="Let the squad plan the rounds again." onClick={() => (auto ? stepIn(false) : setAuto(true))}>
+          <span className="act-name">Auto</span>
+          <span className="act-sub">hand back</span>
+        </button>
+      )}
       <button type="button" className="act act-go" disabled={setupOpen} onClick={go}>
         <span className="act-name">Go</span>
       </button>
@@ -569,6 +737,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
       <header className="topbar">
         <h1>Gardener of Giants</h1>
         {switcher}
+        {auto && <span className="topbar-auto">Auto</span>}
         <span className="topbar-round">Round {fight.round}</span>
       </header>
       <main className="stage">
@@ -600,8 +769,31 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
             )}
           </div>
         )}
+        {auto && warning && planning && (
+          <div className="fight-end" role="dialog" aria-label="Health warning">
+            <h2>{warning.kind === 'down' ? `${warning.name} fell` : `${warning.name} is hurt`}</h2>
+            <p>
+              {warning.kind === 'down'
+                ? `The ${warning.name} is down for good. The fight goes on with whoever is left.`
+                : `The ${warning.name} has ${warning.hp} of ${warning.maxHp} hit points left. Keep watching, pull the ${warning.name} back, or take over?`}
+            </p>
+            <div className="setup-go">
+              <button type="button" onClick={() => answerWarning('watch')}>
+                Keep watching
+              </button>
+              {warning.kind === 'hurt' && living(fight, 'hero').length > 1 && (
+                <button type="button" onClick={() => answerWarning('pullBack')}>
+                  Pull back
+                </button>
+              )}
+              <button type="button" className="act-go" onClick={() => answerWarning('takeOver')}>
+                Take over
+              </button>
+            </div>
+          </div>
+        )}
         {setupOpen && (
-          <ArenaSetup config={config} canCancel={fight.phase === 'plan' || !!replay} onStart={(cfg) => start(cfg, seed + 1)} onCancel={() => setSetupOpen(false)} />
+          <ArenaSetup config={config} canCancel={fight.phase === 'plan' || !!replay} onStart={(cfg, autoOn) => start(cfg, seed + 1, autoOn)} onCancel={() => setSetupOpen(false)} />
         )}
       </main>
       {isDesktop ? (
