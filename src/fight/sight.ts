@@ -19,20 +19,20 @@ export function angleBetween(a: Hex, b: Hex): number {
   return Math.atan2(pb.y - pa.y, pb.x - pa.x);
 }
 
-function blocksSightAt(board: Board, p: Point, from: Hex): boolean {
+function blocksSightAt(board: Board, p: Point, from: Hex, ignore?: Hex): boolean {
   const h = pixelToHex(p, 1);
-  if (hexEquals(h, from)) return false;
+  if (hexEquals(h, from) || (ignore && hexEquals(h, ignore))) return false;
   const t = terrainAt(board, h);
   return !t || t.blocksSight;
 }
 
 /** How far a line from the center of `from` along `angle` runs before terrain blocks it (Infinity if never within `maxT`). */
-export function blockDistance(board: Board, from: Hex, angle: number, maxT: number, offset: Point = { x: 0, y: 0 }): number {
+export function blockDistance(board: Board, from: Hex, angle: number, maxT: number, offset: Point = { x: 0, y: 0 }, ignore?: Hex): number {
   const o = center(from);
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
   for (let t = STEP; t <= maxT; t += STEP) {
-    if (blocksSightAt(board, { x: o.x + offset.x + dx * t, y: o.y + offset.y + dy * t }, from)) return t;
+    if (blocksSightAt(board, { x: o.x + offset.x + dx * t, y: o.y + offset.y + dy * t }, from, ignore)) return t;
   }
   return Infinity;
 }
@@ -100,6 +100,24 @@ export function visionOf(board: Board, viewers: { hex: Hex; kind: Unit['kind'] }
   return out;
 }
 
+/**
+ * True when a creature that hides stands where only a hero next to it can see it: on terrain that hides, with
+ * no hero on a neighboring hex, and not yet given away by striking this round. Creatures that do not hide are never concealed.
+ */
+export function isConcealed(board: Board, kind: Unit['kind'], at: Hex, exposed: boolean, heroHexes: Hex[]): boolean {
+  if (!UNIT_KINDS[kind].hides || exposed) return false;
+  if (!terrainAt(board, at)?.hides) return false;
+  return !heroHexes.some((h) => hexDistance(h, at) <= 1);
+}
+
+/** The squad can see this foe now: its hex is in sight and it is not hiding. Heroes are always seen. */
+export function unitSpotted(s: FightState, u: Unit, vision: Set<string> = squadVision(s)): boolean {
+  if (u.side === 'hero') return true;
+  if (!vision.has(hexKey(u.hex))) return false;
+  const heroes = s.units.filter((v) => v.alive && v.side === 'hero').map((v) => v.hex);
+  return !isConcealed(s.board, u.kind, u.hex, !!u.exposed, heroes);
+}
+
 /** Adds what the heroes see now to what they have seen before. */
 export function updateExplored(s: FightState): void {
   const seen = new Set(s.explored);
@@ -131,9 +149,11 @@ export function castShot(s: FightState, shooter: Unit, angle: number, range: num
     const vx = c.x - o.x;
     const vy = c.y - o.y;
     const t = vx * dx + vy * dy;
-    if (t <= 0 || t >= wall) continue;
+    if (t <= 0) continue;
     if (Math.abs(vx * dy - vy * dx) > FIGHT.unitRadius) continue;
     if (hexDistance(shooter.hex, u.hex) > range) continue;
+    // A unit standing in vines is not hidden from a shot by its own hex, the same way a boulder can be seen.
+    if (t >= wall && t >= blockDistance(s.board, shooter.hex, angle, maxT, { x: 0, y: 0 }, u.hex)) continue;
     if (!hit || t < hit.t) hit = { unit: u, t };
   }
   return { hit, length: hit ? hit.t : Math.min(wall, maxT) };

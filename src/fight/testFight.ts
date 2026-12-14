@@ -1,4 +1,5 @@
-import { hexesInRange, type Hex } from '../hex/hex';
+import type { TerrainId } from '../board/terrain';
+import { hexKey, hexesInRange, type Hex } from '../hex/hex';
 import { planFoes } from './ai';
 import { ARENA, FOE_KINDS, HERO_KINDS, UNIT_KINDS, type KindId } from './rules';
 import { updateExplored } from './sight';
@@ -7,10 +8,26 @@ import { boardFrom, makeUnit, type FightState, type Unit } from './state';
 // The test arena (milestone 3): an open hexagon of meadow, 37 hexes at radius 3, no rocks and no fog. Pick any
 // heroes and any of the six creatures, then fight. Heroes start along the south edge, creatures five hexes off along the north.
 
+/** The two test fields: open meadow (milestone 3), and a field laid out with roots, spore patches and vines (milestone 4). */
+export type ArenaBoard = 'open' | 'living';
+
 export interface ArenaConfig {
   heroes: KindId[];
   foes: KindId[];
+  /** Open meadow when missing. */
+  board?: ArenaBoard;
 }
+
+/**
+ * The living-terrain field, same 37 hexes. Heroes start on the south edge and foes in the north, as on the open field.
+ * Roots slow the left way up, a spore patch fills the middle, and a vine thicket hides the second creature slot on the right:
+ * put a vine snake there and it starts out of sight.
+ */
+export const LIVING_FIELD: Record<string, TerrainId> = Object.fromEntries([
+  ...([[-3, 1], [-2, 1], [-1, 1], [-1, 0]] as const).map((h) => [hexKey({ q: h[0], r: h[1] }), 'roots' as const]),
+  ...([[0, 0], [1, 0], [0, -1]] as const).map((h) => [hexKey({ q: h[0], r: h[1] }), 'spores' as const]),
+  ...([[2, -2], [3, -2], [2, -1], [1, -1]] as const).map((h) => [hexKey({ q: h[0], r: h[1] }), 'vines' as const]),
+]);
 
 /** The first playtest the PRD names: the Hunter and the Brewer against a moss-backed boar and a hollow deer. */
 export const DEFAULT_ARENA: ArenaConfig = { heroes: ['hunter', 'brewer'], foes: ['boar', 'deer'] };
@@ -54,7 +71,7 @@ export function newArena(config: ArenaConfig, seed: number = 1): FightState {
   let f = 0;
   const units: Unit[] = roster.map((r) => makeUnit(r.id, r.kind, UNIT_KINDS[r.kind].side === 'hero' ? heroSlots[h++] : FOE_SLOTS[f++ % FOE_SLOTS.length], r.name));
   const s: FightState = {
-    board: boardFrom(hexesInRange({ q: 0, r: 0 }, ARENA.radius), {}),
+    board: boardFrom(hexesInRange({ q: 0, r: 0 }, ARENA.radius), config.board === 'living' ? LIVING_FIELD : {}),
     units,
     round: 1,
     phase: 'plan',
@@ -66,6 +83,9 @@ export function newArena(config: ArenaConfig, seed: number = 1): FightState {
   planFoes(s);
   return s;
 }
+
+/** The living-terrain playtest: the Hunter and the Brewer against a moss-backed boar and a vine snake hiding in the vines. */
+export const LIVING_ARENA: ArenaConfig = { heroes: ['hunter', 'brewer'], foes: ['boar', 'vineSnake'], board: 'living' };
 
 export function newTestFight(seed: number = 1): FightState {
   return newArena(DEFAULT_ARENA, seed);

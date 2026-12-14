@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TERRAIN } from '../board/terrain';
-import { cellAt } from '../board/board';
+import { cellAt, withTerrain } from '../board/board';
 import { hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { intentOf, revealedPlan } from '../fight/ai';
 import { outcomeLine } from '../fight/describe';
-import { addAction, allLegalMoves, bombHexes, healTargets, planPath, posAfter, removeAction, schedule, stockLeft, timeLeft, undo, whyNot } from '../fight/plan';
+import { addAction, allLegalMoves, bombHexes, cutHexes, healTargets, planPath, posAfter, removeAction, schedule, stockLeft, timeLeft, undo, whyNot } from '../fight/plan';
 import { endTickOf, nextStepTick, playbackAt, prevStepTick } from '../fight/playback';
 import { resolveRound, type Frame } from '../fight/resolve';
 import { ACTIONS, FIGHT, UNIT_KINDS, type ActionId } from '../fight/rules';
-import { allHexes, lineOfSight, squadVision, visionOf } from '../fight/sight';
-import { cloneFight, living, unitAt, unitById, type FightState } from '../fight/state';
+import { allHexes, isConcealed, lineOfSight, squadVision, visionOf } from '../fight/sight';
+import { cloneFight, living, terrainAt, unitAt, unitById, type FightState } from '../fight/state';
 import { DEFAULT_ARENA, newArena, type ArenaConfig } from '../fight/testFight';
 import { board as boardTheme, fight as fightTheme } from '../theme';
 import { ArenaSetup } from './ArenaSetup';
-import { FightOverlay, type AimView, type BlastView, type PickView, type PlanView, type UnitView } from './FightOverlay';
+import { FightOverlay, type AimView, type BlastView, type HazardView, type PickView, type PlanView, type UnitView } from './FightOverlay';
 import { HexBoard, type HexBoardHandle } from './HexBoard';
 import { Lanes, type LaneRow } from './Lanes';
 
@@ -39,6 +39,8 @@ function shortReason(why: string): string {
   if (why.startsWith('Out of range')) return 'Out of range';
   if (why === 'No foe in sight') return 'None in sight';
   if (why === 'Nobody in reach') return 'Nobody near';
+  if (why === 'Not at the edge') return 'Not at edge';
+  if (why === 'No vines in reach') return 'No vines';
   return why;
 }
 const LOG_LIMIT = 60;
@@ -75,18 +77,30 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
   // ---- what to draw ----
   const view = useMemo(() => (replay ? playbackAt(fight, replay.frames, replay.tick, fightTheme.shotLingerTicks) : null), [fight, replay]);
 
+  // The ground as the replay stands: vines cut so far are cut, so sight and hiding follow them.
+  const cutKey = (view?.cuts ?? []).map(hexKey).join('|');
+  const boardNow = useMemo(() => (view?.cuts ?? []).reduce((b, h) => withTerrain(b, h, 'cutVines'), fight.board), [fight.board, cutKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const vision = useMemo(() => {
-    if (fight.fog === false) return allHexes(fight.board);
+    if (fight.fog === false) return allHexes(boardNow);
     if (!view) return squadVision(fight);
     const viewers = fight.units.filter((u) => u.side === 'hero' && view.units[u.id]?.alive).map((u) => ({ hex: view.units[u.id].hex, kind: u.kind }));
-    return visionOf(fight.board, viewers);
-  }, [fight, view]);
+    return visionOf(boardNow, viewers);
+  }, [fight, view, boardNow]);
   const explored = useMemo(() => new Set([...fight.explored, ...vision]), [fight.explored, vision]);
 
-  const units: UnitView[] = fight.units.map((u) => {
+  const unitsBase: UnitView[] = fight.units.map((u) => {
     const r = view?.units[u.id];
     return { id: u.id, kind: u.kind, side: u.side, name: u.name, maxHp: u.maxHp, hex: r ? r.hex : u.hex, hp: r ? r.hp : u.hp, alive: r ? r.alive : u.alive, marked: !!view?.marked.includes(u.id) };
   });
+  // A creature hiding in vines is unseen unless a hero stands next to it or it has struck.
+  const heroHexes = unitsBase.filter((u) => u.side === 'hero' && u.alive).map((u) => u.hex);
+  const exposed = new Set(view ? view.exposed : fight.units.filter((u) => u.exposed).map((u) => u.id));
+  const units: UnitView[] = unitsBase.map((u) => ({ ...u, hidden: u.side === 'foe' && u.alive && isConcealed(boardNow, u.kind, u.hex, exposed.has(u.id), heroHexes) }));
+  const seenFoe = (id: string): boolean => {
+    const v = units.find((u) => u.id === id);
+    return !!v && v.alive && !v.hidden && vision.has(hexKey(v.hex));
+  };
 
   const marks = (view ? Object.values(view.windups) : living(fight, 'foe').flatMap((u) => (u.pending ? [{ hexes: u.pending.hexes, damage: u.pending.damage }] : [])))
     .map((m) => ({ ...m, hexes: m.hexes.filter((h) => vision.has(hexKey(h))) }))
@@ -113,6 +127,14 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
       })
     : (view?.links ?? []).map((l) => ({ key: l.key, from: l.from, to: l.to, clear: true, kind: l.kind }));
 
+  const hazards: HazardView[] = planning
+    ? living(fight, 'hero').flatMap((u) => {
+        const damage = terrainAt(fight.board, posAfter(u))?.hurts ?? 0;
+        return damage ? [{ hex: posAfter(u), damage }] : [];
+      })
+    : [];
+  const cutting = activeHero ? activeHero.plan.flatMap((a) => (ACTIONS[a.type].effect === 'cut' && a.at ? [a.at] : [])) : [];
+
   const blasts: BlastView[] = activeHero
     ? activeHero.plan.flatMap((a, i) => {
         if (ACTIONS[a.type].effect !== 'lob' || !a.at) return [];
@@ -125,20 +147,22 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
     activeHero && tool
       ? ACTIONS[tool].effect === 'lob'
         ? bombHexes(fight, activeHero, tool).map((hex) => ({ hex, kind: 'bomb' as const }))
-        : healTargets(fight, activeHero, tool).map((u) => ({ hex: u.hex, kind: 'heal' as const }))
+        : ACTIONS[tool].effect === 'cut'
+          ? cutHexes(fight, activeHero, tool).map((hex) => ({ hex, kind: 'cut' as const }))
+          : healTargets(fight, activeHero, tool).map((u) => ({ hex: u.hex, kind: 'heal' as const }))
       : [];
 
   // ---- lanes ----
   const laneRows: LaneRow[] = fight.units.map((u) => {
     const v = units.find((x) => x.id === u.id)!;
-    const seen = u.side === 'hero' || !v.alive || vision.has(hexKey(v.hex));
+    const seen = u.side === 'hero' || !v.alive || seenFoe(u.id);
     // Before the replay a foe's lane shows what the squad can read: the attacks that start right away, and with a
     // living Hunter every later attack with its time. In the replay a foe's whole lane opens up while the squad sees it.
     const shown = u.side === 'hero' || (replay && seen) ? schedule(u.plan) : revealedPlan(fight, u);
     const blocks = shown.map((e) => ({ i: e.i, start: e.start, cost: e.cost, label: ACTIONS[e.action.type].short, effect: ACTIONS[e.action.type].effect }));
     let note = '';
     if (v.alive && u.side === 'hero' && planning) note = timeLeft(u) ? `Wait ${timeLeft(u)}` : '';
-    else if (v.alive && u.side === 'foe' && !seen) note = 'in the fog';
+    else if (v.alive && u.side === 'foe' && !seen) note = v.hidden && vision.has(hexKey(v.hex)) ? 'hiding' : 'in the fog';
     else if (v.alive && u.side === 'foe' && !replay) {
       const t = unitById(fight, intentOf(u));
       note = t ? `after the ${t.name}` : 'closing in';
@@ -182,7 +206,14 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
     const why = whyNot(fight, activeHero, type);
     if (why) return setHint(why);
     setTool(type);
-    setHint(ACTIONS[type].effect === 'lob' ? `Tap a lit hex to throw the ${ACTIONS[type].name}. It hits that hex and the six round it.` : `Tap a lit hero to use the ${ACTIONS[type].name} on. It restores ${ACTIONS[type].heal} HP before damage lands.`);
+    const effect = ACTIONS[type].effect;
+    setHint(
+      effect === 'lob'
+        ? `Tap a lit hex to throw the ${ACTIONS[type].name}. It hits that hex and the six round it.`
+        : effect === 'cut'
+          ? 'Tap a lit patch of vines next to you to cut. Cut vines stop blocking sight and shots, so shoot through them next round.'
+          : `Tap a lit hero to use the ${ACTIONS[type].name} on. It restores ${ACTIONS[type].heal} HP before damage lands.`,
+    );
   };
 
   const undoLast = () => {
@@ -200,7 +231,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
     const there = unitAt(fight, h);
     if (tool && activeHero) {
       const def = ACTIONS[tool];
-      if (def.effect === 'lob') {
+      if (def.effect === 'lob' || def.effect === 'cut') {
         const ok = edit((s) => addAction(s, unitById(s, activeHero.id)!, { type: tool, at: h }));
         if (ok) {
           setTool(null);
@@ -223,7 +254,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
       setHint(`${ACTIONS[move.type].name} planned.`);
       return;
     }
-    if (there && there.side === 'foe' && vision.has(hexKey(h))) {
+    if (there && there.side === 'foe' && seenFoe(there.id)) {
       const on = targetId === there.id ? null : there.id;
       setTargetId(on);
       setHint(on ? `Aiming at the ${there.name}. Add a shot or a Mark.` : 'Target cleared. Shots go at the nearest foe in sight.');
@@ -239,7 +270,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
 
   const onLongPress = (h: Hex) => {
     const there = units.find((u) => u.alive && hexEquals(u.hex, h));
-    if (there && (there.side === 'hero' || vision.has(hexKey(h)))) {
+    if (there && (there.side === 'hero' || seenFoe(there.id))) {
       setHint(`${there.name}, ${there.hp}/${there.maxHp}. ${UNIT_KINDS[there.kind].note}`);
       return;
     }
@@ -349,7 +380,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
     setReplay(null);
     setSetupOpen(false);
     setLog([]);
-    setHint('A new fight in the open field. Tap a lit hex to move, a foe to aim.');
+    setHint(cfg.board === 'living' ? 'A new fight on the living field. Roots slow you, spores hurt, vines hide. Tap a lit hex to move.' : 'A new fight in the open field. Tap a lit hex to move, a foe to aim.');
   };
   const restart = () => start(config, seed + 1);
 
@@ -420,6 +451,10 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
       aims={aims}
       blasts={blasts}
       picks={picks}
+      cutting={cutting}
+      cutDown={view?.cuts ?? []}
+      hazards={hazards}
+      rim={planning}
       shots={view?.shots ?? []}
       strikes={view?.strikes ?? []}
       floaters={view?.floaters ?? []}
@@ -432,7 +467,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
     const armed = tool === type;
     const left = activeHero ? stockLeft(activeHero, type) : Infinity;
     const sub = !planning ? '' : armed ? 'tap target' : why ? shortReason(why) : Number.isFinite(left) ? `${left} left, ${def.cost}` : `${def.cost} ticks`;
-    const onClick = () => (def.effect === 'lob' || def.effect === 'heal' ? armTool(type) : addShot(type));
+    const onClick = () => (def.effect === 'lob' || def.effect === 'heal' || def.effect === 'cut' ? armTool(type) : addShot(type));
     return (
       <button key={type} type="button" className={`act${armed ? ' is-armed' : ''}`} disabled={!planning || (!!why && !armed)} aria-pressed={armed} onClick={onClick} title={def.note}>
         <span className="act-name">{def.short}</span>
@@ -520,7 +555,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
         )}
         {ended && (
           <div className="fight-end" role="dialog" aria-label="Fight over">
-            <h2>{fight.phase === 'won' ? 'Won' : fight.phase === 'lost' ? 'Lost' : 'Called off'}</h2>
+            <h2>{fight.phase === 'won' ? 'Won' : fight.phase === 'lost' ? 'Lost' : fight.phase === 'retreated' ? 'Retreated' : 'Called off'}</h2>
             <p>{outcomeLine(fight)}</p>
             <div className="setup-go">
               <button type="button" onClick={() => setSetupOpen(true)}>
@@ -560,7 +595,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
             )}
           </section>
           <p className="keys muted">
-            Click a lit hex to move, a foe to aim. Bomb and Salve wait for a click on the board. Enter plays the round, Escape drops the tool, the target or the last action, 1 to 3 pick heroes. In the replay: Space pauses,
+            Click a lit hex to move, a foe to aim. Bomb, Salve and Cut wait for a click on the board. Retreat works from the dotted rim of the board. Enter plays the round, Escape drops the tool, the target or the last action, 1 to 3 pick heroes. In the replay: Space pauses,
             . and , step, R plays again, Enter goes on. Right click for details.
           </p>
         </aside>

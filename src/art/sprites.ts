@@ -25,6 +25,17 @@ export const sprites = {
   stone: { d: 'M-0.5 0.3 Q-0.55 -0.3 0 -0.4 Q0.55 -0.35 0.5 0.3 Z M0 -0.4 L0.08 -0.1 L-0.05 0.1' },
   // Two ripple lines.
   pool: { d: 'M-0.5 -0.1 Q-0.25 -0.3 0 -0.1 T0.5 -0.1 M-0.5 0.2 Q-0.25 0 0 0.2 T0.5 0.2' },
+  // Roots: three knotted roots twisting across the hex.
+  roots: { d: 'M-0.6 0.35 Q-0.2 0.05 -0.35 -0.3 Q-0.45 -0.5 -0.2 -0.6 M-0.1 0.5 Q0.05 0.1 0.3 0.15 Q0.55 0.2 0.6 -0.1 M0.1 -0.55 Q0.15 -0.2 0.35 -0.3' },
+  // Spores: a few puffs of drifting dots.
+  spores: {
+    d: 'M-0.4 0.2 m-0.08 0 a0.08 0.08 0 1 0 0.16 0 a0.08 0.08 0 1 0 -0.16 0 M-0.05 0.4 m-0.07 0 a0.07 0.07 0 1 0 0.14 0 a0.07 0.07 0 1 0 -0.14 0 M0.35 0.25 m-0.09 0 a0.09 0.09 0 1 0 0.18 0 a0.09 0.09 0 1 0 -0.18 0 M-0.2 -0.2 m-0.1 0 a0.1 0.1 0 1 0 0.2 0 a0.1 0.1 0 1 0 -0.2 0 M0.2 -0.1 m-0.07 0 a0.07 0.07 0 1 0 0.14 0 a0.07 0.07 0 1 0 -0.14 0 M0.05 -0.5 m-0.08 0 a0.08 0.08 0 1 0 0.16 0 a0.08 0.08 0 1 0 -0.16 0',
+    fill: true,
+  },
+  // Vines: strands hanging from the top edge with a leaf each.
+  vines: { d: 'M-0.45 -0.65 Q-0.3 -0.2 -0.45 0.3 Q-0.5 0.55 -0.3 0.62 M-0.05 -0.7 Q0.1 -0.25 -0.05 0.2 Q-0.1 0.5 0.1 0.6 M0.4 -0.65 Q0.25 -0.2 0.4 0.3 Q0.45 0.5 0.28 0.62 M-0.45 0.05 L-0.68 -0.05 M0.4 0.05 L0.62 -0.08' },
+  // Cut vines: short stubs and a fallen strand.
+  cutVines: { d: 'M-0.45 -0.65 L-0.45 -0.4 M-0.05 -0.7 L-0.05 -0.45 M0.4 -0.65 L0.4 -0.4 M-0.5 0.4 Q-0.1 0.2 0.2 0.45 Q0.4 0.55 0.55 0.35' },
   // Units. Each has its own silhouette so it reads at phone size without color.
   // Hunter: a drawn bow with an arrow.
   hunter: { d: 'M-0.3 -0.6 Q0.45 0 -0.3 0.6 M-0.3 -0.6 L-0.3 0.6 M-0.6 0 L0.55 0 M0.35 -0.15 L0.55 0 L0.35 0.15' },

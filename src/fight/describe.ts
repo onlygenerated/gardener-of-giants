@@ -21,6 +21,7 @@ export function frameLines(frame: Frame, s: FightState): string[] {
     if (!h.ok) out.push(`${The(h.by)}'s Salve finds nobody in reach.`);
     else if (h.amount > 0) out.push(`${The(h.by)}'s Salve restores ${h.amount} to the ${name(h.target)}.`);
   }
+  for (const c of frame.cuts) out.push(c.ok ? `${The(c.by)} Cuts down the vines.` : `${The(c.by)}'s Cut finds no vines in reach.`);
   for (const sh of frame.shots) {
     const act = ACTIONS[sh.type].name;
     if (sh.hit) out.push(`${The(sh.by)}'s ${act} hits the ${name(sh.hit)} for ${sh.damage}${sh.cover ? ', halved by cover' : ''}.`);
@@ -35,13 +36,16 @@ export function frameLines(frame: Frame, s: FightState): string[] {
     if (st.hits.length) out.push(`${The(st.by)}'s ${act} hits ${st.hits.map((h) => `the ${name(h.id)} for ${h.damage}`).join(' and ')}.`);
     else out.push(`${The(st.by)}'s ${act} hits nothing.`);
   }
+  for (const sp of frame.spores) out.push(`${The(sp.id)} breathes in the spores for ${sp.damage}.`);
   for (const id of frame.fell) out.push(`The ${name(id)} falls.`);
+  for (const r of frame.retreats) out.push(r.ok ? `${The(r.by)} reaches the edge. Retreat! The squad pulls out.` : `${The(r.by)}'s Retreat fails.`);
   return out;
 }
 
 export function outcomeLine(s: FightState): string {
   if (s.phase === 'won') return `Won in ${s.round} round${s.round === 1 ? '' : 's'}. Every creature is down.`;
   if (s.phase === 'lost') return `Lost in round ${s.round}. Every hero is down for good.`;
+  if (s.phase === 'retreated') return `Retreated in round ${s.round}. The squad pulls out and every hero still standing gets away.`;
   if (s.phase === 'draw') return `Called off after ${s.round} rounds. Both sides back away.`;
   return '';
 }

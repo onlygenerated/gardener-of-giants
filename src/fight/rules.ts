@@ -20,6 +20,8 @@ export type Side = 'hero' | 'foe';
  * - lob: a thrown bomb. It aims at a hex chosen when planning, and on its first tick, after moves, it hurts
  *   every foe on that hex or next to it.
  * - heal: on its first tick it restores hit points to one living hero within `range`, before any damage lands.
+ * - cut: on its first tick, after moves, it hacks down the vines on one hex next to the hero (milestone 4).
+ * - retreat: on its first tick, after damage, the hero pulls the whole squad out if it still stands on a board-edge hex.
  */
 export type ActionId =
   | 'step'
@@ -29,6 +31,8 @@ export type ActionId =
   | 'mark'
   | 'bomb'
   | 'salve'
+  | 'cut'
+  | 'retreat'
   | 'sling'
   | 'javelin'
   | 'gore'
@@ -45,7 +49,7 @@ export interface ActionDef {
   /** Fits a lane block. */
   short: string;
   cost: number;
-  effect: 'move' | 'shot' | 'windup' | 'strike' | 'mark' | 'lob' | 'heal';
+  effect: 'move' | 'shot' | 'windup' | 'strike' | 'mark' | 'lob' | 'heal' | 'cut' | 'retreat';
   reach?: number;
   damage?: number;
   /** In hexes. A shot cannot be planned at, or land on, a foe farther away. */
@@ -85,6 +89,20 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     note: 'Thrown at a hex you pick. Hurts every foe on it or next to it, and no ally.',
   },
   salve: { name: 'Salve', short: 'Salve', cost: 20, effect: 'heal', heal: 4, range: 2, note: 'Restores 4 HP to one living hero within 2 hexes, you included, before damage lands.' },
+  cut: {
+    name: 'Cut',
+    short: 'Cut',
+    cost: 20,
+    effect: 'cut',
+    note: 'Hacks down the vines on one hex next to you. Cut vines no longer block sight or shots, and nothing can hide in them.',
+  },
+  retreat: {
+    name: 'Retreat',
+    short: 'Retreat',
+    cost: 20,
+    effect: 'retreat',
+    note: 'Only from a hex on the edge of the board. If this hero is still standing when it starts, the whole squad pulls out and the fight ends.',
+  },
   sling: { name: 'Sling', short: 'Sling', cost: 20, effect: 'shot', damage: 2, range: 6 },
   javelin: { name: 'Javelin', short: 'Javelin', cost: 40, effect: 'shot', damage: 4, range: 7 },
   gore: { name: 'Gore', short: 'Gore', cost: 20, effect: 'shot', damage: 3, range: 1 },
@@ -118,6 +136,10 @@ export interface UnitKind {
   swarm?: number;
   /** Hits every hero on its hex or next to it when it dies. */
   onDeath?: ActionId;
+  /** Spore patches do not hurt it. */
+  sporeproof?: boolean;
+  /** Hides in undergrowth: while it stands on a hex that hides, only a hero next to it can see it, until it attacks. */
+  hides?: boolean;
   /** Per fight, in place of the camp supplies of a later milestone. */
   stock?: Partial<Record<ActionId, number>>;
 }
@@ -133,7 +155,7 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
     side: 'hero',
     hp: 12,
     sight: 4,
-    actions: ['step', 'dash', 'quick', 'aimed', 'mark'],
+    actions: ['step', 'dash', 'quick', 'aimed', 'mark', 'cut', 'retreat'],
     note: 'Knows beasts. Mark a foe so the squad hits it harder, and read every wind-up and attack time a round early.',
   },
   brewer: {
@@ -141,7 +163,7 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
     side: 'hero',
     hp: 12,
     sight: 4,
-    actions: ['step', 'dash', 'quick', 'bomb', 'salve'],
+    actions: ['step', 'dash', 'quick', 'bomb', 'salve', 'cut', 'retreat'],
     note: 'Two bombs and two salves a fight stand in for what the squad gathered.',
     stock: { bomb: 2, salve: 2 },
   },
@@ -150,7 +172,7 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
     side: 'hero',
     hp: 10,
     sight: 6,
-    actions: ['step', 'dash', 'sling', 'javelin'],
+    actions: ['step', 'dash', 'sling', 'javelin', 'cut', 'retreat'],
     note: 'The range role. Sees 6 hexes and picks foes off from far away with a sling or a javelin.',
   },
   boar: {
@@ -184,7 +206,8 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
     hp: 7,
     sight: 4,
     actions: ['step', 'lash'],
-    note: 'Stays a hex out of reach and lashes from there. Hiding in the undergrowth waits for the living terrain milestone.',
+    hides: true,
+    note: 'Stays a hex out of reach and lashes from there. It hides in vines, unseen until a hero stands next to it or it strikes.',
   },
   puffcap: {
     name: 'Puffcap',
@@ -193,6 +216,7 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
     sight: 3,
     actions: ['step', 'nip'],
     onDeath: 'sporeBurst',
+    sporeproof: true,
     note: 'A slow walking mushroom. When it dies it bursts and hurts every hero on its hex or next to it, so kill it from afar.',
   },
   glowBeetle: {
@@ -209,6 +233,14 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
 export function unitKind(id: KindId): UnitKind {
   return UNIT_KINDS[id];
 }
+
+/** Living terrain (milestone 4). Every number the roots, spores and vines use. */
+export const LIVING = {
+  /** Roots: each root hex a move enters adds this many ticks to the move's cost, for heroes and creatures alike. */
+  rootDrag: 10,
+  /** Spore patches: a unit standing in one as the round ends takes this much, heroes and creatures alike. */
+  sporeDamage: 2,
+};
 
 export const FIGHT = {
   /** Every unit's lane is this many ticks long. Unused time is Wait. */
@@ -250,6 +282,8 @@ export const AI = {
     standOff: 2,
     maxMoves: 2,
   },
+  /** How much a hiding creature likes lashing from vines: taken off a hex's score, so it will give up this much of a perfect stand-off. */
+  hideBonus: 4,
   puffcap: {
     /** Two steps a round makes it slow. */
     maxMoves: 2,

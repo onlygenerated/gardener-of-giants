@@ -1,3 +1,4 @@
+import { isEdge, withTerrain } from '../board/board';
 import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { planFoes } from './ai';
 import { schedule } from './plan';
@@ -65,6 +66,24 @@ export interface WindupEvent {
   hexes: Hex[];
 }
 
+export interface CutEvent {
+  by: string;
+  at: Hex;
+  /** False when the hero was not next to the vines any more (or they were already cut). */
+  ok: boolean;
+}
+
+export interface RetreatEvent {
+  by: string;
+  /** False when the hero was not on a board-edge hex when it started, or fell on that tick. */
+  ok: boolean;
+}
+
+export interface SporeEvent {
+  id: string;
+  damage: number;
+}
+
 export interface Frame {
   tick: number;
   moves: MoveEvent[];
@@ -73,6 +92,10 @@ export interface Frame {
   windups: WindupEvent[];
   marks: MarkEvent[];
   heals: HealEvent[];
+  cuts: CutEvent[];
+  retreats: RetreatEvent[];
+  /** Units that stood in a spore patch as the round ended. Only on the frame at the end of the round. */
+  spores: SporeEvent[];
   /** Units that fell on this tick. */
   fell: string[];
   /** Where everyone stands and how they are after this tick. */
@@ -228,6 +251,9 @@ export function resolveRound(s: FightState): RoundResult {
   const frames: Frame[] = [];
   const sched = new Map(next.units.map((u) => [u.id, schedule(u.plan)]));
   const aim = new Map<string, { angle: number; target: string }>();
+  /** Everyone who struck this round: a creature that hides is given away by it. */
+  const attacked = new Set<string>();
+  let retreated = false;
 
   for (let tick = 0; tick < FIGHT.roundTicks; tick++) {
     const starting = new Map<string, Action>();
@@ -237,7 +263,7 @@ export function resolveRound(s: FightState): RoundResult {
       if (e) starting.set(u.id, e.action);
     }
     if (!starting.size) continue;
-    const frame: Frame = { tick, moves: [], shots: [], strikes: [], windups: [], marks: [], heals: [], fell: [], after: {} };
+    const frame: Frame = { tick, moves: [], shots: [], strikes: [], windups: [], marks: [], heals: [], cuts: [], retreats: [], spores: [], fell: [], after: {} };
 
     // 0. Limited actions (the Brewer's bombs and salves) are used up as they start.
     for (const [id, a] of starting) {
@@ -281,6 +307,16 @@ export function resolveRound(s: FightState): RoundResult {
     // 2. Moves.
     const movers = new Map([...starting].filter(([, a]) => ACTIONS[a.type].effect === 'move'));
     if (movers.size) resolveMoves(next, movers, frame.moves);
+
+    // 2b. Cuts: a hero next to vines hacks them down, so shots landing on this tick already see through.
+    for (const [id, a] of starting) {
+      if (ACTIONS[a.type].effect !== 'cut' || !a.at) continue;
+      const u = unitById(next, id)!;
+      const into = terrainAt(next.board, a.at)?.cutInto;
+      const ok = !!into && hexDistance(u.hex, a.at) === 1;
+      if (ok) next.board = withTerrain(next.board, a.at, into!);
+      frame.cuts.push({ by: id, at: { ...a.at }, ok });
+    }
 
     // 3. Salves heal first, then shots, bombs and strikes land against where units stand now.
     for (const [id, who] of healLock) {
@@ -361,24 +397,61 @@ export function resolveRound(s: FightState): RoundResult {
       }
       frame.strikes.push(ev);
     }
+    // 5. Retreat: a hero still standing on a board-edge hex pulls the whole squad out, unless the fight ended on this tick.
+    let out = false;
+    for (const [id, a] of starting) {
+      if (ACTIONS[a.type].effect !== 'retreat') continue;
+      const u = unitById(next, id)!;
+      const ok = u.alive && isEdge(next.board, u.hex);
+      frame.retreats.push({ by: id, ok });
+      if (ok) out = true;
+    }
+    for (const e of frame.shots) attacked.add(e.by);
+    for (const e of frame.strikes) attacked.add(e.by);
     frame.after = snapshot(next);
     frames.push(frame);
     if (!living(next, 'hero').length || !living(next, 'foe').length) break;
+    if (out) {
+      retreated = true;
+      break;
+    }
   }
 
-  finishRound(next);
+  // The round is over. Anyone still standing in a spore patch breathes it in, friend and foe alike.
+  if (!retreated && living(next, 'hero').length && living(next, 'foe').length) {
+    const end: Frame = { tick: FIGHT.roundTicks, moves: [], shots: [], strikes: [], windups: [], marks: [], heals: [], cuts: [], retreats: [], spores: [], fell: [], after: {} };
+    for (const u of next.units) {
+      const damage = u.alive && !UNIT_KINDS[u.kind].sporeproof ? terrainAt(next.board, u.hex)?.hurts ?? 0 : 0;
+      if (!damage) continue;
+      u.hp = Math.max(0, u.hp - damage);
+      end.spores.push({ id: u.id, damage });
+      if (u.hp <= 0) {
+        u.alive = false;
+        u.pending = null;
+        end.fell.push(u.id);
+      }
+    }
+    if (end.spores.length) {
+      end.after = snapshot(next);
+      frames.push(end);
+    }
+  }
+
+  finishRound(next, attacked, retreated);
   return { frames, state: next };
 }
 
 /** Clears the plans, checks for the end, and lets the foes plan the next round. */
-function finishRound(s: FightState): void {
+function finishRound(s: FightState, attacked: Set<string>, retreated: boolean): void {
   for (const u of s.units) {
     u.plan = [];
     u.marked = false;
+    u.exposed = attacked.has(u.id);
   }
   updateExplored(s);
   if (!living(s, 'hero').length) s.phase = 'lost';
   else if (!living(s, 'foe').length) s.phase = 'won';
+  else if (retreated) s.phase = 'retreated';
   else if (s.round >= FIGHT.maxRounds) s.phase = 'draw';
   else {
     s.round += 1;

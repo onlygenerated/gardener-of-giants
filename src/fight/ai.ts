@@ -4,7 +4,7 @@ import { cost, ghostOf, moveOptions, posAfter, schedule, timeLeft } from './plan
 import { nextRand } from './rng';
 import { ACTIONS, AI, UNIT_KINDS, type ActionId } from './rules';
 import { lineOfSight } from './sight';
-import { foesOf, living, nearest, type Action, type FightState, type Unit } from './state';
+import { foesOf, living, nearest, terrainAt, type Action, type FightState, type Unit } from './state';
 
 // How the creatures plan a round. Each living foe plans in turn and avoids the hexes the ones
 // before it claimed. A wind-up from last round always opens the plan with its strike at tick 0.
@@ -27,19 +27,29 @@ function blockedFor(s: FightState, u: Unit): Hex[] {
 }
 
 /** The move (from the unit's kit, fitting in `left` ticks) that best lowers `score`, or null if none helps. */
-function bestMove(s: FightState, u: Unit, left: number, score: (h: Hex) => number): { type: ActionId; by: Hex; to: Hex } | null {
+function bestMove(s: FightState, u: Unit, left: number, score: (h: Hex) => number): { type: ActionId; by: Hex; to: Hex; drag: number } | null {
   const from = posAfter(u);
-  let best: { type: ActionId; by: Hex; to: Hex; sc: number; c: number } | null = null;
+  let best: { type: ActionId; by: Hex; to: Hex; drag: number; sc: number; c: number } | null = null;
   const here = score(from);
+  // Creatures keep out of spore patches they would have to stand in as the round ends, unless they are already in one.
+  const hurts = (h: Hex) => !UNIT_KINDS[u.kind].sporeproof && !!terrainAt(s.board, h)?.hurts;
+  const inSpores = hurts(from);
   for (const type of UNIT_KINDS[u.kind].actions) {
     if (ACTIONS[type].effect !== 'move' || cost(type) > left) continue;
     for (const m of moveOptions(s, type, from, blockedFor(s, u))) {
+      if (cost(type) + m.drag > left || (!inSpores && hurts(m.to))) continue;
       const sc = score(m.to);
       if (sc >= here) continue;
-      if (!best || sc < best.sc || (sc === best.sc && cost(type) < best.c)) best = { ...m, sc, c: cost(type) };
+      const c = cost(type) + m.drag;
+      if (!best || sc < best.sc || (sc === best.sc && c < best.c)) best = { ...m, sc, c };
     }
   }
-  return best && { type: best.type, by: best.by, to: best.to };
+  return best && { type: best.type, by: best.by, to: best.to, drag: best.drag };
+}
+
+/** A move for a foe's plan, carrying the drag of any roots it enters. */
+function moveAction(m: { type: ActionId; by: Hex; drag: number }): Action {
+  return m.drag ? { type: m.type, by: m.by, drag: m.drag } : { type: m.type, by: m.by };
 }
 
 /** Closes in on `target` with up to `maxMoves` moves, stopping next to it. */
@@ -49,7 +59,7 @@ function closeIn(s: FightState, u: Unit, target: Unit, maxMoves: number): void {
   for (let moves = 0; moves < maxMoves && hexDistance(posAfter(u), target.hex) > 1; moves++) {
     const m = bestMove(s, u, timeLeft(u), far);
     if (!m) break;
-    u.plan.push({ type: m.type, by: m.by });
+    u.plan.push(moveAction(m));
   }
 }
 
@@ -92,18 +102,22 @@ function planShooter(
     const d = Math.min(field.get(hexKey(h)) ?? 99, hexDistance(h, goal.hex) + 2);
     const line = lineOfSight(s.board, h, goal.hex) ? 0 : 3;
     const crowd = opts.avoidHeroes ? heroes.filter((v) => hexDistance(v.hex, h) <= 1).length * 8 : 0;
-    return Math.max(0, d - range) * 10 + Math.abs(d - opts.standOff) + line + crowd;
+    // A creature that hides prefers to lash from undergrowth, as long as it is still in range with a clear line.
+    const cover = hides && terrainAt(s.board, h)?.hides ? -AI.hideBonus : 0;
+    return Math.max(0, d - range) * 10 + Math.abs(d - opts.standOff) + line + crowd + cover;
   };
+  const hides = !!UNIT_KINDS[u.kind].hides;
   const settled = (from: Hex) => {
     const d = hexDistance(from, goal.hex);
     const crowd = opts.avoidHeroes && heroes.some((v) => hexDistance(v.hex, from) <= 1);
-    return d <= range && d >= Math.min(2, opts.standOff) && lineOfSight(s.board, from, goal.hex) && !crowd;
+    const hidden = !hides || !!terrainAt(s.board, from)?.hides;
+    return d <= range && d >= Math.min(2, opts.standOff) && lineOfSight(s.board, from, goal.hex) && !crowd && hidden;
   };
   for (let moves = 0; moves < opts.maxMoves; moves++) {
     if (settled(posAfter(u))) break;
     const m = bestMove(s, u, timeLeft(u), score);
     if (!m) break;
-    u.plan.push({ type: m.type, by: m.by });
+    u.plan.push(moveAction(m));
   }
   const from = posAfter(u);
   const inRange = heroes.filter((v) => hexDistance(from, v.hex) <= range && lineOfSight(s.board, from, v.hex));

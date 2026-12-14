@@ -17,6 +17,10 @@ export const colors = {
   bone: '#f3ecdc',
   stone: '#bdb3a0',
   water: '#9db7b4',
+  /** Living terrain washes: roots, spore patches and hanging vines. */
+  root: '#c9a878',
+  spore: '#d6d58f',
+  vine: '#5f8a55',
   fog: '#d9cfb9',
   fogDeep: '#bfb399',
   focus: '#b5642f',

@@ -52,6 +52,10 @@ export interface PlaybackView {
   strikes: StrikeFx[];
   floaters: FloaterFx[];
   links: LinkFx[];
+  /** Vines hacked down so far this round, so the board can draw them cut from the tick of the cut. */
+  cuts: Hex[];
+  /** Creatures that have struck by this tick, and so cannot hide from the squad. */
+  exposed: string[];
   /** Plain words for what happened on the latest tick group so far. */
   caption: string[];
   /** The tick of that group, or null before the first. */
@@ -89,6 +93,8 @@ export function playbackAt(fight: FightState, frames: Frame[], tick: number, lin
   const strikes: StrikeFx[] = [];
   const floaters: FloaterFx[] = [];
   const links: LinkFx[] = [];
+  const cuts: Hex[] = [];
+  const exposed = new Set<string>(fight.units.filter((u) => u.exposed).map((u) => u.id));
   let caption: string[] = [];
   let captionTick: number | null = null;
 
@@ -97,6 +103,9 @@ export function playbackAt(fight: FightState, frames: Frame[], tick: number, lin
     for (const [id, a] of Object.entries(f.after)) units[id] = a;
     for (const w of f.windups) windups[w.by] = { hexes: w.hexes, damage: ACTIONS[ACTIONS[w.type].strike!].damage ?? 0 };
     for (const m of f.marks) if (m.ok) marked.add(m.target);
+    for (const c of f.cuts) if (c.ok) cuts.push(c.at);
+    for (const sh of f.shots) exposed.add(sh.by);
+    for (const st of f.strikes) exposed.add(st.by);
     const recent = tick - f.tick < linger;
     for (const st of f.strikes) {
       delete windups[st.by];
@@ -113,9 +122,10 @@ export function playbackAt(fight: FightState, frames: Frame[], tick: number, lin
       for (const h of f.heals) if (h.ok) links.push({ key: `lh${f.tick}${h.by}`, tick: f.tick, from: f.after[h.by].hex, to: f.after[h.target].hex, kind: 'heal' });
       for (const h of f.heals) if (h.ok && h.amount > 0) floaters.push({ key: `fh${f.tick}${h.by}`, tick: f.tick, hex: f.after[h.target].hex, text: `+${h.amount}`, kind: 'heal' });
     }
+    for (const sp of f.spores) if (recent) floaters.push({ key: `sp${f.tick}${sp.id}`, tick: f.tick, hex: f.after[sp.id].hex, text: `-${sp.damage}`, kind: 'damage' });
     for (const id of f.fell) delete windups[id];
     caption = frameLines(f, fight);
     captionTick = f.tick;
   }
-  return { units, windups, marked: [...marked].filter((id) => units[id]?.alive), shots, strikes, floaters, links, caption, captionTick };
+  return { units, windups, marked: [...marked].filter((id) => units[id]?.alive), shots, strikes, floaters, links, cuts, exposed: [...exposed], caption, captionTick };
 }

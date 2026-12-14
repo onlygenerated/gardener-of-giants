@@ -1,13 +1,19 @@
 import { useState } from 'react';
 import { sprites } from '../art/sprites';
 import { FOE_KINDS, HERO_KINDS, UNIT_KINDS, type KindId } from '../fight/rules';
-import { DEFAULT_ARENA, type ArenaConfig } from '../fight/testFight';
+import { DEFAULT_ARENA, LIVING_ARENA, type ArenaBoard, type ArenaConfig } from '../fight/testFight';
 
 // The test arena's setup card: pick any heroes and any creatures, then start. Glow beetles come as a swarm of three.
+
+const BOARDS: { id: ArenaBoard; label: string; note: string }[] = [
+  { id: 'open', label: 'Open field', note: 'Plain meadow. No roots, spores or vines.' },
+  { id: 'living', label: 'Living terrain', note: 'Roots slow the left way up, a spore patch fills the middle, and a vine thicket on the right hides a creature.' },
+];
 
 const PRESETS: { label: string; config: ArenaConfig }[] = [
   { label: 'Boar and deer', config: DEFAULT_ARENA },
   { label: 'Beetle swarm', config: { heroes: ['hunter', 'brewer'], foes: ['glowBeetle'] } },
+  { label: 'Living terrain', config: LIVING_ARENA },
   { label: 'Everything', config: { heroes: [...HERO_KINDS], foes: [...FOE_KINDS] } },
 ];
 
@@ -51,10 +57,18 @@ export function ArenaSetup({ config, canCancel, onStart, onCancel }: Props) {
   return (
     <div className="fight-end fight-setup" role="dialog" aria-label="Test arena setup">
       <h2>Test arena</h2>
-      <p className="setup-lead">An open field of 37 hexes with no fog. Pick who fights.</p>
+      <p className="setup-lead">A field of 37 hexes with no fog. Pick the ground and who fights.</p>
+      <div className="setup-presets" role="radiogroup" aria-label="Ground">
+        {BOARDS.map((b) => (
+          <button key={b.id} type="button" role="radio" aria-checked={(draft.board ?? 'open') === b.id} className={(draft.board ?? 'open') === b.id ? 'is-on' : ''} onClick={() => setDraft((d) => ({ ...d, board: b.id }))}>
+            {b.label}
+          </button>
+        ))}
+      </div>
+      <p className="setup-lead">{BOARDS.find((b) => b.id === (draft.board ?? 'open'))?.note}</p>
       <div className="setup-presets">
         {PRESETS.map((p) => (
-          <button key={p.label} type="button" onClick={() => setDraft({ heroes: [...p.config.heroes], foes: [...p.config.foes] })}>
+          <button key={p.label} type="button" onClick={() => setDraft({ heroes: [...p.config.heroes], foes: [...p.config.foes], board: p.config.board ?? 'open' })}>
             {p.label}
           </button>
         ))}

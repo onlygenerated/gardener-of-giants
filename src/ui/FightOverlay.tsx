@@ -1,6 +1,8 @@
 import { sprites, type SpriteId } from '../art/sprites';
 import type { Board } from '../board/board';
-import { hexKey, hexToPixel, type Hex } from '../hex/hex';
+import { TERRAIN } from '../board/terrain';
+import { cellAt } from '../board/board';
+import { hexCorners, hexKey, hexToPixel, pixelToHex, type Hex } from '../hex/hex';
 import type { MoveOption } from '../fight/plan';
 import type { KindId, Side } from '../fight/rules';
 import { board as boardTheme, colors, fight as fightTheme } from '../theme';
@@ -20,6 +22,8 @@ export interface UnitView {
   alive: boolean;
   /** The Hunter's mark is on it: hero hits do more until the round ends. */
   marked?: boolean;
+  /** A creature hiding in vines: not drawn, as if it were in the fog. */
+  hidden?: boolean;
 }
 
 export interface PlanView {
@@ -45,10 +49,16 @@ export interface BlastView {
   damage: number;
 }
 
-/** A hex or hero the armed Bomb or Salve can be aimed at. */
+/** A hex or hero the armed Bomb, Salve or Cut can be aimed at. */
 export interface PickView {
   hex: Hex;
-  kind: 'bomb' | 'heal';
+  kind: 'bomb' | 'heal' | 'cut';
+}
+
+/** A hero that will end the round in a spore patch, and what that costs it. */
+export interface HazardView {
+  hex: Hex;
+  damage: number;
 }
 
 export interface StrikeView {
@@ -93,6 +103,14 @@ interface Props {
   aims: AimView[];
   blasts: BlastView[];
   picks: PickView[];
+  /** Vines the active hero has planned to cut. */
+  cutting: Hex[];
+  /** Vines already cut as the replay stands, drawn over the board's old ground. */
+  cutDown: Hex[];
+  /** Heroes who will end the round in spores. */
+  hazards: HazardView[];
+  /** Draw the rim of the board: the hexes a squad can retreat from. */
+  rim: boolean;
   shots: ShotView[];
   strikes: StrikeView[];
   floaters: FloaterView[];
@@ -122,13 +140,62 @@ function tokenShape(side: Side, r: number) {
   return <path d={`M0 ${-r * 1.1} Q${r * 0.25} ${-r * 0.25} ${r * 1.1} 0 Q${r * 0.25} ${r * 0.25} 0 ${r * 1.1} Q${-r * 0.25} ${r * 0.25} ${-r * 1.1} 0 Q${-r * 0.25} ${-r * 0.25} 0 ${-r * 1.1} Z`} />;
 }
 
+/** The outer sides of the board's rim hexes, as pairs of corner points. */
+function rimSegments(board: Board, size: number): [Point2, Point2][] {
+  const out: [Point2, Point2][] = [];
+  for (const cell of board.cells) {
+    const c = hexToPixel(cell.hex, size);
+    const corners = hexCorners(c, size);
+    for (let i = 0; i < 6; i++) {
+      const a = corners[i];
+      const b = corners[(i + 1) % 6];
+      const beyond = pixelToHex({ x: a.x + b.x - c.x, y: a.y + b.y - c.y }, size);
+      if (!cellAt(board, beyond)) out.push([a, b]);
+    }
+  }
+  return out;
+}
+
+interface Point2 {
+  x: number;
+  y: number;
+}
+
 export function FightOverlay(p: Props) {
   const size = p.hexSize;
   const px = (h: Hex) => hexToPixel(h, size);
   const r = size * fightTheme.tokenScale;
+  const cutTerrain = TERRAIN.cutVines;
 
   return (
     <g className="fight-overlay" pointerEvents="none">
+      {/* Vines cut down in the replay so far: the old ground is painted over. */}
+      {p.cutDown.map((h) => {
+        const c = px(h);
+        const sp = sprites[cutTerrain.sprite];
+        return (
+          <g key={`cut${hexKey(h)}`}>
+            <polygon points={polygonPoints(h, size)} fill={colors[cutTerrain.wash]} stroke={colors.ink} strokeWidth={boardTheme.lineWidth} strokeLinejoin="round" />
+            <path
+              d={sp.d}
+              transform={`translate(${fmt(c.x)} ${fmt(c.y)}) scale(${fmt(size * 0.55)})`}
+              fill="none"
+              stroke={colors.inkSoft}
+              strokeWidth={1.4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          </g>
+        );
+      })}
+
+      {/* The rim of the board, where a squad can slip away. */}
+      {p.rim &&
+        rimSegments(p.board, size).map(([a, b], i) => (
+          <line key={`rim${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={colors.mossDeep} strokeWidth={4} strokeLinecap="round" strokeDasharray="1 6" opacity={0.9} />
+        ))}
+
       {/* Fog: deep over hexes never seen, light over hexes seen before but not now. */}
       {p.board.cells.map((c) => {
         const k = hexKey(c.hex);
@@ -161,17 +228,23 @@ export function FightOverlay(p: Props) {
         }),
       )}
 
-      {/* Where the active hero can move next: solid for a Step, a ring for a Dash. */}
+      {/* Where the active hero can move next: solid for a Step, a ring for a Dash. Roots add their drag in ticks. */}
       {p.moves.map((m) => (
-        <polygon
-          key={`mv${m.type}${hexKey(m.to)}`}
-          points={polygonPoints(m.to, size, size * 0.8)}
-          fill={m.type === 'step' ? colors.amberSoft : 'none'}
-          fillOpacity={0.75}
-          stroke={colors.focus}
-          strokeWidth={m.type === 'step' ? 1.5 : 2}
-          strokeDasharray={m.type === 'step' ? undefined : '4 3'}
-        />
+        <g key={`mv${m.type}${hexKey(m.to)}`}>
+          <polygon
+            points={polygonPoints(m.to, size, size * 0.8)}
+            fill={m.type === 'step' ? colors.amberSoft : 'none'}
+            fillOpacity={0.75}
+            stroke={colors.focus}
+            strokeWidth={m.type === 'step' ? 1.5 : 2}
+            strokeDasharray={m.type === 'step' ? undefined : '4 3'}
+          />
+          {m.drag > 0 && (
+            <text x={px(m.to).x} y={px(m.to).y + size * 0.62} className="drag-tag" textAnchor="middle" fill={colors.ink}>
+              +{m.drag}
+            </text>
+          )}
+        </g>
       ))}
 
       {/* Plans: a dotted path and a ghost where each hero will end up. */}
@@ -203,7 +276,7 @@ export function FightOverlay(p: Props) {
           points={polygonPoints(k.hex, size, size * 0.8)}
           fill={k.kind === 'bomb' ? colors.amberSoft : colors.fern}
           fillOpacity={0.55}
-          stroke={k.kind === 'bomb' ? colors.amber : colors.mossDeep}
+          stroke={k.kind === 'bomb' ? colors.amber : k.kind === 'cut' ? colors.vine : colors.mossDeep}
           strokeWidth={2}
           strokeDasharray="4 3"
         />
@@ -223,6 +296,30 @@ export function FightOverlay(p: Props) {
           );
         }),
       )}
+
+      {/* Planned cuts: a slash across the vines. */}
+      {p.cutting.map((h) => {
+        const c = px(h);
+        return (
+          <g key={`cutting${hexKey(h)}`}>
+            <polygon points={polygonPoints(h, size, size * 0.86)} fill="none" stroke={colors.ink} strokeWidth={2.5} strokeDasharray="3 3" />
+            <line x1={c.x - size * 0.42} y1={c.y + size * 0.42} x2={c.x + size * 0.42} y2={c.y - size * 0.42} stroke={colors.ink} strokeWidth={3} strokeLinecap="round" />
+          </g>
+        );
+      })}
+
+      {/* Heroes who end the round in spores: what it will cost. */}
+      {p.hazards.map((hz) => {
+        const c = px(hz.hex);
+        return (
+          <g key={`hz${hexKey(hz.hex)}`} transform={`translate(${fmt(c.x + size * 0.55)} ${fmt(c.y - size * 0.6)})`}>
+            <circle r={10} fill={colors.danger} stroke={colors.ink} strokeWidth={1.2} />
+            <text y={4} className="hazard-tag" fill={colors.paper} textAnchor="middle">
+              -{hz.damage}
+            </text>
+          </g>
+        );
+      })}
 
       {/* Aim lines of the active hero's planned shots: broken where something blocks the view. */}
       {p.aims.map((a) => {
@@ -252,7 +349,7 @@ export function FightOverlay(p: Props) {
 
       {/* Units. Foes only while the squad sees them. */}
       {p.units.map((u) => {
-        if (!u.alive) return null;
+        if (!u.alive || u.hidden) return null;
         if (u.side === 'foe' && !p.vision.has(hexKey(u.hex))) return null;
         const c = px(u.hex);
         const active = u.id === p.activeId;

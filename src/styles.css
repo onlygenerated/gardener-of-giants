@@ -402,12 +402,14 @@ h2 {
 
 .fight-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
 }
 
 .fight-actions .act {
-  flex: 1;
+  flex: 1 1 64px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -706,4 +708,21 @@ h2 {
 
 .sidepanel .fight-actions .act {
   flex: 1 1 64px;
+}
+
+/* Living terrain (milestone 4). */
+.drag-tag,
+.hazard-tag {
+  font: 700 11px var(--f-ui);
+  paint-order: stroke;
+  stroke: var(--c-paper);
+  stroke-width: 3px;
+}
+.hazard-tag {
+  font-size: 12px;
+  stroke: none;
+}
+.setup-presets button.is-on {
+  background: var(--c-amberSoft);
+  border-color: var(--c-focus);
 }

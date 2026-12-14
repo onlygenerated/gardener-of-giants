@@ -263,5 +263,15 @@ These are the calls milestone 3 made where the PRD left numbers open. All live i
 - Hits are worked out in this order: cover halves a ranged hit (rounded up), armor takes its share off (to a least of 1), a beetle swarm adds its bonus, and the Hunter's mark adds 2 to any hero hit on the marked foe.
 - Creatures: moss-backed boar 10 HP (rush and gore for 3), hollow deer 8 HP (insects for 3 from up to 3 hexes), moss boar 14 HP with armor 1 (gore for 3, then paws the ground and tramples a line of three hexes for 5 a round later), vine snake 7 HP (lash for 3 from up to 2 hexes), puffcap 5 HP (nip for 1, bursts for 3 on its hex and the six round it when it dies), glow beetle 3 HP (bite for 1, 2 while another beetle stands next to the victim).
 - The Hunter reveals every foe attack and its tick in the foe's lane while he lives. Foe moves stay hidden. Without him only attacks starting at tick 0 show.
-- The vine snake does not hide yet: hiding needs the living terrain of milestone 4.
+- The vine snake did not hide in milestone 3; milestone 4 added that (below).
 
+### Milestone 4 built defaults
+
+The calls milestone 4 made where the PRD left numbers and rules open. The numbers live in `src/fight/rules.ts` (`LIVING` and `AI.hideBonus`).
+
+- Roots: entering a root hex costs 10 extra ticks, for heroes and creatures. A Dash pays for each root hex it crosses. The move still lands on its first tick and the drag is paid after it.
+- Spore patches: a unit standing in one as the round ends takes 2, heroes and creatures alike. Passing through is free. Puffcaps are immune. Creatures avoid ending a round in a patch.
+- Vines: block sight and shots but not walking. Every hero's kit gets Cut (20 ticks): hack down the vines on an adjacent hex, which become open cut vines for the rest of the fight. A Cut works on its tick, after moves and before shots land.
+- The vine snake hides: while it stands in vines only a hero on a neighboring hex can see it, so it cannot be aimed at. Striking exposes it until a round passes without it attacking, and cut vines expose it at once. The Hunter still reads its attacks in its lane. It prefers to lash from vines within range.
+- Retreat (20 ticks, every hero's kit): plannable only from a hex on the board's rim. If the hero is still standing on its first tick, the whole squad pulls out and the fight ends as retreated. A hero felled on that tick does not get away, and a fight won on that tick stays won. The fight only reports the outcome; the overworld (back to camp) and the corpse map (back one chamber) decide where the squad goes.
+- Test field: the setup card offers a living-terrain field of the same 37 hexes, with roots up the left, spores in the middle and a vine thicket on the right that hides the snake in the second creature slot.

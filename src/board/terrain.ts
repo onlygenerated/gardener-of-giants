@@ -1,10 +1,12 @@
 import type { SpriteId } from '../art/sprites';
+import { LIVING } from '../fight/rules';
 import type { colors } from '../theme';
 
-// Ground types. Milestone 1 drew them; milestone 2 gives them the three fight properties below.
-// Living terrain (roots, spores, vines) arrives in milestone 4.
+// Ground types. Milestone 1 drew them; milestone 2 gave them the three fight properties below, and
+// milestone 4 added living terrain: roots that slow, spore patches that hurt, and vines that block sight
+// and can be cut. The numbers behind the living ones are in LIVING (rules.ts).
 
-export type TerrainId = 'meadow' | 'fern' | 'moss' | 'stone' | 'pool';
+export type TerrainId = 'meadow' | 'fern' | 'moss' | 'stone' | 'pool' | 'roots' | 'spores' | 'vines' | 'cutVines';
 
 export interface Terrain {
   id: TerrainId;
@@ -19,7 +21,18 @@ export interface Terrain {
   blocksSight: boolean;
   /** A unit standing here is in cover: ranged hits from farther than one hex do less damage. */
   cover: boolean;
+  /** Extra ticks a move pays for entering this hex (roots). */
+  drag?: number;
+  /** Damage a unit takes for standing here as a round ends (spore patches). */
+  hurts?: number;
+  /** A creature that hides in undergrowth cannot be seen from afar while it stands here (vines). */
+  hides?: boolean;
+  /** A Cut turns this hex into the terrain named here. */
+  cutInto?: TerrainId;
 }
+
+/** Terrain that is part of the living terrain milestone: the three kinds a fight has to reckon with. */
+export const LIVING_TERRAIN: TerrainId[] = ['roots', 'spores', 'vines'];
 
 export const TERRAIN: Record<TerrainId, Terrain> = {
   meadow: { id: 'meadow', name: 'Meadow', note: 'Short grass. Easy going.', wash: 'bone', sprite: 'meadow', blocksMove: false, blocksSight: false, cover: false },
@@ -27,4 +40,8 @@ export const TERRAIN: Record<TerrainId, Terrain> = {
   moss: { id: 'moss', name: 'Moss bank', note: 'Soft, damp, faintly warm.', wash: 'moss', sprite: 'moss', blocksMove: false, blocksSight: false, cover: false },
   stone: { id: 'stone', name: 'Boulder', note: 'A lichen-crusted stone. Blocks the way and the view.', wash: 'stone', sprite: 'stone', blocksMove: true, blocksSight: true, cover: false },
   pool: { id: 'pool', name: 'Still pool', note: 'Clear water, oddly warm. Too deep to wade, easy to shoot across.', wash: 'water', sprite: 'pool', blocksMove: true, blocksSight: false, cover: false },
+  roots: { id: 'roots', name: 'Grasping roots', note: `Knotted roots that drag at your feet. Stepping in costs ${LIVING.rootDrag} extra ticks, for anyone.`, wash: 'root', sprite: 'roots', blocksMove: false, blocksSight: false, cover: false, drag: LIVING.rootDrag },
+  spores: { id: 'spores', name: 'Spore patch', note: `A drifting cloud over the ground. Anyone standing in it as the round ends takes ${LIVING.sporeDamage}. Puffcaps are unharmed.`, wash: 'spore', sprite: 'spores', blocksMove: false, blocksSight: false, cover: false, hurts: LIVING.sporeDamage },
+  vines: { id: 'vines', name: 'Hanging vines', note: 'A thick curtain. Blocks sight and shots, and a vine snake can hide in it. A hero next to it can Cut it down.', wash: 'vine', sprite: 'vines', blocksMove: false, blocksSight: true, cover: false, hides: true, cutInto: 'cutVines' },
+  cutVines: { id: 'cutVines', name: 'Cut vines', note: 'Limp, hacked-down vines. Open ground now.', wash: 'fern', sprite: 'cutVines', blocksMove: false, blocksSight: false, cover: false },
 };

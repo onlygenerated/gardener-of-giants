@@ -1,7 +1,8 @@
-import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, type Hex } from '../hex/hex';
+import { isEdge } from '../board/board';
+import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { ACTIONS, FIGHT, UNIT_KINDS, type ActionId } from './rules';
-import { squadVision } from './sight';
-import { foesOf, unitById, walkable, type Action, type FightState, type Unit } from './state';
+import { unitSpotted, squadVision } from './sight';
+import { foesOf, terrainAt, unitById, walkable, type Action, type FightState, type Unit } from './state';
 
 // Planning a hero's lane, with Sightline's ghost reservations (PR 169). Every hero has its own 60-tick lane.
 // While planning, a hero plans around its allies' ghosts: a hex an ally is leaving is open from the tick the
@@ -12,8 +13,18 @@ export function cost(type: ActionId): number {
   return ACTIONS[type].cost;
 }
 
+/** What a planned action takes on the clock: its base cost, plus the drag of any roots a move enters. */
+export function actionCost(a: Action): number {
+  return cost(a.type) + (a.drag ?? 0);
+}
+
 export function usedTicks(plan: Action[]): number {
-  return plan.reduce((n, a) => n + cost(a.type), 0);
+  return plan.reduce((n, a) => n + actionCost(a), 0);
+}
+
+/** Extra ticks for entering these hexes: each root hex adds its drag. */
+export function dragOf(s: FightState, entered: Hex[]): number {
+  return entered.reduce((n, h) => n + (terrainAt(s.board, h)?.drag ?? 0), 0);
 }
 
 export function timeLeft(u: Unit): number {
@@ -24,7 +35,7 @@ export function timeLeft(u: Unit): number {
 export function schedule(plan: Action[]): { i: number; start: number; cost: number; action: Action }[] {
   let at = 0;
   return plan.map((action, i) => {
-    const c = cost(action.type);
+    const c = actionCost(action);
     const out = { i, start: at, cost: c, action };
     at += c;
     return out;
@@ -81,6 +92,8 @@ export interface MoveOption {
   type: ActionId;
   by: Hex;
   to: Hex;
+  /** Extra ticks for the roots it enters. */
+  drag: number;
 }
 
 /**
@@ -95,21 +108,24 @@ export function moveOptions(s: FightState, type: ActionId, from: Hex, blocked: H
   for (const d of DIRECTIONS) {
     let p = from;
     let ok = true;
+    const entered: Hex[] = [];
     for (let k = 1; k <= reach && ok; k++) {
       p = hexAdd(p, d);
+      entered.push(p);
       if (!walkable(s.board, p) || isBlocked(p)) ok = false;
       else if (k < reach && through.some((b) => hexEquals(b, p))) ok = false;
     }
-    if (ok) out.push({ type, by: { q: d.q * reach, r: d.r * reach }, to: p });
+    if (ok) out.push({ type, by: { q: d.q * reach, r: d.r * reach }, to: p, drag: dragOf(s, entered) });
   }
   return out;
 }
 
-/** Hexes open to the next move of this type added to hero `u`'s plan. */
+/** Hexes open to the next move of this type added to hero `u`'s plan. A move whose roots would not fit the time left is not offered. */
 export function legalMoves(s: FightState, u: Unit, type: ActionId): MoveOption[] {
   if (ACTIONS[type].effect !== 'move') return [];
   const idle = s.units.filter((v) => v.alive && v !== u && v.side === u.side && !v.plan.length).map((v) => v.hex);
-  return moveOptions(s, type, posAfter(u), planBlocks(s, u, usedTicks(u.plan)), idle);
+  const left = timeLeft(u);
+  return moveOptions(s, type, posAfter(u), planBlocks(s, u, usedTicks(u.plan)), idle).filter((m) => cost(type) + m.drag <= left);
 }
 
 /** Every move the hero can add next, Step and Dash together. */
@@ -120,10 +136,10 @@ export function allLegalMoves(s: FightState, u: Unit): MoveOption[] {
     .flatMap((t) => legalMoves(s, u, t));
 }
 
-/** Foes the squad can see now: the only ones a hero can plan to shoot at. */
+/** Foes the squad can see now: the only ones a hero can plan to shoot at. A creature hiding in vines is not one of them. */
 export function visibleFoes(s: FightState, u: Unit): Unit[] {
   const seen = squadVision(s);
-  return foesOf(s, u).filter((v) => seen.has(hexKey(v.hex)));
+  return foesOf(s, u).filter((v) => unitSpotted(s, v, seen));
 }
 
 /** The foe a shot of this type would aim at: the chosen one if it is seen and in range, else the nearest seen foe in range. */
@@ -149,6 +165,14 @@ export function bombHexes(s: FightState, u: Unit, type: ActionId): Hex[] {
   const from = posAfter(u);
   const seen = squadVision(s);
   return s.board.cells.map((c) => c.hex).filter((h) => hexDistance(from, h) <= range && seen.has(hexKey(h)));
+}
+
+/** Hexes next to where `u` will stand that hold vines it could cut, in sight and not already planned: the hexes a Cut can be aimed at. */
+export function cutHexes(s: FightState, u: Unit, type: ActionId = 'cut'): Hex[] {
+  const seen = squadVision(s);
+  return neighbors(posAfter(u)).filter(
+    (h) => !!terrainAt(s.board, h)?.cutInto && seen.has(hexKey(h)) && !u.plan.some((a) => a.type === type && a.at && hexEquals(a.at, h)),
+  );
 }
 
 /** Living heroes a heal of this type could reach from where `u` will stand (itself included). */
@@ -197,6 +221,15 @@ export function whyNot(s: FightState, u: Unit, type: ActionId, target?: string |
     if (!target) return options.length ? null : 'Nobody in reach';
     return options.some((v) => v.id === target) ? null : 'Out of reach';
   }
+  if (def.effect === 'cut') {
+    const options = cutHexes(s, u, type);
+    if (!at) return options.length ? null : 'No vines in reach';
+    return options.some((h) => hexEquals(h, at)) ? null : 'Out of reach';
+  }
+  if (def.effect === 'retreat') {
+    if (u.plan.some((a) => a.type === type)) return 'Already planned';
+    return isEdge(s.board, posAfter(u)) ? null : 'Not at the edge';
+  }
   return null;
 }
 
@@ -215,7 +248,8 @@ function addOne(s: FightState, u: Unit, action: Action): boolean {
     if (whyNot(s, u, action.type)) return false;
     const by = action.by;
     if (!by || !legalMoves(s, u, action.type).some((m) => hexEquals(m.by, by))) return false;
-    u.plan.push({ type: action.type, by: { ...by } });
+    const drag = legalMoves(s, u, action.type).find((m) => hexEquals(m.by, by))!.drag;
+    u.plan.push(drag ? { type: action.type, by: { ...by }, drag } : { type: action.type, by: { ...by } });
     return true;
   }
   if (def.effect === 'shot' || def.effect === 'mark') {
@@ -230,6 +264,16 @@ function addOne(s: FightState, u: Unit, action: Action): boolean {
   if (def.effect === 'lob') {
     if (!action.at || whyNot(s, u, action.type, null, action.at)) return false;
     u.plan.push({ type: action.type, at: { ...action.at } });
+    return true;
+  }
+  if (def.effect === 'cut') {
+    if (!action.at || whyNot(s, u, action.type, null, action.at)) return false;
+    u.plan.push({ type: action.type, at: { ...action.at } });
+    return true;
+  }
+  if (def.effect === 'retreat') {
+    if (whyNot(s, u, action.type)) return false;
+    u.plan.push({ type: action.type });
     return true;
   }
   if (def.effect === 'heal') {

@@ -9,6 +9,8 @@ export interface Action {
   type: ActionId;
   /** Moves: the offset from where the unit stands when the move starts. */
   by?: Hex;
+  /** Moves: extra ticks the move costs for the roots it enters, worked out when it was planned. */
+  drag?: number;
   /** Shots, wind-ups, marks and salves: the id of the unit it aims at. */
   target?: string;
   /** Bombs: the hex it is thrown at. */
@@ -35,11 +37,14 @@ export interface Unit {
   pending: PendingStrike | null;
   /** The Hunter marked this foe: hero hits on it do more until the round ends. */
   marked: boolean;
+  /** It struck from hiding this round, so it can be seen until a round passes without it attacking. */
+  exposed?: boolean;
   /** What is left of its limited actions this fight, such as the Brewer's bombs and salves. */
   stock: Partial<Record<ActionId, number>>;
 }
 
-export type Phase = 'plan' | 'won' | 'lost' | 'draw';
+/** `retreated`: a hero left by the board edge and the squad pulled out. The fight is over and the survivors go home. */
+export type Phase = 'plan' | 'won' | 'lost' | 'draw' | 'retreated';
 
 export interface FightState {
   board: Board;

@@ -1,4 +1,4 @@
-import { hexDistance, hexKey, hexesInRange, type Hex } from '../hex/hex';
+import { hexDistance, hexKey, hexesInRange, neighbors, type Hex } from '../hex/hex';
 import { createRng } from '../rng';
 import type { TerrainId } from './terrain';
 
@@ -18,6 +18,17 @@ export function makeBoard(cells: Cell[]): Board {
 
 export function cellAt(board: Board, h: Hex): Cell | undefined {
   return board.byKey.get(hexKey(h));
+}
+
+/** A copy of the board with one hex turned into another terrain (a cut vine). The old board is left as it was. */
+export function withTerrain(board: Board, h: Hex, terrain: TerrainId): Board {
+  const key = hexKey(h);
+  return makeBoard(board.cells.map((c) => (hexKey(c.hex) === key ? { hex: c.hex, terrain } : c)));
+}
+
+/** True for a hex on the rim of the board: at least one of its six neighbors is off the board. A squad can retreat from here. */
+export function isEdge(board: Board, h: Hex): boolean {
+  return !!cellAt(board, h) && neighbors(h).some((n) => !cellAt(board, n));
 }
 
 /** Tunables for the milestone 1 test board. */
