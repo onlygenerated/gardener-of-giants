@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { cellAt } from '../board/board';
 import { TERRAIN } from '../board/terrain';
 import type { FightState } from '../fight/state';
+import type { KindId } from '../fight/rules';
+import type { PendingFight } from '../save/save';
 import { UNIT_KINDS } from '../fight/rules';
 import { hexEquals, type Hex } from '../hex/hex';
 import { OVERWORLD, WORLD, type Encounter } from '../overworld/map';
@@ -57,14 +59,26 @@ interface Props {
   setWorld(w: OverworldState): void;
   /** The squad is home: the survivors, healed, and a line for camp to show. */
   onHome(world: OverworldState, note: string): void;
+  /** A fight waiting from a save, to start again from its beginning, or null. */
+  fight: PendingFight | null;
+  /** A seed for the next fight, counted across the whole game. */
+  nextSeed(): number;
+  /** A save point: the world as it stands and the fight that has begun, or null once it is over. */
+  onCheckpoint(world: OverworldState, fight: PendingFight | null): void;
+  /** Heroes fell in a fight. They are gone from the squad and the roster at once and the game is saved. */
+  onFallen(kinds: KindId[]): void;
 }
 
-export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome }: Props) {
-  const [phase, setPhase] = useState<Phase>('map');
+export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, fight, nextSeed, onCheckpoint, onFallen }: Props) {
+  // A save that was closed mid-fight starts that fight again from its beginning.
+  const resumed = useMemo(() => {
+    const enc = fight && WORLD.encounters.find((e) => e.id === fight.enc);
+    return fight && enc ? ({ enc, seed: fight.seed, state: startEncounter(world, enc, fight.seed) } satisfies ActiveFight) : null;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [phase, setPhase] = useState<Phase>(resumed ? 'fight' : 'map');
   const [queue, setQueue] = useState<Hex[]>([]);
   const [hint, setHint] = useState(START_HINT);
-  const [fightOn, setFightOn] = useState<ActiveFight | null>(null);
-  const attempts = useRef(0);
+  const [fightOn, setFightOn] = useState<ActiveFight | null>(resumed);
   const boardRef = useRef<HexBoardHandle>(null);
   const hexSize = isDesktop ? boardTheme.hexSizeDesktop : boardTheme.hexSizePhone;
 
@@ -77,13 +91,14 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome }
 
   const beginFight = useCallback(
     (enc: Encounter) => {
-      attempts.current += 1;
-      const seed = 100 + attempts.current * 17;
+      const seed = nextSeed();
       setQueue([]);
+      // The fight is saved as waiting, so closing the tab now puts the squad back at its start.
+      onCheckpoint(world, { enc: enc.id, seed });
       setFightOn({ enc, seed, state: startEncounter(world, enc, seed) });
       setPhase('fight');
     },
-    [world],
+    [world, nextSeed, onCheckpoint],
   );
 
   // ---- walking: one step at a time along the queued path ----
@@ -168,7 +183,8 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome }
     } else if (outcome === 'retreated') {
       onHome(state, 'The squad retreated and made it back to camp. Everyone rests and heals.');
     } else {
-      setWorld(state);
+      // After each fight the game is saved, with no fight waiting.
+      onCheckpoint(state, null);
       setPhase('map');
       setHint(OUTCOME_HINT[outcome]);
     }
@@ -184,6 +200,10 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome }
           seed: fightOn.seed,
           intro: `A ${fightOn.enc.foes.map((f) => UNIT_KINDS[f].name.toLowerCase()).join(' and a ')} bars the way. Retreat sends the squad back to camp.`,
           onDone: finishFight,
+          onProgress: (state) => {
+            const fallen = world.squad.filter((m) => state.units.some((u) => u.id === m.kind && !u.alive)).map((m) => m.kind);
+            if (fallen.length) onFallen(fallen);
+          },
         }}
       />
     );

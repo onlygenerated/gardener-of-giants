@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { isGameOver, leaveCamp, newCamp, returnHome, type CampState } from './camp/camp';
-import { UNIT_KINDS } from './fight/rules';
-import { newOverworld, withHeroes, type OverworldState } from './overworld/world';
+import { useCallback, useRef, useState } from 'react';
+import { isGameOver, leaveCamp, returnHome, type CampState } from './camp/camp';
+import { UNIT_KINDS, type KindId } from './fight/rules';
+import { withHeroes, type OverworldState } from './overworld/world';
+import { buryFallen, clearGame, fightSeed, freshSnapshot, loadGame, saveGame, browserStore, type PendingFight, type Snapshot } from './save/save';
 import { layout } from './theme';
 import { BoardScreen } from './ui/BoardScreen';
 import { CampScreen } from './ui/CampScreen';
@@ -9,7 +10,7 @@ import { FightScreen } from './ui/FightScreen';
 import { OverworldScreen } from './ui/OverworldScreen';
 import { useMediaQuery } from './ui/useMediaQuery';
 
-// The game is camp and the overworld (milestones 5 and 6). Camp is home: the game opens there, the squad leaves
+// The game is camp and the overworld (milestones 5 and 6), saved by itself (milestone 7). Camp is home: the game opens there, the squad leaves
 // it with the loadouts chosen there, and every way back from the overworld lands there. Fight and Board are the
 // test screens from earlier milestones.
 
@@ -21,14 +22,49 @@ const SCREENS: { id: Screen; label: string }[] = [
   { id: 'board', label: 'Board' },
 ];
 
+const store = browserStore();
+
 export function App() {
   const isDesktop = useMediaQuery(`(min-width: ${layout.desktopMinWidth}px)`);
   const [screen, setScreen] = useState<Screen>('game');
-  const [camp, setCamp] = useState<CampState>(newCamp);
-  const [world, setWorld] = useState<OverworldState>(() => newOverworld(['hunter']));
-  /** Is the squad out on the overworld? */
-  const [out, setOut] = useState(false);
+  // The whole game is one snapshot, loaded from the save when there is one. `commit` changes it and, at a save
+  // point, writes it. The ref keeps the latest copy so several changes in one event do not overwrite each other.
+  const [game, setGame] = useState<Snapshot>(() => loadGame(store) ?? freshSnapshot());
+  const live = useRef(game);
   const [note, setNote] = useState('');
+  /** Names of heroes who fell on this outing, for camp's welcome-home line. */
+  const fallen = useRef<string[]>([]);
+  const { camp, world, out } = game;
+
+  const commit = useCallback((patch: Partial<Snapshot>, save = true) => {
+    const next = { ...live.current, ...patch };
+    live.current = next;
+    setGame(next);
+    if (save) saveGame(store, next);
+  }, []);
+
+  // Walking is not a save point; camp changes are.
+  const setWorld = useCallback((w: OverworldState) => commit({ world: w }, false), [commit]);
+  const setCamp = useCallback((c: CampState) => commit({ camp: c }), [commit]);
+  const nextSeed = useCallback(() => {
+    const fights = live.current.fights + 1;
+    commit({ fights }, false);
+    return fightSeed(fights);
+  }, [commit]);
+  const checkpoint = useCallback((w: OverworldState, fight: PendingFight | null) => commit({ world: w, fight }), [commit]);
+
+  /** A hero fell: gone from the squad and the roster at once, and saved, so a reload cannot undo it. */
+  const onFallen = useCallback(
+    (kinds: KindId[]) => {
+      const names = kinds.filter((k) => live.current.camp.roster.includes(k)).map((k) => UNIT_KINDS[k].name);
+      fallen.current.push(...names);
+      const next = buryFallen(live.current, kinds);
+      live.current = next;
+      setGame(next);
+      saveGame(store, next);
+    },
+    [],
+  );
 
   const switcher = (
     <nav className="switcher" aria-label="Screens">
@@ -42,33 +78,35 @@ export function App() {
 
   const leave = () => {
     const outing = leaveCamp(camp);
-    setCamp(outing.camp);
-    setWorld(withHeroes(world, outing.heroes, outing.leader));
+    fallen.current = [];
     setNote('');
-    setOut(true);
+    commit({ camp: outing.camp, world: withHeroes(world, outing.heroes, outing.leader), out: true, fight: null });
   };
 
-  /** The squad is home: unused flasks go back, a fallen hero is gone from the roster for good. */
-  const home = (back: OverworldState, line: string) => {
-    const next = returnHome(camp, back.squad.map((m) => ({ kind: m.kind, stock: m.gear?.stock })));
-    const lost = camp.roster.filter((h) => !next.roster.includes(h)).map((h) => UNIT_KINDS[h].name);
-    setCamp(next);
-    setWorld(back);
-    setOut(false);
-    setNote(lost.length ? `${line} ${lost.join(' and ')} did not come back and is gone for good.` : line);
-  };
+  /** The squad is home: unused flasks go back, a fallen hero is gone from the roster for good. Saved at camp. */
+  const home = useCallback(
+    (back: OverworldState, line: string) => {
+      const c = live.current.camp;
+      const next = returnHome(c, back.squad.map((m) => ({ kind: m.kind, stock: m.gear?.stock })));
+      const lost = [...fallen.current, ...c.roster.filter((h) => !next.roster.includes(h)).map((h) => UNIT_KINDS[h].name)];
+      fallen.current = [];
+      setNote(lost.length ? `${line} ${lost.join(' and ')} did not come back and is gone for good.` : line);
+      commit({ camp: next, world: back, out: false, fight: null });
+    },
+    [commit],
+  );
 
   const startOver = () => {
-    setCamp(newCamp());
-    setWorld(newOverworld(['hunter']));
-    setOut(false);
+    clearGame(store);
+    fallen.current = [];
     setNote('');
+    commit(freshSnapshot());
   };
 
   if (screen === 'fight') return <FightScreen isDesktop={isDesktop} switcher={switcher} />;
   if (screen === 'board') return <BoardScreen isDesktop={isDesktop} switcher={switcher} />;
 
-  if (isGameOver(camp)) {
+  if (!out && isGameOver(camp)) {
     return (
       <div className={`app ${isDesktop ? 'layout-desktop' : 'layout-phone'}`}>
         <header className="topbar">
@@ -90,6 +128,18 @@ export function App() {
     );
   }
 
-  if (out) return <OverworldScreen isDesktop={isDesktop} switcher={switcher} world={world} setWorld={setWorld} onHome={home} />;
-  return <CampScreen isDesktop={isDesktop} switcher={switcher} camp={camp} setCamp={setCamp} note={note} onLeave={leave} />;
+  if (out) return (
+      <OverworldScreen
+        isDesktop={isDesktop}
+        switcher={switcher}
+        world={world}
+        setWorld={setWorld}
+        onHome={home}
+        fight={game.fight}
+        nextSeed={nextSeed}
+        onCheckpoint={checkpoint}
+        onFallen={onFallen}
+      />
+    );
+  return <CampScreen isDesktop={isDesktop} switcher={switcher} camp={camp} setCamp={setCamp} note={note} onLeave={leave} onNewGame={startOver} />;
 }

@@ -59,6 +59,8 @@ export interface FightSession {
   /** The first hint line. */
   intro: string;
   onDone(final: FightState): void;
+  /** Called the moment a round is worked out, before its replay plays, so a death can be saved at once. */
+  onProgress?(state: FightState): void;
 }
 
 const DONE_LABEL: Record<FightState['phase'], string> = { plan: '', won: 'Walk on', lost: 'Continue', draw: 'Continue', retreated: 'Back to camp' };
@@ -299,6 +301,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
   const go = () => {
     if (!planning) return;
     const result = resolveRound(fight);
+    session?.onProgress?.(result.state);
     const ended = result.state.phase !== 'plan';
     addLog([`Round ${fight.round}.`]);
     setHint('');

@@ -73,6 +73,13 @@ export function withHeroes(s: OverworldState, heroes: Hero[], leader: KindId, wo
   return reveal({ ...s, squad: heroes.map(member), leader: kinds.includes(leader) ? leader : kinds[0], at: world.camp, trail: [world.camp] }, world);
 }
 
+/** Heroes who fell in a fight leave the squad right away; the next one in line leads if the leader fell. */
+export function withoutFallen(s: OverworldState, fallen: KindId[]): OverworldState {
+  const squad = s.squad.filter((m) => !fallen.includes(m.kind));
+  if (squad.length === s.squad.length) return s;
+  return { ...s, squad, leader: squad.some((m) => m.kind === s.leader) ? s.leader : (squad[0]?.kind ?? s.leader) };
+}
+
 export function isExplored(s: OverworldState, h: Hex): boolean {
   return s.explored.includes(hexKey(h));
 }

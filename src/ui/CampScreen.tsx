@@ -42,6 +42,8 @@ interface Props {
   /** A line about how the squad came home, or empty. */
   note: string;
   onLeave(): void;
+  /** Throws the save away and starts again from one Hunter. */
+  onNewGame(): void;
 }
 
 function resName(id: ResourceId): string {
@@ -67,9 +69,10 @@ function CostList({ camp, cost }: { camp: CampState; cost: Cost }) {
   );
 }
 
-export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave }: Props) {
+export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave, onNewGame }: Props) {
   const [tab, setTab] = useState<Tab>('squad');
   const [pick, setPick] = useState<{ hero: KindId; what: 'weapon' | 'armor' } | null>(null);
+  const [askNew, setAskNew] = useState(false);
 
   const going = camp.going;
   const brewerGoing = going.includes('brewer');
@@ -261,6 +264,25 @@ export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave }
           </div>
         </section>
       )}
+      <section className="camp-card camp-newgame" aria-label="New game">
+        <p className="camp-detail">The game saves by itself at camp and as you play. One save, kept in this browser.</p>
+        {askNew ? (
+          <div className="camp-going">
+            <button type="button" onClick={() => setAskNew(false)}>
+              Keep playing
+            </button>
+            <button type="button" className="is-on" onClick={onNewGame}>
+              Erase the save and start over
+            </button>
+          </div>
+        ) : (
+          <div className="camp-going">
+            <button type="button" onClick={() => setAskNew(true)}>
+              New game
+            </button>
+          </div>
+        )}
+      </section>
     </div>
   );
 

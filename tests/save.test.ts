@@ -1,0 +1,298 @@
+import { describe, expect, it } from 'vitest';
+import { bury, leaveCamp, newCamp, recruit, returnHome, setArmor, setGoal, toggleGoing, type CampState } from '../src/camp/camp';
+import { autoPlanHeroes } from '../src/fight/autoplay';
+import { resolveRound } from '../src/fight/resolve';
+import type { FightState } from '../src/fight/state';
+import { WORLD } from '../src/overworld/map';
+import { applyFight, encounterAt, newOverworld, startEncounter, withHeroes } from '../src/overworld/world';
+import {
+  SAVE_KEY,
+  buryFallen,
+  decode,
+  encode,
+  fightSeed,
+  freshSnapshot,
+  loadGame,
+  memoryStore,
+  saveGame,
+  clearGame,
+  type Snapshot,
+} from '../src/save/save';
+
+/** The saved game as a fresh page load would find it. */
+function reload(snap: Snapshot): Snapshot | null {
+  const store = memoryStore();
+  saveGame(store, snap);
+  return loadGame(store);
+}
+
+function fullCamp(): CampState {
+  return toggleGoing(toggleGoing(recruit(recruit(newCamp(), 'brewer'), 'spotter'), 'brewer'), 'spotter');
+}
+
+/** The squad leaves camp, as App.leave does, and the game is saved. */
+function leave(snap: Snapshot): Snapshot {
+  const out = leaveCamp(snap.camp);
+  return { ...snap, camp: out.camp, world: withHeroes(snap.world, out.heroes, out.leader), out: true, fight: null };
+}
+
+function playOut(s: FightState): FightState {
+  for (let i = 0; i < 25 && s.phase === 'plan'; i++) {
+    autoPlanHeroes(s);
+    s = resolveRound(s).state;
+  }
+  return s;
+}
+
+describe('reading a save', () => {
+  it('starts a new game when there is no save', () => {
+    expect(loadGame(memoryStore())).toBeNull();
+  });
+
+  it('gives back what was written', () => {
+    const snap = freshSnapshot();
+    expect(reload(snap)).toEqual(snap);
+  });
+
+  it('ignores a save it cannot read instead of breaking', () => {
+    expect(decode('not json')).toBeNull();
+    expect(decode('{}')).toBeNull();
+    expect(decode('null')).toBeNull();
+    expect(decode(JSON.stringify({ ...freshSnapshot(), version: 99 }))).toBeNull();
+    expect(decode(JSON.stringify({ ...freshSnapshot(), camp: { roster: ['dragon'] } }))).toBeNull();
+    expect(decode(encode(freshSnapshot()).slice(0, 40))).toBeNull();
+  });
+
+  it('uses one slot under one key and can be erased for a restart', () => {
+    const store = memoryStore();
+    saveGame(store, freshSnapshot());
+    expect(store.read()).not.toBeNull();
+    clearGame(store);
+    expect(loadGame(store)).toBeNull();
+    expect(SAVE_KEY).toContain('gardener-of-giants-claude');
+  });
+});
+
+describe('saving at camp', () => {
+  it('keeps every change made there', () => {
+    let snap = freshSnapshot();
+    snap = { ...snap, camp: setGoal(recruit(snap.camp, 'brewer'), 'emberSpear') };
+    snap = { ...snap, camp: setArmor(snap.camp, 'hunter', 'paddedHide') };
+    const back = reload(snap)!;
+    expect(back.out).toBe(false);
+    expect(back.camp.roster).toEqual(['hunter', 'brewer']);
+    expect(back.camp.goal).toBe('emberSpear');
+    expect(back.camp.loadouts.hunter?.armor).toBe('paddedHide');
+  });
+
+  it('puts you back at camp with the squad healed and the stockpile as it was', () => {
+    const back = reload(freshSnapshot())!;
+    expect(back.camp.resources).toEqual(newCamp().resources);
+    expect(back.world.squad.every((m) => m.hp === m.maxHp)).toBe(true);
+  });
+
+  it('saves the squad home after a trip, with fallen heroes gone', () => {
+    const c0 = fullCamp();
+    const sent = leave({ ...freshSnapshot(), camp: c0 });
+    const home = returnHome(sent.camp, [{ kind: 'hunter' }, { kind: 'brewer', stock: { bomb: 1, salve: 0 } }]);
+    const back = reload({ ...sent, camp: home, out: false })!;
+    expect(back.out).toBe(false);
+    expect(back.camp.roster).toEqual(c0.going.filter((h) => h !== 'spotter'));
+  });
+});
+
+describe('saving on the overworld', () => {
+  it('saves when the squad leaves camp, and a reload finds the squad out on the map', () => {
+    const snap = leave({ ...freshSnapshot(), camp: fullCamp() });
+    const back = reload(snap)!;
+    expect(back.out).toBe(true);
+    expect(back.fight).toBeNull();
+    expect(back.world.squad.map((m) => m.kind)).toEqual(snap.world.squad.map((m) => m.kind));
+    expect(back.world.at).toEqual(WORLD.camp);
+  });
+
+  it('keeps the flasks drawn from the stockpile when the squad left', () => {
+    const c = fullCamp();
+    const snap = leave({ ...freshSnapshot(), camp: c });
+    const back = reload(snap)!;
+    expect(back.camp.resources).toEqual(snap.camp.resources);
+    expect(back.world.squad.find((m) => m.kind === 'brewer')?.gear?.stock).toEqual({ bomb: c.kit.bombs, salve: c.kit.salves });
+  });
+
+  it('saves after a won fight with the beast beaten and the wounds kept', () => {
+    let snap = leave(freshSnapshot());
+    const enc = WORLD.encounters.find((e) => e.id === 'boar-camp')!;
+    const world = snap.world;
+    const end = playOut(startEncounter(world, enc, fightSeed(1)));
+    expect(end.phase).toBe('won');
+    const { state } = applyFight(world, enc, end);
+    snap = { ...snap, world: state, fight: null };
+    const back = reload(snap)!;
+    expect(back.out).toBe(true);
+    expect(back.world.defeated).toContain('boar-camp');
+    expect(back.world.squad[0].hp).toBe(state.squad[0].hp);
+    expect(back.world.at).toEqual(enc.hex);
+  });
+});
+
+describe('closing the tab in a fight', () => {
+  /** A squad stopped one hex short of the boar by camp, with the fight begun and saved. */
+  function inFight(): { snap: Snapshot; enc: (typeof WORLD.encounters)[number] } {
+    const enc = WORLD.encounters.find((e) => e.id === 'boar-camp')!;
+    const out = leave({ ...freshSnapshot(), camp: fullCamp() });
+    return { enc, snap: { ...out, fights: 1, fight: { enc: enc.id, seed: fightSeed(1) } } };
+  }
+
+  it('saves the fight as waiting, so a reload goes back to its start', () => {
+    const { snap, enc } = inFight();
+    const back = reload(snap)!;
+    expect(back.out).toBe(true);
+    expect(back.fight).toEqual({ enc: enc.id, seed: fightSeed(1) });
+    // The fight that starts again is the same one: same seed, same squad, same wounds.
+    const first = startEncounter(snap.world, enc, snap.fight!.seed);
+    const again = startEncounter(back.world, enc, back.fight!.seed);
+    expect(again).toEqual(first);
+  });
+
+  it('does not keep anything that happened inside the fight except deaths', () => {
+    const { snap, enc } = inFight();
+    // Round one is played but nothing is saved: the save still says the fight is at its start.
+    const mid = startEncounter(snap.world, enc, snap.fight!.seed);
+    autoPlanHeroes(mid);
+    resolveRound(mid);
+    const back = reload(snap)!;
+    expect(back.world.squad.map((m) => m.hp)).toEqual(snap.world.squad.map((m) => m.hp));
+    expect(back.world.defeated).toEqual([]);
+  });
+
+  it('counts fights so each one gets its own seed', () => {
+    expect(new Set([1, 2, 3, 4].map(fightSeed)).size).toBe(4);
+    const { snap } = inFight();
+    expect(reload(snap)!.fights).toBe(1);
+  });
+
+  it('drops a waiting fight that names a beast that is not there or is already beaten', () => {
+    const { snap } = inFight();
+    expect(reload({ ...snap, fight: { enc: 'nothing', seed: 1 } })!.fight).toBeNull();
+    expect(reload({ ...snap, world: { ...snap.world, defeated: ['boar-camp'] } })!.fight).toBeNull();
+  });
+
+  it('never keeps a waiting fight at camp', () => {
+    const { snap } = inFight();
+    expect(reload({ ...snap, out: false })!.fight).toBeNull();
+  });
+});
+
+describe('deaths are saved at once', () => {
+  function outThree(): Snapshot {
+    const snap = leave({ ...freshSnapshot(), camp: setArmor(fullCamp(), 'brewer', 'paddedHide') });
+    return { ...snap, fights: 1, fight: { enc: 'boar-camp', seed: fightSeed(1) } };
+  }
+
+  it('takes a fallen hero out of the roster, the squad and the waiting fight', () => {
+    const snap = outThree();
+    expect(snap.camp.going).toEqual(['hunter', 'brewer', 'spotter']);
+    const back = reload(buryFallen(snap, ['brewer']))!;
+    expect(back.camp.roster).toEqual(['hunter', 'spotter']);
+    expect(back.world.squad.map((m) => m.kind)).toEqual(['hunter', 'spotter']);
+    // The fight that starts again is fought by whoever is left.
+    expect(back.out).toBe(true);
+    expect(back.fight).not.toBeNull();
+    const enc = encounterAt(back.world, WORLD.encounters.find((e) => e.id === 'boar-camp')!.hex)!;
+    expect(startEncounter(back.world, enc, back.fight!.seed).units.filter((u) => u.side === 'hero').map((u) => u.id)).toEqual(['hunter', 'spotter']);
+  });
+
+  it('cannot be undone by reloading and the dead hero keeps nothing', () => {
+    const buried = reload(buryFallen(outThree(), ['brewer']))!;
+    expect(buried.camp.loadouts.brewer?.armor).toBeNull();
+    expect(buried.camp.going).not.toContain('brewer');
+    const twice = reload(buryFallen(buried, ['brewer']))!;
+    expect(twice.camp.roster).toEqual(buried.camp.roster);
+  });
+
+  it('hands the lead to the next hero when the leader falls', () => {
+    const snap = outThree();
+    const back = reload(buryFallen({ ...snap, world: { ...snap.world, leader: 'hunter' } }, ['hunter']))!;
+    expect(back.world.leader).toBe(back.world.squad[0].kind);
+    expect(back.camp.leader).toBe(back.camp.going[0]);
+  });
+
+  it('puts the squad back at camp, with the fight over, when everyone who went out has fallen', () => {
+    const c = fullCamp();
+    const snap = leave({ ...freshSnapshot(), camp: { ...c, going: ['hunter', 'brewer'], leader: 'hunter' } });
+    const back = reload(buryFallen({ ...snap, fight: { enc: 'boar-camp', seed: 1 } }, ['hunter', 'brewer']))!;
+    expect(back.out).toBe(false);
+    expect(back.fight).toBeNull();
+    // The Spotter waited at camp, so the game goes on with them.
+    expect(back.camp.roster).toEqual(['spotter']);
+    expect(back.camp.going).toEqual(['spotter']);
+    expect(back.camp.leader).toBe('spotter');
+  });
+
+  it('is game over on reload when nobody is left anywhere', () => {
+    const snap = leave(freshSnapshot());
+    const back = reload(buryFallen({ ...snap, fight: { enc: 'boar-camp', seed: 1 } }, ['hunter']))!;
+    expect(back.out).toBe(false);
+    expect(back.camp.roster).toEqual([]);
+  });
+
+  it('lets a lone survivor carry on and come home', () => {
+    const snap = leave({ ...freshSnapshot(), camp: fullCamp() });
+    const buried = buryFallen(snap, ['hunter', 'spotter']);
+    const home = returnHome(buried.camp, buried.world.squad.map((m) => ({ kind: m.kind, stock: m.gear?.stock })));
+    expect(home.roster).toEqual(['brewer']);
+    expect(home.going).toEqual(['brewer']);
+  });
+
+  it('lets bury ignore heroes who are not on the roster', () => {
+    const c = newCamp();
+    expect(bury(c, ['brewer'])).toBe(c);
+  });
+});
+
+describe('a game over restart', () => {
+  it('starts again from one Hunter once the save is cleared', () => {
+    const store = memoryStore();
+    saveGame(store, buryFallen(leave(freshSnapshot()), ['hunter']));
+    expect(loadGame(store)!.camp.roster).toEqual([]);
+    clearGame(store);
+    expect(loadGame(store) ?? freshSnapshot()).toEqual(freshSnapshot());
+  });
+});
+
+describe('a full outing and a reload at every save point', () => {
+  it('lands where the rules say each time', () => {
+    const store = memoryStore();
+    let snap = freshSnapshot();
+    saveGame(store, snap);
+    expect(loadGame(store)!.out).toBe(false); // at camp
+
+    snap = leave(snap);
+    saveGame(store, snap);
+    expect(loadGame(store)).toMatchObject({ out: true, fight: null }); // out on the map
+
+    const enc = WORLD.encounters.find((e) => e.id === 'boar-camp')!;
+    snap = { ...snap, fights: 1, fight: { enc: enc.id, seed: fightSeed(1) } };
+    saveGame(store, snap);
+    expect(loadGame(store)).toMatchObject({ out: true, fight: { enc: enc.id } }); // at the start of the fight
+
+    const end = playOut(startEncounter(snap.world, enc, fightSeed(1)));
+    snap = { ...snap, world: applyFight(snap.world, enc, end).state, fight: null };
+    saveGame(store, snap);
+    const afterFight = loadGame(store)!;
+    expect(afterFight).toMatchObject({ out: true, fight: null }); // after the fight, no fight waiting
+    expect(afterFight.world.defeated).toEqual(['boar-camp']);
+
+    const home = returnHome(snap.camp, snap.world.squad.map((m) => ({ kind: m.kind })));
+    saveGame(store, { ...snap, camp: home, out: false });
+    expect(loadGame(store)).toMatchObject({ out: false, fight: null }); // home again
+  });
+});
+
+describe('a new world matches a loaded one', () => {
+  it('has the same shape, so nothing is lost on the way through JSON', () => {
+    const snap = freshSnapshot();
+    expect(JSON.parse(JSON.stringify(snap))).toEqual(snap);
+    expect(newOverworld(['hunter'])).toEqual(snap.world);
+  });
+});

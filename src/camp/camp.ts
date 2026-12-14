@@ -220,6 +220,21 @@ export function returnHome(c: CampState, back: { kind: KindId; stock?: Partial<R
   return { ...next, kit: clampKit(next, next.kit) };
 }
 
+/**
+ * Heroes who fell in a fight are gone from the roster at once, before the squad is home (milestone 7), so a save
+ * written mid-fight cannot bring them back. Their armor goes back to the stockpile. The squad's `going` list may
+ * be left empty here; `returnHome` and the save fix that when everyone is back at camp.
+ */
+export function bury(c: CampState, fallen: KindId[]): CampState {
+  if (!fallen.some((h) => c.roster.includes(h))) return c;
+  const roster = c.roster.filter((h) => !fallen.includes(h));
+  const going = c.going.filter((h) => roster.includes(h));
+  const loadouts = { ...c.loadouts };
+  for (const h of fallen) if (loadoutOf(c, h).armor) loadouts[h] = { ...loadoutOf(c, h), armor: null };
+  const next: CampState = { ...c, roster, going, leader: going.includes(c.leader) ? c.leader : (going[0] ?? c.leader), loadouts };
+  return { ...next, kit: clampKit(next, next.kit) };
+}
+
 /** Game over: every hero is dead and nobody waits at camp. */
 export function isGameOver(c: CampState): boolean {
   return c.roster.length === 0;

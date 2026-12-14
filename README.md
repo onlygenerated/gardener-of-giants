@@ -21,7 +21,7 @@ npm run build          # static build in dist/
 
 ## Where it stands
 
-Milestone 6, camp, is built on top of the overworld. The game opens at camp with only the Hunter. Pick gear, set the Brewer's kit, leave camp, walk the fogged map, fight, and come home. The test screens from earlier milestones are still behind the switcher: Fight is the test arena and Board is the scrolling hex board.
+Milestone 7, saving and game over, is built on top of camp and the overworld. Milestone 6, camp, came before it. The game opens at camp with only the Hunter. Pick gear, set the Brewer's kit, leave camp, walk the fogged map, fight, and come home. The test screens from earlier milestones are still behind the switcher: Fight is the test arena and Board is the scrolling hex board.
 
 - **Camp** has three parts, as tabs on a phone and side by side on desktop. **Heroes**: each hero shows level, path (none yet), weapon, armor and three empty item slots, and a hero who is staying at camp or going out, and who leads. **Stockpile**: the five resources with counts, every piece of gear, artifacts (none yet) and a crafting goal you can pin (the Ember spear, with what it still needs). **Build**: the guest hut, its cost and whether you can afford it. Crafting and building are shown but not yet possible; they open with milestone 12.
 - **Loadouts** change the next fight. A weapon swaps the hero's shots (the Hunter's Short bow has Snap and Steady in place of Quick and Aimed, the Brewer's Blowgun fires a fast dart, the Spotter's Heavy javelins give one hard throw). Armor either adds 2 hit points (Padded hide) or takes 1 off every hit for 2 fewer hit points (Bark plate). One piece of armor is worn by one hero.
@@ -31,7 +31,7 @@ Milestone 6, camp, is built on top of the overworld. The game opens at camp with
 - **Test recruits:** camp has Recruit buttons for the Brewer and Spotter. They stand in for the hook scene (milestone 11) and the guest hut (milestone 12) and go away when those are built.
 - **Walking, beasts and retreat** work as in milestone 5: tap a hex you have seen and the leader walks there, a beast starts a fight on an open field, and Retreat from the rim of the fight board sends the squad home. Walking back onto the camp hex, or the Camp button there, also goes home.
 - **The Mossback hill** asks to enter when you step on it. Without the Brewer in the squad it says you are not ready; with the Brewer, Enter opens a stub that sends you back out, since the corpse map is milestone 8.
-- Nothing is saved yet: a reload starts a fresh run at camp (milestone 7).
+- **Saving:** the game saves by itself in this browser, one slot, no manual saves. It saves at camp, when the squad leaves camp, when a fight starts and after each fight. Closing the tab in the middle of a fight puts you back at the start of that fight. A hero's death is saved the moment it happens, so reloading cannot bring them back. If every hero is gone the game is over, and Start again (or New game at camp) erases the save.
 
 Milestone 4's living terrain is still there. Tap Fight in the top bar, then Setup, then **Living terrain**, to fight on a field with roots, spore patches and vines. In short:
 
@@ -52,6 +52,7 @@ Planning works as in milestone 3: each hero has a 60-tick lane, ghosts show wher
 - `src/fight/`: the fight engine, pure TypeScript with no DOM. `rules.ts` holds every fight number (heroes, creatures, actions, AI tunables), `plan.ts` the lanes and ghost planning, `resolve.ts` plays a round tick by tick, `sight.ts` sight lines, fog and shots, `ai.ts` the creatures' plans and what a Hunter can read of them, `playback.ts` what a replay shows at any tick, `testFight.ts` the test arenas (open meadow and the living field) and their setup. `autoplay.ts` is a plain hero planner the tests use to play whole fights.
 - `src/overworld/`: `map.ts` holds the overworld layout, landmarks, beasts and tunables (`OVERWORLD`); `world.ts` holds the walking, fog, squad and fight-result rules, pure TypeScript with no DOM.
 - `src/camp/`: `items.ts` holds camp's data and every camp number (`CAMP`: starting stockpile, flask cap, flask costs, the hut and the Ember spear), `camp.ts` the rules (loadouts, kit, who goes, leaving and coming home), pure TypeScript with no DOM.
+- `src/save/save.ts`: the save (what is stored, how it is read back and made consistent, deaths), pure TypeScript with the browser storage kept behind a small `Store` so tests use a plain object.
 - `src/ui/CampScreen.tsx`: the camp screen. `src/App.tsx` keeps camp and the overworld and moves the squad between them.
 - `src/ui/OverworldScreen.tsx` and `OverworldOverlay.tsx`: the overworld screen, its hill card, and what it draws over the hexes. `FightScreen` takes an optional `session` so the overworld can run a fight in it.
 - `src/ui/FightScreen.tsx`, `FightOverlay.tsx`, `Lanes.tsx` and `ArenaSetup.tsx`: the fight screen, what it draws over the board, the lanes, and the setup card.

@@ -289,7 +289,7 @@ The calls milestone 5 made where the PRD left numbers and rules open. The map an
 - Camp is a placeholder card until milestone 6. Walking onto the camp hex, or a retreat, lands there and heals everyone fully; the game opens there too. It has a test squad picker (any mix of the three heroes) and, for more than one hero, a leader picker. Picking either resets the squad to full health. The picker stands in for hero recruiting and goes when camp is built.
 - A Hunter leader shows paw-print tracks on beasts that are hiding up to 2 hexes past the edge of the fog. Other leader perks wait for the Mossback map.
 - The Mossback hill asks to enter when the leader steps onto it. Without the Brewer in the squad the prompt only says the squad is not ready. With the Brewer it offers Enter, which for now opens a stub card that sends the squad back out; the corpse map is milestone 8. The wilting garden is a landmark with a line of text; the hook scene is milestone 11.
-- Nothing is saved yet. A reload starts a new run at camp. Saving is milestone 7.
+- Nothing was saved in this milestone; saving came in milestone 7 (below).
 
 ### Milestone 6 built defaults
 
@@ -303,3 +303,14 @@ The calls milestone 6 made where the PRD left numbers and rules open. The number
 - Each hero can go out or stay, and one of those going leads (at least one hero always goes). Level shows as 1, the path as none yet, and the three item slots as empty until milestones 8 and 12 fill them.
 - The crafting goal is the Ember spear: 3 sinew, 2 bone, 2 moss and 2 amber resin. It can be pinned, and camp shows what is missing. The guest hut costs 8 amber resin. Both buttons stay off until milestone 12.
 - A fallen hero leaves the roster for good and their armor goes back to the stockpile. If every hero who went out falls and nobody waits at camp, the game is over with a restart. Test recruit buttons add the Brewer and Spotter until milestones 11 and 12 replace them.
+
+### Milestone 7 built defaults
+
+The calls milestone 7 made where the PRD left rules open. The save lives in `src/save/save.ts`; `src/App.tsx` writes it.
+
+- One slot in the browser's local storage under `gardener-of-giants-claude/save`. The save is the whole game as plain JSON: camp, the overworld (squad, wounds, fog, beaten beasts), whether the squad is out and whether a fight is waiting. A save that cannot be read, or has another version number, is ignored and the game starts fresh. If storage is blocked the game plays on without saving.
+- Save points: every change at camp, every return to camp, the moment the squad leaves camp, the moment a fight starts and the end of each fight. Walking itself is not a save point, so closing the tab on the map puts the squad back where it was at the last one. Chamber entry in a corpse is a save point too, but the corpse map is milestone 8; it will call the same save.
+- A fight is never saved halfway. The save written when it starts says that fight is waiting, with its beast and seed, so closing the tab at any point inside it brings you back to the start of that fight, with the same wounds, flasks and foes, and the same seed so it plays out the same way.
+- A death is saved the moment the round that causes it is worked out, before its replay plays. The fallen hero leaves the squad and the roster, their armor goes back to the stockpile, and a reload starts the waiting fight again without them. If everyone who went out has fallen, the save is rewritten as the squad being at camp with no fight waiting, with whoever stayed at camp still on the roster. If nobody is left at all the save holds an empty roster and a reload shows Game over.
+- Game over and its restart come from milestone 6. Start again now erases the save. Camp also has a New game button, with a second tap to confirm, so a tester can start over without losing everyone first.
+
