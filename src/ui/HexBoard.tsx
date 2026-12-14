@@ -1,0 +1,253 @@
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { sprites } from '../art/sprites';
+import { cellAt, type Board } from '../board/board';
+import { TERRAIN } from '../board/terrain';
+import { boardBounds, hexCorners, hexEquals, hexKey, hexToPixel, pixelToHex, type Hex, type Point } from '../hex/hex';
+import { PressTracker } from '../input/press';
+import { clampPan, panToCenter, screenToBoard, type Size } from '../input/view';
+import { board as boardTheme, colors } from '../theme';
+
+export interface HexBoardHandle {
+  panBy(dx: number, dy: number): void;
+  centerOn(h: Hex): void;
+}
+
+interface HexBoardProps {
+  board: Board;
+  hexSize: number;
+  selected: Hex | null;
+  onTap(h: Hex): void;
+  onLongPress(h: Hex): void;
+  ref?: Ref<HexBoardHandle>;
+}
+
+/** Corner points of hex `h` on a grid of `size`, drawn with corner radius `radius` (smaller to inset an outline). */
+function polygonPoints(h: Hex, size: number, radius: number = size): string {
+  return hexCorners(hexToPixel(h, size), radius)
+    .map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`)
+    .join(' ');
+}
+
+/**
+ * Draws a hex board in SVG and handles input: tap or click picks a hex, a drag or the mouse wheel
+ * scrolls the board, a long press or right click asks for details. Pan lives in a ref and is written
+ * straight to the SVG so scrolling never re-renders the hexes.
+ */
+export function HexBoard({ board, hexSize, selected, onTap, onLongPress, ref }: HexBoardProps) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<SVGGElement>(null);
+  const pan = useRef<Point>({ x: 0, y: 0 });
+  const view = useRef<Size>({ width: 0, height: 0 });
+  const dragFrom = useRef<Point>({ x: 0, y: 0 });
+  const pointerId = useRef<number | null>(null);
+  const holdTimer = useRef<number | undefined>(undefined);
+  const tracker = useMemo(
+    () => new PressTracker({ dragThreshold: boardTheme.dragThreshold, longPressMs: boardTheme.longPressMs }),
+    [],
+  );
+  const [hover, setHover] = useState<Hex | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const bounds = useMemo(() => boardBounds(board.cells.map((c) => c.hex), hexSize), [board, hexSize]);
+
+  // Latest callbacks, so the native listeners below never go stale.
+  const handlers = useRef({ onTap, onLongPress });
+  handlers.current = { onTap, onLongPress };
+
+  const applyPan = (next: Point) => {
+    pan.current = clampPan(next, view.current, bounds);
+    layerRef.current?.setAttribute('transform', `translate(${pan.current.x} ${pan.current.y})`);
+  };
+
+  const centerOnPoint = (p: Point) => applyPan(panToCenter(p, view.current));
+
+  useImperativeHandle(ref, () => ({
+    panBy: (dx, dy) => applyPan({ x: pan.current.x + dx, y: pan.current.y + dy }),
+    centerOn: (h) => centerOnPoint(hexToPixel(h, hexSize)),
+  }));
+
+  // Track the box size; center the board on first layout and whenever the hex size changes.
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const measure = () => {
+      view.current = { width: box.clientWidth, height: box.clientHeight };
+    };
+    measure();
+    centerOnPoint({ x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 });
+    const observer = new ResizeObserver(() => {
+      measure();
+      applyPan(pan.current);
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [bounds]);
+
+  const hexAtClient = (clientX: number, clientY: number): Hex | null => {
+    const box = boxRef.current;
+    if (!box) return null;
+    const rect = box.getBoundingClientRect();
+    const h = pixelToHex(screenToBoard({ x: clientX - rect.left, y: clientY - rect.top }, pan.current), hexSize);
+    return cellAt(board, h) ? h : null;
+  };
+
+  // Wheel scrolling needs a non-passive listener so the page itself does not scroll or zoom.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const scale = e.deltaMode === 1 ? 20 : 1;
+      const dx = (e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX) * scale;
+      const dy = (e.shiftKey && e.deltaX === 0 ? 0 : e.deltaY) * scale;
+      applyPan({ x: pan.current.x - dx, y: pan.current.y - dy });
+    };
+    box.addEventListener('wheel', onWheel, { passive: false });
+    return () => box.removeEventListener('wheel', onWheel);
+  }, [bounds]);
+
+  const clearHold = () => window.clearTimeout(holdTimer.current);
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointerId.current !== null) {
+      // A second finger: drop the press rather than guess what it meant.
+      tracker.cancel();
+      clearHold();
+      setDragging(false);
+      return;
+    }
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pointerId.current = e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    tracker.down({ x: e.clientX, y: e.clientY }, performance.now());
+    dragFrom.current = { ...pan.current };
+    clearHold();
+    holdTimer.current = window.setTimeout(() => {
+      const result = tracker.hold(performance.now());
+      if (result.kind === 'longPress') {
+        const h = hexAtClient(result.at.x, result.at.y);
+        if (h) handlers.current.onLongPress(h);
+      }
+    }, boardTheme.longPressMs + 10);
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId === pointerId.current && tracker.active) {
+      const offset = tracker.move({ x: e.clientX, y: e.clientY });
+      if (offset) {
+        clearHold();
+        if (!dragging) setDragging(true);
+        applyPan({ x: dragFrom.current.x + offset.x, y: dragFrom.current.y + offset.y });
+      }
+      return;
+    }
+    if (e.pointerType === 'mouse' && pointerId.current === null) {
+      const h = hexAtClient(e.clientX, e.clientY);
+      setHover((prev) => (prev && h && hexEquals(prev, h)) || prev === h ? prev : h);
+    }
+  };
+
+  const endPress = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    if (e.pointerId !== pointerId.current) return;
+    pointerId.current = null;
+    clearHold();
+    setDragging(false);
+    if (cancelled) {
+      tracker.cancel();
+      return;
+    }
+    const result = tracker.up(performance.now());
+    if (result.kind === 'tap' || result.kind === 'longPress') {
+      const h = hexAtClient(result.at.x, result.at.y);
+      if (!h) return;
+      if (result.kind === 'tap') handlers.current.onTap(h);
+      else handlers.current.onLongPress(h);
+    }
+  };
+
+  const onContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    // Right click on desktop shows details, like a long press on a phone. Touch long presses are handled above.
+    if (pointerId.current !== null) return;
+    const h = hexAtClient(e.clientX, e.clientY);
+    if (h) handlers.current.onLongPress(h);
+  };
+
+  // The hexes only re-render when the board or hex size changes, never while scrolling.
+  const cellLayer = useMemo(
+    () =>
+      board.cells.map((cell) => {
+        const t = TERRAIN[cell.terrain];
+        const c = hexToPixel(cell.hex, hexSize);
+        const sprite = sprites[t.sprite];
+        const s = hexSize * 0.55;
+        return (
+          <g key={hexKey(cell.hex)}>
+            <polygon
+              points={polygonPoints(cell.hex, hexSize)}
+              fill={colors[t.wash]}
+              stroke={colors.ink}
+              strokeWidth={boardTheme.lineWidth}
+              strokeLinejoin="round"
+            />
+            <path
+              d={sprite.d}
+              transform={`translate(${c.x.toFixed(2)} ${c.y.toFixed(2)}) scale(${s.toFixed(2)})`}
+              fill={'fill' in sprite && sprite.fill ? colors.inkSoft : 'none'}
+              stroke={colors.inkSoft}
+              strokeWidth={1.4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          </g>
+        );
+      }),
+    [board, hexSize],
+  );
+
+  return (
+    <div
+      ref={boxRef}
+      className={`hexboard${dragging ? ' is-dragging' : ''}`}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={(e) => endPress(e, false)}
+      onPointerCancel={(e) => endPress(e, true)}
+      onPointerLeave={() => setHover(null)}
+      onContextMenu={onContextMenu}
+      role="application"
+      aria-label="Hex board. Tap a hex to pick it, drag to scroll."
+    >
+      <svg width="100%" height="100%">
+        <g ref={layerRef}>
+          {cellLayer}
+          {hover && !dragging && (!selected || !hexEquals(hover, selected)) && (
+            <polygon
+              className="hex-hover"
+              points={polygonPoints(hover, hexSize)}
+              fill={colors.amberSoft}
+              fillOpacity={0.45}
+              stroke={colors.ink}
+              strokeWidth={boardTheme.lineWidth * 1.6}
+              pointerEvents="none"
+            />
+          )}
+          {selected && (
+            <polygon
+              className="hex-selected"
+              data-hex={hexKey(selected)}
+              points={polygonPoints(selected, hexSize, hexSize * 0.9)}
+              fill={colors.amber}
+              fillOpacity={0.35}
+              stroke={colors.focus}
+              strokeWidth={boardTheme.selectedLineWidth}
+              strokeLinejoin="round"
+              pointerEvents="none"
+            />
+          )}
+        </g>
+      </svg>
+    </div>
+  );
+}

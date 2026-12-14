@@ -1,0 +1,59 @@
+// The one theme file. Every color, font and board size the game draws with lives here,
+// so a later art pass edits this file and the art folder and touches nothing else.
+// Placeholder look: a naturalist's sketchbook, paper ground, dark ink, muted watercolor washes.
+
+export const colors = {
+  paper: '#efe6d2',
+  paperDeep: '#e4d8bd',
+  panel: '#f6f0e2',
+  ink: '#2b2620',
+  inkSoft: '#6a604f',
+  inkFaint: '#a3977f',
+  moss: '#8fa77a',
+  mossDeep: '#617a52',
+  fern: '#a9bd8c',
+  amber: '#d5a24a',
+  amberSoft: '#ecd29c',
+  bone: '#f3ecdc',
+  stone: '#bdb3a0',
+  water: '#9db7b4',
+  fog: '#d9cfb9',
+  focus: '#b5642f',
+} as const;
+
+export const fonts = {
+  body: 'Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, serif',
+  ui: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+} as const;
+
+export const board = {
+  /** Hex size (center to corner) in CSS px on phones. 27 gives hexes about 47 px wide, above the 44 px tap minimum. */
+  hexSizePhone: 27,
+  /** Hex size on the wider desktop layout. */
+  hexSizeDesktop: 32,
+  /** Ink line width for hex outlines. */
+  lineWidth: 1.25,
+  /** Ink line width around the tapped hex. */
+  selectedLineWidth: 3,
+  /** A press that moves farther than this many px is a drag that scrolls the board, not a tap. */
+  dragThreshold: 8,
+  /** Holding a press this long shows details instead of tapping. */
+  longPressMs: 450,
+  /** Arrow keys scroll the board this many px per press. */
+  keyPanStep: 60,
+} as const;
+
+export const layout = {
+  /** At this width and above the game switches to the desktop layout with a side panel. */
+  desktopMinWidth: 900,
+  /** Smallest tap target for any button, in px. */
+  tapTarget: 44,
+} as const;
+
+/** Copies the theme into CSS custom properties so the stylesheet reads from this file too. */
+export function applyTheme(root: HTMLElement = document.documentElement): void {
+  for (const [name, value] of Object.entries(colors)) root.style.setProperty(`--c-${name}`, value);
+  root.style.setProperty('--f-body', fonts.body);
+  root.style.setProperty('--f-ui', fonts.ui);
+  root.style.setProperty('--tap', `${layout.tapTarget}px`);
+}
