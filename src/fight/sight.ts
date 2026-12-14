@@ -1,0 +1,134 @@
+import type { Board } from '../board/board';
+import { hexDistance, hexEquals, hexKey, hexToPixel, hexesInRange, pixelToHex, type Hex, type Point } from '../hex/hex';
+import { FIGHT, UNIT_KINDS } from './rules';
+import { terrainAt, type FightState, type Unit } from './state';
+
+// Sight lines on the hex grid. Geometry works in hex sizes: center to corner is 1, so neighbors sit
+// about 1.73 apart. A line is walked in small steps and stops at the first hex whose terrain blocks sight.
+
+const STEP = 0.05;
+const NUDGE = 1e-3;
+
+export function center(h: Hex): Point {
+  return hexToPixel(h, 1);
+}
+
+export function angleBetween(a: Hex, b: Hex): number {
+  const pa = center(a);
+  const pb = center(b);
+  return Math.atan2(pb.y - pa.y, pb.x - pa.x);
+}
+
+function blocksSightAt(board: Board, p: Point, from: Hex): boolean {
+  const h = pixelToHex(p, 1);
+  if (hexEquals(h, from)) return false;
+  const t = terrainAt(board, h);
+  return !t || t.blocksSight;
+}
+
+/** How far a line from the center of `from` along `angle` runs before terrain blocks it (Infinity if never within `maxT`). */
+export function blockDistance(board: Board, from: Hex, angle: number, maxT: number, offset: Point = { x: 0, y: 0 }): number {
+  const o = center(from);
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  for (let t = STEP; t <= maxT; t += STEP) {
+    if (blocksSightAt(board, { x: o.x + offset.x + dx * t, y: o.y + offset.y + dy * t }, from)) return t;
+  }
+  return Infinity;
+}
+
+/**
+ * Can a unit at `a` see hex `b`? The line between the two centers must not cross a sight-blocking hex
+ * (the end hex itself may be one: you can see a boulder). A line that grazes a corner counts as clear if
+ * either side of the corner is clear, so sight is the same in both directions.
+ */
+export function lineOfSight(board: Board, a: Hex, b: Hex): boolean {
+  if (hexEquals(a, b)) return true;
+  // Terrain never changes during a fight, so each pair of hexes is worked out once per board.
+  let cache = losCache.get(board);
+  if (!cache) losCache.set(board, (cache = new Map()));
+  const key = `${hexKey(a)}>${hexKey(b)}`;
+  let seen = cache.get(key);
+  if (seen === undefined) cache.set(key, (seen = traceSight(board, a, b)));
+  return seen;
+}
+
+const losCache = new WeakMap<Board, Map<string, boolean>>();
+
+function traceSight(board: Board, a: Hex, b: Hex): boolean {
+  const pa = center(a);
+  const pb = center(b);
+  const len = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+  const ang = Math.atan2(pb.y - pa.y, pb.x - pa.x);
+  const nx = -Math.sin(ang) * NUDGE;
+  const ny = Math.cos(ang) * NUDGE;
+  const clear = (off: Point) => {
+    const o = { x: pa.x + off.x, y: pa.y + off.y };
+    for (let t = STEP; t < len; t += STEP) {
+      const p = { x: o.x + Math.cos(ang) * t, y: o.y + Math.sin(ang) * t };
+      const h = pixelToHex(p, 1);
+      // The end hex never hides itself: you can see a boulder.
+      if (hexEquals(h, a) || hexEquals(h, b)) continue;
+      const tr = terrainAt(board, h);
+      if (!tr || tr.blocksSight) return false;
+    }
+    return true;
+  };
+  return clear({ x: nx, y: ny }) || clear({ x: -nx, y: -ny });
+}
+
+/** Hexes a unit sees: within its sight range and with a clear sight line. */
+export function visibleFrom(board: Board, from: Hex, range: number): Hex[] {
+  return hexesInRange(from, range).filter((h) => terrainAt(board, h) && lineOfSight(board, from, h));
+}
+
+/** Keys of every hex the living heroes see right now. This is the player's view; the rest is fog. */
+export function squadVision(s: FightState): Set<string> {
+  return visionOf(s.board, s.units.filter((u) => u.alive && u.side === 'hero'));
+}
+
+/** Keys of every hex these units see. The replay uses it with positions mid-round. */
+export function visionOf(board: Board, viewers: { hex: Hex; kind: Unit['kind'] }[]): Set<string> {
+  const out = new Set<string>();
+  for (const u of viewers) for (const h of visibleFrom(board, u.hex, UNIT_KINDS[u.kind].sight)) out.add(hexKey(h));
+  return out;
+}
+
+/** Adds what the heroes see now to what they have seen before. */
+export function updateExplored(s: FightState): void {
+  const seen = new Set(s.explored);
+  for (const k of squadVision(s)) seen.add(k);
+  s.explored = [...seen];
+}
+
+export interface ShotHit {
+  unit: Unit;
+  /** Distance along the line, in hex sizes. */
+  t: number;
+}
+
+/**
+ * The first foe of `shooter` that a shot along `angle` passes through, or null. Allies are passed through
+ * (no friendly fire), terrain that blocks sight stops the shot, and nothing beyond `range` hexes is hit.
+ * Also returns how far the line runs, for drawing it.
+ */
+export function castShot(s: FightState, shooter: Unit, angle: number, range: number): { hit: ShotHit | null; length: number } {
+  const o = center(shooter.hex);
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  const maxT = range * Math.sqrt(3) + 1;
+  const wall = blockDistance(s.board, shooter.hex, angle, maxT);
+  let hit: ShotHit | null = null;
+  for (const u of s.units) {
+    if (!u.alive || u.side === shooter.side) continue;
+    const c = center(u.hex);
+    const vx = c.x - o.x;
+    const vy = c.y - o.y;
+    const t = vx * dx + vy * dy;
+    if (t <= 0 || t >= wall) continue;
+    if (Math.abs(vx * dy - vy * dx) > FIGHT.unitRadius) continue;
+    if (hexDistance(shooter.hex, u.hex) > range) continue;
+    if (!hit || t < hit.t) hit = { unit: u, t };
+  }
+  return { hit, length: hit ? hit.t : Math.min(wall, maxT) };
+}

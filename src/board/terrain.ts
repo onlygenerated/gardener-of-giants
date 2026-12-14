@@ -1,8 +1,8 @@
 import type { SpriteId } from '../art/sprites';
 import type { colors } from '../theme';
 
-// Placeholder ground types for the milestone 1 test board. Real terrain rules (roots, spores, vines)
-// arrive in milestone 4; these only give the board something to draw and the tap something to report.
+// Ground types. Milestone 1 drew them; milestone 2 gives them the three fight properties below.
+// Living terrain (roots, spores, vines) arrives in milestone 4.
 
 export type TerrainId = 'meadow' | 'fern' | 'moss' | 'stone' | 'pool';
 
@@ -13,12 +13,18 @@ export interface Terrain {
   note: string;
   wash: keyof typeof colors;
   sprite: SpriteId;
+  /** Units cannot stand on or move through it. */
+  blocksMove: boolean;
+  /** Sight lines, shots and spit stop at it. */
+  blocksSight: boolean;
+  /** A unit standing here is in cover: ranged hits from farther than one hex do less damage. */
+  cover: boolean;
 }
 
 export const TERRAIN: Record<TerrainId, Terrain> = {
-  meadow: { id: 'meadow', name: 'Meadow', note: 'Short grass. Easy going.', wash: 'bone', sprite: 'meadow' },
-  fern: { id: 'fern', name: 'Fern brake', note: 'Waist-high fronds.', wash: 'fern', sprite: 'fern' },
-  moss: { id: 'moss', name: 'Moss bank', note: 'Soft, damp, faintly warm.', wash: 'moss', sprite: 'moss' },
-  stone: { id: 'stone', name: 'Boulder', note: 'A lichen-crusted stone.', wash: 'stone', sprite: 'stone' },
-  pool: { id: 'pool', name: 'Still pool', note: 'Clear water, oddly warm.', wash: 'water', sprite: 'pool' },
+  meadow: { id: 'meadow', name: 'Meadow', note: 'Short grass. Easy going.', wash: 'bone', sprite: 'meadow', blocksMove: false, blocksSight: false, cover: false },
+  fern: { id: 'fern', name: 'Fern brake', note: 'Waist-high fronds. Cover: shots from afar do half.', wash: 'fern', sprite: 'fern', blocksMove: false, blocksSight: false, cover: true },
+  moss: { id: 'moss', name: 'Moss bank', note: 'Soft, damp, faintly warm.', wash: 'moss', sprite: 'moss', blocksMove: false, blocksSight: false, cover: false },
+  stone: { id: 'stone', name: 'Boulder', note: 'A lichen-crusted stone. Blocks the way and the view.', wash: 'stone', sprite: 'stone', blocksMove: true, blocksSight: true, cover: false },
+  pool: { id: 'pool', name: 'Still pool', note: 'Clear water, oddly warm. Too deep to wade, easy to shoot across.', wash: 'water', sprite: 'pool', blocksMove: true, blocksSight: false, cover: false },
 };

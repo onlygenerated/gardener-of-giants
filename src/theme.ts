@@ -18,7 +18,15 @@ export const colors = {
   stone: '#bdb3a0',
   water: '#9db7b4',
   fog: '#d9cfb9',
+  fogDeep: '#bfb399',
   focus: '#b5642f',
+  /** Danger: wind-up marks, foe shots, damage. */
+  danger: '#a8432a',
+  dangerSoft: '#e7b7a3',
+  /** Hero shots and aim lines. */
+  aim: '#3f6b8a',
+  heroToken: '#f6f0e2',
+  foeToken: '#d9b48a',
 } as const;
 
 export const fonts = {
@@ -41,6 +49,18 @@ export const board = {
   longPressMs: 450,
   /** Arrow keys scroll the board this many px per press. */
   keyPanStep: 60,
+} as const;
+
+export const fight = {
+  /** Unit token radius as a share of the hex size. */
+  tokenScale: 0.62,
+  /** Fog over hexes seen before but not now, and over hexes never seen. */
+  fogOpacity: 0.55,
+  fogDeepOpacity: 0.9,
+  /** How long a shot line stays drawn in the replay, in ticks. */
+  shotLingerTicks: 7,
+  /** Unit slide time in the replay, in ms. */
+  slideMs: 140,
 } as const;
 
 export const layout = {

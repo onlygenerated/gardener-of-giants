@@ -25,6 +25,17 @@ export const sprites = {
   stone: { d: 'M-0.5 0.3 Q-0.55 -0.3 0 -0.4 Q0.55 -0.35 0.5 0.3 Z M0 -0.4 L0.08 -0.1 L-0.05 0.1' },
   // Two ripple lines.
   pool: { d: 'M-0.5 -0.1 Q-0.25 -0.3 0 -0.1 T0.5 -0.1 M-0.5 0.2 Q-0.25 0 0 0.2 T0.5 0.2' },
+  // Units. Each has its own silhouette so it reads at phone size without color.
+  // Hunter: a drawn bow with an arrow.
+  hunter: { d: 'M-0.3 -0.6 Q0.45 0 -0.3 0.6 M-0.3 -0.6 L-0.3 0.6 M-0.6 0 L0.55 0 M0.35 -0.15 L0.55 0 L0.35 0.15' },
+  // Brewer: a round-bellied flask.
+  brewer: {
+    d: 'M-0.18 -0.62 L0.18 -0.62 M-0.1 -0.62 L-0.1 -0.22 L-0.45 0.42 Q-0.5 0.6 -0.3 0.6 L0.3 0.6 Q0.5 0.6 0.45 0.42 L0.1 -0.22 L0.1 -0.62 M-0.3 0.2 L0.3 0.2',
+  },
+  // Thornback: a humped back with thorns.
+  thornback: { d: 'M-0.65 0.35 Q-0.6 -0.35 0 -0.4 Q0.6 -0.35 0.65 0.35 Z M-0.35 -0.3 L-0.45 -0.62 M0 -0.4 L0 -0.72 M0.35 -0.3 L0.45 -0.62' },
+  // Spitter: a bulb on a stalk, mouth open.
+  spitter: { d: 'M0 0.65 L0 0.2 M-0.42 -0.12 a0.42 0.34 0 1 0 0.84 0 a0.42 0.34 0 1 0 -0.84 0 M-0.18 -0.12 L0.18 -0.12' },
 } satisfies Record<string, Sprite>;
 
 export type SpriteId = keyof typeof sprites;

@@ -235,6 +235,15 @@ These are the calls this PRD made where the concept doc was silent or pulled two
 14. **Where the code lives:** the self-contained `games/gardener-of-giants/` workspace in game-experiments, beside Sightline. Milestone 1.
 15. **What Sightline code carries over:** Milestone 2 adapts the classic hex math, ghost reservations from PR 169 and simultaneous movement in a standalone TypeScript arena. Prototype hero costs are Step 15, Dash 25, Quick shot 20 and Aimed shot 40 ticks. At each action start, shots lock aim before simultaneous movement and land afterward. The first Milestone 3 playtest pairs Hunter and Brewer against moss-backed boar and hollow deer.
 
+### Milestone 2 fight defaults
+
+- The test fight is the Hunter and the Brewer, both with the prototype Step, Dash, Quick shot and Aimed shot, against two placeholder creatures: a Thornback (gore, and a rear-up that slams the three hexes in front of it) and a Spitter (spit from range, and a swell that bursts on a hero's hex and the six round it). Milestone 3 replaces all four.
+- Aim is exact: no accuracy cones and no back-hit bonus, so outsmarting beats luck. Shots hit the first foe on the locked line and pass through allies.
+- Boulders block moving, sight and shots; pools block moving only; ferns are cover, halving ranged damage (rounded up) from farther than one hex.
+- A wind-up marks its hexes when it starts. The strike lands on those hexes at tick 0 of the next round, after moves, so the player plans a whole round with the marks in view and a Step at tick 0 escapes.
+- Fog is per round: hexes no hero sees are fogged, foes there are hidden and cannot be aimed at. Terrain once seen stays drawn under lighter fog. Heroes see 4 hexes; creatures ignore fog in this milestone.
+- A fight still standing after 20 rounds is called off as a draw.
+
 ### Milestone 3 arena defaults
 
 - Use an open field for this playtest. All 37 hexes are visible, with no rocks or fog. Keep attack ranges and unit collisions.

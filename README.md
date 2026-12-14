@@ -21,12 +21,16 @@ npm run build          # static build in dist/
 
 ## Where it stands
 
-Milestone 1, shell and hex board, is built. The page opens on a seeded test board of about 200 hexes.
+Milestone 2, the fight engine, is built. The page opens on a test fight: the Hunter and the Brewer against two placeholder creatures, a Thornback and a Spitter, on a small arena with boulders, ferns and a pool.
 
-- Tap or click a hex to pick it. Its ground type and coordinates show in the bottom bar on a phone and in the side panel on desktop.
-- Drag to scroll the board. The mouse wheel and arrow keys scroll it too. Center brings the picked hex back to the middle.
-- Long-press a hex (right click on desktop) for a line of detail. Escape lets go of the picked hex.
-- At 900 px wide and above the layout switches to the desktop one, with a side panel for squad, hex and log.
+- Each hero has a 60-tick lane. Tap a hero (or its lane) to plan it. Tap a lit hex to move: solid hexes are a Step (15 ticks), ringed ones a Dash (25). Tap a foe to aim, then add a Quick shot (20) or an Aimed shot (40). Tap a block in the lane to drop it. Go plays every lane at once.
+- A dotted path and a ghost show where each hero ends up. Later heroes plan around those ghosts: a hex an ally is leaving is open, a hex an ally claimed is not, so allies can swap or step forward in a line.
+- A hero and a foe heading for the same hex both stop one hex short. No two units ever end on one hex.
+- Boulders block moving, sight and shots. Pools block moving only. Ferns are cover: shots from farther than one hex do half, rounded up. Shots pass through allies, so there is no friendly fire.
+- Fog covers what no hero sees (sight 4, blocked by boulders). Foes in the fog are hidden, and you can only aim at a foe someone sees.
+- Wind-ups: the Thornback rears up and the Spitter swells. The marked hexes show hatched, with their damage, for the whole next planning phase, and get hit at tick 0 of the next round. A Step at tick 0 gets out in time.
+- Desktop: Enter plays the round, Escape drops the target or the last action, 1 and 2 pick heroes, right click shows details. On a phone, long-press shows details.
+- Milestone 1's scrolling test board is still there under Board in the top bar.
 
 ## Code map
 
@@ -34,8 +38,12 @@ Milestone 1, shell and hex board, is built. The page opens on a seeded test boar
 - `src/input/`: tap, drag and long-press detection and the scroll limits, kept pure so they are tested without a browser.
 - `src/ui/HexBoard.tsx`: draws a board in SVG and turns pointer, wheel and right-click input into hex taps.
 - `src/theme.ts`: every color, font and board size. `src/art/`: placeholder sprites as SVG paths.
-- `src/board/`: the board model and the placeholder test board. Its ground types stand in until real terrain arrives in milestone 4.
+- `src/board/`: the board model and the placeholder test board. Ground types carry the three fight properties: blocks moving, blocks sight, cover.
+- `src/fight/`: the fight engine, pure TypeScript with no DOM. `rules.ts` holds every fight number, `plan.ts` the lanes and ghost planning, `resolve.ts` plays a round tick by tick, `sight.ts` sight lines, fog and shots, `ai.ts` the placeholder creatures, `testFight.ts` the test arena. `autoplay.ts` is a plain hero planner the tests use to play whole fights.
+- `src/ui/FightScreen.tsx`, `FightOverlay.tsx` and `Lanes.tsx`: the fight screen, what it draws over the board, and the lanes.
 
 ## Open questions
 
-- Pinch zoom is not in yet. Phone hexes are fixed at about 47 px wide so they stay above the 44 px tap minimum.
+- Pinch zoom is not in yet. Phone hexes are fixed at about 47 px wide so they stay above the 44 px tap minimum. The fight arena is 7 hexes wide and 11 rows tall so it fits a phone's width; on short phones it scrolls a little.
+- The test fight's numbers are placeholders. With a plain computer planner that never dodges a shot, the squad wins about two fights in three; a person who reads the wind-ups should do better. Real balance waits for milestone 3's heroes and creatures.
+- Aim is exact, with no random spread, so fights turn on reading and dodging rather than luck. Sightline's accuracy cones and back hits were left out on purpose; they are easy to bring back if fights feel too predictable.

@@ -1,0 +1,231 @@
+import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, type Hex } from '../hex/hex';
+import { ACTIONS, FIGHT, UNIT_KINDS, type ActionId } from './rules';
+import { squadVision } from './sight';
+import { foesOf, unitById, walkable, type Action, type FightState, type Unit } from './state';
+
+// Planning a hero's lane, with Sightline's ghost reservations (PR 169). Every hero has its own 60-tick lane.
+// While planning, a hero plans around its allies' ghosts: a hex an ally is leaving is open from the tick the
+// ally leaves, a hex an ally's plan ends on is claimed, and an ally with no plan yet is open ground, which is
+// how a swap or a chain is started. Foes block where they stand now.
+
+export function cost(type: ActionId): number {
+  return ACTIONS[type].cost;
+}
+
+export function usedTicks(plan: Action[]): number {
+  return plan.reduce((n, a) => n + cost(a.type), 0);
+}
+
+export function timeLeft(u: Unit): number {
+  return FIGHT.roundTicks - usedTicks(u.plan);
+}
+
+/** A plan laid out on the clock. A plan action takes effect on its start tick; time after the last is Wait. */
+export function schedule(plan: Action[]): { i: number; start: number; cost: number; action: Action }[] {
+  let at = 0;
+  return plan.map((action, i) => {
+    const c = cost(action.type);
+    const out = { i, start: at, cost: c, action };
+    at += c;
+    return out;
+  });
+}
+
+/** Where the unit stands after its first `n` actions if every move lands (default: the whole plan). */
+export function posAfter(u: Unit, n: number = u.plan.length): Hex {
+  let p = u.hex;
+  for (const a of u.plan.slice(0, n)) if (ACTIONS[a.type].effect === 'move' && a.by) p = hexAdd(p, a.by);
+  return p;
+}
+
+/** The ghost: where the plan ends. */
+export function ghostOf(u: Unit): Hex {
+  return posAfter(u);
+}
+
+/** Every hex the plan moves through in order, starting where the unit stands. */
+export function planPath(u: Unit): Hex[] {
+  const out = [u.hex];
+  let p = u.hex;
+  for (const a of u.plan) {
+    if (ACTIONS[a.type].effect !== 'move' || !a.by) continue;
+    p = hexAdd(p, a.by);
+    out.push(p);
+  }
+  return out;
+}
+
+/** The tick the unit's first move off its hex starts, or Infinity if it never leaves. */
+export function leaveTick(u: Unit): number {
+  for (const e of schedule(u.plan)) if (ACTIONS[e.action.type].effect === 'move') return e.start;
+  return Infinity;
+}
+
+/** What hero `u` cannot enter with a move that starts at tick `at`. */
+export function planBlocks(s: FightState, u: Unit, at: number): Hex[] {
+  const out: Hex[] = [];
+  for (const v of s.units) {
+    if (!v.alive || v === u) continue;
+    if (v.side !== u.side) {
+      out.push(v.hex);
+      continue;
+    }
+    if (!v.plan.length) continue;
+    out.push(ghostOf(v));
+    if (!(leaveTick(v) <= at)) out.push(v.hex);
+  }
+  return out;
+}
+
+export interface MoveOption {
+  type: ActionId;
+  by: Hex;
+  to: Hex;
+}
+
+/**
+ * Where a move of `type` takes a unit at `from`: straight along one of the six directions, exactly its reach.
+ * It cannot end on or run through a blocked hex or terrain that blocks moving. `through` lists hexes it may
+ * end on but not run through (allies with no plan yet, who may stay put).
+ */
+export function moveOptions(s: FightState, type: ActionId, from: Hex, blocked: Hex[], through: Hex[] = []): MoveOption[] {
+  const reach = ACTIONS[type].reach ?? 1;
+  const isBlocked = (h: Hex) => blocked.some((b) => hexEquals(b, h));
+  const out: MoveOption[] = [];
+  for (const d of DIRECTIONS) {
+    let p = from;
+    let ok = true;
+    for (let k = 1; k <= reach && ok; k++) {
+      p = hexAdd(p, d);
+      if (!walkable(s.board, p) || isBlocked(p)) ok = false;
+      else if (k < reach && through.some((b) => hexEquals(b, p))) ok = false;
+    }
+    if (ok) out.push({ type, by: { q: d.q * reach, r: d.r * reach }, to: p });
+  }
+  return out;
+}
+
+/** Hexes open to the next move of this type added to hero `u`'s plan. */
+export function legalMoves(s: FightState, u: Unit, type: ActionId): MoveOption[] {
+  if (ACTIONS[type].effect !== 'move') return [];
+  const idle = s.units.filter((v) => v.alive && v !== u && v.side === u.side && !v.plan.length).map((v) => v.hex);
+  return moveOptions(s, type, posAfter(u), planBlocks(s, u, usedTicks(u.plan)), idle);
+}
+
+/** Every move the hero can add next, Step and Dash together. */
+export function allLegalMoves(s: FightState, u: Unit): MoveOption[] {
+  const left = timeLeft(u);
+  return UNIT_KINDS[u.kind].actions
+    .filter((t) => ACTIONS[t].effect === 'move' && cost(t) <= left)
+    .flatMap((t) => legalMoves(s, u, t));
+}
+
+/** Foes the squad can see now: the only ones a hero can plan to shoot at. */
+export function visibleFoes(s: FightState, u: Unit): Unit[] {
+  const seen = squadVision(s);
+  return foesOf(s, u).filter((v) => seen.has(hexKey(v.hex)));
+}
+
+/** The foe a shot of this type would aim at: the chosen one if it is seen and in range, else the nearest seen foe in range. */
+export function pickTarget(s: FightState, u: Unit, type: ActionId, chosen?: string | null): Unit | undefined {
+  const range = ACTIONS[type].range ?? Infinity;
+  const from = posAfter(u);
+  const seen = visibleFoes(s, u).filter((v) => hexDistance(from, v.hex) <= range);
+  const want = unitById(s, chosen);
+  if (want && seen.includes(want)) return want;
+  return seen.sort((a, b) => hexDistance(from, a.hex) - hexDistance(from, b.hex))[0];
+}
+
+/** Why hero `u` cannot add an action of this type now, or null when it can. */
+export function whyNot(s: FightState, u: Unit, type: ActionId, target?: string | null): string | null {
+  if (s.phase !== 'plan') return 'The fight is over';
+  if (!u.alive) return `${u.name} is down`;
+  if (!UNIT_KINDS[u.kind].actions.includes(type)) return 'Not in this kit';
+  const left = timeLeft(u);
+  if (cost(type) > left) return `Needs ${cost(type)}, ${left} left`;
+  const def = ACTIONS[type];
+  if (def.effect === 'move') return legalMoves(s, u, type).length ? null : 'Nowhere to go';
+  if (def.effect === 'shot') {
+    const want = unitById(s, target);
+    if (want && want.alive && visibleFoes(s, u).includes(want)) {
+      const n = hexDistance(posAfter(u), want.hex);
+      if (n > (def.range ?? Infinity)) return `Out of range (${n} > ${def.range})`;
+      return null;
+    }
+    return pickTarget(s, u, type) ? null : visibleFoes(s, u).length ? 'Out of range' : 'No foe in sight';
+  }
+  return null;
+}
+
+let settling = false;
+
+/** Adds an action to hero `u`'s plan if it fits. A shot without a target aims at the nearest seen foe in range. */
+export function addAction(s: FightState, u: Unit, action: Action): boolean {
+  if (!addOne(s, u, action)) return false;
+  revalidateAllies(s, u);
+  return true;
+}
+
+function addOne(s: FightState, u: Unit, action: Action): boolean {
+  const def = ACTIONS[action.type];
+  if (def.effect === 'move') {
+    if (whyNot(s, u, action.type)) return false;
+    const by = action.by;
+    if (!by || !legalMoves(s, u, action.type).some((m) => hexEquals(m.by, by))) return false;
+    u.plan.push({ type: action.type, by: { ...by } });
+    return true;
+  }
+  if (def.effect === 'shot') {
+    if (whyNot(s, u, action.type, action.target)) return false;
+    const t = pickTarget(s, u, action.type, action.target);
+    if (!t) return false;
+    u.plan.push({ type: action.type, target: t.id });
+    return true;
+  }
+  return false;
+}
+
+/** Drops action `i` and everything after it that no longer fits. */
+export function removeAction(s: FightState, u: Unit, i: number): boolean {
+  if (s.phase !== 'plan' || i < 0 || i >= u.plan.length) return false;
+  const rest = u.plan.slice(i + 1);
+  u.plan.length = i;
+  for (const a of rest) if (!addOne(s, u, a)) break;
+  revalidateAllies(s, u);
+  return true;
+}
+
+export function undo(s: FightState, u: Unit): boolean {
+  return removeAction(s, u, u.plan.length - 1);
+}
+
+export function clearPlan(s: FightState, u: Unit): boolean {
+  if (s.phase !== 'plan') return false;
+  u.plan = [];
+  revalidateAllies(s, u);
+  return true;
+}
+
+/**
+ * After one hero's plan changes, an ally's plan may lean on a hex that is no longer free. Each such plan is
+ * cut back to the last action that still fits. Repeats until nothing changes.
+ */
+function revalidateAllies(s: FightState, changed: Unit): void {
+  if (settling) return;
+  settling = true;
+  try {
+    for (let pass = 0; pass < s.units.length + 1; pass++) {
+      let any = false;
+      for (const v of s.units) {
+        if (!v.alive || v === changed || v.side !== changed.side || !v.plan.length) continue;
+        const old = v.plan;
+        v.plan = [];
+        for (const a of old) if (!addOne(s, v, a)) break;
+        if (v.plan.length !== old.length) any = true;
+      }
+      if (!any) break;
+    }
+  } finally {
+    settling = false;
+  }
+}

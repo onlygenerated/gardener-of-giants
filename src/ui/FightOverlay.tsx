@@ -1,0 +1,266 @@
+import { sprites, type SpriteId } from '../art/sprites';
+import type { Board } from '../board/board';
+import { hexKey, hexToPixel, type Hex } from '../hex/hex';
+import type { MoveOption } from '../fight/plan';
+import type { KindId, Side } from '../fight/rules';
+import { board as boardTheme, colors, fight as fightTheme } from '../theme';
+import { polygonPoints } from './HexBoard';
+
+// Everything the fight draws over the hexes: fog, wind-up marks, move targets, plan paths and ghosts,
+// aim lines, units, and replay effects. Pure drawing; the fight screen decides what to pass.
+
+export interface UnitView {
+  id: string;
+  kind: KindId;
+  side: Side;
+  name: string;
+  hex: Hex;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+}
+
+export interface PlanView {
+  id: string;
+  kind: KindId;
+  path: Hex[];
+  ghost: Hex | null;
+}
+
+export interface AimView {
+  key: string;
+  from: Hex;
+  to: Hex;
+  clear: boolean;
+}
+
+export interface ShotView {
+  key: string;
+  from: Hex;
+  angle: number;
+  /** In hex sizes. */
+  length: number;
+  side: Side;
+  hit: boolean;
+}
+
+export interface FloaterView {
+  key: string;
+  hex: Hex;
+  text: string;
+}
+
+export interface MarkView {
+  hexes: Hex[];
+  damage: number;
+}
+
+interface Props {
+  board: Board;
+  hexSize: number;
+  units: UnitView[];
+  vision: Set<string>;
+  explored: Set<string>;
+  marks: MarkView[];
+  activeId: string | null;
+  targetId: string | null;
+  moves: MoveOption[];
+  plans: PlanView[];
+  aims: AimView[];
+  shots: ShotView[];
+  strikes: Hex[][];
+  floaters: FloaterView[];
+}
+
+const fmt = (n: number) => n.toFixed(2);
+
+function Sprite({ id, at, scale, color, width = 1.6 }: { id: SpriteId; at: { x: number; y: number }; scale: number; color: string; width?: number }) {
+  const sp = sprites[id];
+  return (
+    <path
+      d={sp.d}
+      transform={`translate(${fmt(at.x)} ${fmt(at.y)}) scale(${fmt(scale)})`}
+      fill={'fill' in sp && sp.fill ? color : 'none'}
+      stroke={color}
+      strokeWidth={width}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      vectorEffect="non-scaling-stroke"
+    />
+  );
+}
+
+/** A foe token is a rounded diamond and a hero token a circle, so sides read without color. */
+function tokenShape(side: Side, r: number) {
+  if (side === 'hero') return <circle r={r} />;
+  return <path d={`M0 ${-r * 1.1} Q${r * 0.25} ${-r * 0.25} ${r * 1.1} 0 Q${r * 0.25} ${r * 0.25} 0 ${r * 1.1} Q${-r * 0.25} ${r * 0.25} ${-r * 1.1} 0 Q${-r * 0.25} ${-r * 0.25} 0 ${-r * 1.1} Z`} />;
+}
+
+export function FightOverlay(p: Props) {
+  const size = p.hexSize;
+  const px = (h: Hex) => hexToPixel(h, size);
+  const r = size * fightTheme.tokenScale;
+
+  return (
+    <g className="fight-overlay" pointerEvents="none">
+      {/* Fog: deep over hexes never seen, light over hexes seen before but not now. */}
+      {p.board.cells.map((c) => {
+        const k = hexKey(c.hex);
+        if (p.vision.has(k)) return null;
+        const deep = !p.explored.has(k);
+        return (
+          <polygon
+            key={`fog${k}`}
+            points={polygonPoints(c.hex, size)}
+            fill={deep ? colors.fogDeep : colors.fog}
+            fillOpacity={deep ? fightTheme.fogDeepOpacity : fightTheme.fogOpacity}
+            stroke={colors.inkFaint}
+            strokeWidth={boardTheme.lineWidth * 0.6}
+          />
+        );
+      })}
+
+      {/* Wind-up marks, shown a round ahead: hatched, with the damage. */}
+      {p.marks.map((m, i) =>
+        m.hexes.map((h) => {
+          const c = px(h);
+          return (
+            <g key={`mark${i}${hexKey(h)}`} className="mark">
+              <polygon points={polygonPoints(h, size, size * 0.86)} fill="url(#hatch)" stroke={colors.danger} strokeWidth={2} strokeDasharray="5 3" />
+              <text x={c.x + size * 0.42} y={c.y - size * 0.38} className="mark-dmg" fill={colors.danger}>
+                {m.damage}
+              </text>
+            </g>
+          );
+        }),
+      )}
+
+      {/* Where the active hero can move next: solid for a Step, a ring for a Dash. */}
+      {p.moves.map((m) => (
+        <polygon
+          key={`mv${m.type}${hexKey(m.to)}`}
+          points={polygonPoints(m.to, size, size * 0.8)}
+          fill={m.type === 'step' ? colors.amberSoft : 'none'}
+          fillOpacity={0.75}
+          stroke={colors.focus}
+          strokeWidth={m.type === 'step' ? 1.5 : 2}
+          strokeDasharray={m.type === 'step' ? undefined : '4 3'}
+        />
+      ))}
+
+      {/* Plans: a dotted path and a ghost where each hero will end up. */}
+      {p.plans.map((pl) => (
+        <g key={`plan${pl.id}`} opacity={pl.id === p.activeId ? 1 : 0.6}>
+          {pl.path.length > 1 && (
+            <polyline
+              points={pl.path.map((h) => `${fmt(px(h).x)},${fmt(px(h).y)}`).join(' ')}
+              fill="none"
+              stroke={colors.ink}
+              strokeWidth={2}
+              strokeDasharray="2 5"
+              strokeLinecap="round"
+            />
+          )}
+          {pl.ghost && (
+            <g transform={`translate(${fmt(px(pl.ghost).x)} ${fmt(px(pl.ghost).y)})`} className="ghost">
+              <circle r={r} fill={colors.heroToken} fillOpacity={0.45} stroke={colors.ink} strokeWidth={1.5} strokeDasharray="3 3" />
+              <Sprite id={pl.kind} at={{ x: 0, y: 0 }} scale={r * 0.75} color={colors.inkSoft} width={1.2} />
+            </g>
+          )}
+        </g>
+      ))}
+
+      {/* Aim lines of the active hero's planned shots: broken where something blocks the view. */}
+      {p.aims.map((a) => {
+        const f = px(a.from);
+        const t = px(a.to);
+        return (
+          <line
+            key={a.key}
+            x1={f.x}
+            y1={f.y}
+            x2={t.x}
+            y2={t.y}
+            stroke={a.clear ? colors.aim : colors.danger}
+            strokeWidth={2}
+            strokeDasharray={a.clear ? '7 4' : '2 4'}
+            strokeLinecap="round"
+          />
+        );
+      })}
+
+      {/* Strikes landing this moment. */}
+      {p.strikes.map((hexes, i) =>
+        hexes.map((h) => (
+          <polygon key={`st${i}${hexKey(h)}`} points={polygonPoints(h, size, size * 0.9)} fill={colors.danger} fillOpacity={0.45} className="flash" />
+        )),
+      )}
+
+      {/* Units. Foes only while the squad sees them. */}
+      {p.units.map((u) => {
+        if (!u.alive) return null;
+        if (u.side === 'foe' && !p.vision.has(hexKey(u.hex))) return null;
+        const c = px(u.hex);
+        const active = u.id === p.activeId;
+        const targeted = u.id === p.targetId;
+        const hpw = r * 1.6;
+        return (
+          <g key={u.id} className="unit" style={{ transform: `translate(${fmt(c.x)}px, ${fmt(c.y)}px)`, transition: `transform ${fightTheme.slideMs}ms ease-out` }}>
+            {active && <circle r={r + 5} fill="none" stroke={colors.focus} strokeWidth={3} />}
+            {targeted && (
+              <g stroke={colors.danger} strokeWidth={2.5} strokeLinecap="round">
+                <circle r={r + 6} fill="none" strokeDasharray="6 4" />
+                <line x1={-(r + 10)} y1={0} x2={-(r + 2)} y2={0} />
+                <line x1={r + 2} y1={0} x2={r + 10} y2={0} />
+              </g>
+            )}
+            <g fill={u.side === 'hero' ? colors.heroToken : colors.foeToken} stroke={colors.ink} strokeWidth={1.8}>
+              {tokenShape(u.side, r)}
+            </g>
+            <Sprite id={u.kind} at={{ x: 0, y: -1 }} scale={r * 0.72} color={colors.ink} />
+            <g transform={`translate(${fmt(-hpw / 2)} ${fmt(r + 2)})`}>
+              <rect width={hpw} height={5} rx={2} fill={colors.paper} stroke={colors.ink} strokeWidth={1} />
+              <rect width={(hpw * Math.max(0, u.hp)) / u.maxHp} height={5} rx={2} fill={u.side === 'hero' ? colors.mossDeep : colors.danger} />
+            </g>
+          </g>
+        );
+      })}
+
+      {/* Shot lines in the replay. */}
+      {p.shots.map((s) => {
+        const o = px(s.from);
+        const len = s.length * size;
+        return (
+          <line
+            key={s.key}
+            x1={o.x}
+            y1={o.y}
+            x2={o.x + Math.cos(s.angle) * len}
+            y2={o.y + Math.sin(s.angle) * len}
+            stroke={s.side === 'hero' ? colors.aim : colors.danger}
+            strokeWidth={s.hit ? 3 : 2}
+            strokeDasharray={s.hit ? undefined : '4 4'}
+            strokeLinecap="round"
+            className="shot"
+          />
+        );
+      })}
+
+      {p.floaters.map((f) => {
+        const c = px(f.hex);
+        return (
+          <text key={f.key} x={c.x} y={c.y - r - 4} className="floater" fill={colors.danger} textAnchor="middle">
+            {f.text}
+          </text>
+        );
+      })}
+
+      <defs>
+        <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="6" height="6" fill={colors.dangerSoft} fillOpacity={0.55} />
+          <line x1="0" y1="0" x2="0" y2="6" stroke={colors.danger} strokeWidth="1.6" />
+        </pattern>
+      </defs>
+    </g>
+  );
+}

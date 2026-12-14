@@ -1,0 +1,282 @@
+import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
+import { planFoes } from './ai';
+import { schedule } from './plan';
+import { ACTIONS, FIGHT } from './rules';
+import { angleBetween, castShot, updateExplored } from './sight';
+import { cloneFight, living, nearest, terrainAt, unitById, walkable, type Action, type FightState, type Unit } from './state';
+
+// One round, Sightline's classic way. Every lane plays on one shared 60-tick clock. On each tick:
+//   1. shots and wind-ups that start this tick lock their aim where the target stands now;
+//   2. moves that start this tick resolve together (clashes, swaps and chains below);
+//   3. shots land along their locked line, and strikes land on their marked hexes, against where units now stand;
+//   4. damage is dealt all at once, so two units can fell each other on the same tick.
+// The round stops early when a side is wiped out.
+
+export interface MoveEvent {
+  id: string;
+  from: Hex;
+  to: Hex;
+  /** It tried to move and could not. */
+  blocked: boolean;
+  /** It met a foe heading for the same hex and stopped one hex short. */
+  clash: boolean;
+}
+
+export interface ShotEvent {
+  by: string;
+  type: Action['type'];
+  from: Hex;
+  /** Radians, screen y down. */
+  angle: number;
+  /** How far the line runs, in hex sizes. */
+  length: number;
+  target: string;
+  hit: string | null;
+  damage: number;
+  cover: boolean;
+}
+
+export interface StrikeEvent {
+  by: string;
+  type: Action['type'];
+  hexes: Hex[];
+  hits: { id: string; damage: number }[];
+}
+
+export interface WindupEvent {
+  by: string;
+  type: Action['type'];
+  target: string;
+  hexes: Hex[];
+}
+
+export interface Frame {
+  tick: number;
+  moves: MoveEvent[];
+  shots: ShotEvent[];
+  strikes: StrikeEvent[];
+  windups: WindupEvent[];
+  /** Units that fell on this tick. */
+  fell: string[];
+  /** Where everyone stands and how they are after this tick. */
+  after: Record<string, { hex: Hex; hp: number; alive: boolean }>;
+}
+
+export interface RoundResult {
+  frames: Frame[];
+  /** The state after the round: plans cleared, foes planned for the next round, or the fight over. */
+  state: FightState;
+}
+
+function snapshot(s: FightState): Frame['after'] {
+  const out: Frame['after'] = {};
+  for (const u of s.units) out[u.id] = { hex: { ...u.hex }, hp: u.hp, alive: u.alive };
+  return out;
+}
+
+/** The hexes a wind-up marks, locked when it starts: an arc in front of the attacker, or a burst round the target. */
+export function markHexes(s: FightState, from: Hex, at: Hex, shape: 'arc' | 'burst'): Hex[] {
+  if (shape === 'burst') return [at, ...neighbors(at)].filter((h) => terrainAt(s.board, h));
+  // The three hexes in front of the attacker: the one toward the target and its two neighbors round the attacker.
+  const ang = angleBetween(from, at);
+  const d0 = (((Math.round(ang / (Math.PI / 3)) % 6) + 6) % 6);
+  return [(d0 + 5) % 6, d0, (d0 + 1) % 6].map((d) => hexAdd(from, DIRECTIONS[d])).filter((h) => terrainAt(s.board, h));
+}
+
+interface Tentative {
+  to: Hex;
+  ok: boolean;
+  clash: boolean;
+  by: Hex;
+}
+
+/** Resolves every move that starts on this tick at once. */
+function resolveMoves(s: FightState, movers: Map<string, Action>, out: MoveEvent[]): void {
+  const tent = new Map<string, Tentative>();
+  const alive = s.units.filter((u) => u.alive);
+  for (const u of alive) {
+    const a = movers.get(u.id);
+    if (!a?.by) continue;
+    const to = hexAdd(u.hex, a.by);
+    const k = hexDistance({ q: 0, r: 0 }, a.by);
+    let ok = walkable(s.board, to);
+    // A move of more than one hex cannot run through anyone standing in the way, or through terrain.
+    for (let j = 1; ok && j < k; j++) {
+      const mid = { q: u.hex.q + (a.by.q / k) * j, r: u.hex.r + (a.by.r / k) * j };
+      if (!walkable(s.board, mid) || alive.some((v) => v !== u && hexEquals(v.hex, mid))) ok = false;
+    }
+    tent.set(u.id, { to, ok, clash: false, by: a.by });
+  }
+  // Each pass judges everyone from the same snapshot. Two movers of one side aiming at one hex are both blocked.
+  // A hero and a foe aiming at one hex both stop one hex short on their own path. Allies may swap, or follow
+  // one another into a hex being left, since end positions are judged together. A hero and a foe cannot trade places.
+  const fought = new Set<string>();
+  const shortOf = (u: Unit, t: Tentative): Hex | null => {
+    const k = hexDistance({ q: 0, r: 0 }, t.by);
+    if (k < 2) return null;
+    return { q: u.hex.q + (t.by.q / k) * (k - 1), r: u.hex.r + (t.by.r / k) * (k - 1) };
+  };
+  for (let pass = 0; pass < alive.length * 2 + 2; pass++) {
+    const fail: string[] = [];
+    const head: string[] = [];
+    for (const u of alive) {
+      const t = tent.get(u.id);
+      if (!t?.ok) continue;
+      let verdict: 'fail' | 'head' | null = null;
+      for (const o of alive) {
+        if (o === u || verdict === 'fail') continue;
+        const ot = tent.get(o.id);
+        const moving = !!ot?.ok;
+        const oEnd = moving ? ot!.to : o.hex;
+        const foes = o.side !== u.side;
+        if (hexEquals(t.to, oEnd)) verdict = foes && moving && !fought.has(u.id) ? (verdict ?? 'head') : 'fail';
+        else if (hexEquals(t.to, o.hex) && moving && hexEquals(ot!.to, u.hex) && foes) verdict = 'fail';
+      }
+      if (verdict === 'fail') fail.push(u.id);
+      else if (verdict === 'head') head.push(u.id);
+    }
+    if (!fail.length && !head.length) break;
+    for (const id of fail) tent.get(id)!.ok = false;
+    for (const id of head) {
+      const u = unitById(s, id)!;
+      const t = tent.get(id)!;
+      fought.add(id);
+      const sh = shortOf(u, t);
+      if (sh) t.to = sh;
+      else t.ok = false;
+      t.clash = true;
+    }
+  }
+  // Final guard: no two units ever end on one hex. A mover that would is stopped where it started.
+  for (let g = 0; g < alive.length + 1; g++) {
+    const seen = new Map<string, Unit>();
+    let bad: Unit | null = null;
+    for (const u of alive) {
+      const t = tent.get(u.id);
+      const key = hexKey(t?.ok ? t.to : u.hex);
+      const there = seen.get(key);
+      if (there) {
+        bad = t?.ok ? u : tent.get(there.id)?.ok ? there : null;
+        if (bad) break;
+      } else seen.set(key, u);
+    }
+    if (!bad) break;
+    const bt = tent.get(bad.id)!;
+    bt.ok = false;
+    bt.clash = true;
+  }
+  for (const u of alive) {
+    const t = tent.get(u.id);
+    if (!t) continue;
+    const from = { ...u.hex };
+    if (t.ok) u.hex = { ...t.to };
+    out.push({ id: u.id, from, to: { ...u.hex }, blocked: !t.ok, clash: t.clash });
+  }
+}
+
+/** Damage a shot does to `unit`: halved (rounded up) if the unit stands in cover and the shooter is not adjacent. */
+export function shotDamage(s: FightState, shooter: Unit, unit: Unit, base: number): { damage: number; cover: boolean } {
+  const cover = !!terrainAt(s.board, unit.hex)?.cover && hexDistance(shooter.hex, unit.hex) > 1;
+  return { damage: cover ? Math.ceil(base * FIGHT.coverFactor) : base, cover };
+}
+
+/** Plays the round from the plans in `s`. Pure: `s` is not changed. */
+export function resolveRound(s: FightState): RoundResult {
+  const next = cloneFight(s);
+  const frames: Frame[] = [];
+  const sched = new Map(next.units.map((u) => [u.id, schedule(u.plan)]));
+  const aim = new Map<string, { angle: number; target: string }>();
+
+  for (let tick = 0; tick < FIGHT.roundTicks; tick++) {
+    const starting = new Map<string, Action>();
+    for (const u of next.units) {
+      if (!u.alive) continue;
+      const e = sched.get(u.id)!.find((x) => x.start === tick);
+      if (e) starting.set(u.id, e.action);
+    }
+    if (!starting.size) continue;
+    const frame: Frame = { tick, moves: [], shots: [], strikes: [], windups: [], fell: [], after: {} };
+
+    // 1. Aim locks where the target stands before anyone moves. A wind-up marks its hexes now.
+    for (const [id, a] of starting) {
+      const u = unitById(next, id)!;
+      const def = ACTIONS[a.type];
+      if (def.effect !== 'shot' && def.effect !== 'windup') continue;
+      const want = unitById(next, a.target);
+      const target = want?.alive && want.side !== u.side ? want : nearest(u.hex, living(next).filter((v) => v.side !== u.side));
+      if (!target) continue;
+      if (def.effect === 'shot') aim.set(id, { angle: angleBetween(u.hex, target.hex), target: target.id });
+      else {
+        const hexes = markHexes(next, u.hex, target.hex, def.shape ?? 'arc');
+        const strike = def.strike!;
+        u.pending = { strike, hexes, damage: ACTIONS[strike].damage ?? 0 };
+        frame.windups.push({ by: id, type: a.type, target: target.id, hexes });
+      }
+    }
+
+    // 2. Moves.
+    const movers = new Map([...starting].filter(([, a]) => ACTIONS[a.type].effect === 'move'));
+    if (movers.size) resolveMoves(next, movers, frame.moves);
+
+    // 3. Shots and strikes land against where units stand now.
+    const dealt: { unit: Unit; damage: number }[] = [];
+    for (const [id, a] of starting) {
+      const u = unitById(next, id)!;
+      const def = ACTIONS[a.type];
+      if (def.effect === 'shot') {
+        const lock = aim.get(id);
+        if (!lock) continue;
+        const { hit, length } = castShot(next, u, lock.angle, def.range ?? 99);
+        const ev: ShotEvent = { by: id, type: a.type, from: { ...u.hex }, angle: lock.angle, length, target: lock.target, hit: null, damage: 0, cover: false };
+        if (hit) {
+          const d = shotDamage(next, u, hit.unit, def.damage ?? 0);
+          ev.hit = hit.unit.id;
+          ev.damage = d.damage;
+          ev.cover = d.cover;
+          dealt.push({ unit: hit.unit, damage: d.damage });
+        }
+        frame.shots.push(ev);
+      } else if (def.effect === 'strike') {
+        const p = u.pending;
+        u.pending = null;
+        if (!p) continue;
+        const ev: StrikeEvent = { by: id, type: a.type, hexes: p.hexes, hits: [] };
+        for (const v of next.units) {
+          if (!v.alive || v.side === u.side || !p.hexes.some((h) => hexEquals(h, v.hex))) continue;
+          dealt.push({ unit: v, damage: p.damage });
+          ev.hits.push({ id: v.id, damage: p.damage });
+        }
+        frame.strikes.push(ev);
+      }
+    }
+
+    // 4. Damage all at once.
+    for (const d of dealt) d.unit.hp = Math.max(0, d.unit.hp - d.damage);
+    for (const u of next.units) {
+      if (u.alive && u.hp <= 0) {
+        u.alive = false;
+        u.pending = null;
+        frame.fell.push(u.id);
+      }
+    }
+    frame.after = snapshot(next);
+    frames.push(frame);
+    if (!living(next, 'hero').length || !living(next, 'foe').length) break;
+  }
+
+  finishRound(next);
+  return { frames, state: next };
+}
+
+/** Clears the plans, checks for the end, and lets the foes plan the next round. */
+function finishRound(s: FightState): void {
+  for (const u of s.units) u.plan = [];
+  updateExplored(s);
+  if (!living(s, 'hero').length) s.phase = 'lost';
+  else if (!living(s, 'foe').length) s.phase = 'won';
+  else if (s.round >= FIGHT.maxRounds) s.phase = 'draw';
+  else {
+    s.round += 1;
+    planFoes(s);
+  }
+}

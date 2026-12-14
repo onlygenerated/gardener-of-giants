@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { sprites } from '../art/sprites';
 import { cellAt, type Board } from '../board/board';
 import { TERRAIN } from '../board/terrain';
@@ -10,6 +10,8 @@ import { board as boardTheme, colors } from '../theme';
 export interface HexBoardHandle {
   panBy(dx: number, dy: number): void;
   centerOn(h: Hex): void;
+  /** Centers the whole board if it fits the view, else centers on `h`. */
+  focus(h: Hex): void;
 }
 
 interface HexBoardProps {
@@ -18,11 +20,15 @@ interface HexBoardProps {
   selected: Hex | null;
   onTap(h: Hex): void;
   onLongPress(h: Hex): void;
+  /** Drawn above the hexes in board pixels (units, ghosts, fog). It scrolls with the board. */
+  overlay?: ReactNode;
+  /** Hide the hover highlight, for when the overlay draws its own. */
+  noHover?: boolean;
   ref?: Ref<HexBoardHandle>;
 }
 
 /** Corner points of hex `h` on a grid of `size`, drawn with corner radius `radius` (smaller to inset an outline). */
-function polygonPoints(h: Hex, size: number, radius: number = size): string {
+export function polygonPoints(h: Hex, size: number, radius: number = size): string {
   return hexCorners(hexToPixel(h, size), radius)
     .map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`)
     .join(' ');
@@ -33,7 +39,7 @@ function polygonPoints(h: Hex, size: number, radius: number = size): string {
  * scrolls the board, a long press or right click asks for details. Pan lives in a ref and is written
  * straight to the SVG so scrolling never re-renders the hexes.
  */
-export function HexBoard({ board, hexSize, selected, onTap, onLongPress, ref }: HexBoardProps) {
+export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay, noHover, ref }: HexBoardProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<SVGGElement>(null);
   const pan = useRef<Point>({ x: 0, y: 0 });
@@ -64,6 +70,16 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, ref }: 
   useImperativeHandle(ref, () => ({
     panBy: (dx, dy) => applyPan({ x: pan.current.x + dx, y: pan.current.y + dy }),
     centerOn: (h) => centerOnPoint(hexToPixel(h, hexSize)),
+    focus: (h) => {
+      // Per axis: center the board if it fits, else center on h without showing empty space past the board's edge.
+      const { width, height } = view.current;
+      const p = hexToPixel(h, hexSize);
+      const axis = (lo: number, hi: number, at: number, size: number) => {
+        if (hi - lo <= size) return size / 2 - (lo + hi) / 2;
+        return Math.min(-lo, Math.max(size - hi, size / 2 - at));
+      };
+      applyPan({ x: axis(bounds.minX, bounds.maxX, p.x, width), y: axis(bounds.minY, bounds.maxY, p.y, height) });
+    },
   }));
 
   // Track the box size; center the board on first layout and whenever the hex size changes.
@@ -222,7 +238,8 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, ref }: 
       <svg width="100%" height="100%">
         <g ref={layerRef}>
           {cellLayer}
-          {hover && !dragging && (!selected || !hexEquals(hover, selected)) && (
+          {overlay}
+          {hover && !noHover && !dragging && (!selected || !hexEquals(hover, selected)) && (
             <polygon
               className="hex-hover"
               points={polygonPoints(hover, hexSize)}
