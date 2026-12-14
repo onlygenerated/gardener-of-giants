@@ -9,6 +9,7 @@ import type { FightState } from '../fight/state';
 import { newArena } from '../fight/testFight';
 import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { squadTokens, type OverworldState, type Token } from '../overworld/world';
+import type { MomentId } from '../story/story';
 import { BLOOM, BLOOM_OUTCOMES, MOSSBACK, MOSSBACK_MAP, herbId, itemDef, type BloomOutcome, type Chamber, type Corpse, type Find } from './mossback';
 
 // The rules inside a corpse (milestone 8), plain data with no drawing so they can be tested without a browser.
@@ -238,13 +239,20 @@ export type StepEvent =
   | { kind: 'vent'; damage: number }
   | { kind: 'fight'; chamber: Chamber }
   | { kind: 'card'; chamber: Chamber }
+  | { kind: 'moment'; moment: MomentId; chamber: Chamber }
   | { kind: 'bloom'; chamber: Chamber }
   | { kind: 'mouth' };
 
+/** The mark in a corpse's `done` list that a story pause has been shown. */
+export function momentFlag(id: MomentId): string {
+  return `moment:${id}`;
+}
+
 /**
  * The leader takes one step onto `h`. Followers move up behind it and the fog lifts. Then, in order: walking
- * into a new chamber (a fight waiting there starts now), spore vents hurting everyone, a find picked up, and a
- * feature underfoot (a memory node or the lookout shows its card, a bloom asks to be touched, the mouth leads out).
+ * into a new chamber (its story pause shows the first time, then a fight waiting there starts), spore vents hurting
+ * everyone, a find picked up, and a feature underfoot (a memory node shows its card, the lookout its view, a bloom
+ * asks to be touched, the mouth leads out).
  */
 export function stepInside(inside: Inside, h: Hex, map: Corpse = MOSSBACK_MAP): { inside: Inside; events: StepEvent[] } {
   let { world, corpse: c } = inside;
@@ -255,6 +263,10 @@ export function stepInside(inside: Inside, h: Hex, map: Corpse = MOSSBACK_MAP): 
     const first = !c.entered.includes(ch.id);
     c = { ...c, prev: c.chamber, chamber: ch.id, entered: first ? [...c.entered, ch.id] : c.entered };
     events.push({ kind: 'enter', chamber: ch, first });
+    if (ch.enterMoment && !c.done.includes(momentFlag(ch.enterMoment))) {
+      c = { ...c, done: [...c.done, momentFlag(ch.enterMoment)] };
+      events.push({ kind: 'moment', moment: ch.enterMoment, chamber: ch });
+    }
   }
   c = reveal({ world, corpse: c }, map);
   if (ch && fightWaits(c, ch)) {
@@ -277,7 +289,10 @@ export function stepInside(inside: Inside, h: Hex, map: Corpse = MOSSBACK_MAP): 
     }
   }
   if (ch?.at && hexEquals(ch.at, h)) {
-    if (ch.card && !c.done.includes(ch.id)) {
+    if (ch.featureMoment && !c.done.includes(ch.id)) {
+      c = { ...c, done: [...c.done, ch.id] };
+      events.push({ kind: 'moment', moment: ch.featureMoment, chamber: ch });
+    } else if (ch.card && !c.done.includes(ch.id)) {
       c = { ...c, done: [...c.done, ch.id] };
       events.push({ kind: 'card', chamber: ch });
     } else if (ch.type === 'bloom' && !c.done.includes(ch.id)) events.push({ kind: 'bloom', chamber: ch });
@@ -364,7 +379,12 @@ export type ChamberOutcome = 'won' | 'lost' | 'pulledBack';
  * - lost: everyone is down, and everything carried is lost.
  * Items a fallen hero carried are lost with them.
  */
-export function applyChamberFight(inside: Inside, ch: Chamber, fight: FightState, map: Corpse = MOSSBACK_MAP): { inside: Inside; outcome: ChamberOutcome; loot: { item: string; to: KindId | 'pack' }[] } {
+export function applyChamberFight(
+  inside: Inside,
+  ch: Chamber,
+  fight: FightState,
+  map: Corpse = MOSSBACK_MAP,
+): { inside: Inside; outcome: ChamberOutcome; loot: { item: string; to: KindId | 'pack' }[]; moments: MomentId[] } {
   const { world } = inside;
   let c = inside.corpse;
   const squad = world.squad.flatMap((m) => {
@@ -375,7 +395,8 @@ export function applyChamberFight(inside: Inside, ch: Chamber, fight: FightState
   const w: OverworldState = { ...world, squad, leader };
   c = dropFallen(c, squad.map((m) => m.kind));
   const loot: { item: string; to: KindId | 'pack' }[] = [];
-  if (!squad.length || fight.phase === 'lost') return { inside: { world: { ...w, squad: [] }, corpse: { ...c, slots: {}, pack: [] } }, outcome: 'lost', loot };
+  const moments: MomentId[] = [];
+  if (!squad.length || fight.phase === 'lost') return { inside: { world: { ...w, squad: [] }, corpse: { ...c, slots: {}, pack: [] } }, outcome: 'lost', loot, moments };
   if (fight.phase === 'won') {
     c = { ...c, cleared: [...c.cleared, ch.id] };
     for (const item of ch.fight?.loot ?? []) {
@@ -383,10 +404,14 @@ export function applyChamberFight(inside: Inside, ch: Chamber, fight: FightState
       c = r.corpse;
       loot.push({ item, to: r.to });
     }
-    return { inside: { world: w, corpse: reveal({ world: w, corpse: c }, map) }, outcome: 'won', loot };
+    if (ch.winMoment && !c.done.includes(momentFlag(ch.winMoment))) {
+      c = { ...c, done: [...c.done, momentFlag(ch.winMoment)] };
+      moments.push(ch.winMoment);
+    }
+    return { inside: { world: w, corpse: reveal({ world: w, corpse: c }, map) }, outcome: 'won', loot, moments };
   }
   c = pullBack(c, ch.id, map);
-  return { inside: { world: w, corpse: reveal({ world: w, corpse: c }, map) }, outcome: 'pulledBack', loot };
+  return { inside: { world: w, corpse: reveal({ world: w, corpse: c }, map) }, outcome: 'pulledBack', loot, moments };
 }
 
 /** Slots of heroes who are no longer in the squad are emptied: what a fallen hero carried is gone. */

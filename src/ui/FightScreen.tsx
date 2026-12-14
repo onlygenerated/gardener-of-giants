@@ -8,7 +8,7 @@ import { autoPlanHeroes, healthWarning, STANCES, warningKey, type Stance, type W
 import { addAction, allLegalMoves, bombHexes, cutHexes, healTargets, planPath, posAfter, removeAction, schedule, stockLeft, timeLeft, undo, whyNot } from '../fight/plan';
 import { endTickOf, nextStepTick, playbackAt, prevStepTick } from '../fight/playback';
 import { pollenNext, resolveRound, type Frame } from '../fight/resolve';
-import { ACTIONS, AUTO, FIGHT, UNIT_KINDS, type ActionId } from '../fight/rules';
+import { ACTIONS, AUTO, FIGHT, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
 import { allHexes, isConcealed, lineOfSight, squadVision, visionOf } from '../fight/sight';
 import { cloneFight, living, terrainAt, unitAt, unitById, type FightState } from '../fight/state';
 import { DEFAULT_ARENA, newArena, type ArenaConfig } from '../fight/testFight';
@@ -62,6 +62,8 @@ export interface FightSession {
   onDone(final: FightState): void;
   /** Called the moment a round is worked out, before its replay plays, so a death can be saved at once. */
   onProgress?(state: FightState): void;
+  /** The foes the squad can see right now, by kind, so the journal gets an entry the first time each is seen (milestone 11). */
+  onSeen?(kinds: KindId[]): void;
   /**
    * Runs on its own (milestone 9): the squad plans every round by a stance and the round plays when planned. The
    * player can change the stance, pull a hero back, retreat, step in for a round or take over for good.
@@ -140,6 +142,12 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     const v = units.find((u) => u.id === id);
     return !!v && v.alive && !v.hidden && vision.has(hexKey(v.hex));
   };
+
+  // The journal: a foe counts as seen once the squad can see it, so a lynx hiding in the moss is not written up until it shows itself.
+  const seenKey = [...new Set(units.filter((u) => u.side === 'foe' && seenFoe(u.id)).map((u) => u.kind))].sort().join(',');
+  useEffect(() => {
+    if (seenKey) session?.onSeen?.(seenKey.split(',') as KindId[]);
+  }, [seenKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const marks = (view ? Object.values(view.windups) : living(fight, 'foe').flatMap((u) => (u.pending ? [{ hexes: u.pending.hexes, damage: u.pending.damage }] : [])))
     .map((m) => ({ ...m, hexes: m.hexes.filter((h) => vision.has(hexKey(h))) }))

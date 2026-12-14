@@ -33,12 +33,14 @@ import { firstStrikeLine } from '../fight/describe';
 import { UNIT_KINDS, type KindId } from '../fight/rules';
 import type { FightState } from '../fight/state';
 import { hexEquals, type Hex } from '../hex/hex';
+import { linesFor, MOMENTS, type Line } from '../story/story';
 import type { PendingFight } from '../save/save';
 import { board as boardTheme } from '../theme';
 import { CorpseOverlay } from './CorpseOverlay';
 import { FightScreen } from './FightScreen';
 import { HeroIcon } from './HeroIcon';
 import { HexBoard, type HexBoardHandle } from './HexBoard';
+import { StoryCard } from './StoryCard';
 
 // Inside the Mossback (milestone 8): one fogged map of the body, explored chamber by chamber. Tap a hex and the
 // leader walks there, followers trailing. Walking into a chamber where something waits starts the fight; a
@@ -71,6 +73,8 @@ interface Props {
   onWalkOut(i: Inside): void;
   /** Everyone fell: the run is over. */
   onLost(i: Inside): void;
+  /** Creatures the squad can see, for the journal. */
+  onSeen(kinds: KindId[]): void;
 }
 
 function itemLine(id: string): string {
@@ -83,7 +87,7 @@ function whereName(to: KindId | 'pack'): string {
   return to === 'pack' ? 'the run pack' : `the ${UNIT_KINDS[to].name}`;
 }
 
-export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpoint, fight, nextSeed, onFallen, onWalkOut, onLost }: Props) {
+export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpoint, fight, nextSeed, onFallen, onWalkOut, onLost, onSeen }: Props) {
   const { world, corpse } = inside;
   const resumed = useMemo(() => {
     const ch = fight && chamberOfFight(fight.enc);
@@ -96,7 +100,8 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
   const here = chamberById(corpse.chamber);
   const [hint, setHint] = useState(() => (here ? `${ZONES[here.zone]}: ${here.name}. ${here.line}` : START_HINT));
   const [fightOn, setFightOn] = useState<ActiveFight | null>(resumed);
-  const [card, setCard] = useState<{ title: string; text: string } | null>(null);
+  /** A lore card or a story pause. `after` runs when it is dismissed: a fight that was waiting behind the pause starts then. */
+  const [card, setCard] = useState<{ title: string; text?: string; lines?: Line[]; after?: () => void } | null>(null);
   const [bloom, setBloom] = useState<{ chamber: Chamber; outcome: BloomOutcome | null } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   /** On a phone the slots and the run pack open as a sheet over the map. */
@@ -130,12 +135,19 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
       const lines: string[] = [];
       let go = true;
       const entered = events.some((e) => e.kind === 'enter');
+      const squadKinds = next.world.squad.map((m) => m.kind);
+      const talk = events.flatMap((e) => (e.kind === 'moment' ? [{ title: MOMENTS[e.moment].title, lines: linesFor(e.moment, squadKinds) }] : [])).find((t) => t.lines.length);
       for (const e of events) {
         if (e.kind === 'enter') lines.push(`${ZONES[e.chamber.zone]}: ${e.chamber.name}. ${e.chamber.line}`);
         if (e.kind === 'vent') lines.push(`Spores sting everyone for ${e.damage}.`);
         if (e.kind === 'find') lines.push(`Found ${itemLine(e.item)}. It goes to ${whereName(e.to)}.`);
         if (e.kind === 'card') {
           setCard(e.chamber.card!);
+          setPhase('card');
+          go = false;
+        }
+        if (e.kind === 'moment' && talk && !events.some((x) => x.kind === 'fight')) {
+          setCard(talk);
           setPhase('card');
           go = false;
         }
@@ -154,7 +166,12 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
         }
         if (e.kind === 'fight') {
           setHint(lines.join(' '));
-          beginFight(next, e.chamber);
+          if (talk) {
+            // The heroes talk first, and the fight starts when the pause is dismissed.
+            setInside(next);
+            setCard({ ...talk, after: () => beginFight(next, e.chamber) });
+            setPhase('card');
+          } else beginFight(next, e.chamber);
           return false;
         }
       }
@@ -199,6 +216,7 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
       if (ch.fight && waiting.has(ch.id)) return `${ch.fight.foes.map((f) => UNIT_KINDS[f].name).join(' and ')} waits here.${ch.fight.auto ? ' The squad will handle it on its own.' : ''}`;
       if (ch.type === 'entry') return 'The belly mouth: the way out.';
       if (ch.type === 'bloom') return corpse.done.includes(ch.id) ? 'The bloom, closed now.' : 'A strange bloom. Step on it to decide whether to touch it.';
+      if (ch.featureMoment) return corpse.done.includes(ch.id) ? `${MOMENTS[ch.featureMoment].title}, seen.` : 'The lookout. Step on it to look out over the land.';
       if (ch.card) return corpse.done.includes(ch.id) ? `${ch.card.title}, seen.` : `${ch.card.title}. Step on it to look.`;
     }
     const t = TERRAIN[cell.terrain];
@@ -251,6 +269,13 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
     if (r.outcome === 'won') {
       const got = r.loot.map((l) => `${itemLine(l.item)} to ${whereName(l.to)}`);
       setHint(`${fightOn.chamber.name} is clear.${got.length ? ` Taken: ${got.join('; ')}.` : ''}`);
+      // After the boss falls the heroes talk about what came free.
+      const squadKinds = r.inside.world.squad.map((m) => m.kind);
+      const talk = r.moments.map((m) => ({ title: MOMENTS[m].title, lines: linesFor(m, squadKinds) })).find((t) => t.lines.length);
+      if (talk) {
+        setCard(talk);
+        setPhase('card');
+      }
     } else {
       const back = chamberById(r.inside.corpse.chamber);
       setHint(`The squad pulled back to the ${back?.name ?? 'last chamber'}. Whatever waits in the ${fightOn.chamber.name} is still there.`);
@@ -269,6 +294,7 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
           intro: `${fightOn.chamber.fight!.intro} ${firstStrikeLine(world.leader)}${fightIsAuto(fightOn.chamber) ? 'The squad plays this one itself: switch stance, step in or take over any time. ' : ''}Retreat pulls the squad back one chamber.`,
           onDone: finishFight,
           doneLabels: { retreated: 'Pull back', draw: 'Pull back' },
+          onSeen,
           onProgress: (state) => {
             const fallen = world.squad.filter((m) => state.units.some((u) => u.id === m.kind && !u.alive)).map((m) => m.kind);
             if (fallen.length) onFallen(fallen);
@@ -416,6 +442,13 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
     </div>
   );
 
+  const dismissCard = () => {
+    const after = card?.after;
+    setCard(null);
+    if (after) after();
+    else setPhase('map');
+  };
+
   const cards = (
     <>
       {!isDesktop && packOpen && phase === 'map' && (
@@ -430,15 +463,25 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
         </div>
       )}
       {phase === 'card' && card && (
-        <div className="fight-end story-card" role="dialog" aria-label={card.title}>
-          <h2>{card.title}</h2>
-          <p>{card.text}</p>
-          <div className="setup-go">
-            <button type="button" className="act-go" onClick={() => (setCard(null), setPhase('map'))}>
-              Go on
-            </button>
+        card.lines ? (
+          <StoryCard title={card.title} lines={card.lines}>
+            <div className="setup-go">
+              <button type="button" className="act-go" onClick={dismissCard}>
+                Go on
+              </button>
+            </div>
+          </StoryCard>
+        ) : (
+          <div className="fight-end story-card" role="dialog" aria-label={card.title}>
+            <h2>{card.title}</h2>
+            <p>{card.text}</p>
+            <div className="setup-go">
+              <button type="button" className="act-go" onClick={dismissCard}>
+                Go on
+              </button>
+            </div>
           </div>
-        </div>
+        )
       )}
       {phase === 'bloom' && bloom && (
         <div className="fight-end story-card" role="dialog" aria-label="A bloom">

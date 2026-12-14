@@ -90,6 +90,7 @@ h2 {
 .topbar h1 {
   font-size: 20px;
   letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .topbar-sub {
@@ -220,6 +221,7 @@ h2 {
 
 .switcher {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -1238,4 +1240,185 @@ span.item-chip.is-empty {
   border-radius: 999px;
   background: var(--c-amberSoft);
   white-space: nowrap;
+}
+
+/* Story and the field journal (milestone 11). */
+.story-scene {
+  width: min(360px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  text-align: left;
+}
+
+.story-scene h2 {
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+.story-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.story-line {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.story-line .setup-icon {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  padding: 3px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 50%;
+  background: var(--c-paper);
+}
+
+.story-who {
+  font: 700 12px var(--f-ui);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.story-scene .story-line p {
+  margin: 2px 0 0;
+  font-style: italic;
+}
+
+.story-scene .story-join {
+  margin: 0 0 12px;
+  text-align: center;
+  font-weight: 600;
+}
+
+.journal-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+  border-radius: 8px;
+}
+
+.journal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(43, 38, 32, 0.45);
+}
+
+.journal {
+  display: flex;
+  flex-direction: column;
+  width: min(460px, 100%);
+  max-height: 100%;
+  padding: 14px 16px;
+  border: 2px solid var(--c-ink);
+  border-radius: 14px;
+  background: var(--c-panel);
+  box-shadow: 0 6px 0 rgba(43, 38, 32, 0.25);
+}
+
+.journal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.journal-count {
+  font: 600 13px var(--f-ui);
+}
+
+.journal-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 0 10px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.journal-entry {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px dashed var(--c-inkFaint);
+}
+
+.journal-entry:first-child {
+  border-top: 0;
+}
+
+.journal-sketch {
+  display: flex;
+  flex: 0 0 64px;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 6px;
+  background: var(--c-paper);
+  font: 28px var(--f-body);
+}
+
+.journal-sketch .setup-icon {
+  width: 48px;
+  height: 48px;
+}
+
+.journal-entry.is-blank {
+  opacity: 0.6;
+}
+
+.journal-entry.is-blank .journal-sketch {
+  border-style: dashed;
+}
+
+.journal-text h3 {
+  margin: 0 0 2px;
+  font-size: 17px;
+}
+
+.journal-text p {
+  margin: 0 0 4px;
+  font: 14px/1.35 var(--f-ui);
+}
+
+.journal-hp {
+  font: 600 12px var(--f-ui);
+  opacity: 0.7;
+}
+
+.journal-where {
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+.journal-tactic {
+  opacity: 0.85;
+}
+
+.toast {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  z-index: 60;
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  transform: translateX(-50%);
+  border: 1.5px solid var(--c-ink);
+  border-radius: 999px;
+  background: var(--c-amberSoft);
+  font: 600 13px var(--f-ui);
+  pointer-events: none;
+  box-shadow: 0 3px 0 rgba(43, 38, 32, 0.25);
 }

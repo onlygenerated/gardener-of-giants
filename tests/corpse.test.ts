@@ -364,6 +364,8 @@ describe('a whole run', () => {
   it('explores every chamber, sees every card, and walks out with the finds', () => {
     let i = goIn();
     const cards: string[] = [];
+    const moments: string[] = [];
+    const won: string[] = [];
     // Visit each chamber's feature (or its first hex) in map order, winning each fight as it comes.
     for (const ch of map.chambers) {
       const target = ch.at ?? ch.hexes[0];
@@ -372,7 +374,12 @@ describe('a whole run', () => {
         i = r.inside;
         for (const e of r.events) {
           if (e.kind === 'card') cards.push(e.chamber.id);
-          if (e.kind === 'fight') i = applyChamberFight(i, e.chamber, wonFight(i, e.chamber)).inside;
+          if (e.kind === 'moment') moments.push(e.moment);
+          if (e.kind === 'fight') {
+            const r = applyChamberFight(i, e.chamber, wonFight(i, e.chamber));
+            i = r.inside;
+            won.push(...r.moments);
+          }
         }
       }
       expect(hexEquals(i.corpse.at, target), ch.name).toBe(true);
@@ -381,7 +388,10 @@ describe('a whole run', () => {
     for (const f of map.finds) if (!i.corpse.taken.includes(f.id)) i = walk(i, f.hex).inside;
     expect(allEntered(i.corpse)).toBe(true);
     expect(knownChambers(i.corpse).length).toBe(map.chambers.length);
-    expect(cards.sort()).toEqual(['g', 'k']);
+    expect(cards.sort()).toEqual(['g']);
+    // Every story pause comes once: four on the way in, and the seed after the boss.
+    expect(moments.sort()).toEqual(['heartbeat', 'hump', 'moss', 'ribs']);
+    expect(won).toEqual(['seed']);
     expect(i.corpse.taken.length).toBe(map.finds.length);
 
     const path = pathOut(i.corpse)!;

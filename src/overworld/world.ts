@@ -73,6 +73,12 @@ export function withHeroes(s: OverworldState, heroes: Hero[], leader: KindId, wo
   return reveal({ ...s, squad: heroes.map(member), leader: kinds.includes(leader) ? leader : kinds[0], at: world.camp, trail: [world.camp] }, world);
 }
 
+/** A hero joins the squad on the map at full health, as the Brewer does at the wilting garden. Camp's gear is handed out on the next outing. */
+export function withMember(s: OverworldState, kind: KindId): OverworldState {
+  if (s.squad.some((m) => m.kind === kind)) return s;
+  return { ...s, squad: [...s.squad, member({ kind })] };
+}
+
 /** Heroes who fell in a fight leave the squad right away; the next one in line leads if the leader fell. */
 export function withoutFallen(s: OverworldState, fallen: KindId[]): OverworldState {
   const squad = s.squad.filter((m) => !fallen.includes(m.kind));

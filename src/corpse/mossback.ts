@@ -6,6 +6,7 @@ import { HEART_AT, LYNX_AT, type ArenaBoard } from '../fight/testFight';
 import { rectangleHexes } from '../fight/state';
 import type { KindId } from '../fight/rules';
 import { hexKey, type Hex } from '../hex/hex';
+import type { MomentId } from '../story/story';
 
 // The Mossback (milestone 8): one top-down hex map of a small dead giant, 11 chambers in five zones, explored
 // room by room under fog. It is drawn as two text grids of the same size, so it is easy to edit: one gives
@@ -157,8 +158,14 @@ export interface ChamberDef {
   /** Where the chamber's feature sits, as [column, row] in the grids: a bloom, a memory node, the heart, the creature that waits, the way out. */
   feature?: [number, number];
   fight?: ChamberFight;
-  /** Shown once, as a card, when the squad steps onto the feature: a memory node's lore or the lookout's view. */
+  /** Shown once, as a card, when the squad steps onto the feature: a memory node's lore. */
   card?: { title: string; text: string };
+  /** A story pause (milestone 11): the heroes talk the first time the squad walks into this chamber, before any fight there starts. */
+  enterMoment?: MomentId;
+  /** A story pause after the chamber's fight is won. */
+  winMoment?: MomentId;
+  /** A story pause the first time the squad steps onto the feature: the view from the lookout. */
+  featureMoment?: MomentId;
 }
 
 export const CHAMBER_DEFS: ChamberDef[] = [
@@ -210,6 +217,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     type: 'thicket',
     line: 'Hanging vines and a narrow climb. Something keeps pace in the moss, seen only when it moves.',
     feature: [2, 17],
+    enterMoment: 'moss',
     // The moss lynx (milestone 10): lying in the moss, seen only when it moves. Manual.
     fight: { foes: ['mossLynx'], board: 'moss', foeAt: LYNX_AT, intro: 'The moss that kept pace with you stops, and a moss lynx steps out of it.', loot: ['f-sinew', 'f-pelt'] },
   },
@@ -220,6 +228,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     type: 'memory',
     line: 'The slope curves into a long ridge beside a second and a third, evenly spaced. The first daylight breaks through between them.',
     feature: [2, 14],
+    enterMoment: 'ribs',
     card: {
       title: 'A memory node',
       text: 'A pale web of fungus clings to the ridge. When you touch it, it hums, and for a heartbeat you see small figures, thin as twigs, planting something in a much larger body. Then it is only moss again.',
@@ -238,6 +247,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     zone: 'heart',
     type: 'grove',
     line: 'The way narrows and twists like a vein. The walls glisten, and a soft glow grows from the cracks.',
+    enterMoment: 'heartbeat',
   },
   {
     id: 'j',
@@ -246,6 +256,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     type: 'heart',
     line: 'A round chamber, glowing soft green. The floor beats in a slow, steady rhythm.',
     feature: [6, 5],
+    winMoment: 'seed',
     // The strangler orchid (milestone 10): the boss, with its feeding roots. Manual. Beating it frees the glowing cutting.
     fight: { foes: ['orchid'], board: 'heart', foeAt: HEART_AT, intro: 'A huge orchid grips the heart with thick roots. Pale pollen drifts over the floor, and a vine begins to draw back.', loot: ['j-resin', 'j-cutting'] },
   },
@@ -256,10 +267,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     type: 'lookout',
     line: 'A last climb out into the open air. The birdsong has faded.',
     feature: [6, 0],
-    card: {
-      title: 'The view from the hump',
-      text: 'From up here you can see the shape under the jungle: a long, low hump, a ridge of ribs along one side, and what could almost be a head, half buried. You are standing on its back. Far off, a pale patch spreads across the land toward home.',
-    },
+    featureMoment: 'hump',
   },
 ];
 

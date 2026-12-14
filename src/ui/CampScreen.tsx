@@ -251,12 +251,12 @@ export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave, 
         </p>
       )}
       {camp.roster.map(heroCard)}
-      {HERO_KINDS.some((h) => !camp.roster.includes(h)) && (
+      {HERO_KINDS.some((h) => h === 'spotter' && !camp.roster.includes(h)) && (
         <section className="camp-test" aria-label="Test recruits">
           <h3>Test only: recruit</h3>
-          <p className="camp-detail">Stands in for the Brewer joining (milestone 11) and the Spotter arriving (milestone 12). Goes away when those are built.</p>
+          <p className="camp-detail">Stands in for the Spotter arriving (milestone 12). Goes away when that is built. The Brewer joins in the story, at the wilting garden.</p>
           <div className="camp-going">
-            {HERO_KINDS.filter((h) => !camp.roster.includes(h)).map((h) => (
+            {HERO_KINDS.filter((h) => h === 'spotter' && !camp.roster.includes(h)).map((h) => (
               <button key={h} type="button" onClick={() => setCamp(recruit(camp, h))}>
                 Recruit the {UNIT_KINDS[h].name}
               </button>

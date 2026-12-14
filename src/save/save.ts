@@ -4,6 +4,7 @@ import { bury, newCamp, type CampState } from '../camp/camp';
 import { WORLD } from '../overworld/map';
 import { newOverworld, withoutFallen, type OverworldState } from '../overworld/world';
 import { chamberOfFight, dropFallen, type CorpseState } from '../corpse/corpse';
+import { ENTRY_KINDS, newStory, type StoryState } from '../story/story';
 
 // Saving (milestone 7). One slot, autosave only, kept in the browser. This file is plain data and rules with no
 // drawing, so what is saved and what a load puts back can be tested without a browser.
@@ -40,6 +41,8 @@ export interface Snapshot {
   inside: boolean;
   /** The Mossback as the squad left it: fog, cleared chambers, finds taken, and while inside, where it stands and what it carries. Null until first entered. */
   corpse: CorpseState | null;
+  /** The story so far: which moments were shown and which creatures are in the journal. Saves from before milestone 11 have none and start it empty. */
+  story: StoryState;
 }
 
 /** Where the save lives. The browser's local storage in the game; a plain object in tests. */
@@ -98,7 +101,7 @@ export function browserStore(key: string = SAVE_KEY): Store {
 
 /** A new game: camp with only the Hunter, nothing out on the map. */
 export function freshSnapshot(): Snapshot {
-  return { version: SAVE_VERSION, camp: newCamp(), world: newOverworld(['hunter']), out: false, fight: null, fights: 0, inside: false, corpse: null };
+  return { version: SAVE_VERSION, camp: newCamp(), world: newOverworld(['hunter']), out: false, fight: null, fights: 0, inside: false, corpse: null, story: newStory() };
 }
 
 /** Seed for the nth fight of a game. */
@@ -180,7 +183,14 @@ export function decode(text: string | null): Snapshot | null {
   const defaults = newCamp();
   const camp: CampState = { ...defaults, ...(c as CampState), loadouts: { ...defaults.loadouts, ...(c.loadouts ?? {}) } };
   const corpse = readCorpse(r.corpse);
-  return settle({ version: SAVE_VERSION, camp, world: w as OverworldState, out: r.out, fight, fights: isNum(r.fights) ? r.fights : 0, inside: r.inside === true && !!corpse, corpse });
+  return settle({ version: SAVE_VERSION, camp, world: w as OverworldState, out: r.out, fight, fights: isNum(r.fights) ? r.fights : 0, inside: r.inside === true && !!corpse, corpse, story: readStory(r.story) });
+}
+
+/** The story part of a save. A save from before milestone 11 has none, and a damaged one keeps only what it can read. */
+function readStory(x: unknown): StoryState {
+  const s = x && typeof x === 'object' ? (x as Partial<StoryState>) : {};
+  const bestiary = Array.isArray(s.bestiary) ? s.bestiary.filter((k): k is KindId => typeof k === 'string' && (ENTRY_KINDS as string[]).includes(k)) : [];
+  return { seen: isStrings(s.seen) ? s.seen : [], bestiary: [...new Set(bestiary)] };
 }
 
 /** The corpse part of a save, or null when it is missing or does not look right (saves from before milestone 8 have none). */

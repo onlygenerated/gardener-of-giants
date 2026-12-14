@@ -1,17 +1,19 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { isGameOver, leaveCamp, returnHome, type CampState } from './camp/camp';
 import { UNIT_KINDS, type KindId } from './fight/rules';
-import { withHeroes, type OverworldState } from './overworld/world';
+import { withHeroes, withMember, type OverworldState } from './overworld/world';
 import { WORLD } from './overworld/map';
 import { enterCorpse, newCorpse, walkOut, type Inside } from './corpse/corpse';
 import { itemDef } from './corpse/mossback';
 import { costText, type Cost, type ResourceId } from './camp/items';
 import { buryFallen, clearGame, fightSeed, freshSnapshot, loadGame, saveGame, browserStore, type PendingFight, type Snapshot } from './save/save';
+import { ENTRY_KINDS, addToBestiary, joinBrewer, markSeen, type StoryState } from './story/story';
 import { layout } from './theme';
 import { BoardScreen } from './ui/BoardScreen';
 import { CampScreen } from './ui/CampScreen';
 import { CorpseScreen } from './ui/CorpseScreen';
 import { FightScreen } from './ui/FightScreen';
+import { Journal } from './ui/Journal';
 import { OverworldScreen } from './ui/OverworldScreen';
 import { useMediaQuery } from './ui/useMediaQuery';
 
@@ -41,7 +43,15 @@ export function App() {
   const [outNote, setOutNote] = useState('');
   /** Names of heroes who fell on this outing, for camp's welcome-home line. */
   const fallen = useRef<string[]>([]);
-  const { camp, world, out, inside, corpse } = game;
+  const { camp, world, out, inside, corpse, story } = game;
+  // The field journal (milestone 11): opened from the top bar, with a short toast when a creature is first written up.
+  const [journalOpen, setJournalOpen] = useState(false);
+  const [toast, setToast] = useState('');
+  useEffect(() => {
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(''), 3500);
+    return () => window.clearTimeout(id);
+  }, [toast]);
 
   const commit = useCallback((patch: Partial<Snapshot>, save = true) => {
     const next = { ...live.current, ...patch };
@@ -59,6 +69,26 @@ export function App() {
     return fightSeed(fights);
   }, [commit]);
   const checkpoint = useCallback((w: OverworldState, fight: PendingFight | null) => commit({ world: w, fight }), [commit]);
+
+  // ---- the story (milestone 11) ----
+  const setStory = useCallback((next: StoryState) => commit({ story: next }, false), [commit]);
+  /** Creatures the squad can see now. New ones go in the journal. Saved with the next save point. */
+  const seeCreatures = useCallback(
+    (kinds: KindId[]) => {
+      const before = live.current.story;
+      const after = addToBestiary(before, kinds);
+      if (after === before) return;
+      commit({ story: after }, false);
+      const fresh = after.bestiary.filter((k) => !before.bestiary.includes(k)).map((k) => UNIT_KINDS[k].name);
+      setToast(`Field journal: new entry, ${fresh.join(' and ')}`);
+    },
+    [commit],
+  );
+  /** The scene at the wilting garden is over: the Brewer joins the roster and the squad at level 1. Saved at once. */
+  const brewerJoins = useCallback(() => {
+    const g = live.current;
+    commit({ camp: joinBrewer(g.camp), world: withMember(g.world, 'brewer'), story: markSeen(g.story, 'hook') });
+  }, [commit]);
 
   /** A hero fell: gone from the squad and the roster at once, and saved, so a reload cannot undo it. */
   const onFallen = useCallback(
@@ -80,6 +110,9 @@ export function App() {
           {s.label}
         </button>
       ))}
+      <button type="button" className="journal-btn" onClick={() => setJournalOpen(true)}>
+        Journal {story.bestiary.length}/{ENTRY_KINDS.length}
+      </button>
     </nav>
   );
 
@@ -135,11 +168,23 @@ export function App() {
     commit(freshSnapshot());
   };
 
+  const frame = (node: ReactNode) => (
+    <>
+      {node}
+      {journalOpen && <Journal story={story} onClose={() => setJournalOpen(false)} />}
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </>
+  );
+
   if (screen === 'fight') return <FightScreen isDesktop={isDesktop} switcher={switcher} />;
   if (screen === 'board') return <BoardScreen isDesktop={isDesktop} switcher={switcher} />;
 
   if (!out && isGameOver(camp)) {
-    return (
+    return frame(
       <div className={`app ${isDesktop ? 'layout-desktop' : 'layout-phone'}`}>
         <header className="topbar">
           <h1>Gardener of Giants</h1>
@@ -156,12 +201,12 @@ export function App() {
             </div>
           </div>
         </main>
-      </div>
+      </div>,
     );
   }
 
   if (out && inside && corpse) {
-    return (
+    return frame(
       <CorpseScreen
         isDesktop={isDesktop}
         switcher={switcher}
@@ -173,11 +218,12 @@ export function App() {
         onFallen={onFallen}
         onWalkOut={leaveCorpse}
         onLost={lostInside}
-      />
+        onSeen={seeCreatures}
+      />,
     );
   }
 
-  if (out) return (
+  if (out) return frame(
       <OverworldScreen
         isDesktop={isDesktop}
         switcher={switcher}
@@ -191,7 +237,12 @@ export function App() {
         onEnter={enter}
         beenInside={!!corpse?.entered.length}
         note={outNote}
-      />
+        story={story}
+        roster={camp.roster}
+        onStory={setStory}
+        onJoinBrewer={brewerJoins}
+        onSeen={seeCreatures}
+      />,
     );
-  return <CampScreen isDesktop={isDesktop} switcher={switcher} camp={camp} setCamp={setCamp} note={note} onLeave={leave} onNewGame={startOver} />;
+  return frame(<CampScreen isDesktop={isDesktop} switcher={switcher} camp={camp} setCamp={setCamp} note={note} onLeave={leave} onNewGame={startOver} />);
 }
