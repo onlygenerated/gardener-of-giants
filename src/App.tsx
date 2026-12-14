@@ -2,18 +2,20 @@ import { useState } from 'react';
 import { layout } from './theme';
 import { BoardScreen } from './ui/BoardScreen';
 import { FightScreen } from './ui/FightScreen';
+import { OverworldScreen } from './ui/OverworldScreen';
 import { useMediaQuery } from './ui/useMediaQuery';
 
-type Screen = 'fight' | 'board';
+type Screen = 'overworld' | 'fight' | 'board';
 
 const SCREENS: { id: Screen; label: string }[] = [
+  { id: 'overworld', label: 'Overworld' },
   { id: 'fight', label: 'Fight' },
   { id: 'board', label: 'Board' },
 ];
 
 export function App() {
   const isDesktop = useMediaQuery(`(min-width: ${layout.desktopMinWidth}px)`);
-  const [screen, setScreen] = useState<Screen>('fight');
+  const [screen, setScreen] = useState<Screen>('overworld');
 
   const switcher = (
     <nav className="switcher" aria-label="Screens">
@@ -25,5 +27,6 @@ export function App() {
     </nav>
   );
 
+  if (screen === 'overworld') return <OverworldScreen isDesktop={isDesktop} switcher={switcher} />;
   return screen === 'fight' ? <FightScreen isDesktop={isDesktop} switcher={switcher} /> : <BoardScreen isDesktop={isDesktop} switcher={switcher} />;
 }

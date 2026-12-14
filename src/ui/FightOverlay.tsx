@@ -118,7 +118,7 @@ interface Props {
 
 const fmt = (n: number) => n.toFixed(2);
 
-function Sprite({ id, at, scale, color, width = 1.6 }: { id: SpriteId; at: { x: number; y: number }; scale: number; color: string; width?: number }) {
+export function Sprite({ id, at, scale, color, width = 1.6 }: { id: SpriteId; at: { x: number; y: number }; scale: number; color: string; width?: number }) {
   const sp = sprites[id];
   return (
     <path
@@ -135,7 +135,7 @@ function Sprite({ id, at, scale, color, width = 1.6 }: { id: SpriteId; at: { x: 
 }
 
 /** A foe token is a rounded diamond and a hero token a circle, so sides read without color. */
-function tokenShape(side: Side, r: number) {
+export function tokenShape(side: Side, r: number) {
   if (side === 'hero') return <circle r={r} />;
   return <path d={`M0 ${-r * 1.1} Q${r * 0.25} ${-r * 0.25} ${r * 1.1} 0 Q${r * 0.25} ${r * 0.25} 0 ${r * 1.1} Q${-r * 0.25} ${r * 0.25} ${-r * 1.1} 0 Q${-r * 0.25} ${-r * 0.25} 0 ${-r * 1.1} Z`} />;
 }

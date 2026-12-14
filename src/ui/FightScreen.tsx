@@ -49,15 +49,29 @@ function firstLivingHero(s: FightState): string | null {
   return living(s, 'hero')[0]?.id ?? null;
 }
 
-export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switcher: ReactNode }) {
+/**
+ * A fight handed over by the overworld: the board is ready, there is no setup card, and when the fight ends
+ * the player carries on from a single button that calls `onDone` with the final state.
+ */
+export interface FightSession {
+  fight: FightState;
+  seed: number;
+  /** The first hint line. */
+  intro: string;
+  onDone(final: FightState): void;
+}
+
+const DONE_LABEL: Record<FightState['phase'], string> = { plan: '', won: 'Walk on', lost: 'Continue', draw: 'Continue', retreated: 'Back to camp' };
+
+export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boolean; switcher?: ReactNode; session?: FightSession }) {
   const [config, setConfig] = useState<ArenaConfig>(DEFAULT_ARENA);
-  const [seed, setSeed] = useState(1);
-  const [fight, setFight] = useState<FightState>(() => newArena(DEFAULT_ARENA, 1));
-  const [activeId, setActiveId] = useState<string | null>('hunter');
+  const [seed, setSeed] = useState(session?.seed ?? 1);
+  const [fight, setFight] = useState<FightState>(() => session?.fight ?? newArena(DEFAULT_ARENA, 1));
+  const [activeId, setActiveId] = useState<string | null>(() => (session ? firstLivingHero(session.fight) : 'hunter'));
   const [targetId, setTargetId] = useState<string | null>(null);
   /** The Bomb or Salve waiting for a tap on a hex or a hero. */
   const [tool, setTool] = useState<ActionId | null>(null);
-  const [hint, setHint] = useState<string>('');
+  const [hint, setHint] = useState<string>(session?.intro ?? '');
   const [log, setLog] = useState<LogLine[]>([]);
   const [replay, setReplay] = useState<Replay | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -507,9 +521,15 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
     </div>
   ) : (
     <div className="fight-actions">
-      <button type="button" className="act act-go" onClick={restart}>
-        <span className="act-name">Fight again</span>
-      </button>
+      {session ? (
+        <button type="button" className="act act-go" onClick={() => session.onDone(fight)}>
+          <span className="act-name">{DONE_LABEL[fight.phase]}</span>
+        </button>
+      ) : (
+        <button type="button" className="act act-go" onClick={restart}>
+          <span className="act-name">Fight again</span>
+        </button>
+      )}
     </div>
   );
 
@@ -548,7 +568,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
       </header>
       <main className="stage">
         <HexBoard ref={boardRef} board={fight.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} overlay={overlay} noHover={!planning} />
-        {!setupOpen && (
+        {!setupOpen && !session && (
           <button type="button" className="setup-btn" onClick={() => setSetupOpen(true)} aria-label="Change who fights">
             Setup
           </button>
@@ -557,14 +577,22 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
           <div className="fight-end" role="dialog" aria-label="Fight over">
             <h2>{fight.phase === 'won' ? 'Won' : fight.phase === 'lost' ? 'Lost' : fight.phase === 'retreated' ? 'Retreated' : 'Called off'}</h2>
             <p>{outcomeLine(fight)}</p>
-            <div className="setup-go">
-              <button type="button" onClick={() => setSetupOpen(true)}>
-                Setup
-              </button>
-              <button type="button" className="act-go" onClick={restart}>
-                Fight again
-              </button>
-            </div>
+            {session ? (
+              <div className="setup-go">
+                <button type="button" className="act-go" onClick={() => session.onDone(fight)}>
+                  {DONE_LABEL[fight.phase]}
+                </button>
+              </div>
+            ) : (
+              <div className="setup-go">
+                <button type="button" onClick={() => setSetupOpen(true)}>
+                  Setup
+                </button>
+                <button type="button" className="act-go" onClick={restart}>
+                  Fight again
+                </button>
+              </div>
+            )}
           </div>
         )}
         {setupOpen && (

@@ -36,6 +36,19 @@ export const sprites = {
   vines: { d: 'M-0.45 -0.65 Q-0.3 -0.2 -0.45 0.3 Q-0.5 0.55 -0.3 0.62 M-0.05 -0.7 Q0.1 -0.25 -0.05 0.2 Q-0.1 0.5 0.1 0.6 M0.4 -0.65 Q0.25 -0.2 0.4 0.3 Q0.45 0.5 0.28 0.62 M-0.45 0.05 L-0.68 -0.05 M0.4 0.05 L0.62 -0.08' },
   // Cut vines: short stubs and a fallen strand.
   cutVines: { d: 'M-0.45 -0.65 L-0.45 -0.4 M-0.05 -0.7 L-0.05 -0.45 M0.4 -0.65 L0.4 -0.4 M-0.5 0.4 Q-0.1 0.2 0.2 0.45 Q0.4 0.55 0.55 0.35' },
+  // Overworld landmarks. Camp: a tent with its flap open.
+  camp: { d: 'M-0.65 0.5 L0 -0.55 L0.65 0.5 Z M0 -0.55 L0 0.5 M-0.22 0.5 L0 0.1 L0.22 0.5 M0 -0.55 L0 -0.78' },
+  // Garden: a drooping plant in a bed.
+  garden: { d: 'M0 0.55 L0 -0.2 Q0.02 -0.55 0.4 -0.5 M0 0.15 Q-0.3 0.05 -0.5 0.3 M0 -0.05 Q0.28 -0.1 0.45 0.12 M-0.6 0.58 L0.6 0.58' },
+  // The Mossback hill: a mound with rib arcs.
+  hill: { d: 'M-0.72 0.5 Q-0.6 -0.6 0 -0.62 Q0.6 -0.6 0.72 0.5 Z M-0.4 0.28 Q0 -0.22 0.4 0.28 M-0.22 0.5 Q0 0.05 0.22 0.5' },
+  // Forest edge: two trees.
+  forestEdge: { d: 'M-0.4 0.6 L-0.4 0.05 M-0.4 0.05 L-0.68 0.1 L-0.4 -0.6 L-0.12 0.1 Z M0.32 0.6 L0.32 0.2 M0.32 0.2 L0.06 0.25 L0.32 -0.4 L0.58 0.25 Z' },
+  // Tracks: a paw print.
+  tracks: {
+    d: 'M-0.25 0.4 Q0 0.65 0.25 0.4 Q0.2 0.05 0 0.05 Q-0.2 0.05 -0.25 0.4 Z M-0.5 -0.05 m-0.1 0 a0.1 0.1 0 1 0 0.2 0 a0.1 0.1 0 1 0 -0.2 0 M-0.18 -0.35 m-0.1 0 a0.1 0.1 0 1 0 0.2 0 a0.1 0.1 0 1 0 -0.2 0 M0.18 -0.35 m-0.1 0 a0.1 0.1 0 1 0 0.2 0 a0.1 0.1 0 1 0 -0.2 0 M0.5 -0.05 m-0.1 0 a0.1 0.1 0 1 0 0.2 0 a0.1 0.1 0 1 0 -0.2 0',
+    fill: true,
+  },
   // Units. Each has its own silhouette so it reads at phone size without color.
   // Hunter: a drawn bow with an arrow.
   hunter: { d: 'M-0.3 -0.6 Q0.45 0 -0.3 0.6 M-0.3 -0.6 L-0.3 0.6 M-0.6 0 L0.55 0 M0.35 -0.15 L0.55 0 L0.35 0.15' },

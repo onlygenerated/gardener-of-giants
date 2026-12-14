@@ -16,6 +16,10 @@ export interface ArenaConfig {
   foes: KindId[];
   /** Open meadow when missing. */
   board?: ArenaBoard;
+  /** Hit points a hero starts the fight with, for a squad carrying wounds from the overworld. Full health when missing. */
+  heroHp?: Partial<Record<KindId, number>>;
+  /** Hit points a creature starts with, kept for beasts that are weaker than their kind (a young boar). Its kind's full health when missing. */
+  foeHp?: Partial<Record<KindId, number>>;
 }
 
 /**
@@ -70,6 +74,15 @@ export function newArena(config: ArenaConfig, seed: number = 1): FightState {
   let h = 0;
   let f = 0;
   const units: Unit[] = roster.map((r) => makeUnit(r.id, r.kind, UNIT_KINDS[r.kind].side === 'hero' ? heroSlots[h++] : FOE_SLOTS[f++ % FOE_SLOTS.length], r.name));
+  for (const u of units) {
+    if (u.side === 'hero') {
+      const hp = config.heroHp?.[u.kind];
+      if (hp !== undefined) u.hp = Math.max(1, Math.min(u.maxHp, hp));
+    } else {
+      const hp = config.foeHp?.[u.kind];
+      if (hp !== undefined) u.hp = u.maxHp = Math.max(1, hp);
+    }
+  }
   const s: FightState = {
     board: boardFrom(hexesInRange({ q: 0, r: 0 }, ARENA.radius), config.board === 'living' ? LIVING_FIELD : {}),
     units,
