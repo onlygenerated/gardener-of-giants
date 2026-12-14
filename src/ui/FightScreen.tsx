@@ -1,21 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TERRAIN } from '../board/terrain';
-import { hexEquals, hexKey, type Hex } from '../hex/hex';
-import { intentOf } from '../fight/ai';
-import { frameLines, outcomeLine } from '../fight/describe';
-import { addAction, allLegalMoves, planPath, posAfter, removeAction, schedule, timeLeft, undo, whyNot } from '../fight/plan';
+import { cellAt } from '../board/board';
+import { hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
+import { intentOf, revealedPlan } from '../fight/ai';
+import { outcomeLine } from '../fight/describe';
+import { addAction, allLegalMoves, bombHexes, healTargets, planPath, posAfter, removeAction, schedule, stockLeft, timeLeft, undo, whyNot } from '../fight/plan';
+import { endTickOf, nextStepTick, playbackAt, prevStepTick } from '../fight/playback';
 import { resolveRound, type Frame } from '../fight/resolve';
 import { ACTIONS, FIGHT, UNIT_KINDS, type ActionId } from '../fight/rules';
-import { lineOfSight, squadVision, visionOf } from '../fight/sight';
-import { cellAt } from '../board/board';
+import { allHexes, lineOfSight, squadVision, visionOf } from '../fight/sight';
 import { cloneFight, living, unitAt, unitById, type FightState } from '../fight/state';
-import { newTestFight } from '../fight/testFight';
+import { DEFAULT_ARENA, newArena, type ArenaConfig } from '../fight/testFight';
 import { board as boardTheme, fight as fightTheme } from '../theme';
-import { FightOverlay, type AimView, type FloaterView, type MarkView, type PlanView, type ShotView, type UnitView } from './FightOverlay';
+import { ArenaSetup } from './ArenaSetup';
+import { FightOverlay, type AimView, type BlastView, type PickView, type PlanView, type UnitView } from './FightOverlay';
 import { HexBoard, type HexBoardHandle } from './HexBoard';
 import { Lanes, type LaneRow } from './Lanes';
 
-// The milestone 2 test fight: plan each hero's 60-tick lane, press Go, watch the round play out.
+// The test arena: plan each hero's 60-tick lane, press Go, then watch the round play out. The replay can be
+// paused, stepped tick by tick, stepped back and played again before the next planning phase.
 
 interface LogLine {
   id: number;
@@ -27,36 +30,35 @@ interface Replay {
   next: FightState;
   tick: number;
   endTick: number;
-  units: Record<string, { hex: Hex; hp: number; alive: boolean }>;
-  marks: Record<string, MarkView>;
-  shots: (ShotView & { tick: number })[];
-  strikes: { tick: number; hexes: Hex[] }[];
-  floaters: (FloaterView & { tick: number })[];
+  playing: boolean;
 }
-
-const SHOTS: ActionId[] = ['quick', 'aimed'];
 
 /** A why-not reason cut down to fit under a button label. The hint line has the full one. */
 function shortReason(why: string): string {
   if (why.startsWith('Needs')) return why.split(',')[0];
   if (why.startsWith('Out of range')) return 'Out of range';
   if (why === 'No foe in sight') return 'None in sight';
+  if (why === 'Nobody in reach') return 'Nobody near';
   return why;
 }
-const LOG_LIMIT = 40;
+const LOG_LIMIT = 60;
 
 function firstLivingHero(s: FightState): string | null {
   return living(s, 'hero')[0]?.id ?? null;
 }
 
 export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switcher: ReactNode }) {
+  const [config, setConfig] = useState<ArenaConfig>(DEFAULT_ARENA);
   const [seed, setSeed] = useState(1);
-  const [fight, setFight] = useState<FightState>(() => newTestFight(1));
+  const [fight, setFight] = useState<FightState>(() => newArena(DEFAULT_ARENA, 1));
   const [activeId, setActiveId] = useState<string | null>('hunter');
   const [targetId, setTargetId] = useState<string | null>(null);
+  /** The Bomb or Salve waiting for a tap on a hex or a hero. */
+  const [tool, setTool] = useState<ActionId | null>(null);
   const [hint, setHint] = useState<string>('');
   const [log, setLog] = useState<LogLine[]>([]);
   const [replay, setReplay] = useState<Replay | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
   const nextLogId = useRef(1);
   const boardRef = useRef<HexBoardHandle>(null);
   const hexSize = isDesktop ? boardTheme.hexSizeDesktop : boardTheme.hexSizePhone;
@@ -66,28 +68,31 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
     setLog((old) => [...lines.map((text) => ({ id: nextLogId.current++, text })).reverse(), ...old].slice(0, LOG_LIMIT));
   }, []);
 
-  const planning = fight.phase === 'plan' && !replay;
+  const planning = fight.phase === 'plan' && !replay && !setupOpen;
   const active = planning ? unitById(fight, activeId) : undefined;
   const activeHero = active?.alive && active.side === 'hero' ? active : undefined;
 
   // ---- what to draw ----
+  const view = useMemo(() => (replay ? playbackAt(fight, replay.frames, replay.tick, fightTheme.shotLingerTicks) : null), [fight, replay]);
+
   const vision = useMemo(() => {
-    if (!replay) return squadVision(fight);
-    const viewers = fight.units.filter((u) => u.side === 'hero' && replay.units[u.id]?.alive).map((u) => ({ hex: replay.units[u.id].hex, kind: u.kind }));
+    if (fight.fog === false) return allHexes(fight.board);
+    if (!view) return squadVision(fight);
+    const viewers = fight.units.filter((u) => u.side === 'hero' && view.units[u.id]?.alive).map((u) => ({ hex: view.units[u.id].hex, kind: u.kind }));
     return visionOf(fight.board, viewers);
-  }, [fight, replay]);
+  }, [fight, view]);
   const explored = useMemo(() => new Set([...fight.explored, ...vision]), [fight.explored, vision]);
 
   const units: UnitView[] = fight.units.map((u) => {
-    const r = replay?.units[u.id];
-    return { id: u.id, kind: u.kind, side: u.side, name: u.name, maxHp: u.maxHp, hex: r ? r.hex : u.hex, hp: r ? r.hp : u.hp, alive: r ? r.alive : u.alive };
+    const r = view?.units[u.id];
+    return { id: u.id, kind: u.kind, side: u.side, name: u.name, maxHp: u.maxHp, hex: r ? r.hex : u.hex, hp: r ? r.hp : u.hp, alive: r ? r.alive : u.alive, marked: !!view?.marked.includes(u.id) };
   });
 
-  const marks: MarkView[] = (replay ? Object.values(replay.marks) : living(fight, 'foe').flatMap((u) => (u.pending ? [{ hexes: u.pending.hexes, damage: u.pending.damage }] : [])))
+  const marks = (view ? Object.values(view.windups) : living(fight, 'foe').flatMap((u) => (u.pending ? [{ hexes: u.pending.hexes, damage: u.pending.damage }] : [])))
     .map((m) => ({ ...m, hexes: m.hexes.filter((h) => vision.has(hexKey(h))) }))
     .filter((m) => m.hexes.length);
 
-  const moves = activeHero ? allLegalMoves(fight, activeHero) : [];
+  const moves = activeHero && !tool ? allLegalMoves(fight, activeHero) : [];
 
   const plans: PlanView[] = planning
     ? living(fight, 'hero')
@@ -101,31 +106,45 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
   const aims: AimView[] = activeHero
     ? activeHero.plan.flatMap((a, i) => {
         const t = unitById(fight, a.target);
-        if (ACTIONS[a.type].effect !== 'shot' || !t?.alive) return [];
+        const effect = ACTIONS[a.type].effect;
+        if (!t?.alive || (effect !== 'shot' && effect !== 'mark' && effect !== 'heal')) return [];
         const from = posAfter(activeHero, i);
-        return [{ key: `aim${i}`, from, to: t.hex, clear: lineOfSight(fight.board, from, t.hex) }];
+        return [{ key: `aim${i}`, from, to: t.hex, clear: effect === 'shot' ? lineOfSight(fight.board, from, t.hex) : true, kind: effect === 'shot' ? 'shot' : effect === 'mark' ? 'mark' : 'heal' } satisfies AimView];
+      })
+    : (view?.links ?? []).map((l) => ({ key: l.key, from: l.from, to: l.to, clear: true, kind: l.kind }));
+
+  const blasts: BlastView[] = activeHero
+    ? activeHero.plan.flatMap((a, i) => {
+        if (ACTIONS[a.type].effect !== 'lob' || !a.at) return [];
+        const hexes = [a.at, ...neighbors(a.at)].filter((h) => cellAt(fight.board, h));
+        return [{ key: `blast${i}`, hexes, damage: ACTIONS[a.type].damage ?? 0 }];
       })
     : [];
 
+  const picks: PickView[] =
+    activeHero && tool
+      ? ACTIONS[tool].effect === 'lob'
+        ? bombHexes(fight, activeHero, tool).map((hex) => ({ hex, kind: 'bomb' as const }))
+        : healTargets(fight, activeHero, tool).map((u) => ({ hex: u.hex, kind: 'heal' as const }))
+      : [];
+
   // ---- lanes ----
   const laneRows: LaneRow[] = fight.units.map((u) => {
-    const view = units.find((v) => v.id === u.id)!;
-    const seen = u.side === 'hero' || !view.alive || vision.has(hexKey(view.hex));
-    // Before the replay a foe's lane shows only what the squad knows: a strike set up last round.
-    // In the replay a foe's lane opens up while the squad can see it.
-    const shown = u.side === 'hero' || (replay && seen) ? u.plan : u.plan.filter((a) => ACTIONS[a.type].effect === 'strike');
-    const blocks = schedule(u.plan)
-      .filter((e) => shown.includes(e.action))
-      .map((e) => ({ i: e.i, start: e.start, cost: e.cost, label: ACTIONS[e.action.type].short, effect: ACTIONS[e.action.type].effect }));
+    const v = units.find((x) => x.id === u.id)!;
+    const seen = u.side === 'hero' || !v.alive || vision.has(hexKey(v.hex));
+    // Before the replay a foe's lane shows what the squad can read: the attacks that start right away, and with a
+    // living Hunter every later attack with its time. In the replay a foe's whole lane opens up while the squad sees it.
+    const shown = u.side === 'hero' || (replay && seen) ? schedule(u.plan) : revealedPlan(fight, u);
+    const blocks = shown.map((e) => ({ i: e.i, start: e.start, cost: e.cost, label: ACTIONS[e.action.type].short, effect: ACTIONS[e.action.type].effect }));
     let note = '';
-    if (view.alive && u.side === 'hero' && planning) note = timeLeft(u) ? `Wait ${timeLeft(u)}` : '';
-    else if (view.alive && u.side === 'foe' && !seen) note = 'in the fog';
-    else if (view.alive && u.side === 'foe' && !replay) {
+    if (v.alive && u.side === 'hero' && planning) note = timeLeft(u) ? `Wait ${timeLeft(u)}` : '';
+    else if (v.alive && u.side === 'foe' && !seen) note = 'in the fog';
+    else if (v.alive && u.side === 'foe' && !replay) {
       const t = unitById(fight, intentOf(u));
       note = t ? `after the ${t.name}` : 'closing in';
     }
-    const status = !view.alive ? 'down' : seen ? `${view.hp}/${u.maxHp}` : '?';
-    return { id: u.id, name: u.name, side: u.side, status, alive: view.alive, blocks, note };
+    const status = !v.alive ? 'down' : seen ? `${v.hp}/${u.maxHp}` : '?';
+    return { id: u.id, name: u.name, side: u.side, status, alive: v.alive, blocks, note };
   });
 
   // ---- planning actions ----
@@ -140,14 +159,30 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
     const u = unitById(fight, id);
     if (!u?.alive || u.side !== 'hero') return;
     setActiveId(id);
+    setTool(null);
     setHint(`Planning the ${u.name}. ${timeLeft(u)} ticks left.`);
   };
 
   const addShot = (type: ActionId) => {
     if (!activeHero) return;
+    setTool(null);
     const ok = edit((s) => addAction(s, unitById(s, activeHero.id)!, { type, target: targetId ?? undefined }));
     if (ok) setHint(`${ACTIONS[type].name} planned.`);
     else setHint(whyNot(fight, activeHero, type, targetId) ?? 'That does not fit.');
+  };
+
+  /** Bomb and Salve wait for a tap on the board: arm them, or put them away. */
+  const armTool = (type: ActionId) => {
+    if (!activeHero) return;
+    if (tool === type) {
+      setTool(null);
+      setHint('');
+      return;
+    }
+    const why = whyNot(fight, activeHero, type);
+    if (why) return setHint(why);
+    setTool(type);
+    setHint(ACTIONS[type].effect === 'lob' ? `Tap a lit hex to throw the ${ACTIONS[type].name}. It hits that hex and the six round it.` : `Tap a lit hero to use the ${ACTIONS[type].name} on. It restores ${ACTIONS[type].heal} HP before damage lands.`);
   };
 
   const undoLast = () => {
@@ -163,6 +198,23 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
   const onTap = (h: Hex) => {
     if (!planning) return;
     const there = unitAt(fight, h);
+    if (tool && activeHero) {
+      const def = ACTIONS[tool];
+      if (def.effect === 'lob') {
+        const ok = edit((s) => addAction(s, unitById(s, activeHero.id)!, { type: tool, at: h }));
+        if (ok) {
+          setTool(null);
+          setHint(`${def.name} planned.`);
+        } else setHint(whyNot(fight, activeHero, tool, null, h) ?? 'That does not fit.');
+      } else if (there && there.side === 'hero') {
+        const ok = edit((s) => addAction(s, unitById(s, activeHero.id)!, { type: tool, target: there.id }));
+        if (ok) {
+          setTool(null);
+          setHint(`${def.name} planned on the ${there.name}.`);
+        } else setHint(whyNot(fight, activeHero, tool, there.id) ?? 'That does not fit.');
+      } else setHint('Tap one of the lit heroes, or tap the button again to put it away.');
+      return;
+    }
     const move = moves.find((m) => hexEquals(m.to, h));
     // An ally who has planned to leave can be followed into its hex; any other ally hex picks that hero.
     if (there && there.side === 'hero' && there !== activeHero && !(move && there.plan.length)) return selectHero(there.id);
@@ -174,7 +226,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
     if (there && there.side === 'foe' && vision.has(hexKey(h))) {
       const on = targetId === there.id ? null : there.id;
       setTargetId(on);
-      setHint(on ? `Aiming at the ${there.name}. Add a Quick or Aimed shot.` : 'Target cleared. Shots go at the nearest foe in sight.');
+      setHint(on ? `Aiming at the ${there.name}. Add a shot or a Mark.` : 'Target cleared. Shots go at the nearest foe in sight.');
       return;
     }
     if (there === activeHero && activeHero) {
@@ -202,25 +254,11 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
   const go = () => {
     if (!planning) return;
     const result = resolveRound(fight);
-    const last = result.frames[result.frames.length - 1];
     const ended = result.state.phase !== 'plan';
-    const init: Replay['units'] = {};
-    for (const u of fight.units) init[u.id] = { hex: u.hex, hp: u.hp, alive: u.alive };
-    const marksInit: Record<string, MarkView> = {};
-    for (const u of fight.units) if (u.alive && u.pending) marksInit[u.id] = { hexes: u.pending.hexes, damage: u.pending.damage };
     addLog([`Round ${fight.round}.`]);
     setHint('');
-    setReplay({
-      frames: result.frames,
-      next: result.state,
-      tick: -1,
-      endTick: ended && last ? last.tick + 14 : FIGHT.roundTicks + 4,
-      units: init,
-      marks: marksInit,
-      shots: [],
-      strikes: [],
-      floaters: [],
-    });
+    setTool(null);
+    setReplay({ frames: result.frames, next: result.state, tick: -1, endTick: endTickOf(result.frames, ended), playing: true });
   };
 
   const finishReplay = useCallback(
@@ -238,103 +276,124 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
     [addLog],
   );
 
-  const replayRef = useRef<Replay | null>(null);
-  replayRef.current = replay;
-  const running = !!replay;
-
+  // Log each tick group of the round as it is first played, once.
+  const loggedUpTo = useRef(-2);
   useEffect(() => {
-    if (!running) return;
-    const t0 = performance.now();
+    if (!replay) {
+      loggedUpTo.current = -2;
+      return;
+    }
+    if (replay.tick <= loggedUpTo.current) return;
+    const lines: string[] = [];
+    for (const f of replay.frames) {
+      if (f.tick <= loggedUpTo.current || f.tick > replay.tick) continue;
+      lines.push(...playbackAt(fight, [f], f.tick).caption.map((t) => `Tick ${f.tick}: ${t}`));
+    }
+    loggedUpTo.current = replay.tick;
+    addLog(lines);
+  }, [replay, fight, addLog]);
+
+  const playing = !!replay?.playing;
+  useEffect(() => {
+    if (!playing) return;
+    let last = performance.now();
+    let acc = 0;
     let raf = 0;
     const loop = (now: number) => {
-      const cur = replayRef.current;
-      if (!cur) return;
-      const tick = Math.floor((now - t0) / FIGHT.replayTickMs);
-      if (tick !== cur.tick) {
-        if (tick >= cur.endTick) {
-          finishReplay(cur);
-          return;
-        }
-        const next: Replay = { ...cur, tick, units: { ...cur.units }, marks: { ...cur.marks } };
-        const lines: string[] = [];
-        for (const f of cur.frames) {
-          if (f.tick <= cur.tick || f.tick > tick) continue;
-          for (const [id, a] of Object.entries(f.after)) next.units[id] = a;
-          for (const w of f.windups) next.marks[w.by] = { hexes: w.hexes, damage: ACTIONS[ACTIONS[w.type].strike!].damage ?? 0 };
-          for (const st of f.strikes) {
-            delete next.marks[st.by];
-            next.strikes = [...next.strikes, { tick: f.tick, hexes: st.hexes }];
-            next.floaters = [...next.floaters, ...st.hits.map((h) => ({ key: `fl${f.tick}${h.id}${st.by}`, tick: f.tick, hex: f.after[h.id].hex, text: `-${h.damage}` }))];
-          }
-          const side = (id: string) => fight.units.find((u) => u.id === id)?.side ?? 'foe';
-          next.shots = [
-            ...next.shots,
-            ...f.shots.map((sh) => ({ key: `sh${f.tick}${sh.by}`, tick: f.tick, from: sh.from, angle: sh.angle, length: sh.length, side: side(sh.by), hit: !!sh.hit })),
-          ];
-          next.floaters = [
-            ...next.floaters,
-            ...f.shots.filter((sh) => sh.hit).map((sh) => ({ key: `fl${f.tick}${sh.by}`, tick: f.tick, hex: f.after[sh.hit!].hex, text: `-${sh.damage}` })),
-          ];
-          for (const id of f.fell) delete next.marks[id];
-          lines.push(...frameLines(f, fight));
-        }
-        const linger = fightTheme.shotLingerTicks;
-        next.shots = next.shots.filter((s) => tick - s.tick < linger);
-        next.strikes = next.strikes.filter((s) => tick - s.tick < linger);
-        next.floaters = next.floaters.filter((s) => tick - s.tick < linger * 2);
-        replayRef.current = next;
-        setReplay(next);
-        addLog(lines);
+      acc += now - last;
+      last = now;
+      const steps = Math.floor(acc / FIGHT.replayTickMs);
+      if (steps > 0) {
+        acc -= steps * FIGHT.replayTickMs;
+        setReplay((cur) => {
+          if (!cur || !cur.playing) return cur;
+          const tick = Math.min(cur.tick + steps, cur.endTick);
+          return { ...cur, tick, playing: tick < cur.endTick };
+        });
       }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [running, finishReplay, addLog, fight]);
+  }, [playing]);
 
-  const skip = () => {
-    const cur = replayRef.current;
+  const togglePlay = () =>
+    setReplay((cur) => {
+      if (!cur) return cur;
+      if (cur.playing) return { ...cur, playing: false };
+      // Playing again from the very end starts the round over.
+      return { ...cur, tick: cur.tick >= cur.endTick ? -1 : cur.tick, playing: true };
+    });
+  const stepForward = () => setReplay((cur) => (cur ? { ...cur, playing: false, tick: nextStepTick(cur.frames, cur.tick, cur.endTick) } : cur));
+  const stepBack = () => setReplay((cur) => (cur ? { ...cur, playing: false, tick: prevStepTick(cur.frames, cur.tick) } : cur));
+  const replayAgain = () => setReplay((cur) => (cur ? { ...cur, tick: -1, playing: true } : cur));
+  const continueOn = () => {
+    const cur = replay;
     if (!cur) return;
-    addLog(cur.frames.filter((f) => f.tick > cur.tick).flatMap((f) => frameLines(f, fight)));
+    // Anything not yet played is logged first, so skipping ahead leaves the log whole.
+    const lines: string[] = [];
+    for (const f of cur.frames) if (f.tick > loggedUpTo.current) lines.push(...playbackAt(fight, [f], f.tick).caption.map((t) => `Tick ${f.tick}: ${t}`));
+    addLog(lines);
     finishReplay(cur);
   };
 
-  const restart = () => {
-    const s = seed + 1;
-    setSeed(s);
-    setFight(newTestFight(s));
-    setActiveId('hunter');
+  // ---- starting fights ----
+  const start = (cfg: ArenaConfig, nextSeed: number) => {
+    const s = newArena(cfg, nextSeed);
+    setConfig(cfg);
+    setSeed(nextSeed);
+    setFight(s);
+    setActiveId(firstLivingHero(s));
     setTargetId(null);
+    setTool(null);
     setReplay(null);
+    setSetupOpen(false);
     setLog([]);
-    setHint('A new test fight. The creatures start in the fog to the north.');
+    setHint('A new fight in the open field. Tap a lit hex to move, a foe to aim.');
   };
+  const restart = () => start(config, seed + 1);
 
-  // Start each fight with the squad in view: on a phone the arena can be taller than the screen.
-  const squadKey = `${seed}`;
+  // Start each fight with the squad in view.
   useEffect(() => {
     const id = window.setTimeout(() => {
       const hs = living(fight, 'hero').map((u) => u.hex);
       if (!hs.length) return;
-      // Two rows above the squad's middle (q + 1 keeps the same x), so the ground ahead shows too.
       boardRef.current?.focus({ q: hs.reduce((n, h) => n + h.q, 0) / hs.length + 1, r: hs.reduce((n, h) => n + h.r, 0) / hs.length - 2 });
     }, 0);
     return () => window.clearTimeout(id);
-  }, [squadKey, hexSize]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed, hexSize]);
 
-  // ---- keys: Enter ends the turn, Escape drops the target or the last action, number keys pick heroes ----
-  const keyActions = useRef({ go, undoLast, selectHero, skip, clearTarget: () => setTargetId(null), targetId, heroes: [] as string[] });
-  keyActions.current = { go, undoLast, selectHero, skip, clearTarget: () => setTargetId(null), targetId, heroes: fight.units.filter((u) => u.side === 'hero').map((u) => u.id) };
+  // ---- keys: Enter ends the turn, Escape drops the tool, the target or the last action, number keys pick heroes ----
+  const keys = { go, undoLast, selectHero, continueOn, togglePlay, stepForward, stepBack, replayAgain, tool, targetId, heroes: fight.units.filter((u) => u.side === 'hero').map((u) => u.id) };
+  const keyRef = useRef(keys);
+  keyRef.current = keys;
+  const replayOn = !!replay;
+  const setupOn = setupOpen;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const k = keyActions.current;
+      const k = keyRef.current;
+      if (setupOn) return;
+      if (e.target instanceof HTMLInputElement) return;
       if (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' ')) return;
+      if (replayOn) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          k.continueOn();
+        } else if (e.key === ' ') {
+          e.preventDefault();
+          k.togglePlay();
+        } else if (e.key === '.') k.stepForward();
+        else if (e.key === ',') k.stepBack();
+        else if (e.key === 'r' || e.key === 'R') k.replayAgain();
+        return;
+      }
       if (e.key === 'Enter') {
         e.preventDefault();
-        if (replayRef.current) k.skip();
-        else k.go();
+        k.go();
       } else if (e.key === 'Escape') {
-        if (k.targetId) k.clearTarget();
+        if (k.tool) setTool(null);
+        else if (k.targetId) setTargetId(null);
         else k.undoLast();
       } else if (/^[1-9]$/.test(e.key)) {
         const id = k.heroes[Number(e.key) - 1];
@@ -343,7 +402,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [replayOn, setupOn]);
 
   // ---- layout ----
   const overlay = (
@@ -359,36 +418,55 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
       moves={moves}
       plans={plans}
       aims={aims}
-      shots={replay?.shots ?? []}
-      strikes={replay?.strikes.map((s) => s.hexes) ?? []}
-      floaters={replay?.floaters ?? []}
+      blasts={blasts}
+      picks={picks}
+      shots={view?.shots ?? []}
+      strikes={view?.strikes ?? []}
+      floaters={view?.floaters ?? []}
     />
   );
 
-  const shotButtons = SHOTS.map((type) => {
-    const why = activeHero ? whyNot(fight, activeHero, type, targetId) : 'Pick a hero';
+  const kitButtons = (activeHero ? UNIT_KINDS[activeHero.kind].actions : []).filter((t) => ACTIONS[t].effect !== 'move').map((type) => {
+    const def = ACTIONS[type];
+    const why = activeHero ? whyNot(fight, activeHero, type, def.effect === 'shot' || def.effect === 'mark' ? targetId : null) : 'Pick a hero';
+    const armed = tool === type;
+    const left = activeHero ? stockLeft(activeHero, type) : Infinity;
+    const sub = !planning ? '' : armed ? 'tap target' : why ? shortReason(why) : Number.isFinite(left) ? `${left} left, ${def.cost}` : `${def.cost} ticks`;
+    const onClick = () => (def.effect === 'lob' || def.effect === 'heal' ? armTool(type) : addShot(type));
     return (
-      <button key={type} type="button" className="act" disabled={!planning || !!why} onClick={() => addShot(type)}>
-        <span className="act-name">{ACTIONS[type].short}</span>
-        <span className="act-sub">{why && planning ? shortReason(why) : `${ACTIONS[type].cost} ticks`}</span>
+      <button key={type} type="button" className={`act${armed ? ' is-armed' : ''}`} disabled={!planning || (!!why && !armed)} aria-pressed={armed} onClick={onClick} title={def.note}>
+        <span className="act-name">{def.short}</span>
+        <span className="act-sub">{sub}</span>
       </button>
     );
   });
 
+  const atEnd = !!replay && replay.tick >= replay.endTick;
   const controls = replay ? (
     <div className="fight-actions">
-      <span className="replay-note">Round {fight.round}, tick {Math.max(0, Math.min(replay.tick, FIGHT.roundTicks - 1))}</span>
-      <button type="button" onClick={skip}>
-        Skip
+      <button type="button" className="act" onClick={togglePlay}>
+        <span className="act-name">{replay.playing ? 'Pause' : 'Play'}</span>
+      </button>
+      <button type="button" className="act" onClick={stepBack} disabled={replay.tick < 0}>
+        <span className="act-name">Back</span>
+      </button>
+      <button type="button" className="act" onClick={stepForward} disabled={atEnd}>
+        <span className="act-name">Step</span>
+      </button>
+      <button type="button" className="act" onClick={replayAgain}>
+        <span className="act-name">Replay</span>
+      </button>
+      <button type="button" className="act act-go" onClick={continueOn}>
+        <span className="act-name">{replay.next.phase === 'plan' ? 'Next' : 'Finish'}</span>
       </button>
     </div>
   ) : fight.phase === 'plan' ? (
     <div className="fight-actions">
-      {shotButtons}
+      {kitButtons}
       <button type="button" className="act" disabled={!activeHero?.plan.length} onClick={undoLast}>
         <span className="act-name">Undo</span>
       </button>
-      <button type="button" className="act act-go" onClick={go}>
+      <button type="button" className="act act-go" disabled={setupOpen} onClick={go}>
         <span className="act-name">Go</span>
       </button>
     </div>
@@ -403,7 +481,16 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
   const defaultHint = activeHero
     ? `${activeHero.name}: tap a lit hex to move (solid Step, ringed Dash). Tap a foe to aim.`
     : '';
-  const hintLine = <p className="fight-hint" aria-live="polite">{replay ? '' : hint || defaultHint}</p>;
+  const replayHint = view
+    ? view.captionTick === null
+      ? `Round ${fight.round}. Everyone starts together.`
+      : `Tick ${view.captionTick}: ${view.caption.join(' ')}`
+    : '';
+  const hintLine = (
+    <p className="fight-hint" aria-live="polite">
+      {replay ? replayHint : hint || defaultHint}
+    </p>
+  );
 
   const lanes = (
     <Lanes
@@ -415,7 +502,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
     />
   );
 
-  const ended = fight.phase !== 'plan' && !replay;
+  const ended = fight.phase !== 'plan' && !replay && !setupOpen;
 
   return (
     <div className={`app ${isDesktop ? 'layout-desktop' : 'layout-phone'} fight`}>
@@ -426,14 +513,27 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
       </header>
       <main className="stage">
         <HexBoard ref={boardRef} board={fight.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} overlay={overlay} noHover={!planning} />
+        {!setupOpen && (
+          <button type="button" className="setup-btn" onClick={() => setSetupOpen(true)} aria-label="Change who fights">
+            Setup
+          </button>
+        )}
         {ended && (
           <div className="fight-end" role="dialog" aria-label="Fight over">
             <h2>{fight.phase === 'won' ? 'Won' : fight.phase === 'lost' ? 'Lost' : 'Called off'}</h2>
             <p>{outcomeLine(fight)}</p>
-            <button type="button" onClick={restart}>
-              Fight again
-            </button>
+            <div className="setup-go">
+              <button type="button" onClick={() => setSetupOpen(true)}>
+                Setup
+              </button>
+              <button type="button" className="act-go" onClick={restart}>
+                Fight again
+              </button>
+            </div>
           </div>
+        )}
+        {setupOpen && (
+          <ArenaSetup config={config} canCancel={fight.phase === 'plan' || !!replay} onStart={(cfg) => start(cfg, seed + 1)} onCancel={() => setSetupOpen(false)} />
         )}
       </main>
       {isDesktop ? (
@@ -459,7 +559,10 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
               </ol>
             )}
           </section>
-          <p className="keys muted">Click a lit hex to move, a foe to aim. Enter plays the round, Escape drops the target or the last action, 1 and 2 pick heroes. Right click for details.</p>
+          <p className="keys muted">
+            Click a lit hex to move, a foe to aim. Bomb and Salve wait for a click on the board. Enter plays the round, Escape drops the tool, the target or the last action, 1 to 3 pick heroes. In the replay: Space pauses,
+            . and , step, R plays again, Enter goes on. Right click for details.
+          </p>
         </aside>
       ) : (
         <footer className="bottombar fight-bottom">

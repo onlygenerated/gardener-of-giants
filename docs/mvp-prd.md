@@ -253,3 +253,15 @@ These are the calls this PRD made where the concept doc was silent or pulled two
 - Hunter has Quick, Aimed and Mark. Mark costs 20 ticks and adds 2 damage per hit on one foe for the squad through the end of the round, including hits on the marking tick. A living Hunter reveals later attack times during planning. Without Hunter only immediate attacks are shown.
 - Brewer has Quick, Bomb (30 ticks, 4 damage to enemies on or adjacent to a chosen hex) and Salve (20 ticks, restore 4 HP to one living hero before damage). Two bombs and two salves per fight stand in for camp supplies.
 - The moss-backed boar rushes up to two hexes in a straight line and strikes adjacent heroes. The hollow deer tries to leave melee and sends insects at the weakest hero within three hexes.
+
+### Milestone 3 built defaults
+
+These are the calls milestone 3 made where the PRD left numbers open. All live in `src/fight/rules.ts`.
+
+- Open arena: a hexagon of 37 meadow hexes, no rocks, no fog. Heroes start on the south edge, creatures five hexes off to the north. The setup card picks any heroes and any of the six creatures; glow beetles always come as a swarm of three.
+- Heroes: Hunter 12 HP, Brewer 12 HP, Spotter 10 HP with sight 6. The Spotter has a Sling (20 ticks, 2 damage, range 6) and a Javelin (40 ticks, 4 damage, range 7). Mark has range 5. Bomb range is 4 and lands after moves on its tick, like every action, so a foe that moves out of the blast on that tick escapes. Salve reaches 2 hexes, itself included, and a salve on a hero who has moved out of reach by its tick finds nobody.
+- Hits are worked out in this order: cover halves a ranged hit (rounded up), armor takes its share off (to a least of 1), a beetle swarm adds its bonus, and the Hunter's mark adds 2 to any hero hit on the marked foe.
+- Creatures: moss-backed boar 10 HP (rush and gore for 3), hollow deer 8 HP (insects for 3 from up to 3 hexes), moss boar 14 HP with armor 1 (gore for 3, then paws the ground and tramples a line of three hexes for 5 a round later), vine snake 7 HP (lash for 3 from up to 2 hexes), puffcap 5 HP (nip for 1, bursts for 3 on its hex and the six round it when it dies), glow beetle 3 HP (bite for 1, 2 while another beetle stands next to the victim).
+- The Hunter reveals every foe attack and its tick in the foe's lane while he lives. Foe moves stay hidden. Without him only attacks starting at tick 0 show.
+- The vine snake does not hide yet: hiding needs the living terrain of milestone 4.
+

@@ -1,7 +1,7 @@
 import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { planFoes } from './ai';
 import { schedule } from './plan';
-import { ACTIONS, FIGHT } from './rules';
+import { ACTIONS, FIGHT, UNIT_KINDS } from './rules';
 import { angleBetween, castShot, updateExplored } from './sight';
 import { cloneFight, living, nearest, terrainAt, unitById, walkable, type Action, type FightState, type Unit } from './state';
 
@@ -43,6 +43,21 @@ export interface StrikeEvent {
   hits: { id: string; damage: number }[];
 }
 
+export interface MarkEvent {
+  by: string;
+  target: string;
+  /** False when the foe had slipped out of range or was already down. */
+  ok: boolean;
+}
+
+export interface HealEvent {
+  by: string;
+  target: string;
+  /** Hit points actually restored. 0 if the hero was already whole or nobody was in reach. */
+  amount: number;
+  ok: boolean;
+}
+
 export interface WindupEvent {
   by: string;
   type: Action['type'];
@@ -56,6 +71,8 @@ export interface Frame {
   shots: ShotEvent[];
   strikes: StrikeEvent[];
   windups: WindupEvent[];
+  marks: MarkEvent[];
+  heals: HealEvent[];
   /** Units that fell on this tick. */
   fell: string[];
   /** Where everyone stands and how they are after this tick. */
@@ -75,11 +92,21 @@ function snapshot(s: FightState): Frame['after'] {
 }
 
 /** The hexes a wind-up marks, locked when it starts: an arc in front of the attacker, or a burst round the target. */
-export function markHexes(s: FightState, from: Hex, at: Hex, shape: 'arc' | 'burst'): Hex[] {
+export function markHexes(s: FightState, from: Hex, at: Hex, shape: 'arc' | 'burst' | 'line'): Hex[] {
   if (shape === 'burst') return [at, ...neighbors(at)].filter((h) => terrainAt(s.board, h));
-  // The three hexes in front of the attacker: the one toward the target and its two neighbors round the attacker.
   const ang = angleBetween(from, at);
   const d0 = (((Math.round(ang / (Math.PI / 3)) % 6) + 6) % 6);
+  if (shape === 'line') {
+    // Three hexes in a straight line toward the target, starting next to the attacker.
+    const out: Hex[] = [];
+    let p = from;
+    for (let k = 0; k < 3; k++) {
+      p = hexAdd(p, DIRECTIONS[d0]);
+      if (terrainAt(s.board, p)) out.push(p);
+    }
+    return out;
+  }
+  // The three hexes in front of the attacker: the one toward the target and its two neighbors round the attacker.
   return [(d0 + 5) % 6, d0, (d0 + 1) % 6].map((d) => hexAdd(from, DIRECTIONS[d])).filter((h) => terrainAt(s.board, h));
 }
 
@@ -174,10 +201,25 @@ function resolveMoves(s: FightState, movers: Map<string, Action>, out: MoveEvent
   }
 }
 
-/** Damage a shot does to `unit`: halved (rounded up) if the unit stands in cover and the shooter is not adjacent. */
+/**
+ * Damage one hit does to `unit`, from `base`. In order: cover halves a ranged hit (rounded up); armor takes
+ * its share off, to a least of 1; a swarm hit does more while a packmate stands next to the victim; and the
+ * Hunter's mark adds its bonus to any hero hit.
+ */
+export function hitDamage(s: FightState, source: Unit, unit: Unit, base: number, ranged: boolean): { damage: number; cover: boolean } {
+  const cover = ranged && !!terrainAt(s.board, unit.hex)?.cover && hexDistance(source.hex, unit.hex) > 1;
+  let damage = cover ? Math.ceil(base * FIGHT.coverFactor) : base;
+  const armor = UNIT_KINDS[unit.kind].armor ?? 0;
+  if (armor) damage = Math.max(1, damage - armor);
+  const swarm = UNIT_KINDS[source.kind].swarm ?? 0;
+  if (swarm && s.units.some((v) => v.alive && v !== source && v.kind === source.kind && hexDistance(v.hex, unit.hex) === 1)) damage += swarm;
+  if (unit.marked && source.side === 'hero') damage += ACTIONS.mark.bonus ?? 0;
+  return { damage, cover };
+}
+
+/** Damage a shot does to `unit`. */
 export function shotDamage(s: FightState, shooter: Unit, unit: Unit, base: number): { damage: number; cover: boolean } {
-  const cover = !!terrainAt(s.board, unit.hex)?.cover && hexDistance(shooter.hex, unit.hex) > 1;
-  return { damage: cover ? Math.ceil(base * FIGHT.coverFactor) : base, cover };
+  return hitDamage(s, shooter, unit, base, true);
 }
 
 /** Plays the round from the plans in `s`. Pure: `s` is not changed. */
@@ -195,12 +237,34 @@ export function resolveRound(s: FightState): RoundResult {
       if (e) starting.set(u.id, e.action);
     }
     if (!starting.size) continue;
-    const frame: Frame = { tick, moves: [], shots: [], strikes: [], windups: [], fell: [], after: {} };
+    const frame: Frame = { tick, moves: [], shots: [], strikes: [], windups: [], marks: [], heals: [], fell: [], after: {} };
 
-    // 1. Aim locks where the target stands before anyone moves. A wind-up marks its hexes now.
+    // 0. Limited actions (the Brewer's bombs and salves) are used up as they start.
+    for (const [id, a] of starting) {
+      const u = unitById(next, id)!;
+      if (u.stock[a.type] !== undefined) u.stock[a.type] = Math.max(0, (u.stock[a.type] ?? 0) - 1);
+    }
+
+    // 1. Locks, before anyone moves. Aim locks where the target stands. A wind-up marks its hexes. The Hunter's
+    //    mark lands on its foe, so hits on this same tick already count. A salve picks the hero it reaches.
+    const healLock = new Map<string, Unit | null>();
     for (const [id, a] of starting) {
       const u = unitById(next, id)!;
       const def = ACTIONS[a.type];
+      if (def.effect === 'heal') {
+        const want = unitById(next, a.target);
+        const ok = !!want && want.alive && want.side === u.side && hexDistance(u.hex, want.hex) <= (def.range ?? 0);
+        healLock.set(id, ok ? want! : null);
+        if (!ok) frame.heals.push({ by: id, target: a.target ?? '', amount: 0, ok: false });
+        continue;
+      }
+      if (def.effect === 'mark') {
+        const want = unitById(next, a.target);
+        const ok = !!want && want.alive && want.side !== u.side && hexDistance(u.hex, want.hex) <= (def.range ?? 0);
+        if (ok) want!.marked = true;
+        frame.marks.push({ by: id, target: a.target ?? '', ok });
+        continue;
+      }
       if (def.effect !== 'shot' && def.effect !== 'windup') continue;
       const want = unitById(next, a.target);
       const target = want?.alive && want.side !== u.side ? want : nearest(u.hex, living(next).filter((v) => v.side !== u.side));
@@ -218,7 +282,14 @@ export function resolveRound(s: FightState): RoundResult {
     const movers = new Map([...starting].filter(([, a]) => ACTIONS[a.type].effect === 'move'));
     if (movers.size) resolveMoves(next, movers, frame.moves);
 
-    // 3. Shots and strikes land against where units stand now.
+    // 3. Salves heal first, then shots, bombs and strikes land against where units stand now.
+    for (const [id, who] of healLock) {
+      if (!who) continue;
+      const def = ACTIONS[starting.get(id)!.type];
+      const amount = Math.min(def.heal ?? 0, who.maxHp - who.hp);
+      who.hp += amount;
+      frame.heals.push({ by: id, target: who.id, amount, ok: true });
+    }
     const dealt: { unit: Unit; damage: number }[] = [];
     for (const [id, a] of starting) {
       const u = unitById(next, id)!;
@@ -236,6 +307,17 @@ export function resolveRound(s: FightState): RoundResult {
           dealt.push({ unit: hit.unit, damage: d.damage });
         }
         frame.shots.push(ev);
+      } else if (def.effect === 'lob') {
+        if (!a.at) continue;
+        const hexes = [a.at, ...neighbors(a.at)].filter((h) => terrainAt(next.board, h));
+        const ev: StrikeEvent = { by: id, type: a.type, hexes, hits: [] };
+        for (const v of next.units) {
+          if (!v.alive || v.side === u.side || !hexes.some((h) => hexEquals(h, v.hex))) continue;
+          const d = hitDamage(next, u, v, def.damage ?? 0, false);
+          dealt.push({ unit: v, damage: d.damage });
+          ev.hits.push({ id: v.id, damage: d.damage });
+        }
+        frame.strikes.push(ev);
       } else if (def.effect === 'strike') {
         const p = u.pending;
         u.pending = null;
@@ -250,14 +332,34 @@ export function resolveRound(s: FightState): RoundResult {
       }
     }
 
-    // 4. Damage all at once.
+    // 4. Damage all at once. What dies may burst: a puffcap hurts every hero on its hex or next to it.
     for (const d of dealt) d.unit.hp = Math.max(0, d.unit.hp - d.damage);
+    const fallen: Unit[] = [];
     for (const u of next.units) {
       if (u.alive && u.hp <= 0) {
         u.alive = false;
         u.pending = null;
         frame.fell.push(u.id);
+        fallen.push(u);
       }
+    }
+    for (const u of fallen) {
+      const burst = UNIT_KINDS[u.kind].onDeath;
+      if (!burst) continue;
+      const hexes = [u.hex, ...neighbors(u.hex)].filter((h) => terrainAt(next.board, h));
+      const ev: StrikeEvent = { by: u.id, type: burst, hexes, hits: [] };
+      for (const v of next.units) {
+        if (!v.alive || v.side === u.side || !hexes.some((h) => hexEquals(h, v.hex))) continue;
+        const damage = ACTIONS[burst].damage ?? 0;
+        v.hp = Math.max(0, v.hp - damage);
+        ev.hits.push({ id: v.id, damage });
+        if (v.hp <= 0) {
+          v.alive = false;
+          v.pending = null;
+          frame.fell.push(v.id);
+        }
+      }
+      frame.strikes.push(ev);
     }
     frame.after = snapshot(next);
     frames.push(frame);
@@ -270,7 +372,10 @@ export function resolveRound(s: FightState): RoundResult {
 
 /** Clears the plans, checks for the end, and lets the foes plan the next round. */
 function finishRound(s: FightState): void {
-  for (const u of s.units) u.plan = [];
+  for (const u of s.units) {
+    u.plan = [];
+    u.marked = false;
+  }
   updateExplored(s);
   if (!living(s, 'hero').length) s.phase = 'lost';
   else if (!living(s, 'foe').length) s.phase = 'won';

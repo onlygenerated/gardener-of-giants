@@ -5,7 +5,7 @@ import { autoPlanHeroes } from '../src/fight/autoplay';
 import { addAction, clearPlan, ghostOf, legalMoves, undo, whyNot } from '../src/fight/plan';
 import { resolveRound } from '../src/fight/resolve';
 import { FIGHT, type KindId } from '../src/fight/rules';
-import { castShot, angleBetween, lineOfSight, squadVision } from '../src/fight/sight';
+import { castShot, angleBetween, lineOfSight, squadVision, updateExplored } from '../src/fight/sight';
 import { boardFrom, makeUnit, unitById, type FightState } from '../src/fight/state';
 import { newTestFight } from '../src/fight/testFight';
 
@@ -35,7 +35,8 @@ describe('sight lines and fog', () => {
   });
 
   it('sight is the same both ways', () => {
-    const s = newTestFight(3);
+    const terrain: Record<string, TerrainId> = { [hexKey({ q: 1, r: 0 })]: 'stone', [hexKey({ q: -2, r: 1 })]: 'stone', [hexKey({ q: 0, r: -2 })]: 'pool' };
+    const s = arena([], terrain);
     const hexes = s.board.cells.map((c) => c.hex);
     for (let i = 0; i < hexes.length; i += 3)
       for (let j = 0; j < hexes.length; j += 5)
@@ -43,12 +44,32 @@ describe('sight lines and fog', () => {
   });
 
   it('the squad sees only within its sight range, so far foes start in fog', () => {
-    const s = newTestFight(1);
+    const s = arena([
+      ['a', 'hunter', { q: 0, r: 4 }],
+      ['f', 'deer', { q: 0, r: -2 }],
+    ]);
+    updateExplored(s);
     const seen = squadVision(s);
-    expect(seen.has(hexKey(get(s, 'hunter').hex))).toBe(true);
-    expect(seen.has(hexKey(get(s, 'thornback').hex))).toBe(false);
-    expect(whyNot(s, get(s, 'hunter'), 'quick')).toBe('No foe in sight');
+    expect(seen.has(hexKey(get(s, 'a').hex))).toBe(true);
+    expect(seen.has(hexKey(get(s, 'f').hex))).toBe(false);
+    expect(whyNot(s, get(s, 'a'), 'quick')).toBe('No foe in sight');
     expect(s.explored.length).toBe(seen.size);
+  });
+
+  it('the Spotter sees farther than the Hunter', () => {
+    const at = { q: 0, r: 4 };
+    const hunter = arena([['a', 'hunter', at]]);
+    const spotter = arena([['a', 'spotter', at]]);
+    expect(squadVision(spotter).size).toBeGreaterThan(squadVision(hunter).size);
+    expect(squadVision(spotter).has(hexKey({ q: 0, r: -1 }))).toBe(true);
+    expect(squadVision(hunter).has(hexKey({ q: 0, r: -1 }))).toBe(false);
+  });
+
+  it('the open test arena has no fog: all 37 hexes are always seen', () => {
+    const s = newTestFight(1);
+    expect(s.board.cells).toHaveLength(37);
+    expect(squadVision(s).size).toBe(37);
+    expect(s.board.cells.every((c) => c.terrain === 'meadow')).toBe(true);
   });
 });
 
@@ -57,7 +78,7 @@ describe('ghost planning', () => {
     const s = arena([
       ['a', 'hunter', { q: 0, r: 2 }],
       ['b', 'brewer', { q: 1, r: 2 }],
-      ['f', 'spitter', { q: 0, r: -4 }],
+      ['f', 'deer', { q: 0, r: -4 }],
     ]);
     const a = get(s, 'a');
     const b = get(s, 'b');
@@ -73,7 +94,7 @@ describe('ghost planning', () => {
     const s = arena([
       ['a', 'hunter', { q: 0, r: 2 }],
       ['b', 'brewer', { q: 1, r: 2 }],
-      ['f', 'spitter', { q: 0, r: -4 }],
+      ['f', 'deer', { q: 0, r: -4 }],
     ]);
     // An ally with no plan yet is open ground, which is how a swap starts.
     expect(addAction(s, get(s, 'a'), step(1, 0))).toBe(true);
@@ -87,7 +108,7 @@ describe('ghost planning', () => {
     const s = arena([
       ['a', 'hunter', { q: 0, r: 2 }],
       ['b', 'brewer', { q: 0, r: 1 }],
-      ['f', 'spitter', { q: 3, r: -4 }],
+      ['f', 'deer', { q: 3, r: -4 }],
     ]);
     expect(addAction(s, get(s, 'b'), step(0, -1))).toBe(true);
     expect(addAction(s, get(s, 'a'), step(0, -1))).toBe(true);
@@ -100,7 +121,7 @@ describe('ghost planning', () => {
     const s = arena([
       ['a', 'hunter', { q: 0, r: 2 }],
       ['b', 'brewer', { q: 1, r: 2 }],
-      ['f', 'spitter', { q: 0, r: -4 }],
+      ['f', 'deer', { q: 0, r: -4 }],
     ]);
     const b = get(s, 'b');
     expect(addAction(s, b, step(0, 1))).toBe(true);
@@ -115,7 +136,7 @@ describe('ghost planning', () => {
     const s = arena([
       ['a', 'hunter', { q: 0, r: 2 }],
       ['b', 'brewer', { q: 1, r: 2 }],
-      ['f', 'spitter', { q: 2, r: -1 }],
+      ['f', 'deer', { q: 2, r: -1 }],
     ]);
     const a = get(s, 'a');
     const b = get(s, 'b');
@@ -132,7 +153,7 @@ describe('ghost planning', () => {
     const s = arena(
       [
         ['a', 'hunter', { q: 0, r: 2 }],
-        ['f', 'spitter', { q: 0, r: -4 }],
+        ['f', 'deer', { q: 0, r: -4 }],
       ],
       { [hexKey({ q: 0, r: 1 })]: 'stone', [hexKey({ q: 1, r: 2 })]: 'pool' },
     );
@@ -152,7 +173,7 @@ describe('simultaneous moves', () => {
   it('a hero and a foe stepping into one hex both stay, facing each other', () => {
     const s = arena([
       ['a', 'hunter', { q: 0, r: 1 }],
-      ['f', 'thornback', { q: 0, r: -1 }],
+      ['f', 'boar', { q: 0, r: -1 }],
     ]);
     addAction(s, get(s, 'a'), step(0, -1));
     get(s, 'f').plan = [step(0, 1)];
@@ -165,7 +186,7 @@ describe('simultaneous moves', () => {
   it('a dash that meets a foe stops one hex short', () => {
     const s = arena([
       ['a', 'hunter', { q: 0, r: 3 }],
-      ['f', 'thornback', { q: 0, r: -1 }],
+      ['f', 'boar', { q: 0, r: -1 }],
     ]);
     addAction(s, get(s, 'a'), { type: 'dash', by: { q: 0, r: -2 } });
     get(s, 'f').plan = [{ type: 'dash', by: { q: 0, r: 2 } }];
@@ -177,7 +198,7 @@ describe('simultaneous moves', () => {
   it('a hero and a foe cannot trade places', () => {
     const s = arena([
       ['a', 'hunter', { q: 0, r: 0 }],
-      ['f', 'thornback', { q: 0, r: -1 }],
+      ['f', 'boar', { q: 0, r: -1 }],
     ]);
     addAction(s, get(s, 'a'), step(0, -1));
     get(s, 'f').plan = [step(0, 1)];
@@ -206,10 +227,10 @@ describe('shots, cover and no friendly fire', () => {
   it('aim locks before moves, so a step on the same tick dodges', () => {
     const s = arena([
       ['a', 'hunter', { q: 0, r: 2 }],
-      ['f', 'spitter', { q: 0, r: -1 }],
+      ['f', 'deer', { q: 0, r: -1 }],
     ]);
     addAction(s, get(s, 'a'), step(1, 0));
-    get(s, 'f').plan = [{ type: 'spit', target: 'a' }];
+    get(s, 'f').plan = [{ type: 'insects', target: 'a' }];
     const r = resolveRound(s);
     expect(r.frames[0].shots[0].hit).toBeNull();
     expect(get(r.state, 'a').hp).toBe(get(s, 'a').maxHp);
@@ -219,7 +240,7 @@ describe('shots, cover and no friendly fire', () => {
     const s = arena([
       ['a', 'hunter', { q: 0, r: 2 }],
       ['b', 'brewer', { q: 0, r: 1 }],
-      ['f', 'spitter', { q: 0, r: -1 }],
+      ['f', 'deer', { q: 0, r: -1 }],
     ]);
     addAction(s, get(s, 'a'), { type: 'quick', target: 'f' });
     const r = resolveRound(s);
@@ -232,7 +253,7 @@ describe('shots, cover and no friendly fire', () => {
     const s = arena(
       [
         ['a', 'hunter', { q: 0, r: 2 }],
-        ['f', 'spitter', { q: 0, r: -1 }],
+        ['f', 'deer', { q: 0, r: -1 }],
       ],
       { [hexKey({ q: 0, r: 0 })]: 'stone' },
     );
@@ -246,7 +267,7 @@ describe('shots, cover and no friendly fire', () => {
     const s = arena(
       [
         ['a', 'hunter', { q: 0, r: 2 }],
-        ['f', 'spitter', { q: 0, r: -1 }],
+        ['f', 'deer', { q: 0, r: -1 }],
       ],
       { [hexKey({ q: 0, r: -1 })]: 'fern' },
     );
@@ -258,24 +279,23 @@ describe('shots, cover and no friendly fire', () => {
 });
 
 describe('wind-ups', () => {
-  it('mark hexes a round ahead, land at tick 0 of the next round, and a step at once dodges', () => {
+  it('mark a line a round ahead, land at tick 0 of the next round, and a step at once dodges', () => {
     const s = arena([
       ['a', 'hunter', { q: 0, r: 0 }],
-      ['b', 'brewer', { q: -1, r: 0 }],
-      ['f', 'thornback', { q: 0, r: -1 }],
+      ['b', 'brewer', { q: 0, r: 1 }],
+      ['f', 'mossBoar', { q: 0, r: -1 }],
     ]);
-    get(s, 'f').plan = [{ type: 'rearUp', target: 'a' }];
+    get(s, 'f').plan = [{ type: 'pawGround', target: 'a' }];
     const r1 = resolveRound(s);
     const f1 = get(r1.state, 'f');
-    expect(f1.pending?.hexes).toContainEqual({ q: 0, r: 0 });
-    expect(f1.pending?.hexes).toContainEqual({ q: -1, r: 0 });
+    expect(f1.pending?.hexes).toEqual([{ q: 0, r: 0 }, { q: 0, r: 1 }, { q: 0, r: 2 }]);
     // The foe's next plan opens with the strike.
-    expect(f1.plan[0].type).toBe('slam');
+    expect(f1.plan[0].type).toBe('trample');
     const s2 = r1.state;
-    // a steps out of the marked arc; b stays in it.
+    // a steps out of the marked line; b stays in it.
     const out = legalMoves(s2, get(s2, 'a'), 'step').find((m) => !f1.pending!.hexes.some((h) => hexKey(h) === hexKey(m.to)))!;
     addAction(s2, get(s2, 'a'), { type: 'step', by: out.by });
-    get(s2, 'f').plan = [{ type: 'slam' }];
+    get(s2, 'f').plan = [{ type: 'trample' }];
     const r2 = resolveRound(s2);
     expect(r2.frames[0].tick).toBe(0);
     expect(r2.frames[0].strikes[0].hits.map((h) => h.id)).toEqual(['b']);
@@ -287,11 +307,11 @@ describe('wind-ups', () => {
   it('a strike never hurts the creature’s own side', () => {
     const s = arena([
       ['a', 'hunter', { q: 0, r: 0 }],
-      ['f', 'thornback', { q: 0, r: -1 }],
-      ['g', 'spitter', { q: 1, r: -1 }],
+      ['f', 'mossBoar', { q: 0, r: -1 }],
+      ['g', 'boar', { q: 1, r: -1 }],
     ]);
-    get(s, 'f').pending = { strike: 'slam', hexes: [{ q: 0, r: 0 }, { q: 1, r: -1 }], damage: 5 };
-    get(s, 'f').plan = [{ type: 'slam' }];
+    get(s, 'f').pending = { strike: 'trample', hexes: [{ q: 0, r: 0 }, { q: 1, r: -1 }], damage: 5 };
+    get(s, 'f').plan = [{ type: 'trample' }];
     const r = resolveRound(s);
     expect(get(r.state, 'g').hp).toBe(get(s, 'g').maxHp);
     expect(get(r.state, 'a').hp).toBe(get(s, 'a').maxHp - 5);

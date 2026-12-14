@@ -9,8 +9,10 @@ export interface Action {
   type: ActionId;
   /** Moves: the offset from where the unit stands when the move starts. */
   by?: Hex;
-  /** Shots and wind-ups: the id of the foe it aims at. */
+  /** Shots, wind-ups, marks and salves: the id of the unit it aims at. */
   target?: string;
+  /** Bombs: the hex it is thrown at. */
+  at?: Hex;
 }
 
 /** Hexes a wind-up marked, waiting for its strike at the first tick of the next round. */
@@ -31,6 +33,10 @@ export interface Unit {
   alive: boolean;
   plan: Action[];
   pending: PendingStrike | null;
+  /** The Hunter marked this foe: hero hits on it do more until the round ends. */
+  marked: boolean;
+  /** What is left of its limited actions this fight, such as the Brewer's bombs and salves. */
+  stock: Partial<Record<ActionId, number>>;
 }
 
 export type Phase = 'plan' | 'won' | 'lost' | 'draw';
@@ -44,11 +50,13 @@ export interface FightState {
   rng: number;
   /** Hex keys any hero has ever seen. Terrain there stays drawn; units are only shown while seen now. */
   explored: string[];
+  /** False in the open test arena: every hex is always seen. Missing means fog is on. */
+  fog?: boolean;
 }
 
-export function makeUnit(id: string, kind: KindId, at: Hex): Unit {
+export function makeUnit(id: string, kind: KindId, at: Hex, name?: string): Unit {
   const k = UNIT_KINDS[kind];
-  return { id, kind, side: k.side, name: k.name, hex: { ...at }, hp: k.hp, maxHp: k.hp, alive: true, plan: [], pending: null };
+  return { id, kind, side: k.side, name: name ?? k.name, hex: { ...at }, hp: k.hp, maxHp: k.hp, alive: true, plan: [], pending: null, marked: false, stock: { ...k.stock } };
 }
 
 export function unitById(s: FightState, id: string | null | undefined): Unit | undefined {
@@ -84,7 +92,8 @@ export function cloneFight(s: FightState): FightState {
     units: s.units.map((u) => ({
       ...u,
       hex: { ...u.hex },
-      plan: u.plan.map((a) => ({ ...a, by: a.by && { ...a.by } })),
+      plan: u.plan.map((a) => ({ ...a, by: a.by && { ...a.by }, at: a.at && { ...a.at } })),
+      stock: { ...u.stock },
       pending: u.pending && { ...u.pending, hexes: u.pending.hexes.map((h) => ({ ...h })) },
     })),
     explored: [...s.explored],

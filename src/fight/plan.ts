@@ -136,23 +136,66 @@ export function pickTarget(s: FightState, u: Unit, type: ActionId, chosen?: stri
   return seen.sort((a, b) => hexDistance(from, a.hex) - hexDistance(from, b.hex))[0];
 }
 
+/** How many of a limited action (such as bombs) the unit can still plan: its stock less what is already planned. Infinity if unlimited. */
+export function stockLeft(u: Unit, type: ActionId): number {
+  const have = u.stock[type];
+  if (have === undefined) return Infinity;
+  return have - u.plan.filter((a) => a.type === type).length;
+}
+
+/** Hexes a bomb of this type can be thrown at from where `u` will stand: on the board, in range, and seen. */
+export function bombHexes(s: FightState, u: Unit, type: ActionId): Hex[] {
+  const range = ACTIONS[type].range ?? 0;
+  const from = posAfter(u);
+  const seen = squadVision(s);
+  return s.board.cells.map((c) => c.hex).filter((h) => hexDistance(from, h) <= range && seen.has(hexKey(h)));
+}
+
+/** Living heroes a heal of this type could reach from where `u` will stand (itself included). */
+export function healTargets(s: FightState, u: Unit, type: ActionId): Unit[] {
+  const range = ACTIONS[type].range ?? 0;
+  const from = posAfter(u);
+  return s.units.filter((v) => v.alive && v.side === u.side && hexDistance(from, v.hex) <= range);
+}
+
+/** Seen foes in range that this unit has not already planned to mark. */
+function markable(s: FightState, u: Unit, type: ActionId): Unit[] {
+  const range = ACTIONS[type].range ?? Infinity;
+  return visibleFoes(s, u).filter((v) => hexDistance(posAfter(u), v.hex) <= range && !u.plan.some((a) => a.type === type && a.target === v.id));
+}
+
 /** Why hero `u` cannot add an action of this type now, or null when it can. */
-export function whyNot(s: FightState, u: Unit, type: ActionId, target?: string | null): string | null {
+export function whyNot(s: FightState, u: Unit, type: ActionId, target?: string | null, at?: Hex | null): string | null {
   if (s.phase !== 'plan') return 'The fight is over';
   if (!u.alive) return `${u.name} is down`;
   if (!UNIT_KINDS[u.kind].actions.includes(type)) return 'Not in this kit';
+  const def = ACTIONS[type];
+  if (stockLeft(u, type) <= 0) return `None left`;
   const left = timeLeft(u);
   if (cost(type) > left) return `Needs ${cost(type)}, ${left} left`;
-  const def = ACTIONS[type];
   if (def.effect === 'move') return legalMoves(s, u, type).length ? null : 'Nowhere to go';
-  if (def.effect === 'shot') {
+  if (def.effect === 'shot' || def.effect === 'mark') {
     const want = unitById(s, target);
     if (want && want.alive && visibleFoes(s, u).includes(want)) {
       const n = hexDistance(posAfter(u), want.hex);
       if (n > (def.range ?? Infinity)) return `Out of range (${n} > ${def.range})`;
+      if (def.effect === 'mark' && u.plan.some((a) => a.type === type && a.target === want.id)) return 'Already marked';
       return null;
     }
-    return pickTarget(s, u, type) ? null : visibleFoes(s, u).length ? 'Out of range' : 'No foe in sight';
+    const pick = pickTarget(s, u, type);
+    if (!pick) return visibleFoes(s, u).length ? 'Out of range' : 'No foe in sight';
+    if (def.effect === 'mark' && !markable(s, u, type).length) return 'Already marked';
+    return null;
+  }
+  if (def.effect === 'lob') {
+    if (!at) return bombHexes(s, u, type).length ? null : 'Nowhere to throw';
+    if (!bombHexes(s, u, type).some((h) => hexEquals(h, at))) return 'Out of range';
+    return null;
+  }
+  if (def.effect === 'heal') {
+    const options = healTargets(s, u, type);
+    if (!target) return options.length ? null : 'Nobody in reach';
+    return options.some((v) => v.id === target) ? null : 'Out of reach';
   }
   return null;
 }
@@ -175,9 +218,23 @@ function addOne(s: FightState, u: Unit, action: Action): boolean {
     u.plan.push({ type: action.type, by: { ...by } });
     return true;
   }
-  if (def.effect === 'shot') {
+  if (def.effect === 'shot' || def.effect === 'mark') {
     if (whyNot(s, u, action.type, action.target)) return false;
-    const t = pickTarget(s, u, action.type, action.target);
+    // A mark goes on a foe that is not already marked in this plan, when there is a choice.
+    let t = pickTarget(s, u, action.type, action.target);
+    if (def.effect === 'mark' && t && u.plan.some((a) => a.type === action.type && a.target === t!.id)) t = markable(s, u, action.type)[0];
+    if (!t) return false;
+    u.plan.push({ type: action.type, target: t.id });
+    return true;
+  }
+  if (def.effect === 'lob') {
+    if (!action.at || whyNot(s, u, action.type, null, action.at)) return false;
+    u.plan.push({ type: action.type, at: { ...action.at } });
+    return true;
+  }
+  if (def.effect === 'heal') {
+    if (whyNot(s, u, action.type, action.target)) return false;
+    const t = action.target ? unitById(s, action.target) : healTargets(s, u, action.type).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
     if (!t) return false;
     u.plan.push({ type: action.type, target: t.id });
     return true;

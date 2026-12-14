@@ -1,44 +1,73 @@
-import type { TerrainId } from '../board/terrain';
-import { hexKey, type Hex } from '../hex/hex';
+import { hexesInRange, type Hex } from '../hex/hex';
 import { planFoes } from './ai';
+import { ARENA, FOE_KINDS, HERO_KINDS, UNIT_KINDS, type KindId } from './rules';
 import { updateExplored } from './sight';
-import { boardFrom, makeUnit, rectangleHexes, type FightState } from './state';
+import { boardFrom, makeUnit, type FightState, type Unit } from './state';
 
-// The milestone 2 test fight: two heroes against two placeholder creatures on a small portrait arena
-// with boulders (block moving and sight), ferns (cover) and a pool (blocks moving, not sight).
+// The test arena (milestone 3): an open hexagon of meadow, 37 hexes at radius 3, no rocks and no fog. Pick any
+// heroes and any of the six creatures, then fight. Heroes start along the south edge, creatures five hexes off along the north.
 
-export const ARENA = { cols: 7, rows: 11 };
-
-/** The hex at column `col` (0 at the left) of row `row` (0 at the top) of the arena. */
-export function arenaHex(col: number, row: number): Hex {
-  const r = row - Math.floor(ARENA.rows / 2);
-  return { q: -Math.floor(ARENA.cols / 2) - Math.floor(r / 2) + col, r };
+export interface ArenaConfig {
+  heroes: KindId[];
+  foes: KindId[];
 }
 
-const LAYOUT: [TerrainId, [number, number][]][] = [
-  ['stone', [[1, 3], [4, 4], [2, 6], [5, 7], [6, 2]]],
-  ['fern', [[0, 5], [1, 5], [3, 2], [4, 2], [3, 7], [4, 7], [0, 8]]],
-  ['pool', [[5, 5], [6, 5], [6, 6]]],
-  ['moss', [[2, 1], [1, 9], [6, 9], [3, 4]]],
+/** The first playtest the PRD names: the Hunter and the Brewer against a moss-backed boar and a hollow deer. */
+export const DEFAULT_ARENA: ArenaConfig = { heroes: ['hunter', 'brewer'], foes: ['boar', 'deer'] };
+
+/** Where heroes start, by how many there are. Row 3 is the south edge, row 2 the one above. */
+const HERO_SLOTS: Record<number, Hex[]> = {
+  1: [{ q: -1, r: 2 }],
+  2: [{ q: -2, r: 3 }, { q: -1, r: 3 }],
+  3: [{ q: -2, r: 2 }, { q: -1, r: 2 }, { q: 0, r: 2 }],
+};
+
+/** Where creatures start, middle first: the row at the north edge but one (row -2), then the edge itself (row -3). */
+const FOE_SLOTS: Hex[] = [
+  { q: 1, r: -2 },
+  { q: 2, r: -2 },
+  { q: 0, r: -2 },
+  { q: 3, r: -2 },
+  { q: -1, r: -2 },
+  { q: 1, r: -3 },
+  { q: 2, r: -3 },
+  { q: 0, r: -3 },
+  { q: 3, r: -3 },
 ];
 
-export function newTestFight(seed: number = 1): FightState {
-  const terrain: Record<string, TerrainId> = {};
-  for (const [t, cells] of LAYOUT) for (const [c, r] of cells) terrain[hexKey(arenaHex(c, r))] = t;
+/** The units a config fights with, in lane order: heroes in the order of HERO_KINDS, then creatures in the order of FOE_KINDS. */
+export function arenaRoster(config: ArenaConfig): { id: string; kind: KindId; name: string }[] {
+  const out: { id: string; kind: KindId; name: string }[] = [];
+  for (const kind of HERO_KINDS.filter((k) => config.heroes.includes(k))) out.push({ id: kind, kind, name: UNIT_KINDS[kind].name });
+  for (const kind of FOE_KINDS.filter((k) => config.foes.includes(k))) {
+    if (kind === 'glowBeetle') for (let i = 1; i <= ARENA.swarmSize; i++) out.push({ id: `${kind}${i}`, kind, name: `${UNIT_KINDS[kind].name} ${i}` });
+    else out.push({ id: kind, kind, name: UNIT_KINDS[kind].name });
+  }
+  return out;
+}
+
+export function newArena(config: ArenaConfig, seed: number = 1): FightState {
+  const roster = arenaRoster(config);
+  const heroCount = roster.filter((r) => UNIT_KINDS[r.kind].side === 'hero').length;
+  const heroSlots = HERO_SLOTS[Math.min(3, Math.max(1, heroCount))];
+  let h = 0;
+  let f = 0;
+  const units: Unit[] = roster.map((r) => makeUnit(r.id, r.kind, UNIT_KINDS[r.kind].side === 'hero' ? heroSlots[h++] : FOE_SLOTS[f++ % FOE_SLOTS.length], r.name));
   const s: FightState = {
-    board: boardFrom(rectangleHexes(ARENA.cols, ARENA.rows), terrain),
-    units: [
-      makeUnit('hunter', 'hunter', arenaHex(2, 10)),
-      makeUnit('brewer', 'brewer', arenaHex(4, 10)),
-      makeUnit('thornback', 'thornback', arenaHex(2, 0)),
-      makeUnit('spitter', 'spitter', arenaHex(5, 0)),
-    ],
+    board: boardFrom(hexesInRange({ q: 0, r: 0 }, ARENA.radius), {}),
+    units,
     round: 1,
     phase: 'plan',
     rng: seed >>> 0,
     explored: [],
+    fog: false,
   };
   updateExplored(s);
   planFoes(s);
   return s;
 }
+
+export function newTestFight(seed: number = 1): FightState {
+  return newArena(DEFAULT_ARENA, seed);
+}
+

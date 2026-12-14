@@ -2,8 +2,9 @@
 // The engine is Sightline's classic simultaneous rounds (games/sightline), ported to TypeScript and
 // extended with terrain sight lines, cover, fog and wind-ups that land a round later.
 //
-// The heroes and creatures below are milestone 2 placeholders for the test fight. Milestone 3 brings
-// the real Hunter, Brewer and Spotter kits and the six creatures.
+// Milestone 3 put the real kits here: the Hunter, the Brewer and the Spotter, and the six regular
+// creatures (the moss-backed boar and hollow deer outside, the moss boar, vine snake, puffcap and glow
+// beetle inside). The numbers are first guesses for the open test arena, not balanced yet.
 
 export type Side = 'hero' | 'foe';
 
@@ -15,22 +16,49 @@ export type Side = 'hero' | 'foe';
  * - windup: no damage. On its first tick it marks hexes around its target; the matching strike lands on
  *   those hexes at the first tick of the next round. So the player sees the danger a whole round ahead.
  * - strike: the landing of a wind-up. Hits every foe standing on the marked hexes after moves on its first tick.
+ * - mark: on its first tick it marks one foe. Every hero hit on that foe does `bonus` more until the round ends.
+ * - lob: a thrown bomb. It aims at a hex chosen when planning, and on its first tick, after moves, it hurts
+ *   every foe on that hex or next to it.
+ * - heal: on its first tick it restores hit points to one living hero within `range`, before any damage lands.
  */
-export type ActionId = 'step' | 'dash' | 'quick' | 'aimed' | 'gore' | 'rearUp' | 'slam' | 'spit' | 'swell' | 'burst';
+export type ActionId =
+  | 'step'
+  | 'dash'
+  | 'quick'
+  | 'aimed'
+  | 'mark'
+  | 'bomb'
+  | 'salve'
+  | 'sling'
+  | 'javelin'
+  | 'gore'
+  | 'pawGround'
+  | 'trample'
+  | 'insects'
+  | 'lash'
+  | 'nip'
+  | 'bite'
+  | 'sporeBurst';
 
 export interface ActionDef {
   name: string;
   /** Fits a lane block. */
   short: string;
   cost: number;
-  effect: 'move' | 'shot' | 'windup' | 'strike';
+  effect: 'move' | 'shot' | 'windup' | 'strike' | 'mark' | 'lob' | 'heal';
   reach?: number;
   damage?: number;
   /** In hexes. A shot cannot be planned at, or land on, a foe farther away. */
   range?: number;
   /** windup: the strike it sets up, and the shape it marks. */
   strike?: ActionId;
-  shape?: 'arc' | 'burst';
+  shape?: 'arc' | 'burst' | 'line';
+  /** mark: extra damage on each hit against the marked foe. */
+  bonus?: number;
+  /** heal: hit points restored. */
+  heal?: number;
+  /** One line for the details view. */
+  note?: string;
 }
 
 export const ACTIONS: Record<ActionId, ActionDef> = {
@@ -38,12 +66,36 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   dash: { name: 'Dash', short: 'Dash', cost: 25, effect: 'move', reach: 2 },
   quick: { name: 'Quick shot', short: 'Quick', cost: 20, effect: 'shot', damage: 2, range: 4 },
   aimed: { name: 'Aimed shot', short: 'Aimed', cost: 40, effect: 'shot', damage: 5, range: 5 },
-  gore: { name: 'Gore', short: 'Gore', cost: 20, effect: 'shot', damage: 2, range: 1 },
-  rearUp: { name: 'Rear up', short: 'Rear', cost: 20, effect: 'windup', strike: 'slam', shape: 'arc' },
-  slam: { name: 'Slam', short: 'Slam', cost: 15, effect: 'strike', damage: 5 },
-  spit: { name: 'Spit', short: 'Spit', cost: 20, effect: 'shot', damage: 2, range: 4 },
-  swell: { name: 'Swell', short: 'Swell', cost: 25, effect: 'windup', strike: 'burst', shape: 'burst' },
-  burst: { name: 'Spore burst', short: 'Burst', cost: 10, effect: 'strike', damage: 3 },
+  mark: {
+    name: 'Mark',
+    short: 'Mark',
+    cost: 20,
+    effect: 'mark',
+    range: 5,
+    bonus: 2,
+    note: 'Marks a weak spot. Every hero hit on that foe does 2 more until the round ends, the marking tick included.',
+  },
+  bomb: {
+    name: 'Bomb',
+    short: 'Bomb',
+    cost: 30,
+    effect: 'lob',
+    damage: 4,
+    range: 4,
+    note: 'Thrown at a hex you pick. Hurts every foe on it or next to it, and no ally.',
+  },
+  salve: { name: 'Salve', short: 'Salve', cost: 20, effect: 'heal', heal: 4, range: 2, note: 'Restores 4 HP to one living hero within 2 hexes, you included, before damage lands.' },
+  sling: { name: 'Sling', short: 'Sling', cost: 20, effect: 'shot', damage: 2, range: 6 },
+  javelin: { name: 'Javelin', short: 'Javelin', cost: 40, effect: 'shot', damage: 4, range: 7 },
+  gore: { name: 'Gore', short: 'Gore', cost: 20, effect: 'shot', damage: 3, range: 1 },
+  pawGround: { name: 'Paw the ground', short: 'Paw', cost: 20, effect: 'windup', strike: 'trample', shape: 'line' },
+  trample: { name: 'Trample', short: 'Trample', cost: 15, effect: 'strike', damage: 5 },
+  insects: { name: 'Insect swarm', short: 'Insects', cost: 20, effect: 'shot', damage: 3, range: 3 },
+  lash: { name: 'Lash', short: 'Lash', cost: 30, effect: 'shot', damage: 3, range: 2 },
+  nip: { name: 'Nip', short: 'Nip', cost: 20, effect: 'shot', damage: 1, range: 1 },
+  bite: { name: 'Bite', short: 'Bite', cost: 25, effect: 'shot', damage: 1, range: 1 },
+  // Not in any kit: what a puffcap does when it dies.
+  sporeBurst: { name: 'Spore burst', short: 'Burst', cost: 0, effect: 'strike', damage: 3 },
 };
 
 export function actionDef(id: ActionId): ActionDef {
@@ -60,9 +112,20 @@ export interface UnitKind {
   actions: ActionId[];
   /** One line for the details view. */
   note: string;
+  /** Taken off every hit, to a least of 1. Applied before the Hunter's mark adds its bonus. */
+  armor?: number;
+  /** Extra damage on a hit while another of its kind stands next to the victim. */
+  swarm?: number;
+  /** Hits every hero on its hex or next to it when it dies. */
+  onDeath?: ActionId;
+  /** Per fight, in place of the camp supplies of a later milestone. */
+  stock?: Partial<Record<ActionId, number>>;
 }
 
-export type KindId = 'hunter' | 'brewer' | 'thornback' | 'spitter';
+export type KindId = 'hunter' | 'brewer' | 'spotter' | 'boar' | 'mossBoar' | 'deer' | 'vineSnake' | 'puffcap' | 'glowBeetle';
+
+export const HERO_KINDS: KindId[] = ['hunter', 'brewer', 'spotter'];
+export const FOE_KINDS: KindId[] = ['boar', 'deer', 'mossBoar', 'vineSnake', 'puffcap', 'glowBeetle'];
 
 export const UNIT_KINDS: Record<KindId, UnitKind> = {
   hunter: {
@@ -70,32 +133,76 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
     side: 'hero',
     hp: 12,
     sight: 4,
-    actions: ['step', 'dash', 'quick', 'aimed'],
-    note: 'Prototype kit: Step, Dash, Quick shot, Aimed shot.',
+    actions: ['step', 'dash', 'quick', 'aimed', 'mark'],
+    note: 'Knows beasts. Mark a foe so the squad hits it harder, and read every wind-up and attack time a round early.',
   },
   brewer: {
     name: 'Brewer',
     side: 'hero',
     hp: 12,
     sight: 4,
-    actions: ['step', 'dash', 'quick', 'aimed'],
-    note: 'Prototype kit for now. Bombs and salves come in milestone 3.',
+    actions: ['step', 'dash', 'quick', 'bomb', 'salve'],
+    note: 'Two bombs and two salves a fight stand in for what the squad gathered.',
+    stock: { bomb: 2, salve: 2 },
   },
-  thornback: {
-    name: 'Thornback',
+  spotter: {
+    name: 'Spotter',
+    side: 'hero',
+    hp: 10,
+    sight: 6,
+    actions: ['step', 'dash', 'sling', 'javelin'],
+    note: 'The range role. Sees 6 hexes and picks foes off from far away with a sling or a javelin.',
+  },
+  boar: {
+    name: 'Moss-backed boar',
     side: 'foe',
-    hp: 14,
+    hp: 10,
     sight: 4,
-    actions: ['step', 'dash', 'gore', 'rearUp', 'slam'],
-    note: 'Test brute. Gores up close, rears up to slam the three hexes in front of it.',
+    actions: ['step', 'dash', 'gore'],
+    note: 'Rushes up to two hexes in a straight line, then gores whoever stands next to it.',
   },
-  spitter: {
-    name: 'Spitter',
+  deer: {
+    name: 'Hollow deer',
     side: 'foe',
     hp: 8,
     sight: 5,
-    actions: ['step', 'spit', 'swell', 'burst'],
-    note: 'Test sniper. Spits from range, swells up to burst spores over a hero and the hexes round them.',
+    actions: ['step', 'dash', 'insects'],
+    note: 'Slips out of melee, then sends the insects nesting in its antlers at the weakest hero within 3 hexes.',
+  },
+  mossBoar: {
+    name: 'Moss boar',
+    side: 'foe',
+    hp: 14,
+    sight: 4,
+    actions: ['step', 'dash', 'gore', 'pawGround', 'trample'],
+    armor: 1,
+    note: 'A mossy, tougher cousin. Armor takes 1 off every hit. It paws the ground, then tramples the three hexes in a line in front of it.',
+  },
+  vineSnake: {
+    name: 'Vine snake',
+    side: 'foe',
+    hp: 7,
+    sight: 4,
+    actions: ['step', 'lash'],
+    note: 'Stays a hex out of reach and lashes from there. Hiding in the undergrowth waits for the living terrain milestone.',
+  },
+  puffcap: {
+    name: 'Puffcap',
+    side: 'foe',
+    hp: 5,
+    sight: 3,
+    actions: ['step', 'nip'],
+    onDeath: 'sporeBurst',
+    note: 'A slow walking mushroom. When it dies it bursts and hurts every hero on its hex or next to it, so kill it from afar.',
+  },
+  glowBeetle: {
+    name: 'Glow beetle',
+    side: 'foe',
+    hp: 3,
+    sight: 4,
+    actions: ['step', 'dash', 'bite'],
+    swarm: 1,
+    note: 'Weak alone. Its bite does 1 more while another beetle stands next to the victim. A bomb is the answer.',
   },
 };
 
@@ -116,20 +223,40 @@ export const FIGHT = {
   replayTickMs: 55,
 };
 
+/** The open test arena: a hexagon this many hexes from the middle to the edge (radius 3 is 37 hexes). */
+export const ARENA = {
+  radius: 3,
+  /** Glow beetles always come as a swarm. */
+  swarmSize: 3,
+};
+
 /** Creature AI tunables. Chances are per round. */
 export const AI = {
-  thornback: {
-    /** Chance to end a round adjacent to its target by rearing up instead of goring again. */
-    windupChance: 0.5,
-    /** Most movement actions it plans in one round. */
+  boar: {
+    /** Most movement actions it plans in one round: two rushes cover 4 hexes. */
     maxMoves: 2,
   },
-  spitter: {
-    windupChance: 0.4,
+  mossBoar: {
+    /** Chance to end a round adjacent to its target by pawing the ground instead of goring again. */
+    windupChance: 0.5,
+    maxMoves: 2,
+  },
+  deer: {
     /** It likes to stand this many hexes from its target. */
     standOff: 3,
     maxMoves: 2,
   },
-  /** With two heroes alive, chance to pick a random one instead of the nearest. */
+  vineSnake: {
+    standOff: 2,
+    maxMoves: 2,
+  },
+  puffcap: {
+    /** Two steps a round makes it slow. */
+    maxMoves: 2,
+  },
+  glowBeetle: {
+    maxMoves: 2,
+  },
+  /** With two or more heroes alive, chance to pick a random one instead of the nearest. */
   spread: 0.25,
 };

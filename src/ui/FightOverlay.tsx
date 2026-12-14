@@ -18,6 +18,8 @@ export interface UnitView {
   hp: number;
   maxHp: number;
   alive: boolean;
+  /** The Hunter's mark is on it: hero hits do more until the round ends. */
+  marked?: boolean;
 }
 
 export interface PlanView {
@@ -32,6 +34,27 @@ export interface AimView {
   from: Hex;
   to: Hex;
   clear: boolean;
+  /** A shot or a mark goes at a foe, a salve at a hero. */
+  kind: 'shot' | 'mark' | 'heal';
+}
+
+/** A planned bomb: the hexes it will cover. */
+export interface BlastView {
+  key: string;
+  hexes: Hex[];
+  damage: number;
+}
+
+/** A hex or hero the armed Bomb or Salve can be aimed at. */
+export interface PickView {
+  hex: Hex;
+  kind: 'bomb' | 'heal';
+}
+
+export interface StrikeView {
+  key: string;
+  hexes: Hex[];
+  side: Side;
 }
 
 export interface ShotView {
@@ -48,6 +71,7 @@ export interface FloaterView {
   key: string;
   hex: Hex;
   text: string;
+  kind: 'damage' | 'heal';
 }
 
 export interface MarkView {
@@ -67,8 +91,10 @@ interface Props {
   moves: MoveOption[];
   plans: PlanView[];
   aims: AimView[];
+  blasts: BlastView[];
+  picks: PickView[];
   shots: ShotView[];
-  strikes: Hex[][];
+  strikes: StrikeView[];
   floaters: FloaterView[];
 }
 
@@ -170,6 +196,34 @@ export function FightOverlay(p: Props) {
         </g>
       ))}
 
+      {/* Hexes the armed Bomb or Salve can be aimed at. */}
+      {p.picks.map((k) => (
+        <polygon
+          key={`pick${k.kind}${hexKey(k.hex)}`}
+          points={polygonPoints(k.hex, size, size * 0.8)}
+          fill={k.kind === 'bomb' ? colors.amberSoft : colors.fern}
+          fillOpacity={0.55}
+          stroke={k.kind === 'bomb' ? colors.amber : colors.mossDeep}
+          strokeWidth={2}
+          strokeDasharray="4 3"
+        />
+      ))}
+
+      {/* Planned bombs: the blast hexes. */}
+      {p.blasts.map((b) =>
+        b.hexes.map((h) => {
+          const c = px(h);
+          return (
+            <g key={`${b.key}${hexKey(h)}`}>
+              <polygon points={polygonPoints(h, size, size * 0.86)} fill={colors.amberSoft} fillOpacity={0.7} stroke={colors.amber} strokeWidth={2.5} strokeDasharray="3 3" />
+              <text x={c.x + size * 0.42} y={c.y - size * 0.38} className="mark-dmg" fill={colors.ink}>
+                {b.damage}
+              </text>
+            </g>
+          );
+        }),
+      )}
+
       {/* Aim lines of the active hero's planned shots: broken where something blocks the view. */}
       {p.aims.map((a) => {
         const f = px(a.from);
@@ -181,18 +235,18 @@ export function FightOverlay(p: Props) {
             y1={f.y}
             x2={t.x}
             y2={t.y}
-            stroke={a.clear ? colors.aim : colors.danger}
-            strokeWidth={2}
-            strokeDasharray={a.clear ? '7 4' : '2 4'}
+            stroke={!a.clear ? colors.danger : a.kind === 'heal' ? colors.mossDeep : a.kind === 'mark' ? colors.focus : colors.aim}
+            strokeWidth={a.kind === 'shot' ? 2 : 3}
+            strokeDasharray={a.clear ? (a.kind === 'shot' ? '7 4' : '2 5') : '2 4'}
             strokeLinecap="round"
           />
         );
       })}
 
       {/* Strikes landing this moment. */}
-      {p.strikes.map((hexes, i) =>
-        hexes.map((h) => (
-          <polygon key={`st${i}${hexKey(h)}`} points={polygonPoints(h, size, size * 0.9)} fill={colors.danger} fillOpacity={0.45} className="flash" />
+      {p.strikes.map((st) =>
+        st.hexes.map((h) => (
+          <polygon key={`${st.key}${hexKey(h)}`} points={polygonPoints(h, size, size * 0.9)} fill={st.side === 'hero' ? colors.amber : colors.danger} fillOpacity={0.5} className="flash" />
         )),
       )}
 
@@ -212,6 +266,15 @@ export function FightOverlay(p: Props) {
                 <circle r={r + 6} fill="none" strokeDasharray="6 4" />
                 <line x1={-(r + 10)} y1={0} x2={-(r + 2)} y2={0} />
                 <line x1={r + 2} y1={0} x2={r + 10} y2={0} />
+              </g>
+            )}
+            {u.marked && (
+              <g stroke={colors.focus} strokeWidth={2.5} strokeLinecap="round" fill="none">
+                <circle r={r + 5} />
+                <line x1={0} y1={-(r + 10)} x2={0} y2={-(r + 1)} />
+                <line x1={0} y1={r + 1} x2={0} y2={r + 10} />
+                <line x1={-(r + 10)} y1={0} x2={-(r + 1)} y2={0} />
+                <line x1={r + 1} y1={0} x2={r + 10} y2={0} />
               </g>
             )}
             <g fill={u.side === 'hero' ? colors.heroToken : colors.foeToken} stroke={colors.ink} strokeWidth={1.8}>
@@ -249,7 +312,7 @@ export function FightOverlay(p: Props) {
       {p.floaters.map((f) => {
         const c = px(f.hex);
         return (
-          <text key={f.key} x={c.x} y={c.y - r - 4} className="floater" fill={colors.danger} textAnchor="middle">
+          <text key={f.key} x={c.x} y={c.y - r - 4} className="floater" fill={f.kind === 'heal' ? colors.mossDeep : colors.danger} textAnchor="middle">
             {f.text}
           </text>
         );

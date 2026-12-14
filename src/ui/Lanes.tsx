@@ -1,15 +1,15 @@
-import { FIGHT } from '../fight/rules';
+import { FIGHT, type ActionDef } from '../fight/rules';
 
 // The 60-tick lanes, one row per unit. A hero's row is tappable to make it the one being planned, and a
 // block in the active hero's lane can be tapped to drop it (later actions stay if they still fit). Foe rows show only what the
-// squad knows before the replay: a strike set up last round, and who the foe is after.
+// squad can read before the replay: the attacks that start right away, and with a living Hunter every later attack too.
 
 export interface LaneBlock {
   i: number;
   start: number;
   cost: number;
   label: string;
-  effect: 'move' | 'shot' | 'windup' | 'strike';
+  effect: ActionDef['effect'];
 }
 
 export interface LaneRow {

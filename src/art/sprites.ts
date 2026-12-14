@@ -32,10 +32,34 @@ export const sprites = {
   brewer: {
     d: 'M-0.18 -0.62 L0.18 -0.62 M-0.1 -0.62 L-0.1 -0.22 L-0.45 0.42 Q-0.5 0.6 -0.3 0.6 L0.3 0.6 Q0.5 0.6 0.45 0.42 L0.1 -0.22 L0.1 -0.62 M-0.3 0.2 L0.3 0.2',
   },
-  // Thornback: a humped back with thorns.
-  thornback: { d: 'M-0.65 0.35 Q-0.6 -0.35 0 -0.4 Q0.6 -0.35 0.65 0.35 Z M-0.35 -0.3 L-0.45 -0.62 M0 -0.4 L0 -0.72 M0.35 -0.3 L0.45 -0.62' },
-  // Spitter: a bulb on a stalk, mouth open.
-  spitter: { d: 'M0 0.65 L0 0.2 M-0.42 -0.12 a0.42 0.34 0 1 0 0.84 0 a0.42 0.34 0 1 0 -0.84 0 M-0.18 -0.12 L0.18 -0.12' },
+  // Spotter: an open eye with lashes.
+  spotter: {
+    d: 'M-0.7 0.05 Q0 -0.6 0.7 0.05 Q0 0.6 -0.7 0.05 Z M-0.17 0.05 a0.17 0.17 0 1 0 0.34 0 a0.17 0.17 0 1 0 -0.34 0 M-0.4 -0.38 L-0.5 -0.6 M0 -0.45 L0 -0.72 M0.4 -0.38 L0.5 -0.6',
+  },
+  // Moss-backed boar: a low body, a tusk and short legs.
+  boar: {
+    d: 'M-0.62 0.32 Q-0.66 -0.25 -0.05 -0.3 Q0.45 -0.3 0.66 0.05 L0.55 0.32 Z M0.52 0.18 Q0.72 0.14 0.74 -0.08 M-0.4 0.32 L-0.4 0.62 M0.28 0.32 L0.28 0.62',
+  },
+  // Moss boar: a bigger hump with three tufts of moss.
+  mossBoar: {
+    d: 'M-0.68 0.4 Q-0.62 -0.2 0 -0.25 Q0.62 -0.2 0.68 0.4 Z M-0.42 -0.2 Q-0.4 -0.5 -0.28 -0.22 M-0.08 -0.25 Q-0.05 -0.62 0.1 -0.25 M0.28 -0.2 Q0.32 -0.5 0.44 -0.14 M0.5 0.1 L0.78 0.18',
+  },
+  // Hollow deer: a stalk under branching antlers.
+  deer: {
+    d: 'M0 0.62 L0 -0.05 M0 -0.05 L-0.25 -0.35 L-0.48 -0.28 M-0.25 -0.35 L-0.3 -0.68 M0 -0.05 L0.25 -0.35 L0.48 -0.28 M0.25 -0.35 L0.3 -0.68 M-0.2 0.22 L0.2 0.22',
+  },
+  // Vine snake: an S curve with a forked tongue.
+  vineSnake: {
+    d: 'M-0.65 0.45 Q-0.25 0.75 -0.1 0.3 Q0.05 -0.2 0.35 -0.05 Q0.7 0.05 0.5 -0.4 M0.5 -0.4 L0.68 -0.55 M0.5 -0.4 L0.72 -0.32',
+  },
+  // Puffcap: a mushroom cap on a stalk, with spots.
+  puffcap: {
+    d: 'M-0.68 0.05 Q-0.62 -0.65 0 -0.65 Q0.62 -0.65 0.68 0.05 Z M-0.16 0.05 L-0.16 0.62 L0.16 0.62 L0.16 0.05 M-0.32 -0.32 L-0.3 -0.32 M0.2 -0.4 L0.22 -0.4 M0 -0.15 L0.02 -0.15',
+  },
+  // Glow beetle: an oval shell split down the middle, with feelers.
+  glowBeetle: {
+    d: 'M0 0.5 Q0.42 0.5 0.42 0 Q0.42 -0.42 0 -0.42 Q-0.42 -0.42 -0.42 0 Q-0.42 0.5 0 0.5 Z M0 -0.42 L0 0.5 M-0.1 -0.42 L-0.3 -0.72 M0.1 -0.42 L0.3 -0.72 M-0.55 0.1 L-0.82 0.02 M0.55 0.1 L0.82 0.02',
+  },
 } satisfies Record<string, Sprite>;
 
 export type SpriteId = keyof typeof sprites;
