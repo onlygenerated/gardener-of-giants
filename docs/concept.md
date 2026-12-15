@@ -161,6 +161,7 @@ A wide variety of rooms keeps every run feeling like discovery. A first set:
 
 - **Hexes everywhere:** exploring and fighting share one hex grid. Ribs, lung chambers and twisting root tunnels suit rounded, organic hex rooms better than square tiles.
 - **One big map:** the first corpse is a single top-down map, not separate floors.
+- **Fights happen on this map:** there is no arena board. Fight chambers are bigger, wide enough to maneuver in (in the Mossback: the fern hollow, the log slope, the lynx run and the heart hollow), while corridors such as the vein tunnels and the rib ridge stay narrow, so the shape of the body decides where a fight can be fought. Hazards that used to be arena setup, such as the lynx's moss and the orchid's pollen, live on the corpse map itself.
 - **Fog of war:** the player never sees the whole map. Chambers reveal themselves as you explore, so the body's shape only shows once enough is uncovered. Early chambers look like plain jungle, and deeper in the walls curve like ribs and tunnels narrow like veins, all leading to the heart hollow.
 - **Sight range:** how far you see depends on characters and items, as in Unfolding. A Spotter might see a few hexes farther, a glowing fungus or torch pushes the fog back, thick vines block the view, and a bioluminescent chamber lights up all at once.
 - **Automatic fights while exploring:** small, easy skirmishes play out on their own, as in Sightline's Random Watch mode. You watch, set a stance like aggressive or careful, and step in to use a healing item, pull someone back or retreat. Like the flag in Unfolding, bigger fights are manual, and so is any fight that introduces a new environment or game mechanic. You can switch any fight to manual if it's going badly, and a health warning could prompt you to take over in time.
@@ -239,7 +240,8 @@ The surface is a hex overworld you move across, not a menu of places to pick.
 
 - **Start at camp:** the game opens inside your base, where you set up your hero. Step outside and your own farm, garden and forest are nearby.
 - **One hero first:** you start with only the Hunter, to learn the controls. Fights are manual by default while you learn.
-- **Open-field fights:** you explore a little until you meet your first beast. Fights happen in the open, and you can always retreat to camp.
+- **One token, one tile:** the party moves as a single token that shares one overland tile. Heroes spread onto their own hexes only inside a battle.
+- **Close-up battle rooms:** meeting a beast opens a small close-up battle room built from that tile's terrain (grass, wood, marsh and so on) plus one battle modifier drawn from a small starting set, such as fog, mud or high grass. You can always retreat to camp.
 - **The hook, a sick garden:** your own garden starts to wilt. The Brewer notices it, traces the sickness to a nearby hill and joins you. That hill is the first corpse.
 - **Corpses are doors:** entering a corpse opens a new map with its own look, like walking into a dungeon.
 - **Back to camp:** after the heart and the hump lookout, you return home with what you found to regroup. From then on you pick a party of up to three heroes for each new corpse. The Spotter joins after the first run, once you build the guest hut at camp.
@@ -248,6 +250,7 @@ The surface is a hex overworld you move across, not a menu of places to pick.
 
 - **Early game:** surface fights are only regular-sized beasts.
 - **Mid game:** unwoven giants, living beasts the Unweaving has turned, become the big surface threat. The Titan is saved for this reveal, as the first unwoven giant.
+- **Later, not in the MVP:** a giant fills a whole overland tile, and battles against it use a bigger board. Battle-room size is a setting from the start, so the larger board needs no rework.
 - **Late game:** freed giants fight beside you. First you have to beat an unwoven giant, then learn to control it, then learn to let it live on its own. Only then is it a freed ally.
 
 ### Loot, gear and progress
@@ -276,6 +279,8 @@ Fights build on Sightline's classic mode, not its tick clock, which played less 
 - **Clashes:** if a hero and an enemy aim for the same hex, both stop one hex short and face each other. No two units ever end a turn on one hex.
 - **Kept from Sightline:** hex sight lines and cover, fog lifting by each hero's sight range, wind-ups shown a turn ahead, and no friendly fire.
 - **New here:** living terrain (roots that slow you, spore patches, vines to cut), boss parts you can target (like the orchid's feeding roots), stances for small, easy skirmishes that run on their own (bigger fights and any fight that introduces a new environment or mechanic are manual), a small bonus for whoever leads, and retreat (to camp on the surface, back one room inside a corpse).
+- **Where fights happen (fight redesign):** fights no longer move to a separate arena board. Inside a corpse (and later in dungeons and gardens) a fight plays out in place on the corpse map. Walking into a chamber that holds creatures starts the fight with each hero where they stand and the fog already lifted. The fight area is that chamber plus its doorway hexes, and creatures in neighboring chambers never join. Leaving the chamber is the retreat. Overland is different: the party is one token on one tile, and meeting a beast opens a close-up battle room (see The surface world).
+- **Which system:** inside corpses, turn order (the tick clock) is the only fight system. The simultaneous rounds and the toggle between the two stay only for overland battles.
 - **Permadeath:** a hero who dies is gone for good. The fight goes on with whoever is left. If the whole squad dies, you return to base and can send other heroes. The game ends when you can't field a squad, as Recruiting and losing describes.
 - **Difficulty:** aim for players to win 80 to 90% of fights, especially early while they are learning.
 

@@ -90,7 +90,7 @@ Fights use Sightline's classic simultaneous rounds. Each hero queues actions in 
 - [ ] If a hero and an enemy aim for the same hex, both stop one hex short facing each other. No two units end a turn on one hex.
 - [ ] Kept from Sightline: hex sight lines and cover, fog by each hero's sight range, wind-ups shown a turn ahead, no friendly fire.
 - [ ] Living terrain: roots that slow, spore patches that hurt, vines that block sight and can be cut.
-- [ ] Retreat inside a corpse pulls the squad back one chamber.
+- [ ] Retreat inside a corpse pulls the squad back one chamber. (After milestone 13 it means leaving the fight chamber; see the fight redesign.)
 - [ ] Small, easy skirmishes run on their own. Bigger fights are manual, and so is any fight that introduces a new environment or game mechanic. In the MVP, the first overworld fight, the first Thicket, the moss lynx and the boss are manual; later Thickets run on their own (**Default**).
 - [ ] Automatic fights: you set a stance (aggressive or careful) and watch. You can step in to use an item, pull a hero back, retreat, or switch to manual at any time. A health warning offers to switch to manual.
 - [ ] Enemies in the MVP: moss boar, vine snake, puffcap and glow beetles inside; moss-backed boar and hollow deer outside; the moss lynx; the strangler orchid.
@@ -187,7 +187,7 @@ To check these, the build keeps a simple local log of each fight's result and ea
 
 ## Build order
 
-Twelve milestones, each small enough to be one coding prompt and each playable on a phone when done. Each one names what it needs from earlier milestones, so it can be handed over on its own.
+Twelve MVP milestones (a fight redesign adds 13 to 16 after the list), each small enough to be one coding prompt and each playable on a phone when done. Each one names what it needs from earlier milestones, so it can be handed over on its own.
 
 1. **Shell and hex board:** an empty web page with the adaptive phone and desktop layout, a hex board that draws and scrolls, tap and mouse input, and the theme file with placeholder colors. Done when a hex can be tapped on a phone and on a desktop.
 2. **Fight engine:** bring over Sightline's classic simultaneous turns, with ghost planning, ally swaps and chains, clashes that stop one hex short, sight lines, cover, fog by sight range, wind-ups and no friendly fire. Uses 1. Done when a test fight of two heroes against two enemies plays start to finish.
@@ -204,6 +204,7 @@ Twelve milestones, each small enough to be one coding prompt and each playable o
 
 ## Not in the MVP
 
+- Giants that fill a whole overland tile and the bigger battle board they need (the fight redesign keeps battle-room size a setting so this can follow).
 - Other giant species and garden strains, the age dial, and any corpse besides the Mossback.
 - Unwoven and freed giants on the surface, the Titan reveal, and beasts fighting beside the squad.
 - Cuttings as a mechanic. The glowing cutting is a story item only.
@@ -389,3 +390,51 @@ The calls milestone 12 made where the PRD left numbers and rules open. Experienc
 ### After the MVP: turn order
 
 Phil asked for Sightline's tick clock as an alternate battle system (Dec 15). It sits beside simultaneous rounds, which stay the default, and is switched on or off at camp or at the start of any fight. Built defaults: lowest clock acts next, ties to heroes; one action a turn at its usual cost; a wind-up takes at least 30 ticks and strikes when its clock comes up again, then the creature rests 60 ticks before the next; the mark lasts 60 ticks; round effects (spores, pollen, burning, the 20-round draw) still come every 60 ticks of clock time. The README's Turn order section has the details.
+
+## Fight redesign
+
+Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in four milestones (13 to 16) that follow the original twelve. This section is the plan only; nothing here is built yet.
+
+### Rules
+
+1. **Fights play in place inside corpses** (later dungeons and gardens too). There is no separate arena board. Entering a chamber that holds creatures starts the fight with the heroes where they stand and the fog already lifted. The fight area is that chamber plus its doorway hexes. Leaving the chamber is the retreat. Creatures in neighboring chambers do not join.
+2. **Turn order is the only fight system inside corpses** (`src/fight/turns.ts`). The simultaneous-rounds and turn-order toggle stays only for overland battles.
+3. **Fight chambers get bigger; corridors stay narrow.** In the Mossback the fern hollow, log slope, lynx run and heart hollow grow, while the vein tunnels and the rib ridge stay narrow. The lynx's moss and the orchid's pollen live on the corpse map itself.
+4. **Overland, the party is one token on one tile.** Meeting a beast opens a close-up battle room built from that tile's terrain plus one battle modifier from a small starting set (for example fog, mud, high grass).
+5. **Later, not in the MVP:** a giant fills a whole overland tile and its battles use a bigger board. Battle-room size is a setting, not a constant.
+
+### Milestone 13: in-place turn-order fights on the current map
+
+Uses 8, 9 and the turn-order work. Done when entering any current Mossback chamber with creatures starts a turn-order fight on the corpse map itself, and walking out of the chamber retreats.
+
+- Fight start: heroes stay on their hexes, fog is lifted over the fight area, the fight area is the chamber plus its doorway hexes, and neighbors' creatures stay put.
+- Fights inside corpses always use turn order; the toggle (camp card, in-fight button) applies to overland only and is hidden or disabled inside.
+- Retreat is leaving the chamber, which replaces "pull back one chamber". The cleared state, run pack, saves on chamber entry and the interrupted-fight restart all follow the new in-place fight.
+- The current chamber shapes stay as they are; only the test arena presets are left alone until milestone 16.
+- **Tests that will need rewriting:** `corpse.test.ts` (fight start, retreat and cleared-chamber cases, which assume an arena board), `setpieces.test.ts` (lynx and orchid set-pieces started from the arena), `auto.test.ts` (automatic fights and stance, now on the corpse board), `save.test.ts` (interrupted-fight restart and save on chamber entry), `story.test.ts` (fight-triggered story moments), `turns.test.ts` (corpse cases must drop the toggle and run on the corpse board), and the corpse parts of `growth.test.ts` (experience and log after a fight).
+
+### Milestone 14: reshape the Mossback; lynx ambush and orchid pollen on the map
+
+Uses 13. Done when the Mossback has bigger fight chambers and narrow corridors, and the lynx ambush and pollen work with no arena setup.
+
+- Enlarge the fern hollow, log slope, lynx run and heart hollow (`src/corpse/mossback.ts`); keep the vein tunnels and rib ridge narrow. Chamber counts, zones and room types stay as the PRD says.
+- Put the lynx's moss (its hiding cover) and the orchid's pollen clouds and feeding roots on the corpse map as terrain.
+- Recheck fog and sight lines across the new shapes, and the doorway hexes of every fight chamber.
+- **Tests that will need rewriting:** `corpse.test.ts` (chamber layout, counts, reveal and path checks), `setpieces.test.ts` (lynx ambush and orchid pollen, roots and healing), `living.test.ts` (terrain cases that set hazards up on the arena), `fight.test.ts` (sight and cover on the new shapes), `story.test.ts` (chamber ids the story keys on) and `save.test.ts` (saved chamber state).
+
+### Milestone 15: overland one-tile party and battle rooms with modifiers
+
+Uses 13. Done when the party is a single token on the overland map and meeting a beast opens a battle room built from the tile's terrain and one modifier.
+
+- One overland token for the whole squad; leader and followers apply only inside corpses and rooms.
+- Battle room builder: terrain by tile type plus one modifier from a small starting set (fog, mud, high grass; **Default**). Room size is a setting.
+- The simultaneous/turn-order toggle still applies here.
+- **Tests that will need rewriting:** `overworld.test.ts` (leader and followers, encounters, retreat), `auto.test.ts` and `camp.test.ts` (setups that use the old overworld party), `save.test.ts` (overworld party and fight saves), `story.test.ts` (overworld story triggers) and `board.test.ts` (any board size assumptions).
+
+### Milestone 16: replace the arena test presets, then rebalance
+
+Uses 13 to 15. Done when no test fight depends on the old arena presets and the balance targets hold again.
+
+- Replace `src/fight/testFight.ts` and the arena setup screen (`ArenaSetup.tsx`) with presets that build a corpse chamber or a battle room.
+- Rebalance with the balance log: 80 to 90% wins, runs around 15 minutes, the whole game around 30 (**Default**: re-measure; no new numbers fixed here).
+- **Tests that will need rewriting:** almost every test that calls `testFight`: `fight.test.ts`, `kits.test.ts`, `living.test.ts`, `setpieces.test.ts`, `turns.test.ts`, `camp.test.ts`, `corpse.test.ts` and `growth.test.ts`, plus the balance-log checks in `growth.test.ts`.
