@@ -116,15 +116,12 @@ function withFirst(first: Hex[]): Hex[] {
   return [...first, ...FOE_SLOTS.filter((h) => !first.some((f) => hexEquals(f, h)))];
 }
 
-export function newArena(config: ArenaConfig, seed: number = 1): FightState {
-  const roster = arenaRoster(config);
-  const heroCount = roster.filter((r) => UNIT_KINDS[r.kind].side === 'hero').length;
-  const heroSlots = HERO_SLOTS[Math.min(3, Math.max(1, heroCount))];
-  let h = 0;
-  let f = 0;
-  // The heart hollow and the moss run have their own places for the creatures that belong there.
-  const foeSlots = config.foeAt?.length ? config.foeAt : config.board === 'heart' ? withFirst(HEART_AT) : config.board === 'moss' ? withFirst(LYNX_AT) : FOE_SLOTS;
-  const units: Unit[] = roster.map((r) => makeUnit(r.id, r.kind, UNIT_KINDS[r.kind].side === 'hero' ? heroSlots[h++] : foeSlots[f++ % foeSlots.length], r.name));
+/**
+ * Hands each unit what the config gives it: camp's gear, wounds carried in, the leader's first strike, and a weaker
+ * creature's hit points. Used by the arena and by fights inside a corpse (milestone 13). Changes `units` in place.
+ */
+export function outfit(units: Unit[], config: ArenaConfig): void {
+  const heroCount = units.filter((u) => u.side === 'hero').length;
   for (const u of units) {
     if (u.side === 'hero') {
       const gear = config.gear?.[u.kind];
@@ -146,6 +143,18 @@ export function newArena(config: ArenaConfig, seed: number = 1): FightState {
       if (hp !== undefined) u.hp = u.maxHp = Math.max(1, hp);
     }
   }
+}
+
+export function newArena(config: ArenaConfig, seed: number = 1): FightState {
+  const roster = arenaRoster(config);
+  const heroCount = roster.filter((r) => UNIT_KINDS[r.kind].side === 'hero').length;
+  const heroSlots = HERO_SLOTS[Math.min(3, Math.max(1, heroCount))];
+  let h = 0;
+  let f = 0;
+  // The heart hollow and the moss run have their own places for the creatures that belong there.
+  const foeSlots = config.foeAt?.length ? config.foeAt : config.board === 'heart' ? withFirst(HEART_AT) : config.board === 'moss' ? withFirst(LYNX_AT) : FOE_SLOTS;
+  const units: Unit[] = roster.map((r) => makeUnit(r.id, r.kind, UNIT_KINDS[r.kind].side === 'hero' ? heroSlots[h++] : foeSlots[f++ % foeSlots.length], r.name));
+  outfit(units, config);
   const ground = { open: {}, living: LIVING_FIELD, moss: MOSS_FIELD, heart: HEART_FIELD }[config.board ?? 'open'];
   const s: FightState = {
     board: boardFrom(hexesInRange({ q: 0, r: 0 }, ARENA.radius), ground),

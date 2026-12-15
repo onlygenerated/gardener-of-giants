@@ -6,6 +6,7 @@ import { costText } from '../camp/items';
 import {
   allEntered,
   applyChamberFight,
+  beginChamberFight,
   chamberById,
   chamberOfFight,
   corpsePath,
@@ -44,8 +45,8 @@ import { HexBoard, type HexBoardHandle } from './HexBoard';
 import { StoryCard } from './StoryCard';
 
 // Inside the Mossback (milestone 8): one fogged map of the body, explored chamber by chamber. Tap a hex and the
-// leader walks there, followers trailing. Walking into a chamber where something waits starts the fight; a
-// retreat pulls the squad back one chamber. Finds go into the heroes' slots and then the run pack. Walk out at
+// leader walks there, followers trailing. Walking into a chamber where something waits starts the fight there, in
+// place on this map and in turn order (milestone 13); retreating from a doorway walks the squad out of the chamber. Finds go into the heroes' slots and then the run pack. Walk out at
 // any time from the belly mouth, and everything carried goes to the stockpile.
 
 type Phase = 'map' | 'fight' | 'card' | 'bloom' | 'mouth';
@@ -94,7 +95,7 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
   const { world, corpse } = inside;
   const resumed = useMemo(() => {
     const ch = fight && chamberOfFight(fight.enc);
-    return fight && ch ? ({ chamber: ch, seed: fight.seed, state: startChamberFight(world, ch, fight.seed) } satisfies ActiveFight) : null;
+    return fight && ch ? ({ chamber: ch, seed: fight.seed, state: startChamberFight(world, corpse, ch, fight.seed) } satisfies ActiveFight) : null;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [phase, setPhase] = useState<Phase>(resumed ? 'fight' : 'map');
   const [queue, setQueue] = useState<Hex[]>([]);
@@ -125,8 +126,10 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
       const seed = nextSeed();
       setQueue([]);
       setLeaving(false);
-      onCheckpoint(next, { enc: fightId(ch.id), seed });
-      setFightOn({ chamber: ch, seed, state: startChamberFight(next.world, ch, seed) });
+      // The fog over the fight area lifts, and that is saved with the fight, so a reload starts it again the same way.
+      const r = beginChamberFight(next, ch, seed);
+      onCheckpoint(r.inside, { enc: fightId(ch.id), seed });
+      setFightOn({ chamber: ch, seed, state: r.fight });
       setPhase('fight');
     },
     [nextSeed, onCheckpoint],
@@ -282,7 +285,7 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
       }
     } else {
       const back = chamberById(r.inside.corpse.chamber);
-      setHint(`The squad pulled back to the ${back?.name ?? 'last chamber'}. Whatever waits in the ${fightOn.chamber.name} is still there.`);
+      setHint(`The squad stepped out of the ${fightOn.chamber.name} into the ${back?.name ?? 'next chamber'}. Whatever waits in there is still there, and walking back in starts the fight again.`);
     }
   };
 
@@ -295,9 +298,11 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
           fight: fightOn.state,
           seed: fightOn.seed,
           auto: fightIsAuto(fightOn.chamber),
-          intro: `${fightOn.chamber.fight!.intro} ${firstStrikeLine(world.leader)}${fightIsAuto(fightOn.chamber) ? 'The squad plays this one itself: switch stance, step in or take over any time. ' : ''}Retreat pulls the squad back one chamber.`,
+          intro: `${fightOn.chamber.fight!.intro} ${firstStrikeLine(world.leader)}${fightIsAuto(fightOn.chamber) ? 'The squad plays this one itself: switch stance, step in or take over any time. ' : ''}To retreat, Retreat from a dotted doorway hex and the squad steps out of the chamber.`,
           onDone: finishFight,
-          doneLabels: { retreated: 'Pull back', draw: 'Pull back' },
+          doneLabels: { retreated: 'Step out', draw: 'Step out' },
+          turnsOnly: true,
+          map: { board: MOSSBACK_MAP.board, explored: inside.corpse.explored },
           onSeen,
           onProgress: (state) => {
             const fallen = world.squad.filter((m) => state.units.some((u) => u.id === m.kind && !u.alive)).map((m) => m.kind);

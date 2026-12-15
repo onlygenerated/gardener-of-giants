@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { cellAt } from '../src/board/board';
 import { TERRAIN } from '../src/board/terrain';
-import { heroGear, newCamp, recruit } from '../src/camp/camp';
+import { newCamp, recruit } from '../src/camp/camp';
 import {
   allEntered,
   applyChamberFight,
   applyItem,
   bank,
+  beginChamberFight,
   chamberAt,
   chamberById,
   corpsePath,
   corpseSight,
+  corpseTokens,
   corpseTracks,
   enterCorpse,
   fightId,
@@ -18,7 +20,6 @@ import {
   isSeen,
   knownChambers,
   moveItem,
-  newCorpse,
   pathOut,
   slotsOf,
   startChamberFight,
@@ -28,65 +29,19 @@ import {
   walkOut,
   type CorpseState,
   type Inside,
-  type StepEvent,
 } from '../src/corpse/corpse';
-import { MOSSBACK, MOSSBACK_MAP, ROOM_TYPES, ZONES, herbId, type Chamber } from '../src/corpse/mossback';
-import { autoPlanHeroes } from '../src/fight/autoplay';
-import { resolveRound } from '../src/fight/resolve';
-import { FIGHT, UNIT_KINDS, type KindId } from '../src/fight/rules';
-import type { FightState } from '../src/fight/state';
+import { MOSSBACK, ROOM_TYPES, ZONES, herbId } from '../src/corpse/mossback';
+import { FIGHT, UNIT_KINDS } from '../src/fight/rules';
+import { canRetreatFrom, unitById } from '../src/fight/state';
+import { autoTurn, heroChoice, notStarted } from '../src/fight/turns';
 import { newArena } from '../src/fight/testFight';
 import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../src/hex/hex';
 import { WORLD } from '../src/overworld/map';
-import { canEnterHill, newOverworld, withHeroes, type OverworldState } from '../src/overworld/world';
+import { canEnterHill } from '../src/overworld/world';
 import { buryFallen, decode, encode, freshSnapshot, loadGame, memoryStore, saveGame, type Snapshot } from '../src/save/save';
+import { goIn, map, reachFight, squad, walk, wonFight } from './mossbackWalk';
 
-const map = MOSSBACK_MAP;
-
-function squad(kinds: KindId[] = ['hunter', 'brewer'], leader: KindId = kinds[0]): OverworldState {
-  const camp = recruit(recruit(newCamp(), 'brewer'), 'spotter');
-  return withHeroes(newOverworld(['hunter']), kinds.map((kind) => ({ kind, gear: heroGear(camp, kind) })), leader);
-}
-
-function goIn(kinds?: KindId[], leader?: KindId): Inside {
-  const world = squad(kinds, leader);
-  return { world, corpse: enterCorpse(world, newCorpse(5)) };
-}
-
-/**
- * Walks toward a hex the way the screen does, step by step, stopping when a fight starts. When the hex is still in
- * fog it walks to the seen hex of the same chamber nearest to it first, as a player would. Returns every event.
- */
-function walk(i: Inside, to: Hex): { inside: Inside; events: StepEvent[] } {
-  let goal = to;
-  if (!isSeen(i.corpse, to)) {
-    const ch = chamberAt(to);
-    const near = (list: Hex[]) => list.filter((h) => isSeen(i.corpse, h) && corpsePath(i.corpse, h)).sort((a, b) => hexDistance(a, to) - hexDistance(b, to));
-    const inChamber = near(ch?.hexes ?? []);
-    const anywhere = near(map.board.cells.map((c) => c.hex));
-    if (inChamber.length) goal = inChamber[0];
-    else if (anywhere.length) goal = anywhere[0];
-  }
-  const path = corpsePath(i.corpse, goal);
-  expect(path, `no path to ${hexKey(goal)}`).not.toBeNull();
-  const events: StepEvent[] = [];
-  for (const h of path!) {
-    const r = stepInside(i, h);
-    i = r.inside;
-    events.push(...r.events);
-    if (r.events.some((e) => e.kind === 'fight')) break;
-  }
-  return { inside: i, events };
-}
-
-/** A won fight: every creature down, the heroes as they started. */
-function wonFight(i: Inside, ch: Chamber): FightState {
-  const s = startChamberFight(i.world, ch, 1);
-  for (const u of s.units) if (u.side === 'foe') u.alive = false;
-  s.phase = 'won';
-  return s;
-}
-
+// The squad, the walk and a won fight are shared with the other tests that need a squad inside (tests/mossbackWalk.ts).
 /** Walkable hexes reachable from the mouth, fog ignored. */
 function reachable(): Set<string> {
   const seen = new Set([hexKey(map.mouth)]);
@@ -193,76 +148,155 @@ describe('fog', () => {
   });
 });
 
-describe('chambers and fights', () => {
-  it('starts the waiting fight as the leader walks into a thicket, with the leader striking first', () => {
-    let i = goIn();
-    const hollow = chamberById('b')!;
-    const r = walk(i, hollow.hexes.find((h) => isSeen(i.corpse, h))!);
-    i = r.inside;
-    expect(r.events.some((e) => e.kind === 'fight' && e.chamber.id === 'b')).toBe(true);
+describe('chambers and fights, in place (milestone 13)', () => {
+  const hollow = () => chamberById('b')!;
+  const inB = (h: Hex) => chamberAt(h)?.id === 'b';
+
+  it('starts the waiting fight as the leader walks into a thicket, on the corpse map, in turn order', () => {
+    const i = reachFight('b');
     expect(i.corpse.chamber).toBe('b');
-    const fight = startChamberFight(i.world, hollow, 3);
+    const r = beginChamberFight(i, hollow(), 3);
+    const fight = r.fight;
+    expect(fight.turns).toBeDefined();
+    expect(notStarted(fight)).toBe(true);
+    // Heroes stand where they stood on the map: the leader on its hex, the follower on the trail behind it.
+    const tokens = corpseTokens(i.world, i.corpse);
+    for (const t of tokens) expect(hexKey(fight.units.find((u) => u.id === t.kind)!.hex), t.kind).toBe(hexKey(t.hex));
+    expect(hexEquals(fight.units.find((u) => u.id === 'hunter')!.hex, i.corpse.at)).toBe(true);
+    // The creature waits in the chamber, the board is the corpse's own hexes and ground, and the leader strikes first.
+    const boar = fight.units.find((u) => u.id === 'mossBoar')!;
+    expect(inB(boar.hex)).toBe(true);
+    for (const c of fight.board.cells) expect(cellAt(map.board, c.hex)?.terrain, hexKey(c.hex)).toBe(c.terrain);
     expect(fight.units.find((u) => u.id === 'hunter')!.firstStrike).toBe(FIGHT.leaderFirstStrike);
     expect(fight.units.find((u) => u.id === 'brewer')!.firstStrike).toBeFalsy();
   });
 
-  it('clears a chamber when the fight is won and stows the loot', () => {
-    let i = goIn();
-    i = walk(i, chamberById('b')!.hexes.find((h) => isSeen(i.corpse, h))!).inside;
-    const r = applyChamberFight(i, chamberById('b')!, wonFight(i, chamberById('b')!));
+  it('fights on the chamber plus its doorway hexes, with the fog over them lifted', () => {
+    const i = reachFight('b');
+    const r = beginChamberFight(i, hollow(), 3);
+    const floor = r.fight.board.cells.filter((c) => !TERRAIN[c.terrain].blocksMove).map((c) => c.hex);
+    // Every hex of the chamber is in the fight, and everything else that can be stood on is a doorway out.
+    for (const h of hollow().hexes) expect(floor.some((f) => hexEquals(f, h))).toBe(true);
+    const outside = floor.filter((h) => !inB(h));
+    expect(outside.map(hexKey).sort()).toEqual(r.fight.exits!.map(hexKey).sort());
+    expect(r.fight.exits!.length).toBeGreaterThan(0);
+    for (const h of r.fight.exits!) expect(hollow().hexes.some((b) => hexDistance(b, h) === 1) || corpseTokens(i.world, i.corpse).some((t) => hexEquals(t.hex, h))).toBe(true);
+    // Fog: nothing in the fight area is hidden, on the fight's board or on the map.
+    expect(r.fight.fog).toBe(false);
+    for (const h of floor) expect(isSeen(r.inside.corpse, h), hexKey(h)).toBe(true);
+  });
+
+  it('leaves the creatures in neighboring chambers where they are', () => {
+    const i = reachFight('b');
+    const fight = startChamberFight(i.world, i.corpse, hollow(), 1);
+    // The log slope next door holds a fight: none of its floor is in this one, and none of its creatures join.
+    expect(fight.board.cells.some((c) => chamberAt(c.hex)?.id === 'd' && !TERRAIN[c.terrain].blocksMove)).toBe(false);
+    expect(fight.units.filter((u) => u.side === 'foe').map((u) => u.kind)).toEqual(['mossBoar']);
+    // Once the log slope's fight begins, the cleared fern hollow next to it is a way out.
+    const d = reachFight('d');
+    const slope = startChamberFight(d.world, d.corpse, chamberById('d')!, 1);
+    expect(slope.exits!.some((h) => chamberAt(h)?.id === 'b')).toBe(true);
+    expect(slope.units.filter((u) => u.side === 'foe').every((u) => chamberAt(u.hex)?.id === 'd')).toBe(true);
+  });
+
+  it('is the same fight again for the same squad, corpse and seed, so a reload starts it as it began', () => {
+    const i = reachFight('j', ['hunter', 'brewer', 'spotter']);
+    const ch = chamberById('j')!;
+    const r = beginChamberFight(i, ch, 9);
+    expect(startChamberFight(r.inside.world, r.inside.corpse, ch, 9)).toEqual(r.fight);
+  });
+
+  it('clears a chamber when the fight is won, stows the loot, and leaves the squad where it stood', () => {
+    let i = reachFight('b');
+    const f = wonFight(i, hollow());
+    const hunter = f.units.find((u) => u.id === 'hunter')!;
+    const spot = hollow().hexes.find((h) => !f.units.some((u) => hexEquals(u.hex, h)))!;
+    hunter.hex = spot;
+    const r = applyChamberFight(i, hollow(), f);
     expect(r.outcome).toBe('won');
     expect(r.inside.corpse.cleared).toContain('b');
-    expect(slotsOf(r.inside.corpse, 'hunter')).toEqual(chamberById('b')!.fight!.loot);
+    expect(slotsOf(r.inside.corpse, 'hunter')).toEqual(hollow().fight!.loot);
+    expect(hexEquals(r.inside.corpse.at, spot)).toBe(true);
+    expect(r.inside.corpse.chamber).toBe('b');
+    const tokens = corpseTokens(r.inside.world, r.inside.corpse);
+    expect(hexKey(tokens.find((t) => t.kind === 'brewer')!.hex)).toBe(hexKey(f.units.find((u) => u.id === 'brewer')!.hex));
     // Walking back in does not start it again.
-    const back = walk(r.inside, map.mouth).inside;
-    const again = walk(back, chamberById('b')!.hexes[0]);
+    i = walk(r.inside, map.mouth).inside;
+    const again = walk(i, hollow().hexes[0]);
     expect(again.events.some((e) => e.kind === 'fight')).toBe(false);
   });
 
-  it('pulls the squad back one chamber on a retreat, and the creatures wait', () => {
-    let i = goIn();
-    i = walk(i, chamberById('b')!.hexes.find((h) => isSeen(i.corpse, h))!).inside;
-    const f = startChamberFight(i.world, chamberById('b')!, 1);
-    f.phase = 'retreated';
-    const r = applyChamberFight(i, chamberById('b')!, f);
-    expect(r.outcome).toBe('pulledBack');
+  it('retreats only from a doorway, and walking out of the chamber is the retreat', () => {
+    const i = reachFight('b', ['hunter']);
+    let s = startChamberFight(i.world, i.corpse, hollow(), 1);
+    // The Hunter stands in the chamber: no way out from there.
+    expect(inB(unitById(s, 'hunter')!.hex)).toBe(true);
+    expect(canRetreatFrom(s, unitById(s, 'hunter')!.hex)).toBe(false);
+    expect(heroChoice(s, { type: 'retreat' })).toEqual({ why: 'Not in a doorway' });
+    // Told to retreat, the squad heads for a doorway and leaves by it.
+    for (let n = 0; n < 200 && s.phase === 'plan'; n++) s = autoTurn(s, { retreat: true }).state;
+    expect(s.phase).toBe('retreated');
+    expect(s.exits!.some((h) => hexEquals(h, unitById(s, 'hunter')!.hex))).toBe(true);
+    const r = applyChamberFight(i, hollow(), s);
+    expect(r.outcome).toBe('left');
+    expect(inB(r.inside.corpse.at)).toBe(false);
     expect(r.inside.corpse.chamber).toBe('a');
-    expect(chamberAt(r.inside.corpse.at)?.id).toBe('a');
     expect(r.inside.corpse.cleared).not.toContain('b');
+    // The creature waits: walking back in starts the fight again.
+    const back = walk(r.inside, hollow().at!);
+    expect(back.events.some((e) => e.kind === 'fight' && e.chamber.id === 'b')).toBe(true);
+  });
+
+  it('walks everyone out of the chamber with the hero who left, and out after a draw too', () => {
+    const i = reachFight('b', ['hunter', 'brewer', 'spotter']);
+    const f = startChamberFight(i.world, i.corpse, hollow(), 1);
+    // The Brewer left by a doorway while the others were still in the chamber.
+    const door = f.exits![0];
+    const inside = hollow().hexes.filter((h) => !f.units.some((u) => hexEquals(u.hex, h)));
+    unitById(f, 'brewer')!.hex = door;
+    unitById(f, 'hunter')!.hex = inside[0];
+    unitById(f, 'spotter')!.hex = inside[1];
+    f.phase = 'retreated';
+    const r = applyChamberFight(i, hollow(), f);
+    expect(hexEquals(r.inside.corpse.at, door)).toBe(true);
+    const tokens = corpseTokens(r.inside.world, r.inside.corpse);
+    for (const t of tokens) expect(inB(t.hex), t.kind).toBe(false);
+    expect(new Set(tokens.map((t) => hexKey(t.hex))).size).toBe(tokens.length);
+
+    const drawn = startChamberFight(i.world, i.corpse, hollow(), 1);
+    drawn.phase = 'draw';
+    const d = applyChamberFight(i, hollow(), drawn);
+    expect(d.outcome).toBe('left');
+    expect(inB(d.inside.corpse.at)).toBe(false);
+    expect(d.inside.corpse.cleared).not.toContain('b');
   });
 
   it('loses a fallen hero and what they carried, and everything when the whole crew falls', () => {
-    let i = goIn();
-    i = { ...i, corpse: stow(i.world, stow(i.world, i.corpse, 'c-resin').corpse, 'c-sap').corpse };
-    i = { ...i, corpse: moveItem(i.world, i.corpse, 'c-sap', 'brewer') };
-    i = { ...i, corpse: { ...i.corpse, pack: ['g-bone'] } };
-    i = walk(i, chamberById('b')!.hexes.find((h) => isSeen(i.corpse, h))!).inside;
-    const f = wonFight(i, chamberById('b')!);
+    let i = reachFight('b');
+    i = { ...i, corpse: { ...i.corpse, slots: { hunter: ['c-resin'], brewer: ['c-sap'] }, pack: ['g-bone'] } };
+    const f = wonFight(i, hollow());
     f.units.find((u) => u.id === 'brewer')!.alive = false;
-    const r = applyChamberFight(i, chamberById('b')!, f);
+    const r = applyChamberFight(i, hollow(), f);
     expect(r.inside.world.squad.map((m) => m.kind)).toEqual(['hunter']);
     expect(holderOf(r.inside.corpse, 'c-sap')).toBeNull();
     expect(holderOf(r.inside.corpse, 'c-resin')).toBe('hunter');
     expect(r.inside.corpse.pack).toContain('g-bone');
 
-    const lost = startChamberFight(i.world, chamberById('b')!, 1);
+    const lost = startChamberFight(i.world, i.corpse, hollow(), 1);
     for (const u of lost.units) if (u.side === 'hero') u.alive = false;
     lost.phase = 'lost';
-    const l = applyChamberFight(i, chamberById('b')!, lost);
+    const l = applyChamberFight(i, hollow(), lost);
     expect(l.outcome).toBe('lost');
     expect(l.inside.world.squad).toEqual([]);
     expect(l.inside.corpse.pack).toEqual([]);
     expect(l.inside.corpse.slots).toEqual({});
   });
 
-  it('plays each fight to a win with a plain planner, Hunter and Brewer at full health', () => {
-    const i = goIn();
+  it('plays each fight to a win in place, Hunter and Brewer at full health, by the automatic turn planner', () => {
     for (const ch of map.chambers.filter((c) => c.fight)) {
-      let s = startChamberFight(i.world, ch, 11);
-      for (let n = 0; n < 25 && s.phase === 'plan'; n++) {
-        autoPlanHeroes(s);
-        s = resolveRound(s).state;
-      }
+      const i = reachFight(ch.id);
+      let s = startChamberFight(i.world, i.corpse, ch, 11);
+      for (let n = 0; n < 2000 && s.phase === 'plan'; n++) s = autoTurn(s).state;
       expect(s.phase, ch.name).toBe('won');
     }
   });

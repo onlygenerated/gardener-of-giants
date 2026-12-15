@@ -1,10 +1,9 @@
-import { isEdge } from '../board/board';
 import { hexDistance, hexKey, type Hex } from '../hex/hex';
 import { isMarked } from './ai';
 import { distanceField } from './paths';
 import { addAction, allLegalMoves, bombHexes, clearPlan, healTargets, pickTarget, posAfter, stockLeft, timeLeft, visibleFoes, whyNot, type MoveOption } from './plan';
 import { ACTIONS, AUTO, UNIT_KINDS, type ActionId } from './rules';
-import { foesOf, living, nearest, terrainAt, unitById, type FightState, type Unit } from './state';
+import { foesOf, living, nearest, retreatHexes, terrainAt, unitById, type FightState, type Unit } from './state';
 
 // The plan the heroes make for themselves in an automatic fight (milestone 9). Each hero steps off marked
 // hexes, then uses its kit the obvious way: the Brewer salves a hurt ally and bombs the thickest knot of foes,
@@ -158,10 +157,10 @@ function planHeldBack(s: FightState, u: Unit): void {
   for (let n = 0; n < 2; n++) if (!stepAway(s, u)) break;
 }
 
-/** Heads for the nearest hex on the board's edge, then retreats from it. */
+/** Heads for the nearest hex it can retreat from (the board's edge, or a doorway out of a corpse chamber), then retreats. */
 function planRetreat(s: FightState, u: Unit): void {
   dodge(s, u);
-  const rim = s.board.cells.map((c) => c.hex).filter((h) => isEdge(s.board, h));
+  const rim = retreatHexes(s);
   const toRim = (h: Hex) => Math.min(...rim.map((r) => hexDistance(h, r)));
   for (let guard = 0; guard < 6; guard++) {
     if (!whyNot(s, u, 'retreat')) {

@@ -293,7 +293,7 @@ export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave, 
       )}
       <section className="camp-card camp-battle" aria-label="Battles">
         <h3>Battles</h3>
-        <p className="camp-detail">{BATTLE_MODES.find((m) => m.id === battle)!.note} You can also switch at the start of any fight.</p>
+        <p className="camp-detail">{BATTLE_MODES.find((m) => m.id === battle)!.note} This is for fights out on the land, and you can also switch at the start of any of them. Inside the Mossback every fight uses turn order.</p>
         <div className="camp-going">
           {BATTLE_MODES.map((m) => (
             <button key={m.id} type="button" className={battle === m.id ? 'is-on' : ''} aria-pressed={battle === m.id} onClick={() => pickBattle(m.id)}>

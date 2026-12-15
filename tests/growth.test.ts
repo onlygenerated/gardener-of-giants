@@ -35,6 +35,9 @@ import { MOMENTS, linesFor, newStory } from '../src/story/story';
 import { decode, encode, freshSnapshot } from '../src/save/save';
 import { fightsOf, newLog, startGame, logFight, startRun, endRun, addPlayMs, markEnded, summarize, decodeLog, LOG_LIMIT, clock } from '../src/log/log';
 import { reportFight } from '../src/log/report';
+import { chamberById, startChamberFight } from '../src/corpse/corpse';
+import { autoTurn } from '../src/fight/turns';
+import { reachFight } from './mossbackWalk';
 
 function field(units: [string, KindId, Hex][], gear: Record<string, ReturnType<typeof heroGear>> = {}): FightState {
   const s: FightState = {
@@ -394,6 +397,24 @@ describe('the balance log', () => {
     expect(decodeLog(JSON.stringify(log), 0)).toEqual(log);
     expect(decodeLog('nonsense', 5).games[0].startedAt).toBe(5);
     expect(decodeLog(null, 7).fights).toEqual([]);
+  });
+
+  it('logs a fight played in place inside the Mossback and pays the heroes who stood', () => {
+    const ch = chamberById('d')!;
+    const i = reachFight('d', ['hunter', 'brewer']);
+    let s = startChamberFight(i.world, i.corpse, ch, 3);
+    for (let n = 0; n < 3000 && s.phase === 'plan'; n++) s = autoTurn(s).state;
+    expect(s.phase).toBe('won');
+    const r = reportFight({ where: ch.name, inside: true, auto: true }, s);
+    expect(r.entry).toMatchObject({ where: 'Log slope', inside: true, auto: true, result: 'won', squad: ['hunter', 'brewer'] });
+    expect(r.entry.rounds).toBe(s.round);
+    expect(r.foes).toEqual(['puffcap', 'glowBeetle', 'glowBeetle', 'glowBeetle']);
+    const before = recruit(newCamp(), 'brewer');
+    const after = addXp(before, r.standing, xpForFoes(r.foes));
+    for (const h of r.standing) expect(progressOf(after, h).xp - progressOf(before, h).xp).toBe(xpForFoes(r.foes));
+    const log = logFight(startGame(newLog(0), 0), { ...r.entry, at: 1 });
+    expect(fightsOf(log, 'all')).toHaveLength(1);
+    expect(fightsOf(log, 'all')[0]).toMatchObject({ where: 'Log slope', inside: true, result: 'won' });
   });
 
   it('turns a finished fight into an entry with who stood and what fell', () => {

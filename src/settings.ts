@@ -1,6 +1,6 @@
 // Player settings kept in this browser apart from the save, so a new game keeps them.
 
-/** Which battle system fights use: simultaneous rounds (the default) or turn order (src/fight/turns.ts). */
+/** Which battle system overland fights use: simultaneous rounds (the default) or turn order (src/fight/turns.ts). Fights inside a corpse always use turn order (milestone 13). */
 export type BattleMode = 'rounds' | 'turns';
 
 export const BATTLE_KEY = 'gardener-of-giants-claude/battle';

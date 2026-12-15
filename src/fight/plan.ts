@@ -1,8 +1,7 @@
-import { isEdge } from '../board/board';
 import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { ACTIONS, FIGHT, type ActionId } from './rules';
 import { unitSpotted, squadVision } from './sight';
-import { foesOf, terrainAt, unitById, walkable, type Action, type FightState, type Unit } from './state';
+import { canRetreatFrom, foesOf, terrainAt, unitById, walkable, type Action, type FightState, type Unit } from './state';
 
 // Planning a hero's lane, with Sightline's ghost reservations (PR 169). Every hero has its own 60-tick lane.
 // While planning, a hero plans around its allies' ghosts: a hex an ally is leaving is open from the tick the
@@ -230,7 +229,7 @@ export function whyNot(s: FightState, u: Unit, type: ActionId, target?: string |
   }
   if (def.effect === 'retreat') {
     if (u.plan.some((a) => a.type === type)) return 'Already planned';
-    return isEdge(s.board, posAfter(u)) ? null : 'Not at the edge';
+    return canRetreatFrom(s, posAfter(u)) ? null : s.exits ? 'Not in a doorway' : 'Not at the edge';
   }
   return null;
 }

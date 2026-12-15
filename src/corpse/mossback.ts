@@ -2,9 +2,8 @@ import type { SpriteId } from '../art/sprites';
 import { makeBoard, type Board, type Cell } from '../board/board';
 import type { TerrainId } from '../board/terrain';
 import { CAMP, type Cost } from '../camp/items';
-import { HEART_AT, LYNX_AT, type ArenaBoard } from '../fight/testFight';
 import { rectangleHexes } from '../fight/state';
-import type { KindId } from '../fight/rules';
+import { ARENA, type KindId } from '../fight/rules';
 import { hexKey, type Hex } from '../hex/hex';
 import type { MomentId } from '../story/story';
 
@@ -130,12 +129,14 @@ export const ROOM_TYPES: Record<RoomType, string> = {
   lookout: 'Lookout',
 };
 
-/** A fight that waits in a chamber and starts when the squad walks in. */
+/**
+ * A fight that waits in a chamber and starts when the squad walks in. Since milestone 13 it plays in place on this map: the
+ * creatures start round the chamber's feature hex and the squad where it stands (src/corpse/corpse.ts, startChamberFight).
+ */
 export interface ChamberFight {
   foes: KindId[];
-  board: ArenaBoard;
-  /** Where each creature starts on the fight board, in lane order, when not the usual slots. */
-  foeAt?: Hex[];
+  /** Clouds of pollen laid on the beating floor as the fight starts, drifting east a hex a round (the heart hollow). */
+  pollen?: number;
   /**
    * Runs on its own (milestone 9): the squad plays it by a stance and the player watches, steps in or takes over.
    * Small, easy skirmishes only. The first Thicket, the lynx and the boss are manual, and so is any fight that
@@ -184,7 +185,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     type: 'thicket',
     line: 'Waist-high ferns, and something heavy moving in them.',
     feature: [3, 22],
-    fight: { foes: ['mossBoar'], board: 'open', intro: 'A moss boar charges out of the ferns.', loot: ['b-sinew', 'b-bone'] },
+    fight: { foes: ['mossBoar'], intro: 'A moss boar charges out of the ferns.', loot: ['b-sinew', 'b-bone'] },
   },
   {
     id: 'c',
@@ -200,7 +201,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     type: 'thicket',
     line: 'The ground starts to climb. A rotten log lies across the roots, and something waddles inside it.',
     feature: [3, 20],
-    fight: { foes: ['puffcap', 'glowBeetle'], board: 'open', auto: true, intro: 'Puffcaps and a swarm of glow beetles spill out of the log.', loot: ['d-spores'] },
+    fight: { foes: ['puffcap', 'glowBeetle'], auto: true, intro: 'Puffcaps and a swarm of glow beetles spill out of the log.', loot: ['d-spores'] },
   },
   {
     id: 'e',
@@ -218,8 +219,8 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     line: 'Hanging vines and a narrow climb. Something keeps pace in the moss, seen only when it moves.',
     feature: [2, 17],
     enterMoment: 'moss',
-    // The moss lynx (milestone 10): lying in the moss, seen only when it moves. Manual.
-    fight: { foes: ['mossLynx'], board: 'moss', foeAt: LYNX_AT, intro: 'The moss that kept pace with you stops, and a moss lynx steps out of it.', loot: ['f-sinew', 'f-pelt'] },
+    // The moss lynx (milestone 10): lying in the undergrowth, seen only when it moves. Manual. Its moss comes to this map in milestone 14.
+    fight: { foes: ['mossLynx'], intro: 'The moss that kept pace with you stops, and a moss lynx steps out of it.', loot: ['f-sinew', 'f-pelt'] },
   },
   {
     id: 'g',
@@ -258,7 +259,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     feature: [6, 5],
     winMoment: 'seed',
     // The strangler orchid (milestone 10): the boss, with its feeding roots. Manual. Beating it frees the glowing cutting.
-    fight: { foes: ['orchid'], board: 'heart', foeAt: HEART_AT, intro: 'A huge orchid grips the heart with thick roots. Pale pollen drifts over the floor, and a vine begins to draw back.', loot: ['j-resin', 'j-cutting'] },
+    fight: { foes: ['orchid'], pollen: ARENA.pollenClouds, intro: 'A huge orchid grips the heart with thick roots. Pale pollen drifts over the floor, and a vine begins to draw back.', loot: ['j-resin', 'j-cutting'] },
   },
   {
     id: 'k',

@@ -1,10 +1,10 @@
-import { cellAt, isEdge, withTerrain } from '../board/board';
+import { cellAt, withTerrain } from '../board/board';
 import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { planFoes } from './ai';
 import { schedule } from './plan';
 import { ACTIONS, BURN, FIGHT, LIVING, UNIT_KINDS } from './rules';
 import { angleBetween, castShot, updateExplored } from './sight';
-import { cloneFight, living, nearest, terrainAt, unitById, walkable, type Action, type FightState, type Unit } from './state';
+import { canRetreatFrom, cloneFight, living, nearest, terrainAt, unitById, walkable, type Action, type FightState, type Unit } from './state';
 
 // One round, Sightline's classic way. Every lane plays on one shared 60-tick clock. On each tick:
 //   1. shots and wind-ups that start this tick lock their aim where the target stands now;
@@ -433,7 +433,7 @@ export function playTick(next: FightState, starting: Map<string, Action>, tick: 
   for (const [id, a] of starting) {
     if (ACTIONS[a.type].effect !== 'retreat') continue;
     const u = unitById(next, id)!;
-    const ok = u.alive && isEdge(next.board, u.hex);
+    const ok = u.alive && canRetreatFrom(next, u.hex);
     frame.retreats.push({ by: id, ok });
     if (ok) out = true;
   }
@@ -552,7 +552,7 @@ function finishRound(s: FightState, attacked: Set<string>, moved: Set<string>, r
 
 /**
  * Pollen clouds drift (milestone 10): each moves `LIVING.pollenDrift` hexes along the wind, and one that would leave the
- * board comes back in on the far side of its row. The old hex goes back to beating floor, and a cloud never settles on a hex
+ * beating floor (off the board, or into a wall or doorway inside a corpse) comes back in on the far side of its row. The old hex goes back to beating floor, and a cloud never settles on a hex
  * that is not beating floor or already holds a cloud. Runs as a round ends, so the clouds the squad sees when it plans are
  * the clouds that hurt at the end of that round.
  */
@@ -562,14 +562,18 @@ export function driftPollen(s: FightState): void {
   if (!clouds.length) return;
   const wind = s.wind;
   const back = { q: -wind.q, r: -wind.r };
+  const floor = (h: Hex) => {
+    const t = cellAt(s.board, h)?.terrain;
+    return t === 'heartFloor' || t === 'pollen';
+  };
   const targets = clouds.map((h) => {
     let p = h;
     for (let k = 0; k < LIVING.pollenDrift; k++) {
       const n = hexAdd(p, wind);
-      if (cellAt(s.board, n)) p = n;
+      if (floor(n)) p = n;
       else {
         p = h;
-        while (cellAt(s.board, hexAdd(p, back))) p = hexAdd(p, back);
+        while (floor(hexAdd(p, back))) p = hexAdd(p, back);
         break;
       }
     }

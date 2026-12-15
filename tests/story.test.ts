@@ -4,6 +4,8 @@ import { applyChamberFight, chamberById, enterCorpse, momentFlag, newCorpse, sta
 import { MOSSBACK_MAP } from '../src/corpse/mossback';
 import { HERO_KINDS, UNIT_KINDS, type KindId } from '../src/fight/rules';
 import { WORLD } from '../src/overworld/map';
+import { hexEquals, neighbors } from '../src/hex/hex';
+import { reachFight, wonFight } from './mossbackWalk';
 import { findPath, newOverworld, withMember } from '../src/overworld/world';
 import { decode, encode, freshSnapshot, loadGame, memoryStore, saveGame } from '../src/save/save';
 import { ENTRY_KINDS, FIELD_NOTES, MOMENTS, addToBestiary, hookPending, joinBrewer, linesFor, markSeen, newStory, type MomentId } from '../src/story/story';
@@ -106,18 +108,22 @@ describe('the pauses in the Mossback', () => {
     expect(kinds.indexOf('moment')).toBeLessThan(kinds.indexOf('fight'));
   });
 
-  it('winning the heart hollow pauses once for the seed, and a lost or called off fight does not', () => {
+  it('winning the heart hollow in place pauses once for the seed, and a lost or called off fight does not', () => {
     const ch = chamberById('j')!;
-    const i = goIn();
-    const won = startChamberFight(i.world, ch, 1);
-    for (const u of won.units) if (u.side === 'foe') u.alive = false;
-    won.phase = 'won';
+    const i = reachFight('j');
+    const won = wonFight(i, ch);
     const r = applyChamberFight(i, ch, won);
     expect(r.moments).toEqual(['seed']);
     expect(applyChamberFight(r.inside, ch, won).moments).toEqual([]);
-    const drawn = startChamberFight(i.world, ch, 1);
+    const drawn = startChamberFight(i.world, i.corpse, ch, 1);
     drawn.phase = 'draw';
-    expect(applyChamberFight(i, ch, drawn).moments).toEqual([]);
+    const d = applyChamberFight(i, ch, drawn);
+    expect(d.moments).toEqual([]);
+    // Called off, the squad steps out of the hollow; walking back in starts the fight again, with no second pause.
+    expect(d.inside.corpse.chamber).not.toBe('j');
+    const back = stepInside(d.inside, ch.hexes.find((h) => neighbors(h).some((n) => hexEquals(n, d.inside.corpse.at)))!);
+    expect(back.events.map((e) => e.kind)).toContain('fight');
+    expect(back.events.some((e) => e.kind === 'moment')).toBe(false);
   });
 
   it('the lookout shows the view once, and a save that already saw it does not show it again', () => {

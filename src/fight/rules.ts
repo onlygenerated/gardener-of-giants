@@ -21,7 +21,8 @@ export type Side = 'hero' | 'foe';
  *   every foe on that hex or next to it.
  * - heal: on its first tick it restores hit points to one living hero within `range`, before any damage lands.
  * - cut: on its first tick, after moves, it hacks down the vines on one hex next to the hero (milestone 4).
- * - retreat: on its first tick, after damage, the hero pulls the whole squad out if it still stands on a board-edge hex.
+ * - retreat: on its first tick, after damage, the hero pulls the whole squad out if it still stands on a board-edge hex
+ *   (inside a corpse: on a doorway hex just outside the chamber, milestone 13).
  * - feed: the strangler orchid draws on the heart through its feeding roots (milestone 10). On its first tick, before any
  *   damage lands, it heals itself `heal` hit points for every feeding root still alive.
  */
@@ -118,7 +119,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     short: 'Retreat',
     cost: 20,
     effect: 'retreat',
-    note: 'Only from a hex on the edge of the board. If this hero is still standing when it starts, the whole squad pulls out and the fight ends.',
+    note: 'Only from a hex on the edge of the board, or inside a corpse from a doorway just outside the chamber. If this hero is still standing when it starts, the whole squad pulls out and the fight ends.',
   },
   sling: { name: 'Sling', short: 'Sling', cost: 20, effect: 'shot', damage: 2, range: 6 },
   javelin: { name: 'Javelin', short: 'Javelin', cost: 40, effect: 'shot', damage: 4, range: 7 },

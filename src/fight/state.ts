@@ -1,4 +1,4 @@
-import { cellAt, makeBoard, type Board, type Cell } from '../board/board';
+import { cellAt, isEdge, makeBoard, type Board, type Cell } from '../board/board';
 import { TERRAIN, type TerrainId } from '../board/terrain';
 import { hexDistance, hexEquals, hexKey, type Hex } from '../hex/hex';
 import { UNIT_KINDS, type ActionId, type KindId, type Side } from './rules';
@@ -93,6 +93,11 @@ export interface FightState {
   wind?: Hex;
   /** Set when the fight uses the turn-order system (src/fight/turns.ts) instead of simultaneous rounds. */
   turns?: TurnClock;
+  /**
+   * Inside a corpse (milestone 13) the fight plays on the corpse map, and these are the hexes a hero can retreat from: the
+   * doorway hexes just outside the chamber. Leaving by one ends the fight. Missing means the rim of the board, as in the arena.
+   */
+  exits?: Hex[];
 }
 
 /**
@@ -146,6 +151,16 @@ export function terrainAt(board: Board, h: Hex) {
 export function walkable(board: Board, h: Hex): boolean {
   const t = terrainAt(board, h);
   return !!t && !t.blocksMove;
+}
+
+/** The hexes a hero can retreat from: the fight's exits inside a corpse, otherwise every hex on the rim of the board. */
+export function retreatHexes(s: FightState): Hex[] {
+  return s.exits ?? s.board.cells.map((c) => c.hex).filter((h) => isEdge(s.board, h));
+}
+
+/** A hero standing on `h` can retreat: a doorway out of the chamber inside a corpse, the rim of the board anywhere else. */
+export function canRetreatFrom(s: FightState, h: Hex): boolean {
+  return s.exits ? s.exits.some((e) => hexEquals(e, h)) : isEdge(s.board, h);
 }
 
 export function cloneFight(s: FightState): FightState {

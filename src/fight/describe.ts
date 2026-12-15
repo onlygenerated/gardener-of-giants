@@ -7,6 +7,7 @@ import type { FightState } from './state';
 export function frameLines(frame: Frame, s: FightState): string[] {
   const name = (id: string) => s.units.find((u) => u.id === id)?.name ?? id;
   const The = (id: string) => `The ${name(id)}`;
+  const inCorpse = !!s.exits;
   const out: string[] = [];
   for (const m of frame.moves) if (m.clash) out.push(`${The(m.id)} runs into a foe and stops short.`);
   for (const w of frame.windups) {
@@ -44,7 +45,7 @@ export function frameLines(frame: Frame, s: FightState): string[] {
   for (const b of frame.burns) out.push(`${The(b.id)} burns for ${b.damage}.`);
   for (const sp of frame.spores) out.push(`${The(sp.id)} breathes in the spores for ${sp.damage}.`);
   for (const id of frame.fell) out.push(`The ${name(id)} falls.`);
-  for (const r of frame.retreats) out.push(r.ok ? `${The(r.by)} reaches the edge. Retreat! The squad pulls out.` : `${The(r.by)}'s Retreat fails.`);
+  for (const r of frame.retreats) out.push(r.ok ? `${The(r.by)} ${inCorpse ? 'steps out of the chamber' : 'reaches the edge'}. Retreat! The squad pulls out.` : `${The(r.by)}'s Retreat fails.`);
   return out;
 }
 
@@ -52,7 +53,7 @@ export function outcomeLine(s: FightState): string {
   if (s.turns && s.phase === 'won') return `Won at tick ${s.turns.time}. Every creature is down.`;
   if (s.phase === 'won') return `Won in ${s.round} round${s.round === 1 ? '' : 's'}. Every creature is down.`;
   if (s.phase === 'lost') return `Lost in round ${s.round}. Every hero is down for good.`;
-  if (s.phase === 'retreated') return `Retreated in round ${s.round}. The squad pulls out and every hero still standing gets away.`;
+  if (s.phase === 'retreated') return s.exits ? `Retreated in round ${s.round}. The squad backs out of the chamber, and whatever lives there stays.` : `Retreated in round ${s.round}. The squad pulls out and every hero still standing gets away.`;
   if (s.phase === 'draw') return `Called off after ${s.round} rounds. Both sides back away.`;
   return '';
 }

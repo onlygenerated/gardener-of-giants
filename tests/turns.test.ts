@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { TerrainId } from '../src/board/terrain';
-import { heroGear, newCamp, recruit } from '../src/camp/camp';
 import { chamberById, startChamberFight } from '../src/corpse/corpse';
 import { planFoes } from '../src/fight/ai';
 import { autoPlanHeroes } from '../src/fight/autoplay';
@@ -11,7 +10,7 @@ import { boardFrom, makeUnit, unitById, type FightState } from '../src/fight/sta
 import { newArena } from '../src/fight/testFight';
 import { actorOf, autoTurn, foeChoice, heroChoice, notStarted, startTurns, stopTurns, takeTurn, turnCost, turnOrder, type TurnChoice } from '../src/fight/turns';
 import { hexKey, hexesInRange, type Hex } from '../src/hex/hex';
-import { newOverworld, withHeroes } from '../src/overworld/world';
+import { reachFight } from './mossbackWalk';
 
 // The turn-order battle system: Sightline's tick clock as an alternative to simultaneous rounds.
 
@@ -218,29 +217,41 @@ describe('switching at the start', () => {
 });
 
 describe('automatic fights in turn order', () => {
-  function squad(kinds: KindId[]) {
-    const camp = recruit(recruit(newCamp(), 'brewer'), 'spotter');
-    return withHeroes(newOverworld(['hunter']), kinds.map((kind) => ({ kind, gear: heroGear(camp, kind) })), kinds[0]);
-  }
   function play(s: FightState, opts: Parameters<typeof autoPlanHeroes>[1]): FightState {
     for (let n = 0; n < 2000 && s.phase === 'plan'; n++) s = autoTurn(s, opts).state;
     return s;
   }
+  /** A Mossback fight as it starts in place, the squad having walked up to the chamber. */
+  function corpseFight(chamber: string, seed: number): FightState {
+    const i = reachFight(chamber, ['hunter', 'brewer']);
+    return startChamberFight(i.world, i.corpse, chamberById(chamber)!, seed);
+  }
 
-  it('plays the Mossback fights to a finish and wins them as often as rounds do', () => {
+  it('is the only system inside the Mossback: every chamber fight starts in turn order, nobody having acted', () => {
     for (const chamber of ['b', 'd', 'f', 'j']) {
-      let won = 0;
-      for (let seed = 1; seed <= 30; seed++) {
-        const s = play(startTurns(startChamberFight(squad(['hunter', 'brewer']), chamberById(chamber)!, seed)), { stance: 'aggressive' });
-        expect(s.phase).not.toBe('plan');
-        if (s.phase === 'won') won++;
-      }
-      expect(won).toBeGreaterThanOrEqual(27);
+      const s = corpseFight(chamber, 1);
+      expect(s.turns, chamber).toBeDefined();
+      expect(Object.values(s.turns!.clocks).every((c) => c === 0)).toBe(true);
+      expect(s.units.every((u) => !u.plan.length)).toBe(true);
+      expect(s.exits!.length).toBeGreaterThan(0);
     }
   });
 
-  it('retreats when told to', () => {
-    const s = play(startTurns(startChamberFight(squad(['hunter', 'brewer']), chamberById('d')!, 1)), { retreat: true });
+  it('plays the Mossback fights to a finish in place and wins nearly all of them', () => {
+    for (const chamber of ['b', 'd', 'f', 'j']) {
+      let won = 0;
+      for (let seed = 1; seed <= 30; seed++) {
+        const s = play(corpseFight(chamber, seed), { stance: 'aggressive' });
+        expect(s.phase).not.toBe('plan');
+        if (s.phase === 'won') won++;
+      }
+      expect(won, chamber).toBeGreaterThanOrEqual(27);
+    }
+  });
+
+  it('retreats when told to, out of a doorway', () => {
+    const s = play(corpseFight('d', 1), { retreat: true });
     expect(s.phase).toBe('retreated');
+    expect(s.units.some((u) => u.side === 'hero' && u.alive && s.exits!.some((e) => e.q === u.hex.q && e.r === u.hex.r))).toBe(true);
   });
 });

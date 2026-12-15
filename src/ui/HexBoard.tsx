@@ -54,7 +54,11 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
   const [hover, setHover] = useState<Hex | null>(null);
   const [dragging, setDragging] = useState(false);
 
-  const bounds = useMemo(() => boardBounds(board.cells.map((c) => c.hex), hexSize), [board, hexSize]);
+  // Kept while the board's extent stays the same: a board whose ground changes (a cut vine, drifting pollen) is a new
+  // object, and must not send the view back to the middle.
+  const rawBounds = useMemo(() => boardBounds(board.cells.map((c) => c.hex), hexSize), [board, hexSize]);
+  const boundsKey = `${rawBounds.minX},${rawBounds.minY},${rawBounds.maxX},${rawBounds.maxY}`;
+  const bounds = useMemo(() => rawBounds, [boundsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Latest callbacks, so the native listeners below never go stale.
   const handlers = useRef({ onTap, onLongPress });

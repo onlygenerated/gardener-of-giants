@@ -3,6 +3,11 @@ import { bury, leaveCamp, newCamp, recruit, returnHome, setArmor, setGoal, toggl
 import { autoPlanHeroes } from '../src/fight/autoplay';
 import { resolveRound } from '../src/fight/resolve';
 import type { FightState } from '../src/fight/state';
+import { TERRAIN } from '../src/board/terrain';
+import { applyChamberFight, beginChamberFight, chamberAt, chamberById, fightId, startChamberFight, type Inside } from '../src/corpse/corpse';
+import { autoTurn } from '../src/fight/turns';
+import { hexKey } from '../src/hex/hex';
+import { reachFight } from './mossbackWalk';
 import { WORLD } from '../src/overworld/map';
 import { applyFight, encounterAt, newOverworld, startEncounter, withHeroes } from '../src/overworld/world';
 import {
@@ -294,5 +299,45 @@ describe('a new world matches a loaded one', () => {
     const snap = freshSnapshot();
     expect(JSON.parse(JSON.stringify(snap))).toEqual(snap);
     expect(newOverworld(['hunter'])).toEqual(snap.world);
+  });
+});
+
+describe('fights inside the Mossback, in place (milestone 13)', () => {
+  /** The game as it stands with the squad inside, saved at a checkpoint. */
+  const insideSnap = (i: Inside, fight: Snapshot['fight']): Snapshot => ({ ...freshSnapshot(), camp: fullCamp(), world: i.world, out: true, inside: true, corpse: i.corpse, fight, fights: 1 });
+
+  it('saves as the squad walks into a chamber, and a reload starts the same fight again where it stood', () => {
+    const ch = chamberById('b')!;
+    const r = beginChamberFight(reachFight('b'), ch, fightSeed(1));
+    const back = reload(insideSnap(r.inside, { enc: fightId('b'), seed: fightSeed(1) }))!;
+    expect(back.fight).toEqual({ enc: fightId('b'), seed: fightSeed(1) });
+    expect(back.corpse!.at).toEqual(r.inside.corpse.at);
+    // The fog over the fight area stays lifted, and the restarted fight is the one that began.
+    for (const c of r.fight.board.cells) if (!TERRAIN[c.terrain].blocksMove) expect(back.corpse!.explored).toContain(hexKey(c.hex));
+    expect(startChamberFight(back.world, back.corpse!, ch, back.fight!.seed)).toEqual(r.fight);
+  });
+
+  it('keeps a death in the middle of the fight, and restarts the fight with whoever is left', () => {
+    const ch = chamberById('b')!;
+    const r = beginChamberFight(reachFight('b', ['hunter', 'brewer', 'spotter']), ch, 7);
+    const back = reload(buryFallen(insideSnap(r.inside, { enc: fightId('b'), seed: 7 }), ['brewer']))!;
+    expect(back.world.squad.map((m) => m.kind)).toEqual(['hunter', 'spotter']);
+    const again = startChamberFight(back.world, back.corpse!, ch, 7);
+    expect(again.units.filter((u) => u.side === 'hero').map((u) => u.id)).toEqual(['hunter', 'spotter']);
+    expect(again.turns).toBeDefined();
+    expect(again.units.find((u) => u.id === 'hunter')!.hex).toEqual(back.corpse!.at);
+  });
+
+  it('after a retreat, saves the squad outside the chamber with the creatures still waiting', () => {
+    const i = reachFight('b', ['hunter']);
+    let s = startChamberFight(i.world, i.corpse, chamberById('b')!, 1);
+    for (let n = 0; n < 200 && s.phase === 'plan'; n++) s = autoTurn(s, { retreat: true }).state;
+    const out = applyChamberFight(i, chamberById('b')!, s);
+    expect(out.outcome).toBe('left');
+    const back = reload(insideSnap(out.inside, null))!;
+    expect(chamberAt(back.corpse!.at)?.id).not.toBe('b');
+    expect(back.corpse!.cleared).not.toContain('b');
+    // A fight waiting in a chamber already cleared is dropped.
+    expect(reload(insideSnap({ ...out.inside, corpse: { ...out.inside.corpse, cleared: ['b'] } }, { enc: fightId('b'), seed: 1 }))!.fight).toBeNull();
   });
 });

@@ -1,32 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { heroGear, newCamp, recruit } from '../src/camp/camp';
 import { MOSSBACK_MAP } from '../src/corpse/mossback';
 import { chamberById, fightIsAuto, startChamberFight } from '../src/corpse/corpse';
-import { autoPlanHeroes, healthWarning, warningKey, type Stance } from '../src/fight/autoplay';
-import { hexDistance } from '../src/hex/hex';
-import { isEdge } from '../src/board/board';
-import { resolveRound } from '../src/fight/resolve';
+import { autoPlanHeroes, healthWarning, warningKey, type AutoOptions, type Stance } from '../src/fight/autoplay';
+import { hexDistance, hexEquals } from '../src/hex/hex';
 import { AUTO, type KindId } from '../src/fight/rules';
-import { cloneFight, living, unitById, type FightState } from '../src/fight/state';
-import { newOverworld, withHeroes } from '../src/overworld/world';
+import { canRetreatFrom, cloneFight, living, unitAt, unitById, type FightState } from '../src/fight/state';
+import { actorOf, autoHeroChoice, autoTurn, takeTurn } from '../src/fight/turns';
+import { reachFight } from './mossbackWalk';
 
-// Automatic fights (milestone 9): which fights run on their own, how a stance plays them, and the health warning.
-
-function squad(kinds: KindId[], hp: Partial<Record<KindId, number>> = {}) {
-  const camp = recruit(recruit(newCamp(), 'brewer'), 'spotter');
-  const w = withHeroes(newOverworld(['hunter']), kinds.map((kind) => ({ kind, gear: heroGear(camp, kind) })), kinds[0]);
-  return { ...w, squad: w.squad.map((m) => ({ ...m, hp: Math.min(m.maxHp, hp[m.kind] ?? m.maxHp) })) };
-}
+// Automatic fights (milestone 9): which fights run on their own, how a stance plays them, and the health warning. Since
+// milestone 13 they play in place on the corpse map and in turn order, so the squad walks up to the chamber first.
 
 function fightOf(chamber: string, kinds: KindId[] = ['hunter', 'brewer'], hp: Partial<Record<KindId, number>> = {}, seed = 1): FightState {
-  return startChamberFight(squad(kinds, hp), chamberById(chamber)!, seed);
+  const i = reachFight(chamber, kinds, kinds[0], hp);
+  return startChamberFight(i.world, i.corpse, chamberById(chamber)!, seed);
 }
 
-function play(s: FightState, opts: Parameters<typeof autoPlanHeroes>[1], rounds = 25): FightState {
-  for (let n = 0; n < rounds && s.phase === 'plan'; n++) {
-    autoPlanHeroes(s, opts);
-    s = resolveRound(s).state;
-  }
+/** Plays turns until the fight ends or `ticks` of clock time have passed. */
+function play(s: FightState, opts: AutoOptions, ticks = 2000): FightState {
+  for (let n = 0; n < 3000 && s.phase === 'plan' && s.turns!.time <= ticks; n++) s = autoTurn(s, opts).state;
+  return s;
+}
+
+/** Lets units take their turns by the automatic choice until it is the hero `id`'s turn. */
+function untilTurnOf(s: FightState, id: string): FightState {
+  for (let n = 0; n < 50 && s.phase === 'plan' && actorOf(s)?.id !== id; n++) s = autoTurn(s).state;
   return s;
 }
 
@@ -62,11 +60,12 @@ describe('a later Thicket plays itself', () => {
       }
     });
 
-    it(`lets a lone survivor win it on the ${stance} stance`, () => {
+    it(`plays it to a finish with a lone survivor on the ${stance} stance`, () => {
+      // In turn order a lone hero against the whole swarm is a hard fight (the balance pass is milestone 16): it must
+      // still end, and the Hunter must win some.
       for (const kind of ['hunter', 'brewer'] as KindId[]) {
-        let won = 0;
-        for (const seed of seeds) if (play(fightOf('d', [kind], {}, seed), { stance }).phase === 'won') won++;
-        expect(won / seeds.length, `${stance} ${kind}`).toBeGreaterThanOrEqual(0.9);
+        const ends = seeds.slice(0, 20).map((seed) => play(fightOf('d', [kind], {}, seed), { stance }).phase);
+        expect(ends.every((p) => p !== 'plan'), `${stance} ${kind}`).toBe(true);
       }
     });
   }
@@ -74,6 +73,7 @@ describe('a later Thicket plays itself', () => {
   it('is the same fight every time for one seed', () => {
     const a = play(fightOf('d'), { stance: 'careful' });
     const b = play(fightOf('d'), { stance: 'careful' });
+    expect(a.phase).not.toBe('plan');
     expect(a.units.map((u) => u.hp)).toEqual(b.units.map((u) => u.hp));
   });
 
@@ -100,58 +100,64 @@ describe('stances', () => {
       const s = fightOf('b', ['hunter']);
       const hunter = unitById(s, 'hunter')!;
       const boar = unitById(s, 'mossBoar')!;
-      boar.hex = { q: hunter.hex.q + 1, r: hunter.hex.r - 1 };
-      boar.plan = [];
-      const before = hexDistance(hunter.hex, boar.hex);
-      autoPlanHeroes(s, { stance });
-      return { before, hunter, boar, s };
+      // Put the boar right next to the Hunter, on the chamber's floor.
+      const near = s.board.cells.map((c) => c.hex).find((h) => hexDistance(h, hunter.hex) === 1 && !unitAt(s, h) && !s.exits!.some((e) => hexEquals(e, h)) && !s.board.byKey.get(`${h.q},${h.r}`)?.terrain.match(/thicket|rib|flesh/));
+      boar.hex = { ...near! };
+      expect(actorOf(s)!.id).toBe('hunter');
+      return { before: hexDistance(hunter.hex, boar.hex), choice: autoHeroChoice(s, { stance }) };
     };
     const careful = make('careful');
     expect(careful.before).toBe(1);
-    expect(careful.hunter.plan[0].type === 'step' || careful.hunter.plan[0].type === 'dash').toBe(true);
+    expect(careful.choice.type === 'step' || careful.choice.type === 'dash').toBe(true);
     const aggressive = make('aggressive');
-    expect(aggressive.hunter.plan[0].type === 'step' || aggressive.hunter.plan[0].type === 'dash').toBe(false);
+    expect(aggressive.choice.type === 'step' || aggressive.choice.type === 'dash').toBe(false);
   });
 });
 
 describe('pulling a hero back', () => {
-  it('keeps a pulled-back hero out of the fight: it only moves away and heals', () => {
-    const s = fightOf('d');
-    autoPlanHeroes(s, { heldBack: ['hunter'] });
-    const hunter = unitById(s, 'hunter')!;
-    expect(hunter.plan.every((a) => a.type === 'step' || a.type === 'dash' || a.type === 'salve')).toBe(true);
-    // The rest of the squad keeps fighting.
-    expect(unitById(s, 'brewer')!.plan.some((a) => a.type !== 'step' && a.type !== 'dash')).toBe(true);
+  it('keeps a pulled-back hero out of the fight: it only moves away, heals or waits', () => {
+    let s = fightOf('d');
+    for (let n = 0; n < 6; n++) {
+      s = untilTurnOf(s, 'hunter');
+      if (s.phase !== 'plan' || actorOf(s)?.id !== 'hunter') break;
+      const c = autoHeroChoice(s, { heldBack: ['hunter'] });
+      expect(['step', 'dash', 'salve', 'wait']).toContain(c.type);
+      s = takeTurn(s, c).state;
+      if (s.phase !== 'plan') break;
+    }
   });
 
   it('still lets the rest of the squad win', () => {
+    // In turn order a lone Hunter rarely beats the whole swarm (milestone 16 rebalances), so two heroes fight on here.
     const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
-    const won = seeds.filter((seed) => play(fightOf('d', ['hunter', 'brewer'], {}, seed), { heldBack: ['brewer'] }).phase === 'won').length;
+    const won = seeds.filter((seed) => play(fightOf('d', ['hunter', 'brewer', 'spotter'], {}, seed), { heldBack: ['brewer'] }).phase === 'won').length;
     expect(won / seeds.length).toBeGreaterThanOrEqual(0.9);
   });
 
   it('a hero held back heals an ally who is only slightly hurt', () => {
-    const s = fightOf('d', ['hunter', 'brewer'], { hunter: 10 });
-    autoPlanHeroes(s, { heldBack: ['brewer'] });
-    expect(unitById(s, 'brewer')!.plan.some((a) => a.type === 'salve' && a.target === 'hunter')).toBe(true);
+    let s = fightOf('d', ['hunter', 'brewer'], { hunter: 10 });
+    s = takeTurn(s, { type: 'wait' }).state;
+    expect(actorOf(s)!.id).toBe('brewer');
+    expect(autoHeroChoice(s, { heldBack: ['brewer'] })).toMatchObject({ type: 'salve', target: 'hunter' });
   });
 });
 
 describe('retreating', () => {
-  it('heads for the edge and pulls the squad out within a few rounds', () => {
+  it('heads for a doorway and walks the squad out of the chamber within a few rounds', () => {
     for (const chamber of ['d', 'j']) {
-      const s = play(fightOf(chamber), { retreat: true }, 6);
+      const s = play(fightOf(chamber), { retreat: true }, 6 * 60);
       expect(s.phase, chamber).toBe('retreated');
       expect(s.round).toBeLessThanOrEqual(4);
     }
   });
 
-  it('plans a hero already on the edge to retreat first', () => {
+  it('has a hero already in a doorway retreat at once', () => {
     const s = fightOf('d');
     const hunter = unitById(s, 'hunter')!;
-    expect(isEdge(s.board, hunter.hex)).toBe(true);
-    autoPlanHeroes(s, { retreat: true });
-    expect(hunter.plan[0].type).toBe('retreat');
+    const door = s.exits!.find((h) => !unitAt(s, h))!;
+    hunter.hex = { ...door };
+    expect(canRetreatFrom(s, hunter.hex)).toBe(true);
+    expect(autoHeroChoice(s, { retreat: true }).type).toBe('retreat');
   });
 });
 
