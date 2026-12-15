@@ -1539,3 +1539,106 @@ span.item-chip.is-empty {
 .log-fights .camp-detail {
   display: block;
 }
+
+/* The turn-order battle system: who acts next, and the switch at the start of a fight. */
+.turn-order {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 13px var(--f-ui);
+}
+
+.turn-now {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.turn-order {
+  min-width: 0;
+}
+
+.turn-order ol {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+}
+
+.turn-chip {
+  display: flex;
+  flex-direction: column;
+  min-width: 64px;
+  padding: 3px 6px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 6px;
+  background: var(--c-bone);
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.turn-chip.turn-foe {
+  background: var(--c-dangerSoft);
+}
+
+.turn-chip.is-now {
+  box-shadow: 0 0 0 2px var(--c-focus);
+}
+
+.turn-chip.is-strike .turn-sub {
+  color: var(--c-danger);
+  font-weight: 700;
+}
+
+.turn-name {
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.turn-sub {
+  color: var(--c-inkSoft);
+  font-size: 11px;
+}
+
+.layout-desktop .turn-order {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.layout-desktop .turn-order ol {
+  flex-direction: column;
+}
+
+.mode-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  min-height: 36px;
+  padding: 0 12px;
+  font: 700 13px var(--f-ui);
+  border: 1.5px solid var(--c-ink);
+  border-radius: 999px;
+  background: var(--c-panel);
+  white-space: nowrap;
+}
+
+.mode-btn.is-on {
+  background: var(--c-amberSoft);
+}
+
+.camp-battle .camp-going button {
+  flex: 1;
+}
+
+/* The turn order scrolls sideways inside the bottom panel rather than widening the page. */
+.fight-bottom {
+  min-width: 0;
+}
+
+.layout-phone.fight {
+  grid-template-columns: minmax(0, 1fr);
+}

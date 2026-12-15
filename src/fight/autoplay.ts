@@ -39,7 +39,8 @@ function seenRoots(s: FightState, u: Unit): Unit[] {
 
 function markedByAnyone(s: FightState): string | undefined {
   for (const u of living(s, 'hero')) for (const a of u.plan) if (ACTIONS[a.type].effect === 'mark') return a.target;
-  return undefined;
+  // A mark already on a foe counts too (in turn order a mark outlives the turn that made it).
+  return living(s, 'foe').find((v) => v.marked)?.id;
 }
 
 function foeDistance(s: FightState, u: Unit, h: Hex): number {

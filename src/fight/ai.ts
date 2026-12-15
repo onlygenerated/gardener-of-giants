@@ -207,6 +207,14 @@ function planFoe(s: FightState, u: Unit): void {
   }
 }
 
+/** One foe plans a lane from where it stands, as if a round started now (the turn-order system takes its first action). */
+export function planOneFoe(s: FightState, u: Unit): void {
+  u.plan = [];
+  if (!u.alive) return;
+  if (u.pending) u.plan.push({ type: u.pending.strike });
+  planFoe(s, u);
+}
+
 /** Every living foe plans its round. Heroes' plans are left alone. */
 export function planFoes(s: FightState): void {
   for (const u of s.units) {

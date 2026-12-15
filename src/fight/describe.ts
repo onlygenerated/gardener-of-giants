@@ -1,4 +1,4 @@
-import { ACTIONS, FIGHT, UNIT_KINDS, type KindId } from './rules';
+import { ACTIONS, FIGHT, TURNS, UNIT_KINDS, type KindId } from './rules';
 import type { Frame } from './resolve';
 import type { FightState } from './state';
 
@@ -11,10 +11,10 @@ export function frameLines(frame: Frame, s: FightState): string[] {
   for (const m of frame.moves) if (m.clash) out.push(`${The(m.id)} runs into a foe and stops short.`);
   for (const w of frame.windups) {
     const strike = ACTIONS[w.type].strike;
-    out.push(`${The(w.by)} winds up a ${strike ? ACTIONS[strike].name : 'strike'} at the ${name(w.target)}. The marked hexes get hit as next round starts.`);
+    out.push(`${The(w.by)} winds up a ${strike ? ACTIONS[strike].name : 'strike'} at the ${name(w.target)}. The marked hexes get hit ${s.turns ? 'when its turn comes up again' : 'as next round starts'}.`);
   }
   for (const m of frame.marks) {
-    if (m.ok) out.push(`${The(m.by)} marks the ${name(m.target)}. Every hero hit on it does more this round.`);
+    if (m.ok) out.push(`${The(m.by)} marks the ${name(m.target)}. Every hero hit on it does more ${s.turns ? `for ${TURNS.markTicks} ticks` : 'this round'}.`);
     else out.push(`${The(m.by)}'s Mark finds nothing in reach.`);
   }
   for (const h of frame.heals) {
@@ -49,6 +49,7 @@ export function frameLines(frame: Frame, s: FightState): string[] {
 }
 
 export function outcomeLine(s: FightState): string {
+  if (s.turns && s.phase === 'won') return `Won at tick ${s.turns.time}. Every creature is down.`;
   if (s.phase === 'won') return `Won in ${s.round} round${s.round === 1 ? '' : 's'}. Every creature is down.`;
   if (s.phase === 'lost') return `Lost in round ${s.round}. Every hero is down for good.`;
   if (s.phase === 'retreated') return `Retreated in round ${s.round}. The squad pulls out and every hero still standing gets away.`;

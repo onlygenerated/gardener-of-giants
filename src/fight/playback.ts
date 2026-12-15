@@ -83,7 +83,8 @@ export function prevStepTick(frames: Frame[], tick: number): number {
 export function playbackAt(fight: FightState, frames: Frame[], tick: number, linger: number = 7): PlaybackView {
   const units: PlaybackView['units'] = {};
   const windups: PlaybackView['windups'] = {};
-  const marked = new Set<string>();
+  // In turn order a mark outlives the turn that made it, so it shows from the start.
+  const marked = new Set<string>(fight.units.filter((u) => u.alive && u.marked).map((u) => u.id));
   const sideOf = (id: string): Side => fight.units.find((u) => u.id === id)?.side ?? 'foe';
   for (const u of fight.units) {
     units[u.id] = { hex: u.hex, hp: u.hp, alive: u.alive, ...(u.burning ? { burning: true } : {}) };

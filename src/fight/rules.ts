@@ -354,6 +354,33 @@ export const AUTO = {
   restMs: 700,
 };
 
+/**
+ * The turn-order battle system (the tick clock from Sightline), an alternative to the simultaneous rounds. Every unit has its
+ * own clock; the lowest clock acts next and takes one action, whose usual cost goes on its clock. See src/fight/turns.ts.
+ */
+export const TURNS = {
+  /** What a Wait costs: for a unit with nothing useful to do. */
+  waitCost: 10,
+  /**
+   * A wind-up takes at least this many ticks on the clock. Its strike lands when that unit's clock comes up again, so the
+   * squad gets the ticks in between to step off the marked hexes. A quick hero gets a turn in that time; a hero who just
+   * did something heavy may not.
+   */
+  windupTicks: 30,
+  /** After a strike lands, the creature does not wind up again for this many ticks (rounds give a quiet round between lashes). */
+  windupRest: 60,
+  /** How long the Hunter's mark lasts on the clock, from the tick it lands. */
+  markTicks: 60,
+  /** How many turns ahead the turn order shows. */
+  orderShown: 6,
+  /** Pauses so a phone can follow the fight, in ms: before a creature acts, before an automatic hero acts, and after a turn's replay. */
+  foeDelayMs: 380,
+  heroDelayMs: 450,
+  restMs: 160,
+  /** Replay ticks a turn's effects stay on the board. */
+  linger: 12,
+};
+
 /** The open test arena: a hexagon this many hexes from the middle to the edge (radius 3 is 37 hexes). */
 export const ARENA = {
   radius: 3,

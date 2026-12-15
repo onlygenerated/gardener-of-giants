@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { BATTLE_MODES, loadBattleMode, saveBattleMode, type BattleMode } from '../settings';
 import {
   armorOptions,
   bombsAffordable,
@@ -87,6 +88,11 @@ export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave, 
   const [tab, setTab] = useState<Tab>('squad');
   const [pick, setPick] = useState<{ hero: KindId; what: 'weapon' | 'armor' } | null>(null);
   const [askNew, setAskNew] = useState(false);
+  const [battle, setBattle] = useState<BattleMode>(() => loadBattleMode());
+  const pickBattle = (mode: BattleMode) => {
+    saveBattleMode(mode);
+    setBattle(mode);
+  };
 
   const going = camp.going;
   const brewerGoing = going.includes('brewer');
@@ -285,6 +291,17 @@ export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave, 
           {note}
         </p>
       )}
+      <section className="camp-card camp-battle" aria-label="Battles">
+        <h3>Battles</h3>
+        <p className="camp-detail">{BATTLE_MODES.find((m) => m.id === battle)!.note} You can also switch at the start of any fight.</p>
+        <div className="camp-going">
+          {BATTLE_MODES.map((m) => (
+            <button key={m.id} type="button" className={battle === m.id ? 'is-on' : ''} aria-pressed={battle === m.id} onClick={() => pickBattle(m.id)}>
+              {m.name}
+            </button>
+          ))}
+        </div>
+      </section>
       {camp.roster.map(heroCard)}
       <section className="camp-card camp-newgame" aria-label="New game">
         <p className="camp-detail">The game saves by itself at camp and as you play. One save, kept in this browser.</p>

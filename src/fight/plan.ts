@@ -123,8 +123,10 @@ export function moveOptions(s: FightState, type: ActionId, from: Hex, blocked: H
 /** Hexes open to the next move of this type added to hero `u`'s plan. A move whose roots would not fit the time left is not offered. */
 export function legalMoves(s: FightState, u: Unit, type: ActionId): MoveOption[] {
   if (ACTIONS[type].effect !== 'move') return [];
-  const idle = s.units.filter((v) => v.alive && v !== u && v.side === u.side && !v.plan.length).map((v) => v.hex);
   const left = timeLeft(u);
+  // Turn order: one unit moves at a time, so everyone else simply stands in the way.
+  if (s.turns) return moveOptions(s, type, posAfter(u), s.units.filter((v) => v.alive && v !== u).map((v) => v.hex)).filter((m) => cost(type) + m.drag <= left);
+  const idle = s.units.filter((v) => v.alive && v !== u && v.side === u.side && !v.plan.length).map((v) => v.hex);
   return moveOptions(s, type, posAfter(u), planBlocks(s, u, usedTicks(u.plan)), idle).filter((m) => cost(type) + m.drag <= left);
 }
 

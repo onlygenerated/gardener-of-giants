@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { TERRAIN } from '../board/terrain';
 import { cellAt, withTerrain } from '../board/board';
 import { hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
-import { intentOf, revealedPlan } from '../fight/ai';
+import { intentOf, planFoes, revealedPlan } from '../fight/ai';
 import { outcomeLine } from '../fight/describe';
 import { autoPlanHeroes, healthWarning, STANCES, warningKey, type Stance, type Warning } from '../fight/autoplay';
 import { addAction, allLegalMoves, bombHexes, cutHexes, healTargets, planPath, posAfter, removeAction, schedule, stockLeft, timeLeft, undo, whyNot } from '../fight/plan';
 import { endTickOf, nextStepTick, playbackAt, prevStepTick } from '../fight/playback';
 import { pollenNext, resolveRound, type Frame } from '../fight/resolve';
-import { ACTIONS, AUTO, FIGHT, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
+import { ACTIONS, AUTO, FIGHT, TURNS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
+import { actorOf, autoHeroChoice, foeTurn, heroChoice, notStarted, startTurns, stopTurns, takeTurn, turnOrder, type TurnChoice, type TurnResult } from '../fight/turns';
+import { BATTLE_MODES, loadBattleMode, saveBattleMode, type BattleMode } from '../settings';
+import { TurnOrder, type TurnChip } from './TurnOrder';
 import { allHexes, isConcealed, lineOfSight, squadVision, visionOf } from '../fight/sight';
 import { cloneFight, living, terrainAt, unitAt, unitById, type FightState } from '../fight/state';
 import { DEFAULT_ARENA, newArena, type ArenaConfig } from '../fight/testFight';
@@ -30,8 +33,17 @@ interface Replay {
   frames: Frame[];
   next: FightState;
   tick: number;
+  /** Where the replay starts: -1 for a round, just before the turn's tick in turn order. */
+  start: number;
   endTick: number;
   playing: boolean;
+  /** In turn order: whose turn it was. */
+  by?: string;
+}
+
+/** A fight in the battle system the player picked: turn order switches it over before anyone acts. */
+function inMode(s: FightState, mode: BattleMode): FightState {
+  return mode === 'turns' && !s.turns ? startTurns(s) : s;
 }
 
 /** A why-not reason cut down to fit under a button label. The hint line has the full one. */
@@ -78,7 +90,7 @@ const DONE_LABEL: Record<FightState['phase'], string> = { plan: '', won: 'Walk o
 export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boolean; switcher?: ReactNode; session?: FightSession }) {
   const [config, setConfig] = useState<ArenaConfig>(DEFAULT_ARENA);
   const [seed, setSeed] = useState(session?.seed ?? 1);
-  const [fight, setFight] = useState<FightState>(() => session?.fight ?? newArena(DEFAULT_ARENA, 1));
+  const [fight, setFight] = useState<FightState>(() => inMode(session?.fight ?? newArena(DEFAULT_ARENA, 1), loadBattleMode()));
   const [activeId, setActiveId] = useState<string | null>(() => (session ? firstLivingHero(session.fight) : 'hunter'));
   const [targetId, setTargetId] = useState<string | null>(null);
   /** The Bomb or Salve waiting for a tap on a hex or a hero. */
@@ -112,7 +124,10 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
   const planning = fight.phase === 'plan' && !replay && !setupOpen;
   /** While an automatic fight plays itself, the player does not edit the plan. */
   const autoLocked = auto && !steppingIn;
-  const active = planning ? unitById(fight, activeId) : undefined;
+  // Turn order: only the unit whose clock is lowest acts, and a hero's turn waits for the player unless the fight runs itself.
+  const turnsMode = !!fight.turns;
+  const actor = turnsMode ? actorOf(fight) : undefined;
+  const active = planning ? unitById(fight, turnsMode ? (actor?.side === 'hero' && !autoLocked ? actor.id : null) : activeId) : undefined;
   const activeHero = active?.alive && active.side === 'hero' ? active : undefined;
 
   // ---- what to draw ----
@@ -132,7 +147,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
 
   const unitsBase: UnitView[] = fight.units.map((u) => {
     const r = view?.units[u.id];
-    return { id: u.id, kind: u.kind, side: u.side, name: u.name, maxHp: u.maxHp, hex: r ? r.hex : u.hex, hp: r ? r.hp : u.hp, alive: r ? r.alive : u.alive, marked: !!view?.marked.includes(u.id), burning: r ? !!r.burning : !!u.burning };
+    return { id: u.id, kind: u.kind, side: u.side, name: u.name, maxHp: u.maxHp, hex: r ? r.hex : u.hex, hp: r ? r.hp : u.hp, alive: r ? r.alive : u.alive, marked: view ? view.marked.includes(u.id) : u.marked, burning: r ? !!r.burning : !!u.burning };
   });
   // A creature hiding in vines is unseen unless a hero stands next to it or it has struck.
   const heroHexes = unitsBase.filter((u) => u.side === 'hero' && u.alive).map((u) => u.hex);
@@ -230,6 +245,10 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
   const selectHero = (id: string) => {
     const u = unitById(fight, id);
     if (!u?.alive || u.side !== 'hero') return;
+    if (turnsMode) {
+      if (u !== activeHero) setHint(`The ${u.name} waits for its turn. Watch the turn order.`);
+      return;
+    }
     setActiveId(id);
     setTool(null);
     setHint(`Planning the ${u.name}. ${timeLeft(u)} ticks left.`);
@@ -238,6 +257,10 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
   const addShot = (type: ActionId) => {
     if (!activeHero) return;
     setTool(null);
+    if (turnsMode) {
+      heroTurn({ type, target: targetId ?? undefined });
+      return;
+    }
     const ok = edit((s) => addAction(s, unitById(s, activeHero.id)!, { type, target: targetId ?? undefined }));
     if (ok) setHint(`${ACTIONS[type].name} planned.`);
     else setHint(whyNot(fight, activeHero, type, targetId) ?? 'That does not fit.');
@@ -280,6 +303,12 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     const there = unitAt(fight, h);
     if (tool && activeHero) {
       const def = ACTIONS[tool];
+      if (turnsMode) {
+        if (def.effect === 'lob' || def.effect === 'cut') heroTurn({ type: tool, at: h });
+        else if (there && there.side === 'hero') heroTurn({ type: tool, target: there.id });
+        else setHint('Tap one of the lit heroes, or tap the button again to put it away.');
+        return;
+      }
       if (def.effect === 'lob' || def.effect === 'cut') {
         const ok = edit((s) => addAction(s, unitById(s, activeHero.id)!, { type: tool, at: h }));
         if (ok) {
@@ -298,6 +327,10 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     const move = moves.find((m) => hexEquals(m.to, h));
     // An ally who has planned to leave can be followed into its hex; any other ally hex picks that hero.
     if (there && there.side === 'hero' && there !== activeHero && !(move && there.plan.length)) return selectHero(there.id);
+    if (move && activeHero && turnsMode) {
+      heroTurn({ type: move.type, by: move.by });
+      return;
+    }
     if (move && activeHero) {
       edit((s) => addAction(s, unitById(s, activeHero.id)!, { type: move.type, by: move.by }));
       setHint(`${ACTIONS[move.type].name} planned.`);
@@ -332,7 +365,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
 
   // ---- the replay ----
   const go = () => {
-    if (!planning) return;
+    if (!planning || turnsMode) return;
     const result = resolveRound(fight);
     session?.onProgress?.(result.state);
     const ended = result.state.phase !== 'plan';
@@ -340,7 +373,29 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     setHint('');
     setTool(null);
     setSteppingIn(false);
-    setReplay({ frames: result.frames, next: result.state, tick: -1, endTick: endTickOf(result.frames, ended), playing: true });
+    setReplay({ frames: result.frames, next: result.state, tick: -1, start: -1, endTick: endTickOf(result.frames, ended), playing: true });
+  };
+
+  // ---- turn order: one action at a time ----
+  /** Shows a turn that has been worked out: its replay plays at once, and the next turn follows when it is done. */
+  const runTurn = (r: TurnResult) => {
+    session?.onProgress?.(r.state);
+    setHint('');
+    setTool(null);
+    const last = r.frames[r.frames.length - 1];
+    setReplay({ frames: r.frames, next: r.state, tick: r.at - 1, start: r.at - 1, endTick: last.tick + TURNS.linger, playing: true, by: r.by });
+  };
+  /** The acting hero does what the player asked, if the rules allow it. */
+  const heroTurn = (wish: TurnChoice): boolean => {
+    if (!planning || !activeHero) return false;
+    const c = heroChoice(fight, wish);
+    if ('why' in c) {
+      setHint(c.why);
+      return false;
+    }
+    setSteppingIn(false);
+    runTurn(takeTurn(fight, c.choice));
+    return true;
   };
 
   const finishReplay = useCallback(
@@ -350,6 +405,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
       setTargetId((t) => (unitById(r.next, t)?.alive ? t : null));
       setActiveId((id) => (unitById(r.next, id)?.alive ? id : firstLivingHero(r.next)));
       if (r.next.phase !== 'plan') addLog([outcomeLine(r.next)]);
+      else if (r.next.turns) setHint('');
       else {
         const marked = living(r.next, 'foe').some((u) => u.pending);
         setHint(marked ? 'Hatched hexes get hit as the next round starts. Step off them first.' : 'Plan the next round.');
@@ -404,11 +460,11 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
       if (!cur) return cur;
       if (cur.playing) return { ...cur, playing: false };
       // Playing again from the very end starts the round over.
-      return { ...cur, tick: cur.tick >= cur.endTick ? -1 : cur.tick, playing: true };
+      return { ...cur, tick: cur.tick >= cur.endTick ? cur.start : cur.tick, playing: true };
     });
   const stepForward = () => setReplay((cur) => (cur ? { ...cur, playing: false, tick: nextStepTick(cur.frames, cur.tick, cur.endTick) } : cur));
   const stepBack = () => setReplay((cur) => (cur ? { ...cur, playing: false, tick: prevStepTick(cur.frames, cur.tick) } : cur));
-  const replayAgain = () => setReplay((cur) => (cur ? { ...cur, tick: -1, playing: true } : cur));
+  const replayAgain = () => setReplay((cur) => (cur ? { ...cur, tick: cur.start, playing: true } : cur));
   const continueOn = () => {
     const cur = replay;
     if (!cur) return;
@@ -421,7 +477,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
 
   // ---- starting fights ----
   const start = (cfg: ArenaConfig, nextSeed: number, autoOn: boolean = arenaAuto) => {
-    const s = newArena(cfg, nextSeed);
+    const s = inMode(newArena(cfg, nextSeed), loadBattleMode());
     setArenaAuto(autoOn);
     setAuto(autoOn);
     setStance('aggressive');
@@ -458,7 +514,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
   // ---- automatic fights: plan each round for the heroes, show it a moment, then play it ----
   const planKey = `${fight.round}|${stance}|${heldBack.join(',')}|${retreating}`;
   useEffect(() => {
-    if (!auto || !planning || warning) return;
+    if (turnsMode || !auto || !planning || warning) return;
     // Stepped in: the round is planned once for the player to edit, then left alone.
     if (steppingIn && plannedKey.startsWith(`${fight.round}|`)) return;
     if (plannedKey === planKey) return;
@@ -480,25 +536,66 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
           ? 'Retreating: heading for the edge of the board.'
           : `Round ${fight.round} planned, ${stance}${heldBack.length ? `, ${heldBack.length} held back` : ''}. Playing in a moment.`,
     );
-  }, [auto, planning, warning, steppingIn, plannedKey, planKey, fight, warned, stance, heldBack, retreating]);
+  }, [turnsMode, auto, planning, warning, steppingIn, plannedKey, planKey, fight, warned, stance, heldBack, retreating]);
 
   const goRef = useRef(go);
   goRef.current = go;
   const finishRef = useRef(continueOn);
   finishRef.current = continueOn;
   useEffect(() => {
-    if (!auto || !planning || steppingIn || warning || plannedKey !== planKey) return;
+    if (turnsMode || !auto || !planning || steppingIn || warning || plannedKey !== planKey) return;
     const id = window.setTimeout(() => goRef.current(), AUTO.planMs);
     return () => window.clearTimeout(id);
-  }, [auto, planning, steppingIn, warning, plannedKey, planKey]);
+  }, [turnsMode, auto, planning, steppingIn, warning, plannedKey, planKey]);
 
   // When a round has played out, rest a moment and carry on to the next.
   const replayDone = !!replay && !replay.playing && replay.tick >= replay.endTick;
   useEffect(() => {
-    if (!auto || !replayDone) return;
+    if (turnsMode || !auto || !replayDone) return;
     const id = window.setTimeout(() => finishRef.current(), AUTO.restMs);
     return () => window.clearTimeout(id);
-  }, [auto, replayDone]);
+  }, [turnsMode, auto, replayDone]);
+
+  // Turn order: a turn's replay moves straight on to the next turn when it is done.
+  useEffect(() => {
+    if (!turnsMode || !replayDone) return;
+    const id = window.setTimeout(() => finishRef.current(), TURNS.restMs);
+    return () => window.clearTimeout(id);
+  }, [turnsMode, replayDone]);
+
+  // Turn order: creatures act by themselves after a short pause. So does a hero in a fight that runs itself, after the
+  // health warning has had its say. A hero's turn otherwise waits for the player.
+  const runTurnRef = useRef(runTurn);
+  runTurnRef.current = runTurn;
+  const actorId = actor?.id ?? null;
+  useEffect(() => {
+    if (!turnsMode || !planning || !actorId) return;
+    const who = unitById(fight, actorId)!;
+    if (who.side === 'foe') {
+      const id = window.setTimeout(() => runTurnRef.current(foeTurn(fight)), TURNS.foeDelayMs);
+      return () => window.clearTimeout(id);
+    }
+    if (!autoLocked || warning) return;
+    const w = healthWarning(fight, warned);
+    if (w) {
+      setWarning(w);
+      return;
+    }
+    setHint(retreating ? 'Retreating: heading for the edge of the board.' : `The ${who.name}'s turn, ${stance}${heldBack.length ? `, ${heldBack.length} held back` : ''}.`);
+    const id = window.setTimeout(() => runTurnRef.current(takeTurn(fight, autoHeroChoice(fight, { stance, heldBack, retreat: retreating }))), TURNS.heroDelayMs);
+    return () => window.clearTimeout(id);
+  }, [turnsMode, planning, actorId, fight, autoLocked, warning, warned, stance, heldBack, retreating]);
+
+  /** Before anyone acts, the fight can switch between rounds and turn order. The choice is remembered for later fights. */
+  const switchMode = () => {
+    if (!notStarted(fight) || replay) return;
+    const mode: BattleMode = turnsMode ? 'rounds' : 'turns';
+    saveBattleMode(mode);
+    setFight(mode === 'turns' ? startTurns(fight) : stopTurns(fight, planFoes));
+    setTool(null);
+    setPlannedKey('');
+    setHint(BATTLE_MODES.find((m) => m.id === mode)!.note);
+  };
 
   // ---- keys: Enter ends the turn, Escape drops the tool, the target or the last action, number keys pick heroes ----
   const keys = { go, undoLast, selectHero, continueOn, togglePlay, stepForward, stepBack, replayAgain, tool, targetId, heroes: fight.units.filter((u) => u.side === 'hero').map((u) => u.id) };
@@ -567,12 +664,15 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     />
   );
 
-  const kitButtons = (activeHero ? activeHero.kit : []).filter((t) => ACTIONS[t].effect !== 'move').map((type) => {
+  // In turn order the buttons stay on the board between turns, for the hero whose turn comes next, so they do not jump about.
+  const order = turnsMode ? turnOrder(fight) : [];
+  const kitHero = turnsMode ? (activeHero ?? unitById(fight, order.find((o) => unitById(fight, o.id)?.side === 'hero')?.id)) : activeHero;
+  const kitButtons = (kitHero ? kitHero.kit : []).filter((t) => ACTIONS[t].effect !== 'move').map((type) => {
     const def = ACTIONS[type];
     const why = activeHero ? whyNot(fight, activeHero, type, def.effect === 'shot' || def.effect === 'mark' ? targetId : null) : 'Pick a hero';
     const armed = tool === type;
-    const left = activeHero ? stockLeft(activeHero, type) : Infinity;
-    const sub = !planning ? '' : armed ? 'tap target' : why ? shortReason(why) : Number.isFinite(left) ? `${left} left, ${def.cost}` : `${def.cost} ticks`;
+    const left = kitHero ? stockLeft(kitHero, type) : Infinity;
+    const sub = !planning || !activeHero ? (turnsMode ? `${def.cost} ticks` : '') : armed ? 'tap target' : why ? shortReason(why) : Number.isFinite(left) ? `${left} left, ${def.cost}` : `${def.cost} ticks`;
     const onClick = () => (def.effect === 'lob' || def.effect === 'heal' || def.effect === 'cut' ? armTool(type) : addShot(type));
     return (
       <button key={type} type="button" className={`act${armed ? ' is-armed' : ''}`} disabled={!planning || (!!why && !armed)} aria-pressed={armed} onClick={onClick} title={def.note}>
@@ -589,7 +689,8 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
   /** Stepping in holds the plan on the board for the player to edit; handing back lets the timer play it. */
   const stepIn = (on: boolean) => {
     setSteppingIn(on);
-    if (planning && plannedKey === planKey) setHint(on ? 'You stepped in. Edit the plan, use a flask, then press Go. Automatic play carries on after.' : 'Handed back. Playing in a moment.');
+    if (turnsMode) setHint(on ? 'You stepped in. The next hero turn waits for you, then the squad carries on by itself.' : 'Handed back.');
+    else if (planning && plannedKey === planKey) setHint(on ? 'You stepped in. Edit the plan, use a flask, then press Go. Automatic play carries on after.' : 'Handed back. Playing in a moment.');
   };
   const takeOver = () => {
     setAuto(false);
@@ -620,7 +721,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
         ))}
         <button type="button" className={`act${steppingIn ? ' is-armed' : ''}`} aria-pressed={steppingIn} title="Plan the next round by hand, flasks included, then carry on automatically." onClick={() => stepIn(!steppingIn)}>
           <span className="act-name">Step in</span>
-          <span className="act-sub">{steppingIn ? 'next round' : 'one round'}</span>
+          <span className="act-sub">{steppingIn ? (turnsMode ? 'next turn' : 'next round') : turnsMode ? 'one turn' : 'one round'}</span>
         </button>
         <button type="button" className="act" title="Plan every round yourself from now on." onClick={takeOver}>
           <span className="act-name">Manual</span>
@@ -644,7 +745,33 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     if (how === 'takeOver') takeOver();
   };
 
-  const controls = replay && auto ? (
+  const turnControls = (
+    <>
+      <div className="fight-actions">
+        {kitButtons}
+        <button type="button" className="act" disabled={!planning || !activeHero} title="Do nothing for a moment." onClick={() => heroTurn({ type: 'wait' })}>
+          <span className="act-name">Wait</span>
+          <span className="act-sub">{TURNS.waitCost} ticks</span>
+        </button>
+        {(session?.auto || arenaAuto) && (!auto || steppingIn) && (
+          <button type="button" className="act" title="Let the squad take its turns again." onClick={() => (auto ? stepIn(false) : setAuto(true))}>
+            <span className="act-name">Auto</span>
+            <span className="act-sub">hand back</span>
+          </button>
+        )}
+        {replay && (
+          <button type="button" className="act" onClick={continueOn}>
+            <span className="act-name">Skip</span>
+          </button>
+        )}
+      </div>
+      {autoBar}
+    </>
+  );
+
+  const controls = turnsMode && (fight.phase === 'plan' || (replay && replay.next.phase === 'plan')) ? (
+    turnControls
+  ) : replay && auto ? (
     <>
       <div className="fight-actions">
         <button type="button" className="act" onClick={togglePlay}>
@@ -716,13 +843,25 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     </div>
   );
 
-  const defaultHint = activeHero
-    ? `${activeHero.name}: tap a lit hex to move (solid Step, ringed Dash). Tap a foe to aim.`
-    : '';
+  const actorSeen = !!actor && (actor.side === 'hero' || seenFoe(actor.id));
+  const defaultHint = turnsMode
+    ? activeHero
+      ? `The ${activeHero.name}'s turn, tick ${fight.turns!.clocks[activeHero.id]}. One action: tap a lit hex to move, a foe to aim, or a button.`
+      : actor && planning
+        ? actorSeen
+          ? `The ${actor.name}'s turn.`
+          : 'Something moves where the squad cannot see.'
+        : ''
+    : activeHero
+      ? `${activeHero.name}: tap a lit hex to move (solid Step, ringed Dash). Tap a foe to aim.`
+      : '';
+  const turnBy = replay?.by ? unitById(fight, replay.by) : undefined;
   const replayHint = view
     ? view.captionTick === null
-      ? `Round ${fight.round}. Everyone starts together.`
-      : `Tick ${view.captionTick}: ${view.caption.join(' ')}`
+      ? turnsMode
+        ? ''
+        : `Round ${fight.round}. Everyone starts together.`
+      : `Tick ${view.captionTick}: ${view.caption.join(' ') || (turnBy && (turnBy.side === 'hero' || seenFoe(turnBy.id)) ? `The ${turnBy.name} acts.` : '')}`
     : '';
   const hintLine = (
     <p className="fight-hint" aria-live="polite">
@@ -730,7 +869,14 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     </p>
   );
 
-  const lanes = (
+  const chips: TurnChip[] = order.map((o, i) => {
+    const u = unitById(fight, o.id)!;
+    const seen = u.side === 'hero' || seenFoe(u.id);
+    return { key: `${i}${o.id}`, name: seen ? u.name : 'Unseen', side: u.side, at: o.at, strike: o.strike && seen, status: seen ? `${u.hp}/${u.maxHp}` : '' };
+  });
+  const lanes = turnsMode ? (
+    <TurnOrder chips={chips} now={replay?.by ? replay.start + 1 : (order[0]?.at ?? fight.turns!.time)} />
+  ) : (
     <Lanes
       rows={laneRows}
       activeId={activeHero?.id ?? null}
@@ -752,6 +898,11 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
       </header>
       <main className="stage">
         <HexBoard ref={boardRef} board={fight.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} overlay={overlay} noHover={!planning} />
+        {notStarted(fight) && !replay && !setupOpen && (
+          <button type="button" className={`mode-btn${turnsMode ? ' is-on' : ''}`} aria-pressed={turnsMode} title="Switch between simultaneous rounds and turn order. Only before anyone acts." onClick={switchMode}>
+            Turn order: {turnsMode ? 'on' : 'off'}
+          </button>
+        )}
         {!setupOpen && !session && (
           <button type="button" className="setup-btn" onClick={() => setSetupOpen(true)} aria-label="Change who fights">
             Setup
@@ -809,7 +960,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
       {isDesktop ? (
         <aside className="sidepanel">
           <section>
-            <h2>Lanes</h2>
+            <h2>{turnsMode ? 'Turn order' : 'Lanes'}</h2>
             {lanes}
           </section>
           <section>
@@ -829,10 +980,16 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
               </ol>
             )}
           </section>
+          {turnsMode ? (
+            <p className="keys muted">
+              Turn order: the unit with the lowest clock acts, one action at a time, and its cost goes on its clock. Click a lit hex to move, a foe to aim, or a button. Bomb, Salve and Cut wait for a click on the board. Enter skips a turn's replay. Right click for details.
+            </p>
+          ) : (
           <p className="keys muted">
             Click a lit hex to move, a foe to aim. Bomb, Salve and Cut wait for a click on the board. Retreat works from the dotted rim of the board. Enter plays the round, Escape drops the tool, the target or the last action, 1 to 3 pick heroes. In the replay: Space pauses,
             . and , step, R plays again, Enter goes on. Right click for details.
           </p>
+          )}
         </aside>
       ) : (
         <footer className="bottombar fight-bottom">

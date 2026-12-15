@@ -91,6 +91,29 @@ export interface FightState {
   fog?: boolean;
   /** The way pollen clouds drift each round (milestone 10), as a hex step. Missing means nothing drifts. */
   wind?: Hex;
+  /** Set when the fight uses the turn-order system (src/fight/turns.ts) instead of simultaneous rounds. */
+  turns?: TurnClock;
+}
+
+/**
+ * The turn-order system's clock. Each unit acts when its own clock is the lowest. `round` on the fight still counts every
+ * FIGHT.roundTicks of clock time, so spores, pollen, burning and the draw keep their pace.
+ */
+export interface TurnClock {
+  /** The tick each unit's next turn comes up. */
+  clocks: Record<string, number>;
+  /** Ticks spent and turns taken by each unit, to guess the order further ahead. */
+  spent: Record<string, number>;
+  acts: Record<string, number>;
+  /** The tick of the latest turn. */
+  time: number;
+  /** Foe id to the tick the Hunter's mark on it wears off. */
+  markedUntil: Record<string, number>;
+  /** Who struck or wound up, and who moved, since the last round boundary: that gives away a creature that hides. */
+  attacked: string[];
+  moved: string[];
+  /** The tick each creature's last wind-up struck, so it rests a while before the next. */
+  struckAt: Record<string, number>;
 }
 
 export function makeUnit(id: string, kind: KindId, at: Hex, name?: string): Unit {
@@ -138,6 +161,16 @@ export function cloneFight(s: FightState): FightState {
       pending: u.pending && { ...u.pending, hexes: u.pending.hexes.map((h) => ({ ...h })) },
     })),
     explored: [...s.explored],
+    turns: s.turns && {
+      ...s.turns,
+      clocks: { ...s.turns.clocks },
+      spent: { ...s.turns.spent },
+      acts: { ...s.turns.acts },
+      markedUntil: { ...s.turns.markedUntil },
+      struckAt: { ...s.turns.struckAt },
+      attacked: [...s.turns.attacked],
+      moved: [...s.turns.moved],
+    },
   };
 }
 
