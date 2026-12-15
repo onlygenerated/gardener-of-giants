@@ -64,7 +64,7 @@ describe('the Hunter', () => {
     addAction(s, get(s, 'hunter'), { type: 'mark', target: 'f' });
     get(s, 'f').plan = [{ type: 'gore', target: 'hunter' }];
     const r = resolveRound(s);
-    expect(get(r.state, 'hunter').hp).toBe(UNIT_KINDS.hunter.hp - 3);
+    expect(get(r.state, 'hunter').hp).toBe(UNIT_KINDS.hunter.hp - 2);
   });
 
   it('will not mark the same foe twice, and marks go on separate foes when asked', () => {
@@ -180,9 +180,9 @@ describe('the Brewer', () => {
     expect(addAction(s, get(s, 'brewer'), { type: 'salve', target: 'hunter' })).toBe(true);
     get(s, 'f').plan = [{ type: 'gore', target: 'hunter' }];
     const r = resolveRound(s);
-    // 2 + 4 = 6 before the gore does 3: the Hunter lives on 3. Without the salve it would be down.
+    // 2 + 4 = 6 before the gore does 2: the Hunter lives on 4. Without the salve it would be down.
     expect(get(r.state, 'hunter').alive).toBe(true);
-    expect(get(r.state, 'hunter').hp).toBe(3);
+    expect(get(r.state, 'hunter').hp).toBe(4);
     // Healing stops at full health.
     const t = field([
       ['brewer', 'brewer', { q: 0, r: 1 }],
@@ -232,7 +232,7 @@ describe('permadeath inside a fight', () => {
       ['brewer', 'brewer', { q: -2, r: 3 }],
       ['f', 'boar', { q: 0, r: -1 }],
     ]);
-    get(s, 'hunter').hp = 3;
+    get(s, 'hunter').hp = 2;
     get(s, 'f').plan = [{ type: 'gore', target: 'hunter' }];
     const r = resolveRound(s);
     expect(get(r.state, 'hunter').alive).toBe(false);
@@ -253,7 +253,7 @@ describe('permadeath inside a fight', () => {
       ['hunter', 'hunter', { q: 0, r: 0 }],
       ['f', 'boar', { q: 0, r: -1 }],
     ]);
-    get(s, 'hunter').hp = 3;
+    get(s, 'hunter').hp = 2;
     get(s, 'f').plan = [{ type: 'gore', target: 'hunter' }];
     expect(resolveRound(s).state.phase).toBe('lost');
   });
@@ -313,7 +313,7 @@ describe('the six creatures', () => {
     addAction(s, get(s, 'far'), { type: 'aimed', target: 'p' });
     const r = resolveRound(s);
     expect(get(r.state, 'p').alive).toBe(false);
-    expect(get(r.state, 'near').hp).toBe(UNIT_KINDS.brewer.hp - 3);
+    expect(get(r.state, 'near').hp).toBe(UNIT_KINDS.brewer.hp - 2);
     expect(get(r.state, 'far').hp).toBe(UNIT_KINDS.hunter.hp);
     expect(get(r.state, 'f').hp).toBe(UNIT_KINDS.boar.hp);
     expect(r.frames[0].strikes.some((st) => st.type === 'sporeBurst')).toBe(true);
@@ -325,7 +325,7 @@ describe('the six creatures', () => {
       ['far', 'hunter', { q: 0, r: 2 }],
       ['p', 'puffcap', { q: 0, r: 0 }],
     ]);
-    get(s, 'near').hp = 3;
+    get(s, 'near').hp = 2;
     addAction(s, get(s, 'far'), { type: 'aimed', target: 'p' });
     const r = resolveRound(s);
     expect(get(r.state, 'near').alive).toBe(false);

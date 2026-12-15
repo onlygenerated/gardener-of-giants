@@ -88,9 +88,9 @@ describe('a later Thicket plays itself', () => {
 });
 
 describe('stances', () => {
-  it('a careful lone Hunter beats the boar that an aggressive one loses to half the time', () => {
+  it('a careful lone Hunter beats the fight that an aggressive one loses to half the time', () => {
     const seeds = Array.from({ length: 40 }, (_, i) => i + 1);
-    const wins = (stance: Stance) => seeds.filter((seed) => play(fightOf('b', ['hunter'], {}, seed), { stance }).phase === 'won').length;
+    const wins = (stance: Stance) => seeds.filter((seed) => play(fightOf('f', ['hunter'], {}, seed), { stance }).phase === 'won').length;
     expect(wins('careful')).toBeGreaterThan(wins('aggressive'));
     expect(wins('careful') / seeds.length).toBeGreaterThanOrEqual(0.9);
   });

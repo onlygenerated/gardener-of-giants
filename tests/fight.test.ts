@@ -300,7 +300,7 @@ describe('wind-ups', () => {
     expect(r2.frames[0].tick).toBe(0);
     expect(r2.frames[0].strikes[0].hits.map((h) => h.id)).toEqual(['b']);
     expect(get(r2.state, 'a').hp).toBe(get(s, 'a').maxHp);
-    expect(get(r2.state, 'b').hp).toBe(get(s, 'b').maxHp - 5);
+    expect(get(r2.state, 'b').hp).toBe(get(s, 'b').maxHp - 3);
     expect(get(r2.state, 'f').pending).toBeNull();
   });
 

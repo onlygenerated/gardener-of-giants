@@ -118,12 +118,12 @@ describe('loadouts show up in the next fight', () => {
     expect(hunter.hp).toBe(14);
     expect(brewer.maxHp).toBe(10);
     expect(brewer.armor).toBe(1);
-    // A plain 3 damage gore does 2 to the armored Brewer.
+    // A plain 2 damage gore does 1 to the armored Brewer.
     const boar = unitById(s, 'boar')!;
     boar.hex = { q: brewer.hex.q, r: brewer.hex.r - 1 };
     addAction(s, boar, { type: 'gore', target: 'brewer' });
     const after = resolveRound(s).state;
-    expect(unitById(after, 'brewer')!.hp).toBe(brewer.hp - 2);
+    expect(unitById(after, 'brewer')!.hp).toBe(brewer.hp - 1);
   });
 
   it('the Brewer\'s kit sets how many bombs and salves the fight has', () => {

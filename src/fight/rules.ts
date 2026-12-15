@@ -130,24 +130,24 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   // The Ember spear (milestone 12): a fire-sap tip that sets fungus and moss creatures burning (see BURN).
   emberJab: { name: 'Ember jab', short: 'Jab', cost: 20, effect: 'shot', damage: 3, range: 2, note: 'A short, hot thrust. Sets fungus and moss creatures burning.' },
   emberThrow: { name: 'Ember throw', short: 'Throw', cost: 40, effect: 'shot', damage: 5, range: 4, note: 'The spear thrown whole. Sets fungus and moss creatures burning.' },
-  gore: { name: 'Gore', short: 'Gore', cost: 20, effect: 'shot', damage: 3, range: 1 },
+  gore: { name: 'Gore', short: 'Gore', cost: 20, effect: 'shot', damage: 2, range: 1 },
   pawGround: { name: 'Paw the ground', short: 'Paw', cost: 20, effect: 'windup', strike: 'trample', shape: 'line' },
-  trample: { name: 'Trample', short: 'Trample', cost: 15, effect: 'strike', damage: 5 },
-  insects: { name: 'Insect swarm', short: 'Insects', cost: 20, effect: 'shot', damage: 3, range: 3 },
-  lash: { name: 'Lash', short: 'Lash', cost: 30, effect: 'shot', damage: 3, range: 2 },
+  trample: { name: 'Trample', short: 'Trample', cost: 15, effect: 'strike', damage: 3 },
+  insects: { name: 'Insect swarm', short: 'Insects', cost: 20, effect: 'shot', damage: 2, range: 3 },
+  lash: { name: 'Lash', short: 'Lash', cost: 30, effect: 'shot', damage: 2, range: 2 },
   nip: { name: 'Nip', short: 'Nip', cost: 20, effect: 'shot', damage: 1, range: 1 },
   bite: { name: 'Bite', short: 'Bite', cost: 25, effect: 'shot', damage: 1, range: 1 },
   // The moss lynx: it crouches where the squad can read it, then pounces on the hexes round its target.
-  claw: { name: 'Claw', short: 'Claw', cost: 20, effect: 'shot', damage: 3, range: 1 },
+  claw: { name: 'Claw', short: 'Claw', cost: 20, effect: 'shot', damage: 2, range: 1 },
   crouch: { name: 'Crouch', short: 'Crouch', cost: 20, effect: 'windup', strike: 'pounce', shape: 'burst' },
-  pounce: { name: 'Pounce', short: 'Pounce', cost: 15, effect: 'strike', damage: 6 },
+  pounce: { name: 'Pounce', short: 'Pounce', cost: 15, effect: 'strike', damage: 4 },
   // The strangler orchid: a feed that closes its wounds, thorns for anyone close, and a vine lash with a tell a round ahead.
   feed: { name: 'Feed', short: 'Feed', cost: 25, effect: 'feed', heal: 3, note: 'Heals the orchid 3 for every feeding root still alive.' },
-  thorn: { name: 'Thorn', short: 'Thorn', cost: 25, effect: 'shot', damage: 3, range: 2 },
+  thorn: { name: 'Thorn', short: 'Thorn', cost: 25, effect: 'shot', damage: 2, range: 2 },
   drawBack: { name: 'Draw back', short: 'Draw', cost: 20, effect: 'windup', strike: 'vineLash', shape: 'burst' },
-  vineLash: { name: 'Vine lash', short: 'Lash', cost: 15, effect: 'strike', damage: 6 },
+  vineLash: { name: 'Vine lash', short: 'Lash', cost: 15, effect: 'strike', damage: 4 },
   // Not in any kit: what a puffcap does when it dies.
-  sporeBurst: { name: 'Spore burst', short: 'Burst', cost: 0, effect: 'strike', damage: 3 },
+  sporeBurst: { name: 'Spore burst', short: 'Burst', cost: 0, effect: 'strike', damage: 2 },
 };
 
 export function actionDef(id: ActionId): ActionDef {
