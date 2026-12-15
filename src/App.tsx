@@ -1,19 +1,26 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { isGameOver, leaveCamp, returnHome, type CampState } from './camp/camp';
+import { addXp, harvest, isGameOver, leaveCamp, progressOf, returnHome, wakeGarden, type CampState } from './camp/camp';
+import { XP, canLevelUp, xpForFoes } from './camp/levels';
 import { UNIT_KINDS, type KindId } from './fight/rules';
 import { withHeroes, withMember, type OverworldState } from './overworld/world';
 import { WORLD } from './overworld/map';
 import { enterCorpse, newCorpse, walkOut, type Inside } from './corpse/corpse';
-import { itemDef } from './corpse/mossback';
+import { MOSSBACK_MAP, itemDef } from './corpse/mossback';
 import { costText, type Cost, type ResourceId } from './camp/items';
 import { buryFallen, clearGame, fightSeed, freshSnapshot, loadGame, saveGame, browserStore, type PendingFight, type Snapshot } from './save/save';
-import { ENTRY_KINDS, addToBestiary, joinBrewer, markSeen, type StoryState } from './story/story';
+import { ENTRY_KINDS, addToBestiary, hasSeen, joinBrewer, linesFor, markSeen, type StoryState } from './story/story';
+import { LOG_KEY, addPlayMs, endRun, loadLog, logFight, markEnded, newLog, saveLog, startGame, startRun, type BalanceLog } from './log/log';
+import { reportFight, type FightInfo } from './log/report';
+import type { FightState } from './fight/state';
 import { layout } from './theme';
 import { BoardScreen } from './ui/BoardScreen';
 import { CampScreen } from './ui/CampScreen';
 import { CorpseScreen } from './ui/CorpseScreen';
 import { FightScreen } from './ui/FightScreen';
+import { EndScreen } from './ui/EndScreen';
 import { Journal } from './ui/Journal';
+import { LogScreen } from './ui/LogScreen';
+import { StoryCard } from './ui/StoryCard';
 import { OverworldScreen } from './ui/OverworldScreen';
 import { useMediaQuery } from './ui/useMediaQuery';
 
@@ -21,15 +28,17 @@ import { useMediaQuery } from './ui/useMediaQuery';
 // it with the loadouts chosen there, and every way back from the overworld lands there. Fight and Board are the
 // test screens from earlier milestones.
 
-type Screen = 'game' | 'fight' | 'board';
+type Screen = 'game' | 'fight' | 'board' | 'log';
 
 const SCREENS: { id: Screen; label: string }[] = [
   { id: 'game', label: 'Game' },
   { id: 'fight', label: 'Fight' },
   { id: 'board', label: 'Board' },
+  { id: 'log', label: 'Log' },
 ];
 
 const store = browserStore();
+const logStore = browserStore(LOG_KEY);
 
 export function App() {
   const isDesktop = useMediaQuery(`(min-width: ${layout.desktopMinWidth}px)`);
@@ -52,6 +61,29 @@ export function App() {
     const id = window.setTimeout(() => setToast(''), 3500);
     return () => window.clearTimeout(id);
   }, [toast]);
+
+  // The balance log (milestone 12): kept apart from the save, so a restart does not erase it. The play clock only
+  // counts while the page is showing, and only re-renders anything while the Log screen is open.
+  const liveLog = useRef<BalanceLog>(null as unknown as BalanceLog);
+  if (!liveLog.current) liveLog.current = loadLog(logStore, Date.now());
+  const [, bump] = useState(0);
+  const updateLog = useCallback((change: (l: BalanceLog) => BalanceLog) => {
+    liveLog.current = change(liveLog.current);
+    saveLog(logStore, liveLog.current);
+  }, []);
+  useEffect(() => {
+    let n = 0;
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      liveLog.current = addPlayMs(liveLog.current, 1000);
+      n += 1;
+      if (n % 10 === 0) saveLog(logStore, liveLog.current);
+      if (screenRef.current === 'log') bump((x) => x + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const screenRef = useRef<Screen>('game');
+  screenRef.current = screen;
 
   const commit = useCallback((patch: Partial<Snapshot>, save = true) => {
     const next = { ...live.current, ...patch };
@@ -90,6 +122,22 @@ export function App() {
     commit({ camp: joinBrewer(g.camp), world: withMember(g.world, 'brewer'), story: markSeen(g.story, 'hook') });
   }, [commit]);
 
+  /** A fight is over: it goes in the balance log, and a win hands experience to every hero still standing. */
+  const fightDone = useCallback(
+    (info: FightInfo, final: FightState) => {
+      const r = reportFight(info, final);
+      updateLog((l) => logFight(l, { ...r.entry, at: Date.now() }));
+      if (r.entry.result !== 'won') return;
+      const before = live.current.camp;
+      const after = addXp(before, r.standing, xpForFoes(r.foes));
+      if (after === before) return;
+      commit({ camp: after }, false);
+      const ready = r.standing.filter((h) => !canLevelUp(progressOf(before, h)) && canLevelUp(progressOf(after, h))).map((h) => UNIT_KINDS[h].name);
+      if (ready.length) setToast(`${ready.join(' and ')} ${ready.length === 1 ? 'has' : 'have'} earned a level. Choose a path at camp.`);
+    },
+    [commit, updateLog],
+  );
+
   /** A hero fell: gone from the squad and the roster at once, and saved, so a reload cannot undo it. */
   const onFallen = useCallback(
     (kinds: KindId[]) => {
@@ -103,9 +151,15 @@ export function App() {
     [],
   );
 
+  // The end screen fixes the game's play time in the log (milestone 12).
+  const reachedEnd = camp.hutBuilt && hasSeen(story, 'arrival');
+  useEffect(() => {
+    if (reachedEnd) updateLog(markEnded);
+  }, [reachedEnd, updateLog]);
+
   const switcher = (
     <nav className="switcher" aria-label="Screens">
-      {SCREENS.map((s) => (
+      {SCREENS.filter((s) => s.id !== 'log' || isDesktop || screen === 'log').map((s) => (
         <button key={s.id} type="button" className={screen === s.id ? 'is-on' : ''} aria-pressed={screen === s.id} onClick={() => setScreen(s.id)}>
           {s.label}
         </button>
@@ -128,10 +182,14 @@ export function App() {
   const home = useCallback(
     (back: OverworldState, line: string) => {
       const c = live.current.camp;
-      const next = returnHome(c, back.squad.map((m) => ({ kind: m.kind, stock: m.gear?.stock })));
+      const home = returnHome(c, back.squad.map((m) => ({ kind: m.kind, stock: m.gear?.stock })));
+      // The garden yields once each time the squad comes home (milestone 12).
+      const crop = back.squad.length ? harvest(home) : { camp: home, resin: 0 };
+      const next = crop.camp;
       const lost = [...fallen.current, ...c.roster.filter((h) => !next.roster.includes(h)).map((h) => UNIT_KINDS[h].name)];
       fallen.current = [];
-      setNote(lost.length ? `${line} ${lost.join(' and ')} did not come back and is gone for good.` : line);
+      const garden = crop.resin ? ` The garden yields ${crop.resin} amber resin.` : '';
+      setNote(lost.length ? `${line} ${lost.join(' and ')} did not come back and is gone for good.${garden}` : `${line}${garden}`);
       commit({ camp: next, world: back, out: false, fight: null, inside: false });
     },
     [commit],
@@ -142,8 +200,9 @@ export function App() {
   const enter = useCallback(() => {
     const g = live.current;
     const c = enterCorpse(g.world, g.corpse ?? newCorpse(fightSeed(g.fights) + 7));
+    updateLog((l) => startRun(l, Date.now()));
     commit({ inside: true, corpse: c, fight: null });
-  }, [commit]);
+  }, [commit, updateLog]);
   const setInside = useCallback((i: Inside) => commit({ world: i.world, corpse: i.corpse }, false), [commit]);
   const insideCheckpoint = useCallback((i: Inside, fight: PendingFight | null) => commit({ world: i.world, corpse: i.corpse, fight }), [commit]);
   /** The squad walks out onto the hill, and what it carried goes to the stockpile. Saved. */
@@ -155,14 +214,29 @@ export function App() {
       const arts = r.items.map((id) => itemDef(id).artifact).filter(Boolean);
       const got = [costText(total), ...arts].filter(Boolean).join(', ');
       setOutNote(got ? `The squad walked out of the Mossback. To the stockpile: ${got}.` : 'The squad walked out of the Mossback empty-handed.');
-      commit({ world: r.world, corpse: r.corpse, camp: r.camp, inside: false, fight: null });
+      // Finds carried out earn experience, and a cleared heart wakes the garden (milestone 12).
+      const heart = MOSSBACK_MAP.chambers.find((c) => c.type === 'heart');
+      let camp = addXp(r.camp, r.world.squad.map((m) => m.kind), r.items.length * XP.find);
+      if (heart && r.corpse.cleared.includes(heart.id) && !camp.garden.awake) {
+        camp = wakeGarden(camp);
+        setOutNote((n) => `${n} The heart is cleared and the Mossback is quiet: it will be a garden. It yields amber resin each time the squad gets home.`);
+      }
+      updateLog((l) => endRun(l, Date.now(), 'walkedOut', i.corpse.entered.length));
+      commit({ world: r.world, corpse: r.corpse, camp, inside: false, fight: null });
     },
-    [commit],
+    [commit, updateLog],
   );
-  const lostInside = useCallback((i: Inside) => home({ ...i.world, squad: [] }, 'The squad was lost inside the Mossback, with everything it carried.'), [home]);
+  const lostInside = useCallback(
+    (i: Inside) => {
+      updateLog((l) => endRun(l, Date.now(), 'lost', i.corpse.entered.length));
+      home({ ...i.world, squad: [] }, 'The squad was lost inside the Mossback, with everything it carried.');
+    },
+    [home, updateLog],
+  );
 
   const startOver = () => {
     clearGame(store);
+    updateLog((l) => startGame(l, Date.now()));
     fallen.current = [];
     setNote('');
     commit(freshSnapshot());
@@ -182,6 +256,19 @@ export function App() {
 
   if (screen === 'fight') return <FightScreen isDesktop={isDesktop} switcher={switcher} />;
   if (screen === 'board') return <BoardScreen isDesktop={isDesktop} switcher={switcher} />;
+  if (screen === 'log') {
+    return (
+      <LogScreen
+        isDesktop={isDesktop}
+        switcher={switcher}
+        log={liveLog.current}
+        onClear={() => {
+          updateLog(() => newLog(Date.now()));
+          bump((x) => x + 1);
+        }}
+      />
+    );
+  }
 
   if (!out && isGameOver(camp)) {
     return frame(
@@ -219,6 +306,7 @@ export function App() {
         onWalkOut={leaveCorpse}
         onLost={lostInside}
         onSeen={seeCreatures}
+        onFightEnd={fightDone}
       />,
     );
   }
@@ -242,7 +330,48 @@ export function App() {
         onStory={setStory}
         onJoinBrewer={brewerJoins}
         onSeen={seeCreatures}
+        onFightEnd={fightDone}
       />,
     );
-  return frame(<CampScreen isDesktop={isDesktop} switcher={switcher} camp={camp} setCamp={setCamp} note={note} onLeave={leave} onNewGame={startOver} />);
+
+  // The guest hut is built: the Spotter walks in and the squad talks, then the first chapter ends (milestone 12).
+  const arriving = camp.hutBuilt && !hasSeen(story, 'arrival');
+  const ending = camp.hutBuilt && hasSeen(story, 'arrival') && !hasSeen(story, 'ending');
+  if (ending) {
+    return frame(
+      <EndScreen
+        isDesktop={isDesktop}
+        switcher={switcher}
+        camp={camp}
+        story={story}
+        log={liveLog.current}
+        onKeepPlaying={() => commit({ story: markSeen(live.current.story, 'ending') })}
+        onNewGame={startOver}
+        onLog={() => setScreen('log')}
+      />,
+    );
+  }
+  return frame(
+    <CampScreen
+      isDesktop={isDesktop}
+      onLog={() => setScreen('log')}
+      switcher={switcher}
+      camp={camp}
+      setCamp={setCamp}
+      note={note}
+      onLeave={leave}
+      onNewGame={startOver}
+      overlay={
+        arriving ? (
+          <StoryCard title="A guest at camp" lines={linesFor('arrival', camp.roster)}>
+            <div className="setup-go">
+              <button type="button" className="act-go" onClick={() => commit({ story: markSeen(live.current.story, 'arrival') })}>
+                Welcome the Spotter
+              </button>
+            </div>
+          </StoryCard>
+        ) : null
+      }
+    />,
+  );
 }

@@ -43,7 +43,7 @@ export interface LinkFx {
 }
 
 export interface PlaybackView {
-  units: Record<string, { hex: Hex; hp: number; alive: boolean }>;
+  units: Record<string, { hex: Hex; hp: number; alive: boolean; burning?: boolean }>;
   /** Wind-up marks standing at this tick, by the creature that set them. */
   windups: Record<string, { hexes: Hex[]; damage: number }>;
   /** Foes carrying the Hunter's mark at this tick. */
@@ -86,7 +86,7 @@ export function playbackAt(fight: FightState, frames: Frame[], tick: number, lin
   const marked = new Set<string>();
   const sideOf = (id: string): Side => fight.units.find((u) => u.id === id)?.side ?? 'foe';
   for (const u of fight.units) {
-    units[u.id] = { hex: u.hex, hp: u.hp, alive: u.alive };
+    units[u.id] = { hex: u.hex, hp: u.hp, alive: u.alive, ...(u.burning ? { burning: true } : {}) };
     if (u.alive && u.pending) windups[u.id] = { hexes: u.pending.hexes, damage: u.pending.damage };
   }
   const shots: ShotFx[] = [];
@@ -126,6 +126,7 @@ export function playbackAt(fight: FightState, frames: Frame[], tick: number, lin
       for (const h of f.heals) if (h.ok) links.push({ key: `lh${f.tick}${h.by}`, tick: f.tick, from: f.after[h.by].hex, to: f.after[h.target].hex, kind: 'heal' });
       for (const h of f.heals) if (h.ok && h.amount > 0) floaters.push({ key: `fh${f.tick}${h.by}`, tick: f.tick, hex: f.after[h.target].hex, text: `+${h.amount}`, kind: 'heal' });
     }
+    for (const b of f.burns) if (recent) floaters.push({ key: `bn${f.tick}${b.id}`, tick: f.tick, hex: f.after[b.id].hex, text: `-${b.damage}`, kind: 'damage' });
     for (const sp of f.spores) if (recent) floaters.push({ key: `sp${f.tick}${sp.id}`, tick: f.tick, hex: f.after[sp.id].hex, text: `-${sp.damage}`, kind: 'damage' });
     for (const id of f.fell) delete windups[id];
     caption = frameLines(f, fight);

@@ -14,7 +14,7 @@ export function frameLines(frame: Frame, s: FightState): string[] {
     out.push(`${The(w.by)} winds up a ${strike ? ACTIONS[strike].name : 'strike'} at the ${name(w.target)}. The marked hexes get hit as next round starts.`);
   }
   for (const m of frame.marks) {
-    if (m.ok) out.push(`${The(m.by)} marks the ${name(m.target)}. Every hero hit on it does ${ACTIONS.mark.bonus} more this round.`);
+    if (m.ok) out.push(`${The(m.by)} marks the ${name(m.target)}. Every hero hit on it does more this round.`);
     else out.push(`${The(m.by)}'s Mark finds nothing in reach.`);
   }
   for (const h of frame.heals) {
@@ -40,6 +40,8 @@ export function frameLines(frame: Frame, s: FightState): string[] {
     if (st.hits.length) out.push(`${The(st.by)}'s ${act} hits ${st.hits.map((h) => `the ${name(h.id)} for ${h.damage}`).join(' and ')}.`);
     else out.push(`${The(st.by)}'s ${act} hits nothing.`);
   }
+  for (const id of frame.lit) out.push(`${The(id)} catches fire.`);
+  for (const b of frame.burns) out.push(`${The(b.id)} burns for ${b.damage}.`);
   for (const sp of frame.spores) out.push(`${The(sp.id)} breathes in the spores for ${sp.damage}.`);
   for (const id of frame.fell) out.push(`The ${name(id)} falls.`);
   for (const r of frame.retreats) out.push(r.ok ? `${The(r.by)} reaches the edge. Retreat! The squad pulls out.` : `${The(r.by)}'s Retreat fails.`);

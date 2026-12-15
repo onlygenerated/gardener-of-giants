@@ -47,6 +47,14 @@ export interface Unit {
   armor: number;
   /** The squad's leader strikes first (milestone 8): this much extra damage on its first hit of the fight, then gone. */
   firstStrike?: number;
+  /** Rounds of burning left (milestone 12). Burning units take damage as each round ends. */
+  burning?: number;
+  /** Its shots set moss and fungus creatures burning (the Ember spear). */
+  ignites?: boolean;
+  /** Level-up path bonuses (milestone 12): more damage on every shot, more on the Hunter's mark, more from a salve. */
+  shotBonus?: number;
+  markBonus?: number;
+  healBonus?: number;
 }
 
 /** What camp hands a hero for one fight (milestone 6). Anything left out is the kind's own value. */
@@ -57,6 +65,14 @@ export interface HeroGear {
   hpBonus?: number;
   /** The Brewer's flasks: replaces the kind's per-fight stock. */
   stock?: Partial<Record<ActionId, number>>;
+  /** The weapon sets moss and fungus creatures burning (milestone 12). */
+  ignites?: boolean;
+  /** From the hero's level-up path (milestone 12). Shots do this much more; the Hunter's mark and the Brewer's salve do more. */
+  shotBonus?: number;
+  markBonus?: number;
+  healBonus?: number;
+  /** Hexes the hero sees farther on the maps (the Lookout). Fights have no fog, so only the overworld and the Mossback use it. */
+  sightBonus?: number;
 }
 
 /** `retreated`: a hero left by the board edge and the squad pulled out. The fight is over and the survivors go home. */

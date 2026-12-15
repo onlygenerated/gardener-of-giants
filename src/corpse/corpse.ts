@@ -77,7 +77,7 @@ export function sightBonus(c: CorpseState): number {
 }
 
 export function corpseSight(world: OverworldState, c: CorpseState): number {
-  return UNIT_KINDS[world.leader].sight + sightBonus(c);
+  return UNIT_KINDS[world.leader].sight + sightBonus(c) + (world.squad.find((m) => m.kind === world.leader)?.gear?.sightBonus ?? 0);
 }
 
 /**

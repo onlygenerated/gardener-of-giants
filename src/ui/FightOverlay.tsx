@@ -22,6 +22,8 @@ export interface UnitView {
   alive: boolean;
   /** The Hunter's mark is on it: hero hits do more until the round ends. */
   marked?: boolean;
+  /** Alight from an Ember spear hit (milestone 12). */
+  burning?: boolean;
   /** A creature hiding in vines: not drawn, as if it were in the fog. */
   hidden?: boolean;
 }
@@ -379,6 +381,11 @@ export function FightOverlay(p: Props) {
                 <line x1={0} y1={r + 1} x2={0} y2={r + 10} />
                 <line x1={-(r + 10)} y1={0} x2={-(r + 1)} y2={0} />
                 <line x1={r + 1} y1={0} x2={r + 10} y2={0} />
+              </g>
+            )}
+            {u.burning && (
+              <g aria-label="Burning" fill={colors.amber} stroke={colors.ink} strokeWidth={1.2} strokeLinejoin="round">
+                <path d={`M ${fmt(r * 0.2)} ${fmt(-r - 14)} C ${fmt(r * 0.9)} ${fmt(-r - 6)} ${fmt(r * 0.8)} ${fmt(-r + 2)} ${fmt(r * 0.2)} ${fmt(-r + 3)} C ${fmt(-r * 0.4)} ${fmt(-r + 2)} ${fmt(-r * 0.3)} ${fmt(-r - 6)} ${fmt(r * 0.2)} ${fmt(-r - 14)} Z`} />
               </g>
             )}
             <g fill={u.side === 'hero' ? colors.heroToken : colors.foeToken} stroke={colors.ink} strokeWidth={1.8}>

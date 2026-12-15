@@ -1,3 +1,4 @@
+import type { FightInfo } from '../log/report';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cellAt } from '../board/board';
 import { TERRAIN } from '../board/terrain';
@@ -69,6 +70,8 @@ interface Props {
   fight: PendingFight | null;
   nextSeed(): number;
   onFallen(kinds: KindId[]): void;
+  /** A fight is over, before the map changes: the game logs it and hands out experience (milestone 12). */
+  onFightEnd(info: FightInfo, final: FightState): void;
   /** The squad walks out of the belly with what it carries. */
   onWalkOut(i: Inside): void;
   /** Everyone fell: the run is over. */
@@ -87,7 +90,7 @@ function whereName(to: KindId | 'pack'): string {
   return to === 'pack' ? 'the run pack' : `the ${UNIT_KINDS[to].name}`;
 }
 
-export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpoint, fight, nextSeed, onFallen, onWalkOut, onLost, onSeen }: Props) {
+export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpoint, fight, nextSeed, onFallen, onFightEnd, onWalkOut, onLost, onSeen }: Props) {
   const { world, corpse } = inside;
   const resumed = useMemo(() => {
     const ch = fight && chamberOfFight(fight.enc);
@@ -261,6 +264,7 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
   // ---- fights ----
   const finishFight = (final: FightState) => {
     if (!fightOn) return;
+    onFightEnd({ where: fightOn.chamber.name, inside: true, auto: fightIsAuto(fightOn.chamber) }, final);
     const r = applyChamberFight(inside, fightOn.chamber, final);
     setFightOn(null);
     if (r.outcome === 'lost') return onLost(r.inside);

@@ -25,6 +25,10 @@ export interface WeaponDef {
   /** The shots it gives, in place of the hero kind's own shots. */
   actions: ActionId[];
   note: string;
+  /** Not in the stockpile at the start: it has to be crafted (milestone 12). */
+  craft?: boolean;
+  /** Its shots set moss and fungus creatures burning. */
+  ignites?: boolean;
 }
 
 export const WEAPONS: WeaponDef[] = [
@@ -33,6 +37,7 @@ export const WEAPONS: WeaponDef[] = [
   { id: 'gnarledStaff', name: 'Gnarled staff', hero: 'brewer', actions: ['quick'], note: 'The Brewer\'s walking staff, with a Quick shot of thrown stones.' },
   { id: 'blowgun', name: 'Blowgun', hero: 'brewer', actions: ['dart'], note: 'A dart takes almost no time and reaches far, but barely hurts.' },
   { id: 'slingJavelins', name: 'Sling and javelins', hero: 'spotter', actions: ['sling', 'javelin'], note: 'A sling for quick work and javelins for the big throws.' },
+  { id: 'emberSpear', name: 'Ember spear', hero: 'hunter', actions: ['emberJab', 'emberThrow'], craft: true, ignites: true, note: 'A fire-sap tip. Its hits set moss and fungus creatures burning: 2 a round for 3 rounds. Shorter reach than the bow.' },
   { id: 'heavyJavelins', name: 'Heavy javelins', hero: 'spotter', actions: ['heavyJavelin'], note: 'One slow, hard throw that reaches as far as a javelin and hits harder. No sling.' },
 ];
 
@@ -54,14 +59,11 @@ export const ARMORS: ArmorDef[] = [
 /** Plain clothes: no armor, no bonus. Always on hand, so it is not an item in the stockpile. */
 export const FIELD_CLOTHES: ArmorDef = { id: 'fieldClothes', name: 'Field clothes', armor: 0, hpBonus: 0, note: 'Plain clothes. Nothing taken off, nothing added.' };
 
-/** The one level-up path each hero will have (milestone 12). Camp only shows it. */
-export const PATHS: Partial<Record<KindId, string>> = { hunter: 'Tracker', brewer: 'Salvemaker', spotter: 'Lookout' };
-
 export const CAMP = {
   /** What the stockpile holds when the game starts. */
   startResources: { resin: 4, sporeSacs: 3, sinew: 2, bone: 2, moss: 3 } as Record<ResourceId, number>,
   /** Pieces of gear in the stockpile at the start. */
-  startGear: [...WEAPONS.map((w) => w.id), ...ARMORS.map((a) => a.id)],
+  startGear: [...WEAPONS.filter((w) => !w.craft).map((w) => w.id), ...ARMORS.map((a) => a.id)],
   /** Most flasks (bombs and salves together) the Brewer can carry out. */
   flaskCap: 4,
   /** What a bomb and a salve are made from. They are spent when the squad leaves and unused ones come back. */
@@ -71,12 +73,24 @@ export const CAMP = {
   itemSlots: 3,
   hut: {
     name: 'Guest hut',
-    note: 'A place to sleep for a traveler who has heard of your camp. Building it brings the Spotter in.',
-    cost: { resin: 8 } as Cost,
+    note: 'A place to sleep for a traveler who has heard of your camp. Building it brings the Spotter in. Paid for with the garden\'s resin.',
+    cost: { resin: 12 } as Cost,
+  },
+  /**
+   * The Mossback garden (milestone 12). It wakes when the heart is cleared and yields amber resin each time the squad
+   * comes home. Level 1 yields more. `yield` is indexed by garden level.
+   */
+  garden: {
+    name: 'Mossback garden',
+    note: 'The cleared Mossback, quiet now. Sap seeps from the heart and the moss grows back thick.',
+    yield: [2, 4],
+    maxLevel: 1,
+    /** The price of the first upgrade, paid from the harvest of the run. */
+    upgradeCost: { moss: 2, bone: 2, sinew: 1 } as Cost,
   },
   emberSpear: {
     name: 'Ember spear',
-    note: 'A Hunter\'s spear tipped with a fire-sap bulb. Sets fungus and moss creatures burning. Crafting opens after the Mossback.',
+    note: 'A Hunter\'s spear tipped with a fire-sap bulb. Sets fungus and moss creatures burning.',
     recipe: { sinew: 3, bone: 2, moss: 2, resin: 2 } as Cost,
   },
 };

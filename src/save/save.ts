@@ -1,6 +1,7 @@
 import { HERO_KINDS, type KindId } from '../fight/rules';
 import { CAMP, type ResourceId } from '../camp/items';
 import { bury, newCamp, type CampState } from '../camp/camp';
+import { PATHS, XP, type Progress } from '../camp/levels';
 import { WORLD } from '../overworld/map';
 import { newOverworld, withoutFallen, type OverworldState } from '../overworld/world';
 import { chamberOfFight, dropFallen, type CorpseState } from '../corpse/corpse';
@@ -181,9 +182,34 @@ export function decode(text: string | null): Snapshot | null {
   const f = r.fight as PendingFight | null | undefined;
   const fight = f && typeof f.enc === 'string' && isNum(f.seed) ? { enc: f.enc, seed: f.seed } : null;
   const defaults = newCamp();
-  const camp: CampState = { ...defaults, ...(c as CampState), loadouts: { ...defaults.loadouts, ...(c.loadouts ?? {}) } };
+  const camp: CampState = {
+    ...defaults,
+    ...(c as CampState),
+    loadouts: { ...defaults.loadouts, ...(c.loadouts ?? {}) },
+    heroes: readHeroes(c.heroes),
+    garden: readGarden(c.garden),
+    hutBuilt: c.hutBuilt === true,
+  };
   const corpse = readCorpse(r.corpse);
   return settle({ version: SAVE_VERSION, camp, world: w as OverworldState, out: r.out, fight, fights: isNum(r.fights) ? r.fights : 0, inside: r.inside === true && !!corpse, corpse, story: readStory(r.story) });
+}
+
+/** Experience and paths (milestone 12). A save from before it has none: everyone is at level 1. A damaged entry is dropped. */
+function readHeroes(x: unknown): CampState['heroes'] {
+  const out: CampState['heroes'] = {};
+  if (!x || typeof x !== 'object') return out;
+  for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+    const p = v as Partial<Progress> | null;
+    if (!isKind(k) || !p || !isNum(p.xp) || !isNum(p.level)) continue;
+    out[k] = { xp: Math.max(0, p.xp), level: Math.max(1, Math.min(XP.maxLevel, Math.floor(p.level))), path: typeof p.path === 'string' && PATHS[p.path]?.hero === k ? p.path : null };
+  }
+  return out;
+}
+
+/** The garden (milestone 12). Asleep and at level 0 when the save has none. */
+function readGarden(x: unknown): CampState['garden'] {
+  const g = x && typeof x === 'object' ? (x as Partial<CampState['garden']>) : {};
+  return { awake: g.awake === true, level: isNum(g.level) ? Math.max(0, Math.min(CAMP.garden.maxLevel, Math.floor(g.level))) : 0 };
 }
 
 /** The story part of a save. A save from before milestone 11 has none, and a damaged one keeps only what it can read. */

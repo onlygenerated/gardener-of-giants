@@ -133,6 +133,10 @@ export function newArena(config: ArenaConfig, seed: number = 1): FightState {
         if (gear.armor !== undefined) u.armor = gear.armor;
         if (gear.hpBonus) u.hp = u.maxHp = Math.max(1, u.maxHp + gear.hpBonus);
         if (gear.stock) u.stock = { ...gear.stock };
+        if (gear.ignites) u.ignites = true;
+        if (gear.shotBonus) u.shotBonus = gear.shotBonus;
+        if (gear.markBonus) u.markBonus = gear.markBonus;
+        if (gear.healBonus) u.healBonus = gear.healBonus;
       }
       if (config.leader === u.kind && heroCount > 0) u.firstStrike = FIGHT.leaderFirstStrike;
       const hp = config.heroHp?.[u.kind];

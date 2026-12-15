@@ -41,6 +41,9 @@ export type ActionId =
   | 'steady'
   | 'dart'
   | 'heavyJavelin'
+  // The Ember spear (milestone 12).
+  | 'emberJab'
+  | 'emberThrow'
   | 'gore'
   | 'pawGround'
   | 'trample'
@@ -124,6 +127,9 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   steady: { name: 'Steady shot', short: 'Steady', cost: 35, effect: 'shot', damage: 4, range: 4 },
   dart: { name: 'Blowgun dart', short: 'Dart', cost: 10, effect: 'shot', damage: 1, range: 5 },
   heavyJavelin: { name: 'Heavy javelin', short: 'Heavy', cost: 50, effect: 'shot', damage: 5, range: 7 },
+  // The Ember spear (milestone 12): a fire-sap tip that sets fungus and moss creatures burning (see BURN).
+  emberJab: { name: 'Ember jab', short: 'Jab', cost: 20, effect: 'shot', damage: 3, range: 2, note: 'A short, hot thrust. Sets fungus and moss creatures burning.' },
+  emberThrow: { name: 'Ember throw', short: 'Throw', cost: 40, effect: 'shot', damage: 5, range: 4, note: 'The spear thrown whole. Sets fungus and moss creatures burning.' },
   gore: { name: 'Gore', short: 'Gore', cost: 20, effect: 'shot', damage: 3, range: 1 },
   pawGround: { name: 'Paw the ground', short: 'Paw', cost: 20, effect: 'windup', strike: 'trample', shape: 'line' },
   trample: { name: 'Trample', short: 'Trample', cost: 15, effect: 'strike', damage: 5 },
@@ -174,6 +180,8 @@ export interface UnitKind {
   movesGiveAway?: boolean;
   /** A part of a bigger creature (a feeding root): it falls the moment the creature named here does. */
   partOf?: KindId;
+  /** Moss or fungus: a hit from an Ember spear sets it burning (milestone 12). */
+  flammable?: boolean;
 }
 
 export type KindId = 'hunter' | 'brewer' | 'spotter' | 'boar' | 'mossBoar' | 'deer' | 'vineSnake' | 'puffcap' | 'glowBeetle' | 'mossLynx' | 'orchid' | 'feedRoot';
@@ -211,6 +219,7 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
   boar: {
     name: 'Moss-backed boar',
     side: 'foe',
+    flammable: true,
     hp: 10,
     sight: 4,
     actions: ['step', 'dash', 'gore'],
@@ -227,6 +236,7 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
   mossBoar: {
     name: 'Moss boar',
     side: 'foe',
+    flammable: true,
     hp: 14,
     sight: 4,
     actions: ['step', 'dash', 'gore', 'pawGround', 'trample'],
@@ -245,6 +255,7 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
   puffcap: {
     name: 'Puffcap',
     side: 'foe',
+    flammable: true,
     hp: 5,
     sight: 3,
     actions: ['step', 'nip'],
@@ -264,6 +275,7 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
   mossLynx: {
     name: 'Moss lynx',
     side: 'foe',
+    flammable: true,
     hp: 16,
     sight: 5,
     actions: ['step', 'dash', 'claw', 'crouch', 'pounce'],
@@ -303,6 +315,14 @@ export const LIVING = {
   /** Pollen clouds (milestone 10): they hurt like spores, and drift this many hexes along the wind each round. */
   pollenDamage: 2,
   pollenDrift: 1,
+};
+
+/** Burning (milestone 12): an Ember spear hit sets a moss or fungus creature alight. Hits while it burns start the count again. */
+export const BURN = {
+  /** Rounds a creature burns, counting the round it was lit. */
+  rounds: 3,
+  /** Taken as each of those rounds ends. */
+  damage: 2,
 };
 
 export const FIGHT = {

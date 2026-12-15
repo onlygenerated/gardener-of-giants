@@ -15,7 +15,7 @@ export interface Line {
   text: string;
 }
 
-export type MomentId = 'hook' | 'hillWait' | 'warm' | 'moss' | 'ribs' | 'heartbeat' | 'seed' | 'hump';
+export type MomentId = 'hook' | 'hillWait' | 'warm' | 'moss' | 'ribs' | 'heartbeat' | 'seed' | 'hump' | 'arrival';
 
 export interface Moment {
   title: string;
@@ -95,6 +95,17 @@ export const MOMENTS: Record<MomentId, Moment> = {
       { who: 'spotter', text: 'I can see the patch from here. It is creeping toward camp, slowly, the way a stain spreads.' },
     ],
   },
+  // At camp, when the guest hut is built and the Spotter walks in (milestone 12). The Spotter is the one arriving, so
+  // the Spotter's lines always show and the others answer if they are alive.
+  arrival: {
+    title: 'A guest at camp',
+    lines: [
+      { who: 'spotter', text: 'Your hut is the only roof for a day\'s walk. I saw the green hill from the road, and the pale patch creeping out of it. Whoever tends this camp is the one fighting it. I would like to help.' },
+      { who: 'hunter', text: 'A Spotter. Good. We have been shooting at what we can see, and you can see a lot farther than that.' },
+      { who: 'brewer', text: 'The patch is slow, but it does not stop. A third pair of eyes, and a steady hand with a sling, is more than we hoped for.' },
+      { who: 'spotter', text: 'Then show me the garden, and the hill. I have watched that ground sicken for a season, and I want to see what is under it.' },
+    ],
+  },
 };
 
 /** The lines of a moment that the squad can say: only heroes who are there speak. */
@@ -114,11 +125,14 @@ export function newStory(): StoryState {
   return { seen: [], bestiary: [] };
 }
 
-export function hasSeen(s: StoryState, id: MomentId): boolean {
+/** Things the story remembers: every moment, and the end screen having been shown. */
+export type StoryMark = MomentId | 'ending';
+
+export function hasSeen(s: StoryState, id: StoryMark): boolean {
   return s.seen.includes(id);
 }
 
-export function markSeen(s: StoryState, id: MomentId): StoryState {
+export function markSeen(s: StoryState, id: StoryMark): StoryState {
   return hasSeen(s, id) ? s : { ...s, seen: [...s.seen, id] };
 }
 

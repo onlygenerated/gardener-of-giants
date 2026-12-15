@@ -1,3 +1,4 @@
+import type { FightInfo } from '../log/report';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cellAt } from '../board/board';
 import { TERRAIN } from '../board/terrain';
@@ -70,6 +71,8 @@ interface Props {
   onCheckpoint(world: OverworldState, fight: PendingFight | null): void;
   /** Heroes fell in a fight. They are gone from the squad and the roster at once and the game is saved. */
   onFallen(kinds: KindId[]): void;
+  /** A fight is over, before the map changes: the game logs it and hands out experience (milestone 12). */
+  onFightEnd(info: FightInfo, final: FightState): void;
   /** The squad goes into the Mossback. */
   onEnter(): void;
   /** The squad has been inside the Mossback before, so it can go back in without the Brewer. */
@@ -87,7 +90,7 @@ interface Props {
   onSeen(kinds: KindId[]): void;
 }
 
-export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, fight, nextSeed, onCheckpoint, onFallen, onEnter, beenInside, note, story, roster, onStory, onJoinBrewer, onSeen }: Props) {
+export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, fight, nextSeed, onCheckpoint, onFallen, onFightEnd, onEnter, beenInside, note, story, roster, onStory, onJoinBrewer, onSeen }: Props) {
   // A save that was closed mid-fight starts that fight again from its beginning.
   const resumed = useMemo(() => {
     const enc = fight && WORLD.encounters.find((e) => e.id === fight.enc);
@@ -237,6 +240,7 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
   // ---- fights ----
   const finishFight = (final: FightState) => {
     if (!fightOn) return;
+    onFightEnd({ where: `${UNIT_KINDS[fightOn.enc.foes[0]].name} (overworld)`, inside: false, auto: false }, final);
     const { state, outcome } = applyFight(world, fightOn.enc, final);
     setFightOn(null);
     if (outcome === 'lost') {

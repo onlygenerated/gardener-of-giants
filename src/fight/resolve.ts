@@ -2,7 +2,7 @@ import { cellAt, isEdge, withTerrain } from '../board/board';
 import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { planFoes } from './ai';
 import { schedule } from './plan';
-import { ACTIONS, FIGHT, LIVING, UNIT_KINDS } from './rules';
+import { ACTIONS, BURN, FIGHT, LIVING, UNIT_KINDS } from './rules';
 import { angleBetween, castShot, updateExplored } from './sight';
 import { cloneFight, living, nearest, terrainAt, unitById, walkable, type Action, type FightState, type Unit } from './state';
 
@@ -84,6 +84,11 @@ export interface SporeEvent {
   damage: number;
 }
 
+export interface BurnEvent {
+  id: string;
+  damage: number;
+}
+
 export interface Frame {
   tick: number;
   moves: MoveEvent[];
@@ -96,10 +101,14 @@ export interface Frame {
   retreats: RetreatEvent[];
   /** Units that stood in a spore patch as the round ended. Only on the frame at the end of the round. */
   spores: SporeEvent[];
+  /** Burning units as the round ended (milestone 12). Only on the frame at the end of the round. */
+  burns: BurnEvent[];
+  /** Units set alight by an Ember spear hit on this tick. */
+  lit: string[];
   /** Units that fell on this tick. */
   fell: string[];
   /** Where everyone stands and how they are after this tick. */
-  after: Record<string, { hex: Hex; hp: number; alive: boolean }>;
+  after: Record<string, { hex: Hex; hp: number; alive: boolean; burning?: boolean }>;
 }
 
 export interface RoundResult {
@@ -110,7 +119,7 @@ export interface RoundResult {
 
 function snapshot(s: FightState): Frame['after'] {
   const out: Frame['after'] = {};
-  for (const u of s.units) out[u.id] = { hex: { ...u.hex }, hp: u.hp, alive: u.alive };
+  for (const u of s.units) out[u.id] = { hex: { ...u.hex }, hp: u.hp, alive: u.alive, ...(u.burning ? { burning: true } : {}) };
   return out;
 }
 
@@ -235,14 +244,19 @@ export function hitDamage(s: FightState, source: Unit, unit: Unit, base: number,
   if (unit.armor) damage = Math.max(1, damage - unit.armor);
   const swarm = UNIT_KINDS[source.kind].swarm ?? 0;
   if (swarm && s.units.some((v) => v.alive && v !== source && v.kind === source.kind && hexDistance(v.hex, unit.hex) === 1)) damage += swarm;
-  if (unit.marked && source.side === 'hero') damage += ACTIONS.mark.bonus ?? 0;
+  if (unit.marked && source.side === 'hero') damage += (ACTIONS.mark.bonus ?? 0) + markExtra(s);
   if (source.firstStrike) damage += source.firstStrike;
   return { damage, cover };
 }
 
-/** Damage a shot does to `unit`. */
+/** What a living Tracker adds to the mark (milestone 12). */
+export function markExtra(s: FightState): number {
+  return Math.max(0, ...s.units.filter((u) => u.alive && u.side === 'hero').map((u) => u.markBonus ?? 0));
+}
+
+/** Damage a shot does to `unit`. A hero's level-up path can add to every shot (milestone 12). */
 export function shotDamage(s: FightState, shooter: Unit, unit: Unit, base: number): { damage: number; cover: boolean } {
-  return hitDamage(s, shooter, unit, base, true);
+  return hitDamage(s, shooter, unit, base + (shooter.side === 'hero' ? (shooter.shotBonus ?? 0) : 0), true);
 }
 
 /** Plays the round from the plans in `s`. Pure: `s` is not changed. */
@@ -265,7 +279,7 @@ export function resolveRound(s: FightState): RoundResult {
       if (e) starting.set(u.id, e.action);
     }
     if (!starting.size) continue;
-    const frame: Frame = { tick, moves: [], shots: [], strikes: [], windups: [], marks: [], heals: [], cuts: [], retreats: [], spores: [], fell: [], after: {} };
+    const frame: Frame = { tick, moves: [], shots: [], strikes: [], windups: [], marks: [], heals: [], cuts: [], retreats: [], spores: [], burns: [], lit: [], fell: [], after: {} };
 
     // 0. Limited actions (the Brewer's bombs and salves) are used up as they start.
     for (const [id, a] of starting) {
@@ -324,7 +338,7 @@ export function resolveRound(s: FightState): RoundResult {
     for (const [id, who] of healLock) {
       if (!who) continue;
       const def = ACTIONS[starting.get(id)!.type];
-      const amount = Math.min(def.heal ?? 0, who.maxHp - who.hp);
+      const amount = Math.min((def.heal ?? 0) + (unitById(next, id)?.healBonus ?? 0), who.maxHp - who.hp);
       who.hp += amount;
       frame.heals.push({ by: id, target: who.id, amount, ok: true });
     }
@@ -336,7 +350,7 @@ export function resolveRound(s: FightState): RoundResult {
       u.hp += amount;
       frame.heals.push({ by: id, target: id, amount, ok: roots > 0 });
     }
-    const dealt: { unit: Unit; damage: number }[] = [];
+    const dealt: { unit: Unit; damage: number; ignite?: boolean }[] = [];
     for (const [id, a] of starting) {
       const u = unitById(next, id)!;
       const def = ACTIONS[a.type];
@@ -350,7 +364,7 @@ export function resolveRound(s: FightState): RoundResult {
           ev.hit = hit.unit.id;
           ev.damage = d.damage;
           ev.cover = d.cover;
-          dealt.push({ unit: hit.unit, damage: d.damage });
+          dealt.push({ unit: hit.unit, damage: d.damage, ignite: u.ignites });
           u.firstStrike = 0;
         }
         frame.shots.push(ev);
@@ -382,6 +396,13 @@ export function resolveRound(s: FightState): RoundResult {
 
     // 4. Damage all at once. What dies may burst: a puffcap hurts every hero on its hex or next to it.
     for (const d of dealt) d.unit.hp = Math.max(0, d.unit.hp - d.damage);
+    // An Ember spear hit sets a moss or fungus creature alight (it burns as each round ends).
+    for (const d of dealt) {
+      if (d.ignite && d.unit.hp > 0 && UNIT_KINDS[d.unit.kind].flammable) {
+        d.unit.burning = BURN.rounds;
+        if (!frame.lit.includes(d.unit.id)) frame.lit.push(d.unit.id);
+      }
+    }
     const fallen: Unit[] = [];
     for (const u of next.units) {
       if (u.alive && u.hp <= 0) {
@@ -443,7 +464,7 @@ export function resolveRound(s: FightState): RoundResult {
 
   // The round is over. Anyone still standing in a spore patch breathes it in, friend and foe alike.
   if (!retreated && living(next, 'hero').length && living(next, 'foe').length) {
-    const end: Frame = { tick: FIGHT.roundTicks, moves: [], shots: [], strikes: [], windups: [], marks: [], heals: [], cuts: [], retreats: [], spores: [], fell: [], after: {} };
+    const end: Frame = { tick: FIGHT.roundTicks, moves: [], shots: [], strikes: [], windups: [], marks: [], heals: [], cuts: [], retreats: [], spores: [], burns: [], lit: [], fell: [], after: {} };
     for (const u of next.units) {
       const damage = u.alive && !UNIT_KINDS[u.kind].sporeproof ? terrainAt(next.board, u.hex)?.hurts ?? 0 : 0;
       if (!damage) continue;
@@ -455,7 +476,31 @@ export function resolveRound(s: FightState): RoundResult {
         end.fell.push(u.id);
       }
     }
-    if (end.spores.length) {
+    // Burning creatures take fire damage as the round ends, for BURN.rounds rounds.
+    for (const u of next.units) {
+      if (!u.alive || !u.burning) continue;
+      u.hp = Math.max(0, u.hp - BURN.damage);
+      u.burning -= 1;
+      end.burns.push({ id: u.id, damage: BURN.damage });
+      if (u.hp <= 0) {
+        u.alive = false;
+        u.pending = null;
+        u.burning = 0;
+        end.fell.push(u.id);
+      }
+    }
+    // A creature that fell to the fire takes its parts with it, as in a fight.
+    for (const u of next.units) {
+      if (u.alive || !end.fell.includes(u.id)) continue;
+      for (const v of next.units) {
+        if (v.alive && UNIT_KINDS[v.kind].partOf === u.kind) {
+          v.alive = false;
+          v.pending = null;
+          end.fell.push(v.id);
+        }
+      }
+    }
+    if (end.spores.length || end.burns.length) {
       end.after = snapshot(next);
       frames.push(end);
     }

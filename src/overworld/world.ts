@@ -46,7 +46,7 @@ export interface OverworldState {
 export type FightOutcome = 'won' | 'lost' | 'retreated' | 'draw';
 
 export function leaderSight(s: OverworldState): number {
-  return UNIT_KINDS[s.leader].sight + OVERWORLD.sightBonus;
+  return UNIT_KINDS[s.leader].sight + OVERWORLD.sightBonus + (s.squad.find((m) => m.kind === s.leader)?.gear?.sightBonus ?? 0);
 }
 
 /** Lifts fog around the leader. */

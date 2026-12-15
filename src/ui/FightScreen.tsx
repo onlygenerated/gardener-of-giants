@@ -132,7 +132,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
 
   const unitsBase: UnitView[] = fight.units.map((u) => {
     const r = view?.units[u.id];
-    return { id: u.id, kind: u.kind, side: u.side, name: u.name, maxHp: u.maxHp, hex: r ? r.hex : u.hex, hp: r ? r.hp : u.hp, alive: r ? r.alive : u.alive, marked: !!view?.marked.includes(u.id) };
+    return { id: u.id, kind: u.kind, side: u.side, name: u.name, maxHp: u.maxHp, hex: r ? r.hex : u.hex, hp: r ? r.hp : u.hp, alive: r ? r.alive : u.alive, marked: !!view?.marked.includes(u.id), burning: r ? !!r.burning : !!u.burning };
   });
   // A creature hiding in vines is unseen unless a hero stands next to it or it has struck.
   const heroHexes = unitsBase.filter((u) => u.side === 'hero' && u.alive).map((u) => u.hex);
