@@ -272,8 +272,12 @@ export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave, 
 
         {camp.roster.length > 1 && (
           <div className="camp-going">
-            <button type="button" className={isGoing ? 'is-on' : ''} aria-pressed={isGoing} disabled={isGoing && going.length === 1} onClick={() => setCamp(toggleGoing(camp, hero))}>
-              {isGoing ? 'Going out' : 'Staying at camp'}
+            <button type="button" role="checkbox" className={`camp-check${isGoing ? ' is-on' : ''}`} aria-checked={isGoing} disabled={isGoing && going.length === 1} onClick={() => setCamp(toggleGoing(camp, hero))}>
+              <span className="camp-check-box" aria-hidden="true">{isGoing ? '✓' : ''}</span>
+              <span className="camp-check-text">
+                <strong>{isGoing ? 'Going out' : 'Staying at camp'}</strong>
+                <small>{isGoing ? 'Tap to stay' : 'Tap to go out'}</small>
+              </span>
             </button>
             <button type="button" className={isLeader ? 'is-on' : ''} aria-pressed={isLeader} disabled={!isGoing} onClick={() => setCamp(setLeader(camp, hero))}>
               {isLeader ? 'Leads' : 'Lead'}

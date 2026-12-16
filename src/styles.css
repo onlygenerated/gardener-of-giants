@@ -1024,6 +1024,42 @@ h2 {
   flex: 1 1 140px;
 }
 
+.camp-going .camp-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+
+.camp-check-box {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 2.5px solid var(--c-ink);
+  border-radius: 6px;
+  background: #fff;
+  font-weight: 900;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.camp-check.is-on .camp-check-box {
+  background: var(--c-ink);
+  color: #fff;
+}
+
+.camp-check-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.camp-check-text small {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
 .camp-banner {
   margin: 0;
   padding: 10px 12px;
