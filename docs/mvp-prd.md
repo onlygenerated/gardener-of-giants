@@ -21,8 +21,8 @@ What the player should feel:
 The MVP is one straight run through these beats, played once. Later builds repeat the middle with more corpses.
 
 1. **Camp:** the game opens in your base with only the Hunter. You see the stockpile and the Hunter's loadout.
-2. **Overworld:** you step out into fogged hexes around camp and meet your first beast, a moss-backed boar, in a manual fight.
-3. **The hook:** your own garden starts to wilt. The Brewer notices, traces the sickness to a nearby hill, and joins you.
+2. **Overworld:** you step out onto a map of waypoints around camp. (Planned, milestones 19 and 20: no beasts roam it. The first place you explore is the wilting garden, a small generated map with the easiest monsters, in a manual fight. Built so far: a hex overland with a boar.)
+3. **The hook:** your own garden starts to wilt. The Brewer notices, traces the sickness to a nearby hill, and joins you. (Planned: clearing the garden is how the Brewer joins, and new party members are the reward.)
 4. **Prepare:** back at camp you pick a leader and loadouts for the Hunter and the Brewer.
 5. **The Mossback:** entering the hill opens a new map, one fogged body explored room by room: belly, flank, ribs, heart, hump lookout. Most rooms are discoveries. A few hold fights, including the moss lynx.
 6. **The heart:** a full manual battle against the strangler orchid. Beating it frees a glowing cutting.
@@ -50,6 +50,8 @@ Camp is the home screen: heroes, loadouts, the shared stockpile, and what you ca
 ### Overworld
 
 A small fogged hex map around camp, moved across with the leader.
+
+> **Planned change (Dec 16, milestones 19 and 20):** the overland becomes a map of waypoints between camp, the wilting garden, the forest edge and the Mossback hill. No beasts roam it and no battle rooms open there. The wilting garden becomes the first explorable place, built with the map generator. The list below describes what is built today and is rewritten when milestone 19 lands.
 
 - [ ] Camp, your wilting garden, a forest edge and the Mossback hill sit on one map of about 60 hexes (**Default**).
 - [ ] Fog lifts by the leader's sight range and stays lifted.
@@ -187,7 +189,7 @@ To check these, the build keeps a simple local log of each fight's result and ea
 
 ## Build order
 
-Twelve MVP milestones (a fight redesign adds 13 to 22 after the list), each small enough to be one coding prompt and each playable on a phone when done. Each one names what it needs from earlier milestones, so it can be handed over on its own.
+Twelve MVP milestones (a fight redesign adds 13 to 23 after the list), each small enough to be one coding prompt and each playable on a phone when done. Each one names what it needs from earlier milestones, so it can be handed over on its own.
 
 1. **Shell and hex board:** an empty web page with the adaptive phone and desktop layout, a hex board that draws and scrolls, tap and mouse input, and the theme file with placeholder colors. Done when a hex can be tapped on a phone and on a desktop.
 2. **Fight engine:** bring over Sightline's classic simultaneous turns, with ghost planning, ally swaps and chains, clashes that stop one hex short, sight lines, cover, fog by sight range, wind-ups and no friendly fire. Uses 1. Done when a test fight of two heroes against two enemies plays start to finish.
@@ -393,7 +395,7 @@ Phil asked for Sightline's tick clock as an alternate battle system (Dec 15). It
 
 ## Fight redesign
 
-Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in milestones 13 to 22 that follow the original twelve. Milestones 13 to 17 are built (their defaults are below). On Dec 16 Phil changed the plan again: fights become an open dungeon with one leader and a turn strip. The old milestone 16 is replaced by milestones 16 to 21 below, which are still the plan.
+Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in milestones 13 to 23 that follow the original twelve. Milestones 13 to 17 are built (their defaults are below). On Dec 16 Phil changed the plan again: fights become an open dungeon with one leader and a turn strip. The old milestone 16 is replaced by milestones 16 to 23 below, which are still the plan.
 
 ### Rules as built in milestones 13 to 15
 
@@ -415,7 +417,7 @@ Phil asked for these on Dec 16, before more balance work. They replace rules 1 a
 4. **AI companions.** Other heroes are AI-controlled with a stance: follow, guard leader, hang back and shoot, or hold position.
 5. **Aiming.** Tapping an enemy sets the leader's target. One-tap orders let the player give a companion a target ("focus this one") or a spot ("go here") without taking control of it. Every hero's current target is visible on the map.
 6. **Swap leader.** The player can make any living hero the leader at any time, and the old leader returns to AI.
-7. **Overland.** Meeting a beast overland still opens a battle room with its ground and modifier, but the room uses these same rules by default. The rounds and turn-order modes stay reachable as a test-only setting for now and are removed before the final version (milestone 22).
+7. **Overland.** Meeting a beast overland still opens a battle room with its ground and modifier, but the room uses these same rules by default. The rounds and turn-order modes stay reachable as a test-only setting for now and are removed before the final version (milestone 23). Superseded on Dec 16: milestone 19 makes the overland a waypoint map with no battle rooms, so this rule is not built.
 
 ### Milestone 13: in-place turn-order fights on the current map
 
@@ -500,7 +502,7 @@ The calls milestone 16 made where the plan left them open. The rules are in `src
 - **Automatic fights.** The Log slope still plays itself: the leader's turns go to the automatic planner until the player taps Take over. The health warning hands control back as before.
 - **Saves** happen on walking into a chamber, a fight starting, a fight ending (won or got away) and a death. A reload carries on from that point with every creature where it was; a waiting chamber fight from an older save is dropped. The dungeon is dropped when the squad walks out.
 - **Companions have permadeath** (Phil, Dec 16): a companion who falls is gone, with what it carried. If the leader falls, the lead passes to the next hero.
-- **Balance seen while building (for milestone 21),** 12 corpse seeds a fight, the automatic planner leading, walking in from the mouth with the earlier fights won at once. Hunter and Brewer win all four fights every time, losing about 0.3 hit points at the fern hollow and log slope, 2.2 at the lynx run and 1.7 at the heart hollow. A lone Hunter wins the fern hollow 12 of 12 (losing about 8.5), the log slope 2 of 12, the lynx run 3 of 12 and the heart hollow 9 of 12. In a full run the companion's planner sometimes wastes its shots on doorway vines and spends its bombs early; a lone Hunter in the vein tunnels cannot see the orchid's roots behind it, so the set-piece test that a lone survivor wins the orchid now checks only that the fight ends.
+- **Balance seen while building (for milestone 22),** 12 corpse seeds a fight, the automatic planner leading, walking in from the mouth with the earlier fights won at once. Hunter and Brewer win all four fights every time, losing about 0.3 hit points at the fern hollow and log slope, 2.2 at the lynx run and 1.7 at the heart hollow. A lone Hunter wins the fern hollow 12 of 12 (losing about 8.5), the log slope 2 of 12, the lynx run 3 of 12 and the heart hollow 9 of 12. In a full run the companion's planner sometimes wastes its shots on doorway vines and spends its bombs early; a lone Hunter in the vein tunnels cannot see the orchid's roots behind it, so the set-piece test that a lone survivor wins the orchid now checks only that the fight ends.
 
 ### Milestone 17: aiming and one-tap orders
 
@@ -539,23 +541,37 @@ The calls milestone 18 made where the plan left them open. The rules are in `src
 - **Leader swap.** Lead makes that companion the leader at once, on anyone's turn and at no cost in time; the player steers it when its own turn comes up. The old leader goes back to AI with its own stance ("follow" unless it was given another; a holder holds where it stands). Aims stay with the hero that had them: the old leader goes on with its target as a focus, and the new leader keeps a focus it had as its target. A spot the new leader was sent to is dropped. The squad's place moves to the new leader: its chamber counts as entered, and a find or a feature under it counts as stepped on (standing on the mouth does not ask to walk out). The new leader stays the leader after the squad walks out, until camp picks one for the next outing. The swap is saved at the next save point, like an order.
 - **What stayed:** the leader first-strike bonus still goes to whoever leads when a fight starts. The leader choice at camp, battle rooms and the automatic fight on the Log slope are unchanged, so the tests named above did not need rewriting; the new tests are in `tests/stances.test.ts`.
 
-### Milestone 19: overland battle rooms use the new rules by default
+### Milestone 19: waypoint overland
 
-Uses 15 to 18. Done when meeting a beast overland opens a battle room with its ground and modifier that plays by the open-dungeon rules by default, and the rounds and turn-order modes are still reachable from a test-only setting.
+Phil's idea, Dec 16, replacing the old milestone 19 (overland battle rooms on the new rules). Milestone 18 is merged. The stopped milestone 19 wrote no code, so nothing needs undoing. Uses 15 to 18. Done when the overland is a map of waypoints, you can walk between them, and nothing on it fights you.
 
-- **Tests that will need rewriting:** `room.test.ts` and `overworld.test.ts`, `fight.test.ts` and `turns.test.ts` where they assume the toggle default, and the settings tests.
+- The overland becomes a waypoint map between camp, the wilting garden, the forest edge and the Mossback hill. No beasts roam it and no battle rooms open there. The party is still one token.
+- Walking from waypoint to waypoint replaces the hex walk and the fog on the overland. The Mossback hill still asks to enter, and it stays locked until the Brewer has joined (the hook moves, see milestone 20).
+- The overland battle rooms (`src/overworld/room.ts`, battle modifiers, the overland retreat) stop being reachable from play. Whether the code is deleted now or later is an open question (below).
+- The hook and the first overland win: until milestone 20, the hook scene has no fight to wait for. Keep the old trigger working or place a stand-in, whichever is smaller (**Default**: the scene plays on the first walk to the wilting garden waypoint, which is replaced when milestone 20 lands).
+- **Tests that will need rewriting:** `overworld.test.ts` and `room.test.ts`, the hook tests, and the save tests that hold overland fog and beaten beasts.
 
-### Milestone 20: test presets rewritten for the new rules
+### Milestone 20: the wilting garden as the first place to explore
 
-Uses 16 to 19. Done when no test fight depends on the old arena presets.
+Phil's idea, Dec 16. Uses 19, and the generator from G1 (G1 is merged). Done when a new game starts at camp, the first place you explore is the wilting garden, and clearing it adds new party members to the roster.
+
+- The wilting garden (the one by camp) becomes an explorable place like the Mossback: one fogged map, open dungeon rules, the same leader, companions, stances and turn strip. It is smaller than the Mossback and holds the easiest, learning-to-play monsters. It is built with the map generator, with its own short list of recipes.
+- It comes first. The Mossback comes after it.
+- **Reward:** clearing the garden recruits new party members. The Brewer's joining scene moves into the garden, so the hook now happens there. Where the story moments of the old hook go (the three garden lines, the walk to the hill) is worked out in this milestone.
+- The garden does not turn into a resource garden the way the cleared Mossback does, unless a later decision says so.
+- **Tests that will need rewriting:** the hook and story tests, and any test that starts a new game with the Hunter alone and expects an overland fight first.
+
+### Milestone 21: test presets rewritten for the new rules
+
+Uses 16 to 20. Done when no test fight depends on the old arena presets.
 
 - The room lab (`src/lab/lab.ts`, Lab in the switcher, added early at Phil's request on Dec 16) is the first slice: a chosen squad, leader and levels dropped into the Mossback at the mouth or beside any fight chamber, never saved. Grow it here rather than starting a second tool.
 - Replace `src/fight/testFight.ts` and the arena setup screen (`ArenaSetup.tsx`) with presets that build a stretch of corpse map or a battle room with a leader and companions.
 - **Tests that will need rewriting:** almost every test that calls `testFight`: `fight.test.ts`, `kits.test.ts`, `living.test.ts`, `setpieces.test.ts`, `turns.test.ts`, `camp.test.ts`, `corpse.test.ts` and `growth.test.ts`.
 
-### Milestone 21: rebalance
+### Milestone 22: rebalance
 
-Uses 16 to 20. Done when the balance targets hold again: 80 to 90% wins, early runs around 15 minutes, the whole game around 30 (**Default**: re-measure; no new numbers fixed here).
+Uses 16 to 21. Done when the balance targets hold again: 80 to 90% wins, early runs around 15 minutes, the whole game around 30 (**Default**: re-measure; no new numbers fixed here).
 
 - Balance notes carried over from the old milestone 16: bigger milestone 14 rooms made fights easier (a pair loses 0 to 1.5 hit points a fight, and a lone Hunter wins the lynx and orchid far more often); lone heroes are weak in turn order (a lone Hunter loses the Log slope swarm nearly every time); fog is the hardest milestone 15 modifier (a lone Hunter against the hill boar in rounds won 16 of 30).
 - Open dungeons change these numbers, since creatures can now reach the party from several sides and companions act on their own. Re-measure all of them.
@@ -564,17 +580,17 @@ Uses 16 to 20. Done when the balance targets hold again: 80 to 90% wins, early r
 ### Decisions for the fight redesign (Phil, Dec 16)
 
 - AI-controlled companions have permadeath, the same as any hero. There is no "down unless the leader falls" state.
-- The rounds and turn-order fight modes stay reachable as a test-only setting for now. They are removed before the final version, which has one fight style only (see milestone 22).
+- The rounds and turn-order fight modes stay reachable as a test-only setting for now. They are removed before the final version, which has one fight style only (see milestone 23).
 
-### Milestone 22: remove the old fight modes (later)
+### Milestone 23: remove the old fight modes (later)
 
-Uses 16 to 21. Done when the rounds and turn-order modes, their toggle and their code are gone and the game has one fight style. Not started until Phil says so, and after the rebalance in milestone 21 settles on the new rules.
+Uses 16 to 22. Done when the rounds and turn-order modes, their toggle and their code are gone and the game has one fight style. Not started until Phil says so, and after the rebalance in milestone 22 settles on the new rules.
 
 - **Tests that will need rewriting:** tests that still exercise rounds or turn order directly (`fight.test.ts`, `turns.test.ts`, `kits.test.ts`, `living.test.ts`, `auto.test.ts`) and the settings tests.
 
 ## Side track: generated maps
 
-Phil's idea, Dec 16: the Mossback is generated fresh every run (see "Generated maps" in [concept.md](concept.md)). G1 to G3 stay in their own files, so they can run alongside milestones 17 to 20. When a milestone PR and a G PR touch the same file, the milestone PR goes first. G4 waits for milestone 18 and comes before milestone 21, so the rebalance measures the generated map.
+Phil's idea, Dec 16: the Mossback is generated fresh every run (see "Generated maps" in [concept.md](concept.md)). G1 to G3 stay in their own files, so they can run alongside milestones 17 to 21. When a milestone PR and a G PR touch the same file, the milestone PR goes first. G4 waits for milestone 18 (and covers the garden too, see milestone 20) and comes before milestone 22, so the rebalance measures the generated map.
 
 ### G1: generator
 
@@ -601,7 +617,7 @@ Done when every fight room is played with the automatic planner before the playe
 
 ### G4: switch over
 
-Done when new runs use a generated Mossback instead of `MOSSBACK_MAP`. Starts only after milestone 18 merges, and finishes before milestone 21.
+Done when new runs use a generated Mossback instead of `MOSSBACK_MAP`, and the garden from milestone 20 uses the generator too if it did not already. Starts only after milestone 18 merges, and finishes before milestone 22.
 
 - **Tests that will need rewriting:** `mossbackWalk.ts` helpers and any test that pins hex positions in the hand-made map (`corpse.test.ts`, `setpieces.test.ts`, `dungeon` tests).
 
@@ -609,3 +625,6 @@ Done when new runs use a generated Mossback instead of `MOSSBACK_MAP`. Starts on
 
 - How many recipes does the Mossback need?
 - Do old saves keep the hand-made map?
+- Does the Spotter also come from the garden, or does he stay with the guest hut?
+- When is the old overland battle-room code removed: with milestone 19, or with milestone 23?
+- Does the first overland win still matter for the story hook, now that nothing fights you on the overland?
