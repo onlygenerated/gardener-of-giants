@@ -393,7 +393,7 @@ Phil asked for Sightline's tick clock as an alternate battle system (Dec 15). It
 
 ## Fight redesign
 
-Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in four milestones (13 to 16) that follow the original twelve. Milestone 13 is built (its defaults are below); 14 to 16 are still the plan.
+Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in four milestones (13 to 16) that follow the original twelve. Milestones 13 and 14 are built (their defaults are below); 15 and 16 are still the plan.
 
 ### Rules
 
@@ -433,6 +433,17 @@ Uses 13. Done when the Mossback has bigger fight chambers and narrow corridors, 
 - Put the lynx's moss (its hiding cover) and the orchid's pollen clouds and feeding roots on the corpse map as terrain.
 - Recheck fog and sight lines across the new shapes, and the doorway hexes of every fight chamber.
 - **Tests that will need rewriting:** `corpse.test.ts` (chamber layout, counts, reveal and path checks), `setpieces.test.ts` (lynx ambush and orchid pollen, roots and healing), `living.test.ts` (terrain cases that set hazards up on the arena), `fight.test.ts` (sight and cover on the new shapes), `story.test.ts` (chamber ids the story keys on) and `save.test.ts` (saved chamber state).
+
+### Milestone 14 built defaults
+
+The calls milestone 14 made where the plan left them open. The map is in `src/corpse/mossback.ts` (two text grids), the rules that read it in `src/corpse/corpse.ts`.
+
+- **The map** grew from 13 by 25 hexes to 19 by 41. The fight chambers are wide rooms: fern hollow 25 open hexes (was 9), log slope 29 (was 8), lynx run 35 (was 7) and heart hollow 49 (was 24). The vein tunnels are a winding path one hex wide (6 hexes) and the rib ridge stays 11 hexes, three rows deep. The other chambers keep about their old size. Chamber ids, names, zones, room types, fights, loot and story moments are unchanged, and so is the order the squad meets them.
+- **Doorways** between chambers are one hex wide everywhere. Each fight chamber's doorway is a curtain of vines (or, into the heart hollow, the end of the tunnel), and its walls are dense growth, rib or glistening wall, so a Thicket cannot be seen into from next door except for its curtain, and its creatures stay in fog until the leader steps in. The vent gap still has to be crossed through the spores, one vent at its narrowest along the bottom row.
+- **The lynx's moss** is moss ground drawn in the lynx run (nine patches among ferns and hanging vines). Its feature, where the lynx lies, is a moss patch three hexes in from the doorway, so the ambush starts as it did in the small run: hidden, a stalk away, ready to crouch. The far end of the run has more moss for it to stalk through.
+- **The orchid's roots and pollen** are ground in the heart hollow. Three roots hexes sit next to the heart, a third of the way round from each other; the feeding roots start on them (a creature that is part of another starts on roots ground). Three pollen hexes (a new `p` letter in the ground grid) lie on the beating floor in three different rows, away from the doorway, and are seen from the tunnel before the fight. In the fight they drift east a hex a round as before, wrapping within their own stretch of floor; a roots hex breaks a stretch, which keeps every cloud off the orchid's own hex. A fight that starts again starts with the pollen where the map has it. Once the heart hollow is cleared its pollen settles: the map shows plain beating floor there and walking it does not hurt (`groundAt`, `corpseBoard`).
+- **Saves** now note which drawing of the map they were made on (`MOSSBACK.shape`, 2). A corpse saved on the old map keeps everything it remembers by chamber (entered, cleared, finds taken, things done, slots and pack) and is moved onto the new map: the squad stands at the mouth, the fog is lifted over every chamber it had walked into, and a chamber fight that was waiting is dropped (walking back in starts it again).
+- **Balance seen while building (for milestone 16),** 30 seeds a fight with the automatic planner. Hunter and Brewer still win all four fights every time, now losing about 0 to 1.5 hit points a fight (1.6 to 2.3 before): creatures start farther off, so the squad gets shots in first. A lone Hunter does better in the big rooms: careful, it wins the fern hollow 30 of 30 (16 before), the lynx 30 of 30 and the orchid 30 of 30 in about 11 rounds (17 before); aggressive, it wins the lynx 24 of 30 (8 before) and the orchid 21 of 30 (0 before). It still loses the Log slope swarm every time.
 
 ### Milestone 15: overland one-tile party and battle rooms with modifiers
 

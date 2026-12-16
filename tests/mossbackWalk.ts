@@ -1,10 +1,10 @@
 import { expect } from 'vitest';
 import { heroGear, newCamp, recruit } from '../src/camp/camp';
-import { applyChamberFight, chamberAt, chamberById, corpsePath, enterCorpse, isSeen, newCorpse, startChamberFight, stepInside, type Inside, type StepEvent } from '../src/corpse/corpse';
+import { applyChamberFight, chamberAt, chamberById, corpsePath, enterCorpse, isSeen, newCorpse, startChamberFight, stepInside, walkable, type Inside, type StepEvent } from '../src/corpse/corpse';
 import { MOSSBACK_MAP, type Chamber } from '../src/corpse/mossback';
 import type { KindId } from '../src/fight/rules';
 import type { FightState } from '../src/fight/state';
-import { hexDistance, hexEquals, hexKey, type Hex } from '../src/hex/hex';
+import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../src/hex/hex';
 import { newOverworld, withHeroes, type OverworldState } from '../src/overworld/world';
 
 // Shared by the tests that need a squad inside the Mossback (milestone 13: fights play in place, so a fight needs the
@@ -27,7 +27,8 @@ export function goIn(kinds?: KindId[], leader?: KindId, hp: Partial<Record<KindI
 
 /**
  * Walks toward a hex the way the screen does, step by step, stopping when a fight starts. When the hex is still in
- * fog it walks to the seen hex of the same chamber nearest to it first, as a player would. Returns every event.
+ * fog it walks to the seen hex of the same chamber nearest to it first, as a player would, and when none of that
+ * chamber is seen yet, to the edge of the fog nearest to it (a seen hex next to unseen floor). Returns every event.
  */
 export function walk(i: Inside, to: Hex): { inside: Inside; events: StepEvent[] } {
   let goal = to;
@@ -35,9 +36,9 @@ export function walk(i: Inside, to: Hex): { inside: Inside; events: StepEvent[] 
     const ch = chamberAt(to);
     const near = (list: Hex[]) => list.filter((h) => isSeen(i.corpse, h) && corpsePath(i.corpse, h)).sort((a, b) => hexDistance(a, to) - hexDistance(b, to));
     const inChamber = near(ch?.hexes ?? []);
-    const anywhere = near(map.board.cells.map((c) => c.hex));
+    const edge = near(map.board.cells.map((c) => c.hex).filter((h) => neighbors(h).some((n) => walkable(n) && !isSeen(i.corpse, n))));
     if (inChamber.length) goal = inChamber[0];
-    else if (anywhere.length) goal = anywhere[0];
+    else if (edge.length) goal = edge[0];
   }
   const path = corpsePath(i.corpse, goal);
   expect(path, `no path to ${hexKey(goal)}`).not.toBeNull();

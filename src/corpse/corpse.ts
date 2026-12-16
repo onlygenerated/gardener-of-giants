@@ -1,10 +1,10 @@
-import { cellAt, makeBoard, type Cell } from '../board/board';
-import { TERRAIN } from '../board/terrain';
+import { cellAt, makeBoard, withTerrain, type Board, type Cell } from '../board/board';
+import { TERRAIN, type TerrainId } from '../board/terrain';
 import type { CampState } from '../camp/camp';
 import type { ResourceId } from '../camp/items';
 import { createRng } from '../rng';
 import { UNIT_KINDS, type KindId } from '../fight/rules';
-import { angleBetween, updateExplored, visibleFrom } from '../fight/sight';
+import { updateExplored, visibleFrom } from '../fight/sight';
 import { makeUnit, type FightState, type Unit } from '../fight/state';
 import { arenaRoster, outfit } from '../fight/testFight';
 import { startTurns } from '../fight/turns';
@@ -44,6 +44,8 @@ export interface CorpseState {
   prev: string | null;
   /** Seeds the bloom, so a run plays the same way again. */
   seed: number;
+  /** The drawing of the map the hexes above belong to (MOSSBACK.shape). Saves from before milestone 14 have none. */
+  shape?: number;
 }
 
 /** The overworld squad and the corpse together: everything a step inside can change. */
@@ -181,7 +183,22 @@ export function visibleFinds(c: CorpseState, map: Corpse = MOSSBACK_MAP): Find[]
 
 /** A corpse nobody has been inside yet. */
 export function newCorpse(seed: number, map: Corpse = MOSSBACK_MAP): CorpseState {
-  return { at: map.mouth, trail: [map.mouth], explored: [], entered: [], cleared: [], taken: [], done: [], slots: {}, pack: [], chamber: chamberAt(map.mouth, map)!.id, prev: null, seed };
+  return { at: map.mouth, trail: [map.mouth], explored: [], entered: [], cleared: [], taken: [], done: [], slots: {}, pack: [], chamber: chamberAt(map.mouth, map)!.id, prev: null, seed, shape: MOSSBACK.shape };
+}
+
+/**
+ * A corpse saved on an older drawing of the map (milestone 14 reshaped it): what it remembers by chamber is kept (chambers
+ * walked into and cleared, finds taken, things done, what the squad carries), and the hexes are made over for this map.
+ * The squad stands at the mouth and the fog is lifted over every chamber it had walked into. Anything else is returned as it is.
+ */
+export function reshapeCorpse(c: CorpseState, map: Corpse = MOSSBACK_MAP): CorpseState {
+  if (c.shape === MOSSBACK.shape) return c;
+  const known = new Set(map.chambers.map((ch) => ch.id));
+  const entered = c.entered.filter((id) => known.has(id));
+  const seen = new Set<string>();
+  for (const id of entered) for (const h of chamberById(id, map)!.hexes) for (const n of [h, ...neighbors(h)]) if (cellAt(map.board, n) && (hexEquals(n, h) || !map.chamberOf.has(hexKey(n)))) seen.add(hexKey(n));
+  const entry = chamberAt(map.mouth, map)!.id;
+  return { ...c, at: map.mouth, trail: [map.mouth], explored: [...seen], entered, cleared: c.cleared.filter((id) => known.has(id)), chamber: entry, prev: null, shape: MOSSBACK.shape };
 }
 
 /** The squad walks in at the mouth. What the corpse remembers (fog, cleared chambers, finds taken) is kept; nobody carries anything yet. */
@@ -196,8 +213,24 @@ export function walkable(h: Hex, map: Corpse = MOSSBACK_MAP): boolean {
   return !!cell && !TERRAIN[cell.terrain].blocksMove;
 }
 
-function isVent(h: Hex, map: Corpse): boolean {
-  return !!TERRAIN[cellAt(map.board, h)?.terrain ?? 'meadow'].hurts;
+/**
+ * The ground on a hex as the squad finds it now. The map is fixed, except that pollen settles once the creature that
+ * shed it is beaten: in a cleared chamber a pollen hex is plain beating floor (milestone 14).
+ */
+export function groundAt(c: CorpseState, h: Hex, map: Corpse = MOSSBACK_MAP): TerrainId | undefined {
+  const t = cellAt(map.board, h)?.terrain;
+  if (t === 'pollen' && c.cleared.includes(map.chamberOf.get(hexKey(h)) ?? '')) return 'heartFloor';
+  return t;
+}
+
+/** The corpse's board with the ground as the squad finds it now (see groundAt), for drawing the map. */
+export function corpseBoard(c: CorpseState, map: Corpse = MOSSBACK_MAP): Board {
+  const settled = map.board.cells.filter((cell) => cell.terrain === 'pollen' && groundAt(c, cell.hex, map) !== 'pollen');
+  return settled.reduce((b, cell) => withTerrain(b, cell.hex, 'heartFloor'), map.board);
+}
+
+function isVent(c: CorpseState, h: Hex, map: Corpse): boolean {
+  return !!TERRAIN[groundAt(c, h, map) ?? 'meadow'].hurts;
 }
 
 /**
@@ -220,7 +253,7 @@ export function corpsePath(c: CorpseState, to: Hex, map: Corpse = MOSSBACK_MAP):
     for (const n of neighbors(cur)) {
       const k = hexKey(n);
       if (!explored.has(k) || !walkable(n, map)) continue;
-      const step = base + (isVent(n, map) ? MOSSBACK.ventPathCost : 1);
+      const step = base + (isVent(c, n, map) ? MOSSBACK.ventPathCost : 1);
       if (cost.has(k) && cost.get(k)! <= step) continue;
       cost.set(k, step);
       from.set(k, cur);
@@ -274,7 +307,7 @@ export function stepInside(inside: Inside, h: Hex, map: Corpse = MOSSBACK_MAP): 
     events.push({ kind: 'fight', chamber: ch });
     return { inside: { world, corpse: c }, events };
   }
-  if (isVent(h, map)) {
+  if (isVent(c, h, map)) {
     const squad = world.squad.map((m) => ({ ...m, hp: Math.max(1, m.hp - MOSSBACK.ventDamage) }));
     world = { ...world, squad };
     events.push({ kind: 'vent', damage: MOSSBACK.ventDamage });
@@ -416,8 +449,9 @@ function heroPlaces(world: OverworldState, c: CorpseState, area: FightArea): Map
 }
 
 /**
- * Where each creature starts, in lane order: round the chamber's feature, not next to a hero when there is room, and a
- * creature that hides on ground that hides it.
+ * Where each creature starts, in lane order: round the chamber's feature, not next to a hero when there is room, a
+ * creature that hides on ground that hides it (the lynx in its moss), and a part of a bigger creature (a feeding root)
+ * on the roots ground drawn for it round the heart.
  */
 function foePlaces(ch: Chamber, roster: { kind: KindId }[], heroes: Hex[], leader: Hex | undefined, map: Corpse): Hex[] {
   const anchor = ch.at ?? ch.hexes[0];
@@ -425,8 +459,10 @@ function foePlaces(ch: Chamber, roster: { kind: KindId }[], heroes: Hex[], leade
   const out: Hex[] = [];
   for (const r of roster) {
     const hider = !!UNIT_KINDS[r.kind].hides;
+    const part = !!UNIT_KINDS[r.kind].partOf;
     const score = (h: Hex) => [
       hider && !TERRAIN[cellAt(map.board, h)!.terrain].hides ? 1 : 0,
+      part && cellAt(map.board, h)!.terrain !== 'roots' ? 1 : 0,
       heroes.some((x) => hexDistance(x, h) <= 1) ? 1 : 0,
       hexDistance(h, anchor),
       leader ? -hexDistance(h, leader) : 0,
@@ -442,18 +478,6 @@ function foePlaces(ch: Chamber, roster: { kind: KindId }[], heroes: Hex[], leade
     out.push(options[0] ?? anchor);
   }
   return out;
-}
-
-/** Clouds of pollen on the beating floor two hexes round the feature, spread evenly, on nobody and not next to a hero. */
-function pollenHexes(ch: Chamber, n: number, units: Unit[], map: Corpse): Hex[] {
-  const anchor = ch.at ?? ch.hexes[0];
-  const clear = (h: Hex) => units.every((u) => hexDistance(u.hex, h) > (u.side === 'hero' ? 1 : 0));
-  const ring = ch.hexes
-    .filter((h) => cellAt(map.board, h)?.terrain === 'heartFloor' && hexDistance(h, anchor) === 2 && clear(h))
-    .sort((a, b) => angleBetween(anchor, a) - angleBetween(anchor, b));
-  if (!ring.length || n <= 0) return [];
-  const step = ring.length / n;
-  return Array.from({ length: Math.min(n, ring.length) }, (_, i) => ring[Math.floor(i * step)]);
 }
 
 /** The way pollen drifts inside a corpse: east, a hex a round. */
@@ -482,9 +506,11 @@ export function startChamberFight(world: OverworldState, c: CorpseState, ch: Cha
   const units: Unit[] = [...heroRoster.map((r) => makeUnit(r.id, r.kind, heroAt.get(r.kind)!, r.name)), ...foeRoster.map((r, i) => makeUnit(r.id, r.kind, foeAt[i], r.name))];
   outfit(units, config);
 
-  const pollen = new Set(pollenHexes(ch, f.pollen ?? 0, units, map).map(hexKey));
+  // The ground is the map's, the orchid's pollen included (milestone 14): it drifts in the fight and is back where the map
+  // has it when the fight starts again.
   const floor = new Set(area.hexes.map(hexKey));
-  const cells: Cell[] = area.hexes.map((h) => ({ hex: h, terrain: pollen.has(hexKey(h)) ? 'pollen' : cellAt(map.board, h)!.terrain }));
+  const cells: Cell[] = area.hexes.map((h) => ({ hex: h, terrain: groundAt(c, h, map)! }));
+  const pollen = cells.some((cell) => cell.terrain === 'pollen');
   // The walls round the fight area, so it is drawn and seen closed in. Open floor past the area is off the board.
   const walls = new Set<string>();
   for (const h of area.hexes) {
@@ -505,7 +531,7 @@ export function startChamberFight(world: OverworldState, c: CorpseState, ch: Cha
     explored: [],
     fog: false,
     exits: area.exits,
-    ...(pollen.size ? { wind: { ...POLLEN_WIND } } : {}),
+    ...(pollen ? { wind: { ...POLLEN_WIND } } : {}),
   };
   updateExplored(s);
   return startTurns(s);

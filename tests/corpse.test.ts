@@ -10,12 +10,14 @@ import {
   beginChamberFight,
   chamberAt,
   chamberById,
+  corpseBoard,
   corpsePath,
   corpseSight,
   corpseTokens,
   corpseTracks,
   enterCorpse,
   fightId,
+  groundAt,
   holderOf,
   isSeen,
   knownChambers,
@@ -27,11 +29,12 @@ import {
   stow,
   touchBloom,
   walkOut,
+  walkable,
   type CorpseState,
   type Inside,
 } from '../src/corpse/corpse';
 import { MOSSBACK, ROOM_TYPES, ZONES, herbId } from '../src/corpse/mossback';
-import { FIGHT, UNIT_KINDS } from '../src/fight/rules';
+import { ARENA, FIGHT, UNIT_KINDS } from '../src/fight/rules';
 import { canRetreatFrom, unitById } from '../src/fight/state';
 import { autoTurn, heroChoice, notStarted } from '../src/fight/turns';
 import { newArena } from '../src/fight/testFight';
@@ -110,6 +113,118 @@ describe('the Mossback map', () => {
         }
       }
     expect(chamberById('k')!.hexes.some((h) => seen.has(hexKey(h)))).toBe(false);
+  });
+});
+
+describe('the reshaped Mossback (milestone 14)', () => {
+  const open = (id: string) => chamberById(id)!.hexes.filter((h) => walkable(h));
+  /** Open hexes of a chamber whose six neighbors all belong to it: room to move round in. */
+  const interior = (id: string) => {
+    const own = new Set(chamberById(id)!.hexes.map(hexKey));
+    return open(id).filter((h) => neighbors(h).every((n) => own.has(hexKey(n)))).length;
+  };
+  const fights = ['b', 'd', 'f', 'j'];
+
+  it('keeps the chamber count, zones and room types, on a bigger map', () => {
+    expect(map.chambers.map((c) => c.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k']);
+    expect(map.chambers.filter((c) => c.fight).map((c) => c.id)).toEqual(fights);
+    expect(Object.fromEntries(map.chambers.map((c) => [c.id, c.zone]))).toEqual({ a: 'belly', b: 'belly', c: 'belly', d: 'flank', e: 'flank', f: 'flank', g: 'ribs', h: 'ribs', i: 'heart', j: 'heart', k: 'hump' });
+    expect(map.board.cells.length).toBe(MOSSBACK.cols * MOSSBACK.rows);
+  });
+
+  it('makes the fern hollow, log slope, lynx run and heart hollow wide rooms', () => {
+    for (const id of fights) {
+      expect(open(id).length, chamberById(id)!.name).toBeGreaterThanOrEqual(25);
+      expect(interior(id), chamberById(id)!.name).toBeGreaterThanOrEqual(5);
+    }
+    expect(open('j').length).toBeGreaterThan(Math.max(...['b', 'd', 'f'].map((id) => open(id).length)));
+  });
+
+  it('keeps the vein tunnels and the rib ridge narrow', () => {
+    for (const id of ['i', 'g']) {
+      expect(open(id).length, chamberById(id)!.name).toBeLessThanOrEqual(12);
+      expect(interior(id), chamberById(id)!.name).toBeLessThanOrEqual(2);
+    }
+    // The vein tunnels are one hex wide: no tunnel hex has more than two tunnel hexes next to it.
+    const tunnels = new Set(open('i').map(hexKey));
+    for (const h of open('i')) expect(neighbors(h).filter((n) => tunnels.has(hexKey(n))).length).toBeLessThanOrEqual(2);
+  });
+
+  it('joins chambers by doorways one hex wide', () => {
+    const touching = (a: string, b: string) => open(a).filter((h) => neighbors(h).some((n) => map.chamberOf.get(hexKey(n)) === b && walkable(n))).length;
+    const pairs = new Set<string>();
+    for (const ch of map.chambers) for (const h of open(ch.id)) for (const n of neighbors(h)) {
+      const o = map.chamberOf.get(hexKey(n));
+      if (o && o !== ch.id && walkable(n)) pairs.add([ch.id, o].sort().join(''));
+    }
+    expect([...pairs].sort()).toEqual(['ab', 'ac', 'bd', 'de', 'df', 'fg', 'gh', 'hi', 'ij', 'jk']);
+    for (const p of pairs) expect(Math.min(touching(p[0], p[1]), touching(p[1], p[0])), p).toBe(1);
+  });
+
+  it('keeps a thicket out of sight behind its doorway until the squad steps in', () => {
+    // Walk to each fight chamber's feature, winning the fights before it, and look at the fog the step before walking in.
+    let i = goIn();
+    for (const id of ['b', 'd', 'f']) {
+      const ch = chamberById(id)!;
+      for (let guard = 0; guard < 8 && i.corpse.chamber !== id; guard++) {
+        const r = walk(i, ch.at!);
+        if (r.events.some((e) => e.kind === 'fight')) break;
+        i = r.inside;
+      }
+      // One step short of the chamber: its creatures' corner is still in fog.
+      const path = corpsePath(i.corpse, ch.hexes.find((h) => isSeen(i.corpse, h) && walkable(h))!)!;
+      let before = i;
+      for (const h of path) {
+        if (chamberAt(h)?.id === id) break;
+        before = stepInside(before, h).inside;
+      }
+      expect(isSeen(before.corpse, ch.at!), ch.name).toBe(false);
+      const r = walk(before, ch.at!);
+      expect(r.events.some((e) => e.kind === 'fight'), ch.name).toBe(true);
+      expect(ch.hexes.every((h) => isSeen(r.inside.corpse, h)), ch.name).toBe(true);
+      i = applyChamberFight(r.inside, ch, wonFight(r.inside, ch)).inside;
+    }
+  });
+
+  it('gives every fight chamber a doorway out on the side the squad came in by', () => {
+    for (const id of fights) {
+      const i = reachFight(id);
+      const s = startChamberFight(i.world, i.corpse, chamberById(id)!, 1);
+      expect(s.exits!.length, id).toBeGreaterThan(0);
+      for (const h of s.exits!) {
+        expect(chamberAt(h)?.id, id).not.toBe(id);
+        expect(walkable(h)).toBe(true);
+        expect(i.corpse.entered).toContain(chamberAt(h)!.id);
+      }
+      // The doorway the squad walked through is one of them: the hex it stood on just before stepping in.
+      const came = i.corpse.trail.find((h) => chamberAt(h)?.id !== id)!;
+      expect(s.exits!.some((h) => hexEquals(h, came)), id).toBe(true);
+    }
+  });
+
+  it('puts the lynx in moss and the orchid\'s roots and pollen on the map itself', () => {
+    const ground = (id: string) => chamberById(id)!.hexes.map((h) => cellAt(map.board, h)!.terrain);
+    expect(ground('f').filter((t) => t === 'moss').length).toBeGreaterThanOrEqual(6);
+    expect(cellAt(map.board, chamberById('f')!.at!)!.terrain).toBe('moss');
+    expect(ground('j').filter((t) => t === 'roots').length).toBe(ARENA.rootCount);
+    expect(ground('j').filter((t) => t === 'pollen').length).toBe(ARENA.pollenClouds);
+    for (const h of chamberById('j')!.hexes.filter((x) => cellAt(map.board, x)!.terrain === 'roots')) expect(hexDistance(h, chamberById('j')!.at!)).toBe(1);
+    // Pollen lies nowhere else.
+    expect(map.board.cells.filter((c) => c.terrain === 'pollen').every((c) => chamberAt(c.hex)?.id === 'j')).toBe(true);
+  });
+
+  it('settles the pollen once the heart hollow is cleared, so walking it does not hurt', () => {
+    const cloud = map.board.cells.find((c) => c.terrain === 'pollen')!.hex;
+    const i = goIn();
+    expect(groundAt(i.corpse, cloud)).toBe('pollen');
+    const cleared = { ...i.corpse, cleared: ['j'] };
+    expect(groundAt(cleared, cloud)).toBe('heartFloor');
+    expect(cellAt(corpseBoard(cleared), cloud)!.terrain).toBe('heartFloor');
+    expect(cellAt(corpseBoard(i.corpse), cloud)!.terrain).toBe('pollen');
+    const next = neighbors(cloud).find((n) => chamberAt(n)?.id === 'j' && cellAt(map.board, n)!.terrain === 'heartFloor')!;
+    const standing: Inside = { ...i, corpse: { ...cleared, at: next, trail: [next], chamber: 'j', entered: ['a', 'j'], explored: map.board.cells.map((c) => hexKey(c.hex)) } };
+    const r = stepInside(standing, cloud);
+    expect(r.events.some((e) => e.kind === 'vent')).toBe(false);
   });
 });
 

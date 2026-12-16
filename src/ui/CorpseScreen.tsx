@@ -4,6 +4,7 @@ import { cellAt } from '../board/board';
 import { TERRAIN } from '../board/terrain';
 import { costText } from '../camp/items';
 import {
+  corpseBoard,
   allEntered,
   applyChamberFight,
   beginChamberFight,
@@ -118,6 +119,8 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
   const tracks = useMemo(() => corpseTracks(world, corpse), [world, corpse]);
   const finds = useMemo(() => visibleFinds(corpse), [corpse]);
   const waiting = useMemo(() => new Set(MOSSBACK_MAP.chambers.filter((ch) => fightWaits(corpse, ch)).map((ch) => ch.id)), [corpse]);
+  // The map as the squad finds it: pollen settles once the orchid is beaten.
+  const ground = useMemo(() => corpseBoard(corpse), [corpse.cleared]); // eslint-disable-line react-hooks/exhaustive-deps
   const known = knownChambers(corpse);
   const onMouth = hexEquals(corpse.at, MOSSBACK_MAP.mouth);
 
@@ -212,7 +215,7 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
   }, [corpse.at, hexSize, phase]);
 
   const describeHex = (h: Hex): string => {
-    const cell = cellAt(MOSSBACK_MAP.board, h);
+    const cell = cellAt(ground, h);
     if (!cell) return '';
     if (!isSeen(corpse, h)) return tracks.some((t) => hexEquals(t, h)) ? 'Fresh tracks in the fog. Something waits there.' : 'Fog. Nobody has seen this hex.';
     const ch = chamberAt(h);
@@ -246,7 +249,7 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
     const path = corpsePath(corpse, h);
     if (!path) {
       setQueue([]);
-      const cell = cellAt(MOSSBACK_MAP.board, h);
+      const cell = cellAt(ground, h);
       setHint(cell && TERRAIN[cell.terrain].blocksMove ? `${TERRAIN[cell.terrain].name}. No way through.` : 'No way there that the squad has seen.');
       return;
     }
@@ -302,7 +305,7 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
           onDone: finishFight,
           doneLabels: { retreated: 'Step out', draw: 'Step out' },
           turnsOnly: true,
-          map: { board: MOSSBACK_MAP.board, explored: inside.corpse.explored },
+          map: { board: ground, explored: inside.corpse.explored },
           onSeen,
           onProgress: (state) => {
             const fallen = world.squad.filter((m) => state.units.some((u) => u.id === m.kind && !u.alive)).map((m) => m.kind);
@@ -556,7 +559,7 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
 
   const overlay = (
     <CorpseOverlay
-      board={MOSSBACK_MAP.board}
+      board={ground}
       hexSize={hexSize}
       stepMs={MOSSBACK.stepMs}
       explored={explored}
@@ -576,7 +579,7 @@ export function CorpseScreen({ isDesktop, switcher, inside, setInside, onCheckpo
         {switcher}
       </header>
       <main className="stage">
-        <HexBoard ref={boardRef} board={MOSSBACK_MAP.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={(h) => setHint(describeHex(h))} overlay={overlay} noHover={phase !== 'map'} />
+        <HexBoard ref={boardRef} board={ground} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={(h) => setHint(describeHex(h))} overlay={overlay} noHover={phase !== 'map'} />
         {cards}
       </main>
       {isDesktop ? (

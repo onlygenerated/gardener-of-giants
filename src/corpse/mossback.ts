@@ -3,7 +3,7 @@ import { makeBoard, type Board, type Cell } from '../board/board';
 import type { TerrainId } from '../board/terrain';
 import { CAMP, type Cost } from '../camp/items';
 import { rectangleHexes } from '../fight/state';
-import { ARENA, type KindId } from '../fight/rules';
+import type { KindId } from '../fight/rules';
 import { hexKey, type Hex } from '../hex/hex';
 import type { MomentId } from '../story/story';
 
@@ -13,10 +13,21 @@ import type { MomentId } from '../story/story';
 //
 // The body is the map. The belly is at the bottom, where the squad walks in. The flank climbs the left side,
 // the ribs cross the middle, vein tunnels narrow up to the heart, and a last climb reaches the hump lookout.
+//
+// Milestone 14 reshaped it for fights played in place: the four fight chambers (fern hollow, log slope, lynx run and
+// heart hollow) are wide rooms of 25 to 50 hexes, while the way between chambers is a single doorway hex, most of
+// them a curtain of vines, and the vein tunnels and the rib ridge stay narrow. What a set-piece needs lies on the map
+// itself: moss in the lynx run for the lynx to lie in, and in the heart hollow the orchid's feeding roots (roots
+// ground round the heart) and its pollen clouds (pollen ground, which settles once the orchid falls).
 
 export const MOSSBACK = {
-  cols: 13,
-  rows: 25,
+  cols: 19,
+  rows: 41,
+  /**
+   * Which drawing of the map this is. Saves keep it, so a save made inside an older drawing (before milestone 14 the
+   * map was 13 by 25) is moved to the mouth of this one instead of onto hexes that no longer mean the same thing.
+   */
+  shape: 2,
   /** Each hero carries this many finds. More go into the run pack, which is lost if the whole crew falls. */
   itemSlots: CAMP.itemSlots,
   /** Added to the leader's sight range while any hero carries a glowing fungus in a slot. */
@@ -39,61 +50,93 @@ export const MOSSBACK = {
 //   a belly mouth   b fern hollow   c sap seep   d log slope   e moss shelf   f lynx run
 //   g rib ridge   h vent gap   i vein tunnels   j heart hollow   k hump lookout
 const CHAMBER_GRID = [
-  '....kkkkk....',
-  '...kkkkkkk...',
-  '.....kkk.....',
-  '......k......',
-  '....jjjjj....',
-  '...jjjjjjj...',
-  '...jjjjjjj...',
-  '....jjjjj....',
-  '......i......',
-  '......ii.....',
-  '.......i.....',
-  '.......ii....',
-  '........i....',
-  '.ggg.hhhhh...',
-  'ggggghhhhhh..',
-  '.ggg.hhhhh...',
-  '.ff..........',
-  '.fff.........',
-  '..ff..eee....',
-  '..ddddeee....',
-  '..dddd....cc.',
-  '...bbb..cccc.',
-  '..bbbbaaaccc.',
-  '...bbaaaa....',
-  '.....aaa.....',
+  '.......kkkkk.......',
+  '......kkkkkkk......',
+  '.......kkkkk.......',
+  '.........k.........',
+  '.......jjjjj.......',
+  '......jjjjjjj......',
+  '.....jjjjjjjj......',
+  '.....jjjjjjjjj.....',
+  '.....jjjjjjjj......',
+  '......jjjjjjj......',
+  '.......jjjjj.......',
+  '..........i........',
+  '..........i........',
+  '.........i.........',
+  '..........i........',
+  '..........i........',
+  '...........i.......',
+  '...ggg.hhhhhh......',
+  '..ggggghhhhhhh.....',
+  '...ggg.hhhhhh......',
+  '...f...............',
+  '..ffff.............',
+  '.ffffff............',
+  '.fffffff...........',
+  '.fffffff...........',
+  '..ffffff...........',
+  '...ffff............',
+  '.....d.............',
+  '...ddddd...........',
+  '..dddddd..eee......',
+  '..dddddddeeee......',
+  '..dddddd..eee......',
+  '...dddd............',
+  '....b..............',
+  '...bbbb............',
+  '..bbbbbb.....ccc...',
+  '.bbbbbbb....ccccc..',
+  '..bbbbbb....ccccc..',
+  '.......b....c......',
+  '.......aaaaa.......',
+  '.......aaaaa.......',
 ];
 
 // Ground. Walls: # dense growth, R rib ridge, W glistening wall. Floors: . meadow, f fern, m moss, v vines,
-// r roots, x spore vent, o sap pool, u vein tunnel floor, h beating floor.
+// r roots, x spore vent, o sap pool, u vein tunnel floor, h beating floor, p pollen over the beating floor.
 const GROUND_GRID = [
-  '####mm.mm####',
-  '###m.....m###',
-  '#####f.f#####',
-  '######m######',
-  'WWWWhhhhhWWWW',
-  'WWWhhhhhhhWWW',
-  'WWWhhhhhhhWWW',
-  'WWWWhhhhhWWWW',
-  'WWWWWWuWWWWWW',
-  'WWWWWWuuWWWWW',
-  'WWWWWWWuWWWWW',
-  'WWWWWWWuuWWWW',
-  'WWWWWWWWuWWWW',
-  'RmfmR.xx..RRR',
-  'm.f..mxx...RR',
-  'Rm.mR.mx.mRRR',
-  '#fv##########',
-  '#vfv#########',
-  '##fv##mmm####',
-  '##r.rrm.m####',
-  '##.r.r####f.#',
-  '###ffv##vfof#',
-  '##fmfvm..v..#',
-  '###fvm..m####',
-  '#####...#####',
+  '#######mm.mm#######',
+  '######m.....m######',
+  '#######f...f#######',
+  '#########m#########',
+  'WWWWWWWhhhhhWWWWWWW',
+  'WWWWWWhphhhhhWWWWWW',
+  'WWWWWhhhhrhhhWWWWWW',
+  'WWWWWhhhhhrhphWWWWW',
+  'WWWWWhhhhrhhhWWWWWW',
+  'WWWWWWhphhhhhWWWWWW',
+  'WWWWWWWhhhhhWWWWWWW',
+  'WWWWWWWWWWuWWWWWWWW',
+  'WWWWWWWWWWuWWWWWWWW',
+  'WWWWWWWWWuWWWWWWWWW',
+  'WWWWWWWWWWuWWWWWWWW',
+  'WWWWWWWWWWuWWWWWWWW',
+  'WWWWWWWWWWWuWWWWWWW',
+  'RRRmfmRmxx...RRRRRR',
+  'RRm.f...mxx.m.RRRRR',
+  'RRRm.mR.mx.m.RRRRRR',
+  '###v###############',
+  '##fmmf#############',
+  '#mmv.f.############',
+  '#.f..mm.###########',
+  '#vm.f.v.###########',
+  '##.mf.m.###########',
+  '###f.vf############',
+  '#####v#############',
+  '###r.rf.###########',
+  '##.rr.f.##mmm######',
+  '##f..r...vmmm######',
+  '##.r.f.r##mmm######',
+  '###f..f############',
+  '####v##############',
+  '###ffm.############',
+  '##f.ffmf#####fof###',
+  '#mf.f.ff####f.o.f##',
+  '##.fm.f.####.f.fm##',
+  '#######v####v######',
+  '#######.m..m#######',
+  '#######f...f#######',
 ];
 
 const GROUND: Record<string, TerrainId> = {
@@ -109,6 +152,7 @@ const GROUND: Record<string, TerrainId> = {
   o: 'pool',
   u: 'vein',
   h: 'heartFloor',
+  p: 'pollen',
 };
 
 export type ZoneId = 'belly' | 'flank' | 'ribs' | 'heart' | 'hump';
@@ -135,8 +179,6 @@ export const ROOM_TYPES: Record<RoomType, string> = {
  */
 export interface ChamberFight {
   foes: KindId[];
-  /** Clouds of pollen laid on the beating floor as the fight starts, drifting east a hex a round (the heart hollow). */
-  pollen?: number;
   /**
    * Runs on its own (milestone 9): the squad plays it by a stance and the player watches, steps in or takes over.
    * Small, easy skirmishes only. The first Thicket, the lynx and the boss are manual, and so is any fight that
@@ -176,7 +218,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     zone: 'belly',
     type: 'entry',
     line: 'A warm, damp clearing behind a curtain of vines, loud with birdsong. The ground is springy underfoot. Step back onto the mouth to walk out.',
-    feature: [6, 24],
+    feature: [9, 40],
   },
   {
     id: 'b',
@@ -184,7 +226,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     zone: 'belly',
     type: 'thicket',
     line: 'Waist-high ferns, and something heavy moving in them.',
-    feature: [3, 22],
+    feature: [5, 35],
     fight: { foes: ['mossBoar'], intro: 'A moss boar charges out of the ferns.', loot: ['b-sinew', 'b-bone'] },
   },
   {
@@ -200,7 +242,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     zone: 'flank',
     type: 'thicket',
     line: 'The ground starts to climb. A rotten log lies across the roots, and something waddles inside it.',
-    feature: [3, 20],
+    feature: [4, 28],
     fight: { foes: ['puffcap', 'glowBeetle'], auto: true, intro: 'Puffcaps and a swarm of glow beetles spill out of the log.', loot: ['d-spores'] },
   },
   {
@@ -209,17 +251,17 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     zone: 'flank',
     type: 'bloom',
     line: 'A shelf of thick moss, and in the middle a single flower the size of a shield, slowly opening and closing.',
-    feature: [7, 18],
+    feature: [11, 30],
   },
   {
     id: 'f',
     name: 'Lynx run',
     zone: 'flank',
     type: 'thicket',
-    line: 'Hanging vines and a narrow climb. Something keeps pace in the moss, seen only when it moves.',
-    feature: [2, 17],
+    line: 'Past a curtain of vines the climb opens into a wide hollow, patched with deep moss. Something keeps pace in the moss, seen only when it moves.',
+    feature: [5, 23],
     enterMoment: 'moss',
-    // The moss lynx (milestone 10): lying in the undergrowth, seen only when it moves. Manual. Its moss comes to this map in milestone 14.
+    // The moss lynx (milestone 10): lying in the run's moss (on this map since milestone 14), seen only when it moves. Manual.
     fight: { foes: ['mossLynx'], intro: 'The moss that kept pace with you stops, and a moss lynx steps out of it.', loot: ['f-sinew', 'f-pelt'] },
   },
   {
@@ -228,7 +270,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     zone: 'ribs',
     type: 'memory',
     line: 'The slope curves into a long ridge beside a second and a third, evenly spaced. The first daylight breaks through between them.',
-    feature: [2, 14],
+    feature: [2, 18],
     enterMoment: 'ribs',
     card: {
       title: 'A memory node',
@@ -256,10 +298,11 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     zone: 'heart',
     type: 'heart',
     line: 'A round chamber, glowing soft green. The floor beats in a slow, steady rhythm.',
-    feature: [6, 5],
+    feature: [9, 7],
     winMoment: 'seed',
-    // The strangler orchid (milestone 10): the boss, with its feeding roots. Manual. Beating it frees the glowing cutting.
-    fight: { foes: ['orchid'], pollen: ARENA.pollenClouds, intro: 'A huge orchid grips the heart with thick roots. Pale pollen drifts over the floor, and a vine begins to draw back.', loot: ['j-resin', 'j-cutting'] },
+    // The strangler orchid (milestone 10): the boss. Its feeding roots grip the roots ground round the heart and its pollen
+    // lies on the floor, both drawn in GROUND_GRID (milestone 14). Manual. Beating it frees the glowing cutting.
+    fight: { foes: ['orchid'], intro: 'A huge orchid grips the heart with thick roots. Pale pollen drifts over the floor, and a vine begins to draw back.', loot: ['j-resin', 'j-cutting'] },
   },
   {
     id: 'k',
@@ -267,7 +310,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     zone: 'hump',
     type: 'lookout',
     line: 'A last climb out into the open air. The birdsong has faded.',
-    feature: [6, 0],
+    feature: [9, 0],
     featureMoment: 'hump',
   },
 ];
@@ -314,14 +357,14 @@ export interface FindDef {
 }
 
 export const FIND_DEFS: FindDef[] = [
-  { id: 'c-resin', at: [11, 21], herb: true },
-  { id: 'c-sap', at: [9, 22] },
-  { id: 'g-tool', at: [1, 13] },
-  { id: 'g-bone', at: [0, 14] },
-  { id: 'h-spores', at: [9, 13] },
-  { id: 'i-glow', at: [7, 10] },
-  { id: 'i-moss', at: [8, 11], herb: true },
-  { id: 'k-moss', at: [4, 1] },
+  { id: 'c-resin', at: [16, 36], herb: true },
+  { id: 'c-sap', at: [13, 35] },
+  { id: 'g-tool', at: [3, 17] },
+  { id: 'g-bone', at: [5, 19] },
+  { id: 'h-spores', at: [12, 17] },
+  { id: 'i-glow', at: [9, 13] },
+  { id: 'i-moss', at: [10, 15], herb: true },
+  { id: 'k-moss', at: [7, 1] },
 ];
 
 /** The extra herb a Brewer leader finds with a Grove find. */

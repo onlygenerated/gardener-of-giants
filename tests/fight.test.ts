@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import type { TerrainId } from '../src/board/terrain';
-import { hexKey, hexesInRange, type Hex } from '../src/hex/hex';
+import { withTerrain } from '../src/board/board';
+import { TERRAIN, type TerrainId } from '../src/board/terrain';
+import { chamberAt, chamberById, startChamberFight } from '../src/corpse/corpse';
+import { MOSSBACK_MAP } from '../src/corpse/mossback';
+import { hexDistance, hexKey, hexesInRange, type Hex } from '../src/hex/hex';
 import { autoPlanHeroes } from '../src/fight/autoplay';
 import { addAction, clearPlan, ghostOf, legalMoves, undo, whyNot } from '../src/fight/plan';
 import { resolveRound } from '../src/fight/resolve';
 import { FIGHT, type KindId } from '../src/fight/rules';
-import { castShot, angleBetween, lineOfSight, squadVision, updateExplored } from '../src/fight/sight';
-import { boardFrom, makeUnit, unitById, type FightState } from '../src/fight/state';
+import { castShot, angleBetween, lineOfSight, squadVision, updateExplored, visibleFrom } from '../src/fight/sight';
+import { boardFrom, cloneFight, makeUnit, unitById, type FightState } from '../src/fight/state';
+import { takeTurn } from '../src/fight/turns';
+import { reachFight } from './mossbackWalk';
 import { newTestFight } from '../src/fight/testFight';
 
 /** A round open board of radius 4 with the given terrain and units, foes with empty plans. */
@@ -349,5 +354,69 @@ describe('the test fight', () => {
       return log;
     };
     expect(play(7)).toEqual(play(7));
+  });
+});
+
+describe('sight and cover on the reshaped Mossback (milestone 14)', () => {
+  const board = MOSSBACK_MAP.board;
+  const terrain = (h: Hex) => board.byKey.get(hexKey(h))?.terrain;
+  const floorOf = (id: string) => chamberById(id)!.hexes.filter((h) => !TERRAIN[terrain(h)!].blocksMove);
+  const fightOf = (id: string) => {
+    const i = reachFight(id, ['hunter', 'brewer']);
+    return startChamberFight(i.world, i.corpse, chamberById(id)!, 1);
+  };
+  const nextUp = (s: FightState, id: string) => {
+    const t = s.turns!;
+    for (const u of s.units) if (u.id !== id && t.clocks[u.id] <= t.clocks[id]) t.clocks[u.id] = t.clocks[id] + 1;
+    return s;
+  };
+
+  it('walls of growth, rib and flesh block sight, so no chamber sees another except through a doorway', () => {
+    for (const c of board.cells) if (['thicket', 'rib', 'flesh'].includes(c.terrain)) expect(TERRAIN[c.terrain].blocksSight, c.terrain).toBe(true);
+    // From anywhere in a thicket's neighbors, the only hexes of the thicket in sight are its vine curtain.
+    const next: Record<string, string[]> = { b: ['a', 'd'], d: ['b', 'e', 'f'], f: ['d', 'g'] };
+    for (const [id, around] of Object.entries(next)) {
+      for (const from of around.flatMap(floorOf).filter((h) => terrain(h) !== 'vines')) {
+        const seen = visibleFrom(board, from, 10).filter((h) => chamberAt(h)?.id === id);
+        for (const h of seen) expect(terrain(h), `${chamberById(id)!.name} seen from ${hexKey(from)}`).toBe('vines');
+      }
+    }
+  });
+
+  it('vines in the lynx run block a line in place until they are cut', () => {
+    const s = fightOf('f');
+    const vines = s.board.cells.filter((c) => c.terrain === 'vines' && chamberAt(c.hex)?.id === 'f').map((c) => c.hex);
+    // Two open hexes with a vine hex right between them.
+    const open = s.board.cells.filter((c) => !TERRAIN[c.terrain].blocksMove && !TERRAIN[c.terrain].blocksSight).map((c) => c.hex);
+    let pair: [Hex, Hex, Hex] | undefined;
+    for (const v of vines) for (const a of open) {
+      const b = { q: 2 * v.q - a.q, r: 2 * v.r - a.r };
+      if (hexDistance(a, v) === 1 && open.some((o) => hexKey(o) === hexKey(b))) pair ??= [a, v, b];
+    }
+    expect(pair, 'a vine hex between two open hexes').toBeDefined();
+    const [a, v, b] = pair!;
+    expect(lineOfSight(s.board, a, b)).toBe(false);
+    expect(lineOfSight(withTerrain(s.board, v, 'cutVines'), a, b)).toBe(true);
+  });
+
+  it('gives cover in the fern hollow: a shot from afar at a creature in the ferns does less', () => {
+    const s = fightOf('b');
+    const hunter = get(s, 'hunter');
+    const boar = get(s, 'mossBoar');
+    const free = (h: Hex) => !s.units.some((u) => u.alive && hexKey(u.hex) === hexKey(h));
+    const ferns = s.board.cells.filter((c) => c.terrain === 'fern' && free(c.hex) && hexDistance(c.hex, hunter.hex) >= 2 && lineOfSight(s.board, hunter.hex, c.hex)).map((c) => c.hex);
+    const plain = s.board.cells.filter((c) => c.terrain === 'meadow' && free(c.hex) && hexDistance(c.hex, hunter.hex) >= 2 && lineOfSight(s.board, hunter.hex, c.hex)).map((c) => c.hex);
+    expect(ferns.length && plain.length).toBeTruthy();
+    const shotAt = (h: Hex) => {
+      const t = nextUp(cloneFight(s), 'hunter');
+      get(t, 'mossBoar').hex = { ...h };
+      get(t, 'hunter').firstStrike = 0;
+      return takeTurn(t, { type: 'aimed', target: boar.id }).frames.flatMap((f) => f.shots)[0];
+    };
+    const inFern = ferns.map(shotAt).find((x) => x?.hit === 'mossBoar')!;
+    const inOpen = plain.map(shotAt).find((x) => x?.hit === 'mossBoar')!;
+    expect(inFern.cover).toBe(true);
+    expect(inOpen.cover).toBe(false);
+    expect(inFern.damage).toBeLessThan(inOpen.damage);
   });
 });

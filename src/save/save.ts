@@ -4,7 +4,7 @@ import { bury, newCamp, type CampState } from '../camp/camp';
 import { PATHS, XP, type Progress } from '../camp/levels';
 import { WORLD } from '../overworld/map';
 import { newOverworld, withoutFallen, type OverworldState } from '../overworld/world';
-import { chamberOfFight, dropFallen, type CorpseState } from '../corpse/corpse';
+import { chamberOfFight, dropFallen, reshapeCorpse, type CorpseState } from '../corpse/corpse';
 import { ENTRY_KINDS, newStory, type StoryState } from '../story/story';
 
 // Saving (milestone 7). One slot, autosave only, kept in the browser. This file is plain data and rules with no
@@ -190,8 +190,12 @@ export function decode(text: string | null): Snapshot | null {
     garden: readGarden(c.garden),
     hutBuilt: c.hutBuilt === true,
   };
-  const corpse = readCorpse(r.corpse);
-  return settle({ version: SAVE_VERSION, camp, world: w as OverworldState, out: r.out, fight, fights: isNum(r.fights) ? r.fights : 0, inside: r.inside === true && !!corpse, corpse, story: readStory(r.story) });
+  const read = readCorpse(r.corpse);
+  // A corpse saved on an older drawing of the map (before milestone 14) is moved to the mouth of this one, and a fight
+  // that was waiting in a chamber is dropped: the squad no longer stands where it began. Walking back in starts it again.
+  const corpse = read && reshapeCorpse(read);
+  const reshaped = !!read && corpse !== read;
+  return settle({ version: SAVE_VERSION, camp, world: w as OverworldState, out: r.out, fight: reshaped && fight && chamberOfFight(fight.enc) ? null : fight, fights: isNum(r.fights) ? r.fights : 0, inside: r.inside === true && !!corpse, corpse, story: readStory(r.story) });
 }
 
 /** Experience and paths (milestone 12). A save from before it has none: everyone is at level 1. A damaged entry is dropped. */
@@ -226,7 +230,7 @@ function readCorpse(x: unknown): CorpseState | null {
   if (!isHex(c.at) || !Array.isArray(c.trail) || !c.trail.every(isHex) || !isStrings(c.explored) || !isStrings(c.entered)) return null;
   if (!isStrings(c.cleared) || !isStrings(c.taken) || !isStrings(c.done) || !isStrings(c.pack) || typeof c.chamber !== 'string' || !isNum(c.seed)) return null;
   if (!c.slots || typeof c.slots !== 'object' || !Object.entries(c.slots).every(([k, v]) => isKind(k) && isStrings(v))) return null;
-  return { ...(c as CorpseState), prev: typeof c.prev === 'string' ? c.prev : null };
+  return { ...(c as CorpseState), prev: typeof c.prev === 'string' ? c.prev : null, shape: isNum(c.shape) ? c.shape : undefined };
 }
 
 export function saveGame(store: Store, snap: Snapshot): void {

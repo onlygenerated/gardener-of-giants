@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { isEdge } from '../src/board/board';
-import type { TerrainId } from '../src/board/terrain';
-import { hexKey, hexesInRange, type Hex } from '../src/hex/hex';
+import { TERRAIN, type TerrainId } from '../src/board/terrain';
+import { chamberAt, chamberById, startChamberFight } from '../src/corpse/corpse';
+import { MOSSBACK_MAP } from '../src/corpse/mossback';
+import { hexDistance, hexKey, hexesInRange, type Hex } from '../src/hex/hex';
 import { planFoes } from '../src/fight/ai';
 import { autoPlanHeroes } from '../src/fight/autoplay';
 import { addAction, cutHexes, legalMoves, schedule, timeLeft, usedTicks, visibleFoes, whyNot } from '../src/fight/plan';
 import { playbackAt, endTickOf } from '../src/fight/playback';
 import { resolveRound } from '../src/fight/resolve';
-import { FIGHT, LIVING, type KindId } from '../src/fight/rules';
+import { ACTIONS, FIGHT, LIVING, type KindId } from '../src/fight/rules';
 import { castShot, angleBetween, isConcealed, lineOfSight, unitSpotted } from '../src/fight/sight';
 import { boardFrom, makeUnit, unitById, type FightState } from '../src/fight/state';
 import { LIVING_ARENA, newArena } from '../src/fight/testFight';
 import { frameLines, outcomeLine } from '../src/fight/describe';
+import { heroChoice, takeTurn, type TurnChoice } from '../src/fight/turns';
+import { reachFight } from './mossbackWalk';
 
 /** A fight with no fog on a hexagonal board of radius 4, with the given terrain and units. Foes have no plans. */
 function field(units: [string, KindId, Hex][], terrain: [Hex, TerrainId][] = []): FightState {
@@ -415,5 +419,65 @@ describe('the living-terrain test field', () => {
       }
       expect(['won', 'lost', 'draw']).toContain(s.phase);
     }
+  });
+});
+
+describe('living terrain in the Mossback, in place (milestone 14)', () => {
+  const fightOf = (id: string) => {
+    const i = reachFight(id, ['hunter', 'brewer']);
+    return startChamberFight(i.world, i.corpse, chamberById(id)!, 1);
+  };
+  /** Makes `id` the next to act, by holding everyone else's clock back a tick. Changes `s`. */
+  const nextUp = (s: FightState, id: string) => {
+    const t = s.turns!;
+    for (const u of s.units) if (u.id !== id && t.clocks[u.id] <= t.clocks[id]) t.clocks[u.id] = t.clocks[id] + 1;
+    return s;
+  };
+  const free = (s: FightState, h: Hex) => !!s.board.byKey.get(hexKey(h)) && !TERRAIN[s.board.byKey.get(hexKey(h))!.terrain].blocksMove && !s.units.some((u) => u.alive && u.hex.q === h.q && u.hex.r === h.r);
+
+  it('lays living terrain on the corpse map itself, chamber by chamber', () => {
+    const ground = (id: string) => chamberById(id)!.hexes.map((h) => MOSSBACK_MAP.board.byKey.get(hexKey(h))!.terrain);
+    const count = (id: string, t: TerrainId) => ground(id).filter((x) => x === t).length;
+    expect(count('d', 'roots')).toBeGreaterThanOrEqual(5);
+    expect(count('b', 'fern')).toBeGreaterThanOrEqual(8);
+    expect(count('f', 'vines')).toBeGreaterThanOrEqual(3);
+    expect(count('f', 'moss')).toBeGreaterThanOrEqual(6);
+    expect(count('h', 'spores')).toBeGreaterThanOrEqual(4);
+    expect(count('j', 'pollen')).toBe(3);
+    // A fight's board takes that ground as it is.
+    for (const id of ['b', 'd', 'f', 'j']) {
+      const s = fightOf(id);
+      for (const c of s.board.cells) expect(c.terrain, `${id} ${hexKey(c.hex)}`).toBe(MOSSBACK_MAP.board.byKey.get(hexKey(c.hex))!.terrain);
+    }
+  });
+
+  it('drags at a step onto the log slope roots, in turn order', () => {
+    const s = fightOf('d');
+    const hunter = get(s, 'hunter');
+    // Somewhere on the slope with a root next to it.
+    const roots = s.board.cells.filter((c) => c.terrain === 'roots' && free(s, c.hex)).map((c) => c.hex);
+    const from = s.board.cells.map((c) => c.hex).find((h) => free(s, h) && s.board.byKey.get(hexKey(h))!.terrain !== 'roots' && roots.some((r) => hexDistance(r, h) === 1))!;
+    hunter.hex = { ...from };
+    nextUp(s, 'hunter');
+    const root = roots.find((r) => hexDistance(r, from) === 1)!;
+    const c = heroChoice(s, { type: 'step', by: { q: root.q - from.q, r: root.r - from.r } });
+    expect('choice' in c).toBe(true);
+    const r = takeTurn(s, (c as { choice: TurnChoice }).choice);
+    expect(r.cost).toBe(ACTIONS.step.cost + LIVING.rootDrag);
+    expect(get(r.state, 'hunter').hex).toEqual(root);
+  });
+
+  it('lets a hero next to the lynx run vines cut them, opening the view in place', () => {
+    const s = fightOf('f');
+    const hunter = get(s, 'hunter');
+    const vine = s.board.cells.find((c) => c.terrain === 'vines' && free(s, c.hex) && chamberAt(c.hex)?.id === 'f')!.hex;
+    const next = s.board.cells.map((c) => c.hex).find((h) => free(s, h) && hexDistance(h, vine) === 1 && s.board.byKey.get(hexKey(h))!.terrain !== 'vines')!;
+    hunter.hex = { ...next };
+    nextUp(s, 'hunter');
+    const c = heroChoice(s, { type: 'cut', at: vine });
+    expect('choice' in c).toBe(true);
+    const after = takeTurn(s, (c as { choice: TurnChoice }).choice).state;
+    expect(after.board.byKey.get(hexKey(vine))!.terrain).toBe('cutVines');
+    expect(TERRAIN[after.board.byKey.get(hexKey(vine))!.terrain].blocksSight).toBe(false);
   });
 });

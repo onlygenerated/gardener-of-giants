@@ -5,7 +5,7 @@ import { MOSSBACK_MAP } from '../src/corpse/mossback';
 import { HERO_KINDS, UNIT_KINDS, type KindId } from '../src/fight/rules';
 import { WORLD } from '../src/overworld/map';
 import { hexEquals, neighbors } from '../src/hex/hex';
-import { reachFight, wonFight } from './mossbackWalk';
+import { goIn as walkIn, reachFight, walk, wonFight } from './mossbackWalk';
 import { findPath, newOverworld, withMember } from '../src/overworld/world';
 import { decode, encode, freshSnapshot, loadGame, memoryStore, saveGame } from '../src/save/save';
 import { ENTRY_KINDS, FIELD_NOTES, MOMENTS, addToBestiary, hookPending, joinBrewer, linesFor, markSeen, newStory, type MomentId } from '../src/story/story';
@@ -134,6 +134,31 @@ describe('the pauses in the Mossback', () => {
     expect(first.events.some((e) => e.kind === 'moment' && e.moment === 'hump')).toBe(true);
     const old = stepInside({ ...at, corpse: { ...at.corpse, done: ['k'] } }, k.at!);
     expect(old.events.some((e) => e.kind === 'moment')).toBe(false);
+  });
+
+  it('keys on the same chambers after the reshape, and they come in story order on the walk in (milestone 14)', () => {
+    const keyed = MOSSBACK_MAP.chambers.flatMap((ch) => [ch.enterMoment, ch.winMoment, ch.featureMoment].filter(Boolean).map((m) => `${ch.id}:${m}`));
+    expect(keyed).toEqual(['f:moss', 'g:ribs', 'i:heartbeat', 'j:seed', 'k:hump']);
+    expect(['f', 'g', 'i', 'j', 'k'].map((id) => chamberById(id)!.name)).toEqual(['Lynx run', 'Rib ridge', 'Vein tunnels', 'Heart hollow', 'Hump lookout']);
+    // Walk in from the mouth, chamber by chamber, winning each fight: every pause comes once, in this order.
+    let i: Inside = walkIn();
+    const seen: string[] = [];
+    for (const ch of MOSSBACK_MAP.chambers.slice(1)) {
+      const target = ch.at ?? ch.hexes[0];
+      for (let guard = 0; guard < 8 && !hexEquals(i.corpse.at, target); guard++) {
+        const r = walk(i, target);
+        i = r.inside;
+        for (const e of r.events) {
+          if (e.kind === 'moment') seen.push(`${e.chamber.id}:${e.moment}`);
+          if (e.kind === 'fight') {
+            const w = applyChamberFight(i, e.chamber, wonFight(i, e.chamber));
+            i = w.inside;
+            seen.push(...w.moments.map((m) => `${e.chamber.id}:${m}`));
+          }
+        }
+      }
+    }
+    expect(seen).toEqual(keyed);
   });
 
   it('every moment a chamber names exists', () => {

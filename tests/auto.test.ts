@@ -154,7 +154,10 @@ describe('retreating', () => {
   it('has a hero already in a doorway retreat at once', () => {
     const s = fightOf('d');
     const hunter = unitById(s, 'hunter')!;
-    const door = s.exits!.find((h) => !unitAt(s, h))!;
+    // Doorways are one hex wide since milestone 14, and the follower behind the leader may stand in it: swap them.
+    const door = s.exits![0];
+    const there = unitAt(s, door);
+    if (there) there.hex = { ...hunter.hex };
     hunter.hex = { ...door };
     expect(canRetreatFrom(s, hunter.hex)).toBe(true);
     expect(autoHeroChoice(s, { retreat: true }).type).toBe('retreat');
