@@ -524,6 +524,7 @@ Uses 15 to 18. Done when meeting a beast overland opens a battle room with its g
 
 Uses 16 to 19. Done when no test fight depends on the old arena presets.
 
+- The room lab (`src/lab/lab.ts`, Lab in the switcher, added early at Phil's request on Dec 16) is the first slice: a chosen squad, leader and levels dropped into the Mossback at the mouth or beside any fight chamber, never saved. Grow it here rather than starting a second tool.
 - Replace `src/fight/testFight.ts` and the arena setup screen (`ArenaSetup.tsx`) with presets that build a stretch of corpse map or a battle room with a leader and companions.
 - **Tests that will need rewriting:** almost every test that calls `testFight`: `fight.test.ts`, `kits.test.ts`, `living.test.ts`, `setpieces.test.ts`, `turns.test.ts`, `camp.test.ts`, `corpse.test.ts` and `growth.test.ts`.
 

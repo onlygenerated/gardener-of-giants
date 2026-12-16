@@ -1677,3 +1677,21 @@ span.item-chip.is-empty {
 .corpse .turn-chip .turn-name {
   font-size: 11px;
 }
+
+/* Room lab setup (test tool): each hero row holds the pick and, once picked, lead and level buttons. */
+.setup-row:has(.lab-pick) {
+  flex-wrap: wrap;
+  cursor: default;
+}
+
+.lab-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 200px;
+  cursor: pointer;
+}
+
+.lab-opts {
+  margin-left: 30px;
+}

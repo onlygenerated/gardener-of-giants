@@ -19,6 +19,7 @@ import { CorpseScreen } from './ui/CorpseScreen';
 import { FightScreen } from './ui/FightScreen';
 import { EndScreen } from './ui/EndScreen';
 import { Journal } from './ui/Journal';
+import { LabScreen } from './ui/LabScreen';
 import { LogScreen } from './ui/LogScreen';
 import { StoryCard } from './ui/StoryCard';
 import { OverworldScreen } from './ui/OverworldScreen';
@@ -26,14 +27,15 @@ import { useMediaQuery } from './ui/useMediaQuery';
 
 // The game is camp, the overworld and the Mossback (milestones 5, 6 and 8), saved by itself (milestone 7). Camp is home: the game opens there, the squad leaves
 // it with the loadouts chosen there, and every way back from the overworld lands there. Fight and Board are the
-// test screens from earlier milestones.
+// test screens from earlier milestones, and Lab is the room lab: a chosen squad straight into the Mossback, never saved.
 
-type Screen = 'game' | 'fight' | 'board' | 'log';
+type Screen = 'game' | 'fight' | 'board' | 'lab' | 'log';
 
 const SCREENS: { id: Screen; label: string }[] = [
   { id: 'game', label: 'Game' },
   { id: 'fight', label: 'Fight' },
   { id: 'board', label: 'Board' },
+  { id: 'lab', label: 'Lab' },
   { id: 'log', label: 'Log' },
 ];
 
@@ -42,7 +44,8 @@ const logStore = browserStore(LOG_KEY);
 
 export function App() {
   const isDesktop = useMediaQuery(`(min-width: ${layout.desktopMinWidth}px)`);
-  const [screen, setScreen] = useState<Screen>('game');
+  // ?lab in the address opens the room lab (a test tool) straight away.
+  const [screen, setScreen] = useState<Screen>(() => (new URLSearchParams(window.location.search).has('lab') ? 'lab' : 'game'));
   // The whole game is one snapshot, loaded from the save when there is one. `commit` changes it and, at a save
   // point, writes it. The ref keeps the latest copy so several changes in one event do not overwrite each other.
   const [game, setGame] = useState<Snapshot>(() => loadGame(store) ?? freshSnapshot());
@@ -256,6 +259,7 @@ export function App() {
 
   if (screen === 'fight') return <FightScreen isDesktop={isDesktop} switcher={switcher} />;
   if (screen === 'board') return <BoardScreen isDesktop={isDesktop} switcher={switcher} />;
+  if (screen === 'lab') return <LabScreen isDesktop={isDesktop} switcher={switcher} />;
   if (screen === 'log') {
     return (
       <LogScreen
