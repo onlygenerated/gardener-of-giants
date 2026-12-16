@@ -28,6 +28,14 @@ export const GEN = {
    * spot is always far in.
    */
   deep: 0.7,
+  /**
+   * The fairness check (side track G3): the automatic planner plays each fight room this many times, and the room passes
+   * when it wins at least `fairWins` of them. A room that fails is rolled again, at most `fairRerolls` times; after that
+   * the roll the planner did best in stays. Wins near 80 to 90 percent is the target.
+   */
+  fairPlays: 4,
+  fairWins: 3,
+  fairRerolls: 8,
 };
 
 /** Which way a room grows from the room it hangs off. Up is toward the hump, away from the mouth. */

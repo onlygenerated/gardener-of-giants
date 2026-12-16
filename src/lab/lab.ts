@@ -1,9 +1,10 @@
 import { heroGear, newCamp, type CampState } from '../camp/camp';
 import { pathFlasks, pathFor } from '../camp/levels';
 import { chamberAt, chamberById, enterCorpse, newCorpse, reveal, walkable, type CorpseState, type Inside } from '../corpse/corpse';
-import { ensureDungeon } from '../corpse/dungeon';
+import { autoLeaderChoice, ensureDungeon, inFight, leaderTurn, playTurn, stepInside } from '../corpse/dungeon';
 import { MOSSBACK_MAP, type Corpse } from '../corpse/mossback';
 import { generateCorpse, type GenMap } from '../gen/generate';
+import { fairCorpse, type FairMap } from '../gen/fair';
 import { HERO_KINDS, type KindId } from '../fight/rules';
 import { cellAt } from '../board/board';
 import { hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
@@ -11,7 +12,8 @@ import { newOverworld, withHeroes } from '../overworld/world';
 
 // The room lab (a test tool, first slice): pick a squad and drop straight into the Mossback's open dungeon, with no
 // camp, story or overworld. Since G2 the Mossback is a generated one, made from the setup's seed (labMap), and the same
-// seed is the seed of the run. Nothing here touches the save, the balance log or the journal: the lab's squad is made
+// seed is the seed of the run. Since G3 every fight room of that map is played by the automatic planner first, with the
+// lab's own squad, and rolled again when the planner loses it too often (labFairMap). Nothing here touches the save, the balance log or the journal: the lab's squad is made
 // from a throwaway camp, and a hero who falls in the lab is only gone until the next lab run.
 
 export interface LabSetup {
@@ -125,4 +127,57 @@ export function labStart(setup: LabSetup, map: Corpse = labMap(setup.seed)): Ins
 function enterCorpseAt(world: Inside['world'], c: CorpseState, map: Corpse): CorpseState {
   if (hexEquals(c.at, map.mouth)) return enterCorpse(world, c, map);
   return reveal({ world, corpse: { ...c, slots: {}, pack: [], prev: null, dungeon: undefined } }, map);
+}
+
+/**
+ * The automatic planner plays one fight room of `map` (side track G3): the setup's squad starts beside the room, walks in
+ * toward its feature until the creatures wake, and the leader is played by the planner until the fight is over. True when
+ * the room's creatures all fall and someone is still standing. `play` seeds the dungeon, so each play can go differently.
+ */
+export function plannerWins(setup: LabSetup, map: Corpse, room: string, play: number, limit = 800): boolean {
+  let i = labStart({ ...setup, start: room, seed: play }, map);
+  const ch = chamberById(room, map)!;
+  const goal = ch.at ?? ch.hexes[0];
+  for (let n = 0; n < limit && !inFight(i.corpse); n++) {
+    const path = walkAny(i.corpse.at, goal, map);
+    if (!path) break;
+    i = stepInside(i, path[0], map).inside;
+  }
+  for (let n = 0; n < limit && inFight(i.corpse) && i.world.squad.length; n++) {
+    i = playTurn(i, leaderTurn(i, map) ? autoLeaderChoice(i, map) : undefined, map).inside;
+  }
+  return i.world.squad.length > 0 && i.corpse.cleared.includes(room);
+}
+
+/** The shortest walk from one hex to another over open ground, fog ignored, not counting `from`. */
+function walkAny(from: Hex, to: Hex, map: Corpse): Hex[] | null {
+  const back = new Map<string, Hex | null>([[hexKey(from), null]]);
+  const queue = [from];
+  for (let q = 0; q < queue.length; q++) {
+    if (hexEquals(queue[q], to)) {
+      const path: Hex[] = [];
+      for (let h: Hex | null | undefined = to; h && !hexEquals(h, from); h = back.get(hexKey(h))) path.unshift(h);
+      return path.length ? path : null;
+    }
+    for (const n of neighbors(queue[q])) {
+      if (back.has(hexKey(n)) || !walkable(n, map)) continue;
+      back.set(hexKey(n), queue[q]);
+      queue.push(n);
+    }
+  }
+  return null;
+}
+
+/** The lab's map for a setup, with every fight room checked by the planner playing the setup's own squad (side track G3). */
+export function labFairMap(setup: LabSetup): FairMap {
+  return fairCorpse(setup.seed, (map, room, play) => plannerWins(setup, map, room, play));
+}
+
+/** What the check did, in a line: how many rolls the rooms needed, and any room that never passed. */
+export function fairLine(fair: FairMap): string {
+  const name = (id: string) => chamberById(id, fair.map)?.name ?? id;
+  const rolled = fair.rooms.filter((r) => r.rerolls > 0).map((r) => `${name(r.id)} ${r.rerolls}`);
+  const failed = fair.rooms.filter((r) => !r.passed).map((r) => `${name(r.id)} (best ${r.wins} of ${r.plays})`);
+  const head = `Planner check: ${fair.rooms.length} fight rooms, ${fair.rerolls} ${fair.rerolls === 1 ? 'reroll' : 'rerolls'}${rolled.length ? ` (${rolled.join(', ')})` : ''}.`;
+  return failed.length ? `${head} Never passed: ${failed.join(', ')}.` : head;
 }

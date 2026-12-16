@@ -598,6 +598,8 @@ Done when every fight room is played with the automatic planner before the playe
 
 - Target: wins near 80 to 90 percent. The check is a gate on generation, not a metrics project; keep it as small as it can be.
 - **Tests:** a room the planner cannot win is rerolled; a reroll limit stops an endless loop; the check is deterministic for a seed.
+- **Built:** `src/gen/fair.ts` (`fairCorpse(seed, player)`) and `rerollRoom` in `generate.ts`. A reroll keeps the room's place, doorways, feature and finds, and rolls only its ground and creature counts. The planner plays each fight room up to 4 times and the room passes at 3 wins (`GEN.fairPlays`, `GEN.fairWins`). After 8 rerolls (`GEN.fairRerolls`) the roll the planner did best in stays, and the report says the room never passed. Who plays is passed in: the lab plays with its own squad, starting beside the room (`plannerWins` in `src/lab/lab.ts`), so the same seed with a different squad can give different rooms. The lab runs the check when the squad goes in and shows the rerolls in the top bar and on the setup card afterwards.
+- **What it showed (20 seeds):** Hunter and Brewer at level 1 never needed a reroll. A lone Hunter needed one in 32 of 80 rooms, and 13 rooms never passed, mostly the heart hollow and the log slope: rerolling ground and counts cannot make one orchid or one lynx easier. That is for the milestone 21 rebalance. The check takes about a second on desktop for a pair and about four for a lone hero.
 
 ### G4: switch over
 

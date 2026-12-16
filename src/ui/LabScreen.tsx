@@ -2,13 +2,15 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { sprites } from '../art/sprites';
 import { PATHS, pathFor } from '../camp/levels';
 import { dropFallen, type Inside } from '../corpse/corpse';
-import { DEFAULT_LAB, LAB_SEEDS, freshSeed, labMap, labStart, labStarts, rerollSeed, type LabSetup } from '../lab/lab';
+import type { FairMap } from '../gen/fair';
+import { DEFAULT_LAB, LAB_SEEDS, fairLine, freshSeed, labFairMap, labMap, labStart, labStarts, rerollSeed, type LabSetup } from '../lab/lab';
 import { HERO_KINDS, UNIT_KINDS, type KindId } from '../fight/rules';
 import { withoutFallen } from '../overworld/world';
 import { CorpseScreen } from './CorpseScreen';
 
 // The room lab (test tool): a setup card, then a generated Mossback's open dungeon with the chosen squad. The seed on the
-// card makes the map, so a map worth keeping can be typed back in. Nothing here is
+// card makes the map, so a map worth keeping can be typed back in. Before the squad goes in, the planner plays every fight
+// room with the chosen squad and rooms it loses too often are rolled again (G3); the top bar shows how many rolls that took. Nothing here is
 // saved, logged or written in the journal, and a hero who falls is back for the next lab run.
 
 function Icon({ kind }: { kind: KindId }) {
@@ -32,6 +34,8 @@ export function LabScreen({ isDesktop, switcher }: Props) {
   const [run, setRun] = useState(0);
   const [note, setNote] = useState('');
   const [typed, setTyped] = useState(String(setup.seed));
+  const [fair, setFair] = useState<FairMap | null>(null);
+  const [checking, setChecking] = useState(false);
   const map = useMemo(() => labMap(setup.seed), [setup.seed]);
 
   const setSeed = (seed: number) => {
@@ -40,8 +44,15 @@ export function LabScreen({ isDesktop, switcher }: Props) {
   };
   const start = () => {
     setNote('');
-    setRun((n) => n + 1);
-    setInside(labStart(setup, map));
+    setChecking(true);
+    // Let the screen say it is checking before the planner plays the rooms (a few seconds on a phone).
+    setTimeout(() => {
+      const checked = labFairMap(setup);
+      setFair(checked);
+      setRun((n) => n + 1);
+      setInside(labStart(setup, checked.map));
+      setChecking(false);
+    }, 30);
   };
   const onFallen = useCallback((kinds: KindId[]) => {
     setInside((i) => {
@@ -55,18 +66,20 @@ export function LabScreen({ isDesktop, switcher }: Props) {
     setNote(line);
   }, []);
 
-  if (inside) {
+  if (inside && fair) {
     return (
       <CorpseScreen
         key={run}
         isDesktop={isDesktop}
         switcher={
           <>
-            <span className="lab-seed">Seed {setup.seed}</span>
+            <span className="lab-seed" title={fairLine(fair)}>
+              Seed {setup.seed}, {fair.rerolls} {fair.rerolls === 1 ? 'reroll' : 'rerolls'}
+            </span>
             {switcher}
           </>
         }
-        map={map}
+        map={fair.map}
         inside={inside}
         setInside={setInside}
         onCheckpoint={setInside}
@@ -98,6 +111,7 @@ export function LabScreen({ isDesktop, switcher }: Props) {
           <h2>Room lab (test)</h2>
           <p className="setup-lead">Straight into a generated Mossback with a squad of your choice. Nothing is saved, and nobody dies for good here.</p>
           {note && <p className="setup-lead">{note}</p>}
+          {note && fair && <p className="setup-lead">Seed {fair.map.seed}. {fairLine(fair)}</p>}
           <h3>Map</h3>
           <div className="setup-presets lab-seedrow">
             <label className="lab-seedlabel">
@@ -122,7 +136,8 @@ export function LabScreen({ isDesktop, switcher }: Props) {
             </button>
           </div>
           <p className="setup-lead">
-            Seed {setup.seed}: {map.chambers.length} rooms{map.tries > 1 ? `, laid out on try ${map.tries}` : ''}. The same seed always gives the same map.
+            Seed {setup.seed}: {map.chambers.length} rooms{map.tries > 1 ? `, laid out on try ${map.tries}` : ''}. The same seed always gives the same map. Before
+            the squad goes in, the planner plays each fight room with this squad, and a room it loses too often is rolled again.
           </p>
           <h3>Heroes</h3>
           {HERO_KINDS.map((k) => {
@@ -168,8 +183,8 @@ export function LabScreen({ isDesktop, switcher }: Props) {
             {setup.start === 'a' ? 'The squad walks in at the belly mouth.' : 'The squad stands at the doorway of a room made from this recipe, with the rooms behind it already cleared.'}
           </p>
           <div className="setup-go">
-            <button type="button" className="act-go" disabled={!ready} onClick={start}>
-              {ready ? 'Into the Mossback' : 'Pick a hero'}
+            <button type="button" className="act-go" disabled={!ready || checking} onClick={start}>
+              {checking ? 'Checking the rooms...' : ready ? 'Into the Mossback' : 'Pick a hero'}
             </button>
           </div>
         </div>
