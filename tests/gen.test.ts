@@ -60,6 +60,13 @@ describe('generated maps: shape', () => {
       }
     }
   });
+
+  it('makes rooms about twice the size of the hand-made ones', () => {
+    const handMade = MOSSBACK_MAP.chambers.reduce((n, c) => n + c.hexes.length, 0);
+    const average = maps.reduce((n, m) => n + m.chambers.reduce((k, c) => k + c.hexes.length, 0), 0) / maps.length;
+    expect(average / handMade).toBeGreaterThan(1.7);
+    expect(average / handMade).toBeLessThan(2.3);
+  });
 });
 
 describe('generated maps: connections', () => {

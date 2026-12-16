@@ -7,7 +7,7 @@ import { generateCorpse } from './generate';
 // A dev page for side track G1, not part of the game: `npm run dev`, then open /src/gen/preview.html. It draws a
 // generated Mossback for a seed, with a reroll button, so a map can be looked at before G2 puts it in the room lab.
 
-const SIZE = 9;
+const SIZE = 8;
 const W = Math.sqrt(3) * SIZE;
 
 document.body.style.cssText = `margin:0;padding:12px;background:${colors.paper};color:${colors.ink};font-family:${fonts.ui}`;

@@ -7,9 +7,12 @@ import type { KindId } from '../fight/rules';
 // every time, so two runs of the fern hollow share a feel but not a layout. Every tunable number is in GEN or a recipe.
 
 export const GEN = {
-  /** The board the generator lays rooms on. A little bigger than the hand-made Mossback, because rolled rooms are rounder. */
-  cols: 21,
-  rows: 47,
+  /**
+   * The board the generator lays rooms on. Rooms are about twice the size of the hand-made Mossback's (Phil, Dec 16), so
+   * the board is bigger too: 25 by 59 instead of 19 by 41, with room to spare so a layout almost always fits first try.
+   */
+  cols: 25,
+  rows: 59,
   /** The mouth room starts on the bottom row, at least this many columns in from either side. */
   mouthInset: 4,
   /** How hard a growing room prefers hexes with many room neighbors: higher gives rounder rooms. */
@@ -80,12 +83,12 @@ export function findsOf(id: string): { id: string; herb?: boolean }[] {
  * the landmark that always lies deep.
  */
 export const MOSSBACK_RECIPES: RoomRecipe[] = [
-  { id: 'a', heading: 'up', shape: 'room', size: [8, 12], wall: 'thicket', floor: 'meadow', ground: { meadow: 3, fern: 1, moss: 1 }, feature: 'mouth' },
+  { id: 'a', heading: 'up', shape: 'room', size: [16, 24], wall: 'thicket', floor: 'meadow', ground: { meadow: 3, fern: 1, moss: 1 }, feature: 'mouth' },
   {
     id: 'b',
     heading: 'up',
     shape: 'room',
-    size: [22, 30],
+    size: [44, 60],
     wall: 'thicket',
     floor: 'meadow',
     ground: { fern: 4, meadow: 3, moss: 1 },
@@ -93,13 +96,13 @@ export const MOSSBACK_RECIPES: RoomRecipe[] = [
     feature: 'center',
     foes: [{ kind: 'mossBoar', count: [1, 1] }],
   },
-  { id: 'c', from: 'a', heading: 'side', shape: 'room', size: [9, 14], wall: 'thicket', floor: 'meadow', ground: { fern: 3, meadow: 2, pool: 1 }, door: 'vines' },
+  { id: 'c', from: 'a', heading: 'side', shape: 'room', size: [18, 28], wall: 'thicket', floor: 'meadow', ground: { fern: 3, meadow: 2, pool: 1 }, door: 'vines' },
   {
     id: 'd',
     from: 'b',
     heading: 'up',
     shape: 'room',
-    size: [22, 30],
+    size: [44, 60],
     wall: 'thicket',
     floor: 'meadow',
     ground: { meadow: 3, fern: 2, roots: 2 },
@@ -110,29 +113,29 @@ export const MOSSBACK_RECIPES: RoomRecipe[] = [
       { kind: 'glowBeetle', count: [1, 1] },
     ],
   },
-  { id: 'e', heading: 'side', shape: 'room', size: [8, 12], wall: 'thicket', floor: 'moss', ground: { moss: 1 }, door: 'vines', feature: 'center' },
+  { id: 'e', heading: 'side', shape: 'room', size: [16, 24], wall: 'thicket', floor: 'moss', ground: { moss: 1 }, door: 'vines', feature: 'center' },
   {
     id: 'f',
     from: 'd',
     heading: 'up',
     shape: 'room',
-    size: [30, 40],
+    size: [60, 80],
     wall: 'thicket',
     floor: 'meadow',
     ground: { meadow: 3, fern: 2, moss: 3, vines: 1 },
-    atLeast: { moss: 8 },
+    atLeast: { moss: 16 },
     door: 'vines',
     feature: 'center',
     foes: [{ kind: 'mossLynx', count: [1, 1] }],
   },
-  { id: 'g', heading: 'up', shape: 'room', size: [10, 14], wall: 'rib', floor: 'meadow', ground: { moss: 2, meadow: 2, fern: 1 }, door: 'vines', feature: 'far' },
-  { id: 'h', heading: 'side', shape: 'room', size: [16, 22], wall: 'rib', floor: 'meadow', ground: { meadow: 3, spores: 2, moss: 1 }, atLeast: { spores: 4 } },
-  { id: 'i', heading: 'up', shape: 'tunnel', size: [6, 9], wall: 'flesh', floor: 'vein', ground: { vein: 1 } },
+  { id: 'g', heading: 'up', shape: 'room', size: [20, 28], wall: 'rib', floor: 'meadow', ground: { moss: 2, meadow: 2, fern: 1 }, door: 'vines', feature: 'far' },
+  { id: 'h', heading: 'side', shape: 'room', size: [32, 44], wall: 'rib', floor: 'meadow', ground: { meadow: 3, spores: 2, moss: 1 }, atLeast: { spores: 8 } },
+  { id: 'i', heading: 'up', shape: 'tunnel', size: [12, 18], wall: 'flesh', floor: 'vein', ground: { vein: 1 } },
   {
     id: 'j',
     heading: 'up',
     shape: 'room',
-    size: [40, 52],
+    size: [80, 104],
     wall: 'flesh',
     floor: 'heartFloor',
     ground: { heartFloor: 1 },
@@ -144,5 +147,5 @@ export const MOSSBACK_RECIPES: RoomRecipe[] = [
     foes: [{ kind: 'orchid', count: [1, 1] }],
     landmark: 'deep',
   },
-  { id: 'k', heading: 'up', shape: 'room', size: [10, 16], wall: 'thicket', floor: 'meadow', ground: { meadow: 2, moss: 1, fern: 1 }, feature: 'far' },
+  { id: 'k', heading: 'up', shape: 'room', size: [20, 32], wall: 'thicket', floor: 'meadow', ground: { meadow: 2, moss: 1, fern: 1 }, feature: 'far' },
 ];
