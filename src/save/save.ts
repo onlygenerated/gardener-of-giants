@@ -5,7 +5,7 @@ import { PATHS, XP, type Progress } from '../camp/levels';
 import { WORLD } from '../overworld/map';
 import { newOverworld, withoutFallen, type OverworldState } from '../overworld/world';
 import { chamberOfFight, dropFallen, reshapeCorpse, type CorpseState } from '../corpse/corpse';
-import type { DungeonState } from '../corpse/dungeon';
+import { COMPANION_STANCES, type DungeonState } from '../corpse/dungeon';
 import { ENTRY_KINDS, newStory, type StoryState } from '../story/story';
 
 // Saving (milestone 7). One slot, autosave only, kept in the browser. This file is plain data and rules with no
@@ -252,7 +252,10 @@ function readDungeon(x: unknown): DungeonState | undefined {
   // Aims and spots (milestone 17) are dropped when damaged: the heroes just go back to their own picks.
   const aims = d.aims && typeof d.aims === 'object' && Object.values(d.aims).every((v) => typeof v === 'string') ? d.aims : undefined;
   const spots = d.spots && typeof d.spots === 'object' && Object.values(d.spots).every(isHex) ? d.spots : undefined;
-  return { ...(d as DungeonState), lastSeen: d.lastSeen && typeof d.lastSeen === 'object' ? d.lastSeen : {}, battles: d.battles && typeof d.battles === 'object' ? d.battles : {}, aims, spots };
+  // Stances and posts (milestone 18) are dropped when damaged: the companions just follow.
+  const stances = d.stances && typeof d.stances === 'object' && Object.values(d.stances).every((v) => COMPANION_STANCES.some((x) => x.id === v)) ? d.stances : undefined;
+  const posts = d.posts && typeof d.posts === 'object' && Object.values(d.posts).every(isHex) ? d.posts : undefined;
+  return { ...(d as DungeonState), lastSeen: d.lastSeen && typeof d.lastSeen === 'object' ? d.lastSeen : {}, battles: d.battles && typeof d.battles === 'object' ? d.battles : {}, aims, spots, stances, posts };
 }
 
 export function saveGame(store: Store, snap: Snapshot): void {

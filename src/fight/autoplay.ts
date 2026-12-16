@@ -16,7 +16,7 @@ import { foesOf, living, nearest, retreatHexes, terrainAt, unitById, type FightS
 // On top of the stance the player can pull one hero back (it keeps clear of the fight and only heals) or call a
 // retreat (every hero heads for the board edge and the first to reach it pulls the squad out).
 // In the open dungeon (milestone 17) the player can also give a hero a focus (it goes for that one foe only) or have it
-// hold its ground (it steps only to dodge a strike).
+// hold its ground (it steps only to dodge a strike). Since milestone 18 one hero can play a stance of its own.
 
 export type Stance = 'aggressive' | 'careful';
 
@@ -33,6 +33,8 @@ export interface AutoOptions {
   focus?: Record<string, string>;
   /** Hero ids that stand their ground (sent to a spot, milestone 17): they step only to get off a hex marked for a strike. */
   hold?: string[];
+  /** A stance for one hero, over the squad's (a companion hanging back plays careful, milestone 18): hero id to stance. */
+  stances?: Record<string, Stance>;
 }
 
 export const STANCES: { id: Stance; name: string; note: string }[] = [
@@ -221,7 +223,7 @@ export function autoPlanHeroes(s: FightState, opts: AutoOptions = {}): void {
     const u = unitById(s, hero.id)!;
     if (opts.retreat) planRetreat(s, u);
     else if (held.includes(u.id)) planHeldBack(s, u);
-    else planFighter(s, u, stance, opts);
+    else planFighter(s, u, opts.stances?.[u.id] ?? stance, opts);
   }
 }
 

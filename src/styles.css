@@ -1731,3 +1731,55 @@ span.item-chip.is-empty {
 .lab-opts {
   margin-left: 30px;
 }
+
+/* Milestone 18: a companion's stance and the lead, under the hint while that companion is picked. */
+.mate-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+  border-top: 1px dashed var(--c-inkSoft);
+}
+
+.mate-name {
+  font: 600 13px var(--f-ui);
+}
+
+.mate-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.mate-actions .act {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 2px;
+}
+
+.mate-actions .act:last-child {
+  flex: 0 0 40px;
+}
+
+.mate-actions .act.is-picked {
+  background: var(--c-amberSoft);
+  box-shadow: inset 0 0 0 2px var(--c-focus);
+}
+
+.squad-pick {
+  display: block;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.squad-pick:hover,
+.squad-pick.is-on {
+  border-color: var(--c-ink);
+}

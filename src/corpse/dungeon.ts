@@ -1,6 +1,6 @@
 import { cellAt, makeBoard, type Board } from '../board/board';
 import { TERRAIN, type TerrainId } from '../board/terrain';
-import { autoPlanHeroes } from '../fight/autoplay';
+import { autoPlanHeroes, type AutoOptions, type Stance } from '../fight/autoplay';
 import { pickTarget } from '../fight/plan';
 import { autoHeroChoice, foeChoice, heroChoice, actorOf, startTurns, takeTurn, turnOrder, type OrderEntry, type TurnChoice, type TurnResult } from '../fight/turns';
 import { nextRand } from '../fight/rng';
@@ -19,9 +19,11 @@ import { MOSSBACK, MOSSBACK_MAP, type Chamber, type Corpse } from './mossback';
 //
 // - The player steers one leader. Time moves only when the leader acts: the leader's turn waits for the player, and every
 //   other hero and creature takes its turns, in clock order, until the leader's comes up again.
-// - The other heroes are companions with the "follow" stance: away from a fight they keep close behind the leader; in a
-//   fight they fight by the automatic planner (src/fight/autoplay.ts), but never stray more than DUNGEON.leash hexes from it.
-//   The player can aim the leader and give a companion an order (milestone 17, "aiming and orders" below).
+// - The other heroes are companions, each with a stance (milestone 18, "stances and the lead" below): follow, guard the
+//   leader, hang back and shoot, or hold position. On "follow" they keep close behind the leader away from a fight, and in
+//   a fight they fight by the automatic planner (src/fight/autoplay.ts) but never stray more than DUNGEON.leash hexes from
+//   it. The player can aim the leader, give a companion an order (milestone 17, "aiming and orders" below) and make any
+//   living hero the leader at any time.
 // - Creatures start in their chambers. The moss boar and the glow beetles wander their chamber; the rest lie still (the
 //   lynx in its moss, the puffcaps in their log, the rooted orchid) and take no turns until the squad comes near. A
 //   chamber's creatures wake together, which is a fight starting: when a hero walks into their chamber, when one of them
@@ -45,7 +47,22 @@ export const DUNGEON = {
   loseTicks: 120,
   /** In a fight a companion walks back toward the leader once it is farther away than this. */
   leash: 4,
+  /** A companion guarding the leader walks back to it once it is farther away than this, in a fight or out of one. */
+  guardLeash: 1,
 };
+
+/**
+ * How a companion carries itself when it has no order (milestone 18). An order (a focus or a spot) comes first; once it
+ * ends the companion goes back to its stance.
+ */
+export type CompanionStance = 'follow' | 'guard' | 'back' | 'hold';
+
+export const COMPANION_STANCES: { id: CompanionStance; name: string; tag: string; note: string }[] = [
+  { id: 'follow', name: 'Follow', tag: 'follows', note: 'Keeps close behind the leader and fights by its own judgment, never far from the leader.' },
+  { id: 'guard', name: 'Guard', tag: 'guards the leader', note: 'Stays next to the leader and shoots whatever is nearest to it first.' },
+  { id: 'back', name: 'Hang back', tag: 'hangs back', note: 'Trails behind, keeps its distance from the foes and shoots from there.' },
+  { id: 'hold', name: 'Hold', tag: 'holds here', note: 'Stays where it stands now, fights from there, and steps off only to dodge a strike.' },
+];
 
 /** The dungeon as kept in a save: plain data, with the board kept as the ground that differs from the map. */
 export interface DungeonState {
@@ -69,6 +86,10 @@ export interface DungeonState {
   aims?: Record<string, string>;
   /** Where companions were sent ("go here", milestone 17): hero id to hex. A companion has an aim or a spot, never both. */
   spots?: Record<string, Hex>;
+  /** Each companion's stance (milestone 18): hero id to stance. "follow" when missing. */
+  stances?: Record<string, CompanionStance>;
+  /** Where a companion on "hold" holds (milestone 18): the hex it stood on when told. Hero id to hex. */
+  posts?: Record<string, Hex>;
 }
 
 /** Everything that can happen on a turn in the open dungeon, for the screen to show. */
@@ -311,6 +332,26 @@ function aimOf(s: FightState, d: DungeonState, heroId: string): string | undefin
   return id && unitById(s, id)?.alive ? id : undefined;
 }
 
+/** A companion's stance, "follow" when the player gave none. */
+export function stanceOf(d: DungeonState | undefined, heroId: string): CompanionStance {
+  return d?.stances?.[heroId] ?? 'follow';
+}
+
+/** The awake creature the squad sees that stands nearest to the leader: the one a guard shoots first. */
+function nearestToLeader(s: FightState, lead: Unit, awake: string[]): Unit | undefined {
+  const seen = squadVision(s);
+  return s.units
+    .filter((v) => v.side === 'foe' && v.alive && awake.includes(homeOf(v.id) ?? '') && seen.has(hexKey(v.hex)) && !UNIT_KINDS[v.kind].partOf)
+    .sort((a, b) => hexDistance(a.hex, lead.hex) - hexDistance(b.hex, lead.hex))[0];
+}
+
+/** The planner's options for one companion by its stance: a guard and a holder stand their ground, a hanger-back is careful. */
+function stanceOptions(stance: CompanionStance, id: string): AutoOptions {
+  if (stance === 'back') return { stances: { [id]: 'careful' } };
+  if (stance === 'guard' || stance === 'hold') return { hold: [id] };
+  return {};
+}
+
 function companionChoice(s: FightState, u: Unit, leaderId: string, d: DungeonState): TurnChoice {
   const lead = unitById(s, leaderId);
   if (!lead?.alive) return { type: 'wait' };
@@ -319,6 +360,7 @@ function companionChoice(s: FightState, u: Unit, leaderId: string, d: DungeonSta
   const hunting = s.units.some((v) => v.side === 'foe' && v.alive && awake.includes(homeOf(v.id) ?? ''));
   const spot = d.spots?.[u.id];
   const aim = aimOf(s, d, u.id);
+  const stance = stanceOf(d, u.id);
   // Sent to a spot: walk there, dodging a strike on the way; once there, fight from it without walking off.
   if (spot && !hexEquals(u.hex, spot)) {
     const next = stepToward(s, u.hex, spot, u);
@@ -333,13 +375,42 @@ function companionChoice(s: FightState, u: Unit, leaderId: string, d: DungeonSta
   }
   // Told to go for a creature: the planner aims at it, however far from the leader that takes the companion.
   if (aim) {
-    const c = autoHeroChoice(plannerView(s, awake, aim), { focus: { [u.id]: aim } });
+    const c = autoHeroChoice(plannerView(s, awake, aim), { ...(stance === 'back' ? stanceOptions('back', u.id) : {}), focus: { [u.id]: aim } });
     if (c.type !== 'wait') return c;
   }
-  if (!hunting || hexDistance(u.hex, lead.hex) > DUNGEON.leash) return followChoice(s, u, lead, rank);
+  const view = plannerView(s, awake);
+  const opts = stanceOptions(stance, u.id);
+  if (stance === 'hold') {
+    // Holds its post: fights from it, and walks back to it once it had to step off.
+    if (hunting) {
+      const c = autoHeroChoice(view, opts);
+      if (c.type !== 'wait') return c;
+    }
+    const post = d.posts?.[u.id];
+    return post && !hexEquals(u.hex, post) ? walkChoice(s, u, post) : { type: 'wait' };
+  }
+  if (stance === 'guard') {
+    // Keeps next to the leader; in a fight shoots the creature nearest to the leader first, else whatever it can reach.
+    if (!hunting || hexDistance(u.hex, lead.hex) > DUNGEON.guardLeash) return followChoice(s, u, lead, 0);
+    const threat = nearestToLeader(s, lead, awake);
+    const first = threat ? autoHeroChoice(view, { ...opts, focus: { [u.id]: threat.id } }) : { type: 'wait' as const };
+    const c = first.type !== 'wait' ? first : autoHeroChoice(view, opts);
+    return c.type === 'wait' ? followChoice(s, u, lead, 0) : c;
+  }
+  // "follow" and "hang back": a hanger-back trails a hex farther and fights carefully.
+  const trail = stance === 'back' ? rank + 1 : rank;
+  if (!hunting || hexDistance(u.hex, lead.hex) > DUNGEON.leash) return followChoice(s, u, lead, trail);
   // In a fight: the automatic planner, looking only at the creatures that are awake.
-  const c = autoHeroChoice(plannerView(s, awake));
-  return c.type === 'wait' ? followChoice(s, u, lead, rank) : c;
+  const c = autoHeroChoice(view, opts);
+  return c.type === 'wait' ? followChoice(s, u, lead, trail) : c;
+}
+
+/** A step toward a hex by walking, or a wait when there is no way. */
+function walkChoice(s: FightState, u: Unit, to: Hex): TurnChoice {
+  const next = stepToward(s, u.hex, to, u);
+  if (!next) return { type: 'wait' };
+  const c = heroChoice(s, stepChoice(u.hex, next));
+  return 'choice' in c ? c.choice : { type: 'wait' };
 }
 
 /** Hexes within DUNGEON.chase of a chamber: how far its creatures follow the squad. */
@@ -717,7 +788,7 @@ export function sendTo(inside: Inside, heroId: string, at: Hex | null, map: Corp
   return withOrders(inside, aims, spots);
 }
 
-/** Takes back everything a companion was told: it follows the leader again. Pure. */
+/** Takes back everything a companion was told: it goes back to its stance. Pure. */
 export function clearOrders(inside: Inside, heroId: string): Inside {
   const d = inside.corpse.dungeon;
   if (!d) return inside;
@@ -778,14 +849,73 @@ export function heroTargets(inside: Inside, map: Corpse = MOSSBACK_MAP): HeroTar
       continue;
     }
     if (!planned) {
+      // Every companion as its stance plays it: guards and holders stand their ground, a guard goes for the creature
+      // nearest to the leader, and a hanger-back is careful.
       planned = cloneFight(plannerView(s, d.awake));
       const focus = Object.fromEntries(Object.entries(d.aims ?? {}).filter(([h]) => aimOf(s, d, h)));
-      autoPlanHeroes(planned, { focus, hold: Object.keys(d.spots ?? {}) });
+      const hold = Object.keys(d.spots ?? {});
+      const stances: Record<string, Stance> = {};
+      const lead = unitById(s, inside.world.leader);
+      for (const v of s.units) {
+        if (!isHero(v) || !v.alive || v.id === inside.world.leader || d.spots?.[v.id]) continue;
+        const st = stanceOf(d, v.id);
+        if (st === 'back') stances[v.id] = 'careful';
+        if (st === 'guard' || st === 'hold') hold.push(v.id);
+        const threat = st === 'guard' && lead ? nearestToLeader(s, lead, d.awake) : undefined;
+        if (threat && !focus[v.id]) focus[v.id] = threat.id;
+      }
+      autoPlanHeroes(planned, { focus, hold, stances });
     }
     const next = unitById(planned, u.id)!.plan.find((a) => a.target && unitById(planned!, a.target)?.side === 'foe');
     if (next?.target) out.push({ hero: u.id, target: next.target, ordered: false });
   }
   return out;
+}
+
+// ---- stances and the lead (milestone 18) ----
+//
+// Each companion has a stance the player can change at any time, at no cost in time. Any living hero can be made the
+// leader at any time too: the player steers it from then on, and the old leader goes back to its own stance.
+
+/** A companion takes a stance. Any order it had (a focus or a spot) is dropped, so the stance shows at once. Pure. */
+export function setStance(inside: Inside, heroId: string, stance: CompanionStance): Inside | Refused {
+  const d = inside.corpse.dungeon;
+  const u = aliveHero(inside, heroId);
+  if (!d || !u) return { why: 'That hero is not here.' };
+  if (heroId === inside.world.leader) return { why: 'The leader goes where you tap.' };
+  const cleared = clearOrders(inside, heroId).corpse.dungeon!;
+  const stances = { ...(d.stances ?? {}), [heroId]: stance };
+  const posts = { ...(d.posts ?? {}) };
+  if (stance === 'hold') posts[heroId] = { ...u.hex };
+  else delete posts[heroId];
+  return { ...inside, corpse: { ...inside.corpse, dungeon: { ...cleared, stances, posts } } };
+}
+
+/**
+ * Makes a living hero the leader, on anyone's turn and at no cost in time. The player steers it from its next turn on; the
+ * old leader goes back to AI with its own stance ("follow" unless it was given another), and keeps its aim as a focus. A
+ * spot the new leader was sent to is dropped (the leader goes where you tap), but its aim stays as the leader's target.
+ * The corpse follows the new leader: where it stands is where the squad is, so its chamber, a find or a feature under it
+ * counts as if it had just walked there. Pure.
+ */
+export function makeLeader(inside: Inside, heroId: string, map: Corpse = MOSSBACK_MAP): { inside: Inside; events: StepEvent[] } | Refused {
+  const d = inside.corpse.dungeon;
+  const u = aliveHero(inside, heroId);
+  if (!d || !u || !inside.world.squad.some((m) => m.kind === heroId)) return { why: 'That hero is not here.' };
+  if (heroId === inside.world.leader) return { why: `The ${u.name} leads already.` };
+  const world = { ...inside.world, leader: heroId as KindId };
+  const spots = { ...(d.spots ?? {}) };
+  const posts = { ...(d.posts ?? {}) };
+  delete spots[heroId];
+  delete posts[heroId];
+  // A hero holding its post goes on holding where it stood; the old leader, put on hold before, holds where it stands now.
+  const old = d.units.find((v) => v.id === inside.world.leader && v.alive);
+  if (old && stanceOf(d, old.id) === 'hold') posts[old.id] = { ...old.hex };
+  const others = d.units.filter((v) => isHero(v) && v.alive && v.id !== heroId).map((v) => v.hex);
+  const corpse: CorpseState = { ...inside.corpse, trail: [u.hex, ...others], dungeon: { ...d, spots, posts } };
+  const r = arrive({ world, corpse }, u.hex, map);
+  // Standing on the mouth does not ask to walk out: only walking onto it does.
+  return { inside: r.inside, events: r.events.filter((e) => e.kind !== 'mouth') };
 }
 
 // ---- the turn strip ----

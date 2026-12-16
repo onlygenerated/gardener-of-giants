@@ -525,6 +525,20 @@ Uses 16 and 17. Done when each companion can be set to follow, guard leader, han
 
 - **Tests that will need rewriting:** `turns.test.ts` (auto heroes now follow stances), `setpieces.test.ts`, `camp.test.ts` (leader choice before an outing), and the automatic-fight tests in `fight.test.ts` that assume the old autopilot.
 
+### Milestone 18 built defaults
+
+The calls milestone 18 made where the plan left them open. The rules are in `src/corpse/dungeon.ts` (`COMPANION_STANCES`, `setStance`, `stanceOf`, `makeLeader`, `DUNGEON.guardLeash`), the planner's part in `src/fight/autoplay.ts` (`AutoOptions.stances`, one stance per hero).
+
+- **Stances are saved with the dungeon** (`DungeonState.stances`, hero id to stance, and `posts`, hero id to the hex a holder holds). A companion with none follows. Like aims and spots they last while the squad is inside; walking out and back in starts everyone on "follow" again.
+- **Follow** is milestone 16's companion: close behind the leader, in a fight the automatic planner, aggressive, back toward the leader once more than 4 hexes off.
+- **Guard leader** keeps next to the leader (`DUNGEON.guardLeash`, 1 hex) in a fight and out of one. In a fight it stands its ground like a hero sent to a spot and shoots the creature it sees nearest to the leader first; when no shot reaches that one it shoots whatever it can reach, and when nothing is in reach it walks back next to the leader.
+- **Hang back and shoot** trails a hex farther than "follow" away from a fight. In a fight it plays the careful stance: it never walks up closer than 2 hexes to a creature, steps back when one comes that close, and heals sooner.
+- **Hold position** stays on the hex it stood on when told, while the leader walks on. In a fight it shoots, marks, bombs and salves from there, steps off only to dodge a strike, and walks back once nothing needs doing.
+- **Orders still come first.** A focus or a spot (milestone 17) runs over the stance; once it ends the companion goes back to its stance. Picking a stance drops the companion's order, so the new stance shows at once. A companion told to focus while hanging back stays careful.
+- **The panel.** Tapping a companion (on the map, or its row in the squad list) opens a row under the hint: the four stances, the current one lit, then Lead and a close button. A tap on a creature or a hex still gives the order, as in milestone 17. Stances cost no time and work on anyone's turn. On a phone the squad list hides while the row is open, so the board keeps the squad in view.
+- **Leader swap.** Lead makes that companion the leader at once, on anyone's turn and at no cost in time; the player steers it when its own turn comes up. The old leader goes back to AI with its own stance ("follow" unless it was given another; a holder holds where it stands). Aims stay with the hero that had them: the old leader goes on with its target as a focus, and the new leader keeps a focus it had as its target. A spot the new leader was sent to is dropped. The squad's place moves to the new leader: its chamber counts as entered, and a find or a feature under it counts as stepped on (standing on the mouth does not ask to walk out). The new leader stays the leader after the squad walks out, until camp picks one for the next outing. The swap is saved at the next save point, like an order.
+- **What stayed:** the leader first-strike bonus still goes to whoever leads when a fight starts. The leader choice at camp, battle rooms and the automatic fight on the Log slope are unchanged, so the tests named above did not need rewriting; the new tests are in `tests/stances.test.ts`.
+
 ### Milestone 19: overland battle rooms use the new rules by default
 
 Uses 15 to 18. Done when meeting a beast overland opens a battle room with its ground and modifier that plays by the open-dungeon rules by default, and the rounds and turn-order modes are still reachable from a test-only setting.
