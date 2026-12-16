@@ -187,7 +187,7 @@ To check these, the build keeps a simple local log of each fight's result and ea
 
 ## Build order
 
-Twelve MVP milestones (a fight redesign adds 13 to 16 after the list), each small enough to be one coding prompt and each playable on a phone when done. Each one names what it needs from earlier milestones, so it can be handed over on its own.
+Twelve MVP milestones (a fight redesign adds 13 to 22 after the list), each small enough to be one coding prompt and each playable on a phone when done. Each one names what it needs from earlier milestones, so it can be handed over on its own.
 
 1. **Shell and hex board:** an empty web page with the adaptive phone and desktop layout, a hex board that draws and scrolls, tap and mouse input, and the theme file with placeholder colors. Done when a hex can be tapped on a phone and on a desktop.
 2. **Fight engine:** bring over Sightline's classic simultaneous turns, with ghost planning, ally swaps and chains, clashes that stop one hex short, sight lines, cover, fog by sight range, wind-ups and no friendly fire. Uses 1. Done when a test fight of two heroes against two enemies plays start to finish.
@@ -393,15 +393,29 @@ Phil asked for Sightline's tick clock as an alternate battle system (Dec 15). It
 
 ## Fight redesign
 
-Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in four milestones (13 to 16) that follow the original twelve. Milestones 13, 14 and 15 are built (their defaults are below); 16 is still the plan.
+Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in milestones 13 to 22 that follow the original twelve. Milestones 13, 14 and 15 are built (their defaults are below). On Dec 16 Phil changed the plan again: fights become an open dungeon with one leader and a turn strip. The old milestone 16 is replaced by milestones 16 to 21 below, which are still the plan.
 
-### Rules
+### Rules as built in milestones 13 to 15
+
+These describe the game as it stands today. Milestone 16 onward replaces rules 1 and 2 (see "Rules from milestone 16").
 
 1. **Fights play in place inside corpses** (later dungeons and gardens too). There is no separate arena board. Entering a chamber that holds creatures starts the fight with the heroes where they stand and the fog already lifted. The fight area is that chamber plus its doorway hexes. Leaving the chamber is the retreat. Creatures in neighboring chambers do not join.
 2. **Turn order is the only fight system inside corpses** (`src/fight/turns.ts`). The simultaneous-rounds and turn-order toggle stays only for overland battles.
 3. **Fight chambers get bigger; corridors stay narrow.** In the Mossback the fern hollow, log slope, lynx run and heart hollow grow, while the vein tunnels and the rib ridge stay narrow. The lynx's moss and the orchid's pollen live on the corpse map itself.
 4. **Overland, the party is one token on one tile.** Meeting a beast opens a close-up battle room built from that tile's terrain plus one battle modifier from a small starting set (for example fog, mud, high grass).
 5. **Later, not in the MVP:** a giant fills a whole overland tile and its battles use a bigger board. Battle-room size is a setting, not a constant.
+
+### Rules from milestone 16 (open dungeon, one leader)
+
+Phil asked for these on Dec 16, before more balance work. They replace rules 1 and 2 above. Rules 3 and 5 stay.
+
+1. **Open dungeon, no fight mode.** Inside corpses there is no fight lock and no separate battle state. Creatures roam the same map, and a fight starts when they meet the party. Chambers, doorways and corridors stay as terrain only.
+2. **One leader.** The player controls one lead hero. Time advances only when the leader acts, and each action costs ticks as now. Every other hero and creature acts when its ticks come up.
+3. **Turn strip.** A row of portraits shows who acts next. Choosing an action previews where the leader lands in the strip before confirming.
+4. **AI companions.** Other heroes are AI-controlled with a stance: follow, guard leader, hang back and shoot, or hold position.
+5. **Aiming.** Tapping an enemy sets the leader's target. One-tap orders let the player give a companion a target ("focus this one") or a spot ("go here") without taking control of it. Every hero's current target is visible on the map.
+6. **Swap leader.** The player can make any living hero the leader at any time, and the old leader returns to AI.
+7. **Overland.** Meeting a beast overland still opens a battle room with its ground and modifier, but the room uses these same rules by default. The rounds and turn-order modes stay reachable as a test-only setting for now and are removed before the final version (milestone 22).
 
 ### Milestone 13: in-place turn-order fights on the current map
 
@@ -465,10 +479,54 @@ The calls milestone 15 made where the plan left them open. The rooms are built i
 - **The battle toggle** applies to rooms as it did to the open field: rounds by default, turn order from camp's Battles card or the button at the start of the fight.
 - **Balance seen while building (for milestone 16),** 30 seeds a room with the automatic planner, aggressive. The Hunter and the Brewer win every room against all three beasts in both systems. A lone Hunter wins every room against the young boar and the deer except the deer in fog in rounds (27 of 30); against the full-grown boar below the hill it wins every room in turn order, and in rounds every room but fog (16 of 30, losing about 8 hit points a win). Fog is the hard modifier.
 
-### Milestone 16: replace the arena test presets, then rebalance
+### Milestone 16: open dungeon and leader time in the Mossback, with the turn strip
 
-Uses 13 to 15. Done when no test fight depends on the old arena presets and the balance targets hold again.
+Uses 13 to 15. Done when you walk the Mossback with one leader, the other heroes follow as AI companions, time moves only when the leader acts, creatures roam and a fight begins when they meet the party (no fight lock, no chamber fight state), and a turn strip shows who acts next with a preview of where the leader lands before confirming.
 
-- Replace `src/fight/testFight.ts` and the arena setup screen (`ArenaSetup.tsx`) with presets that build a corpse chamber or a battle room.
-- Rebalance with the balance log: 80 to 90% wins, runs around 15 minutes, the whole game around 30 (**Default**: re-measure; no new numbers fixed here).
-- **Tests that will need rewriting:** almost every test that calls `testFight`: `fight.test.ts`, `kits.test.ts`, `living.test.ts`, `setpieces.test.ts`, `turns.test.ts`, `camp.test.ts`, `corpse.test.ts` and `growth.test.ts`, plus the balance-log checks in `growth.test.ts`.
+- Replace the chamber fight state (`startChamberFight`, `beginChamberFight`, `applyChamberFight`, `fightArea` and the exits and left outcome) with open-map play. Creatures get their own ticks and start from their chamber positions; sleeping or hiding ones still wait until the party comes near (**Default**).
+- Companions use "follow" as the only stance in this milestone.
+- **Tests that will need rewriting:** `corpse.test.ts`, `turns.test.ts`, `setpieces.test.ts`, `mossbackWalk.ts` (`reachFight`, `walk`), `growth.test.ts` (balance log checks that read fight results) and `camp.test.ts` where it enters a chamber fight. Add a test file for the turn strip preview.
+
+### Milestone 17: aiming and one-tap orders
+
+Uses 16. Done when tapping an enemy sets the leader's target, a companion can be given a target ("focus this one") or a spot ("go here") with one tap and without taking control, and every hero's current target is drawn on the map.
+
+- **Tests that will need rewriting:** `turns.test.ts`, `kits.test.ts` and `living.test.ts` (target choice in actions); new tests for orders and the target overlay.
+
+### Milestone 18: companion AI stances and leader swap
+
+Uses 16 and 17. Done when each companion can be set to follow, guard leader, hang back and shoot, or hold position and behaves that way in a fight, and any living hero can be made leader at any time with the old leader returning to AI.
+
+- **Tests that will need rewriting:** `turns.test.ts` (auto heroes now follow stances), `setpieces.test.ts`, `camp.test.ts` (leader choice before an outing), and the automatic-fight tests in `fight.test.ts` that assume the old autopilot.
+
+### Milestone 19: overland battle rooms use the new rules by default
+
+Uses 15 to 18. Done when meeting a beast overland opens a battle room with its ground and modifier that plays by the open-dungeon rules by default, and the rounds and turn-order modes are still reachable from a test-only setting.
+
+- **Tests that will need rewriting:** `room.test.ts` and `overworld.test.ts`, `fight.test.ts` and `turns.test.ts` where they assume the toggle default, and the settings tests.
+
+### Milestone 20: test presets rewritten for the new rules
+
+Uses 16 to 19. Done when no test fight depends on the old arena presets.
+
+- Replace `src/fight/testFight.ts` and the arena setup screen (`ArenaSetup.tsx`) with presets that build a stretch of corpse map or a battle room with a leader and companions.
+- **Tests that will need rewriting:** almost every test that calls `testFight`: `fight.test.ts`, `kits.test.ts`, `living.test.ts`, `setpieces.test.ts`, `turns.test.ts`, `camp.test.ts`, `corpse.test.ts` and `growth.test.ts`.
+
+### Milestone 21: rebalance
+
+Uses 16 to 20. Done when the balance targets hold again: 80 to 90% wins, early runs around 15 minutes, the whole game around 30 (**Default**: re-measure; no new numbers fixed here).
+
+- Balance notes carried over from the old milestone 16: bigger milestone 14 rooms made fights easier (a pair loses 0 to 1.5 hit points a fight, and a lone Hunter wins the lynx and orchid far more often); lone heroes are weak in turn order (a lone Hunter loses the Log slope swarm nearly every time); fog is the hardest milestone 15 modifier (a lone Hunter against the hill boar in rounds won 16 of 30).
+- Open dungeons change these numbers, since creatures can now reach the party from several sides and companions act on their own. Re-measure all of them.
+- **Tests that will need rewriting:** the balance-log checks in `growth.test.ts` and any test that pins win counts or hit points lost.
+
+### Decisions for the fight redesign (Phil, Dec 16)
+
+- AI-controlled companions have permadeath, the same as any hero. There is no "down unless the leader falls" state.
+- The rounds and turn-order fight modes stay reachable as a test-only setting for now. They are removed before the final version, which has one fight style only (see milestone 22).
+
+### Milestone 22: remove the old fight modes (later)
+
+Uses 16 to 21. Done when the rounds and turn-order modes, their toggle and their code are gone and the game has one fight style. Not started until Phil says so, and after the rebalance in milestone 21 settles on the new rules.
+
+- **Tests that will need rewriting:** tests that still exercise rounds or turn order directly (`fight.test.ts`, `turns.test.ts`, `kits.test.ts`, `living.test.ts`, `auto.test.ts`) and the settings tests.
