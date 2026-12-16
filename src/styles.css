@@ -1732,6 +1732,31 @@ span.item-chip.is-empty {
   margin-left: 30px;
 }
 
+/* Room lab map row (G2): the seed box and the reroll button, and the seed tag in the top bar during a run. */
+.lab-seedrow {
+  align-items: center;
+}
+
+.lab-seedlabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 14px var(--f-ui);
+}
+
+.lab-seedinput {
+  width: 7em;
+  font-size: 16px;
+  padding: 6px 8px;
+}
+
+.lab-seed {
+  font: 600 12px var(--f-ui);
+  color: var(--c-inkSoft);
+  margin-right: 8px;
+  white-space: nowrap;
+}
+
 /* Milestone 18: a companion's stance and the lead, under the hint while that companion is picked. */
 .mate-panel {
   display: flex;

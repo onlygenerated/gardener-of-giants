@@ -1,13 +1,14 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { sprites } from '../art/sprites';
 import { PATHS, pathFor } from '../camp/levels';
 import { dropFallen, type Inside } from '../corpse/corpse';
-import { DEFAULT_LAB, labStart, labStarts, type LabSetup } from '../lab/lab';
+import { DEFAULT_LAB, LAB_SEEDS, freshSeed, labMap, labStart, labStarts, rerollSeed, type LabSetup } from '../lab/lab';
 import { HERO_KINDS, UNIT_KINDS, type KindId } from '../fight/rules';
 import { withoutFallen } from '../overworld/world';
 import { CorpseScreen } from './CorpseScreen';
 
-// The room lab (test tool): a setup card, then the Mossback's open dungeon with the chosen squad. Nothing here is
+// The room lab (test tool): a setup card, then a generated Mossback's open dungeon with the chosen squad. The seed on the
+// card makes the map, so a map worth keeping can be typed back in. Nothing here is
 // saved, logged or written in the journal, and a hero who falls is back for the next lab run.
 
 function Icon({ kind }: { kind: KindId }) {
@@ -26,15 +27,21 @@ interface Props {
 const noop = () => {};
 
 export function LabScreen({ isDesktop, switcher }: Props) {
-  const [setup, setSetup] = useState<LabSetup>(DEFAULT_LAB);
+  const [setup, setSetup] = useState<LabSetup>(() => ({ ...DEFAULT_LAB, seed: freshSeed() }));
   const [inside, setInside] = useState<Inside | null>(null);
   const [run, setRun] = useState(0);
   const [note, setNote] = useState('');
+  const [typed, setTyped] = useState(String(setup.seed));
+  const map = useMemo(() => labMap(setup.seed), [setup.seed]);
 
+  const setSeed = (seed: number) => {
+    setSetup((s) => ({ ...s, seed }));
+    setTyped(String(seed));
+  };
   const start = () => {
     setNote('');
     setRun((n) => n + 1);
-    setInside(labStart({ ...setup, seed: setup.seed + run }));
+    setInside(labStart(setup, map));
   };
   const onFallen = useCallback((kinds: KindId[]) => {
     setInside((i) => {
@@ -53,7 +60,13 @@ export function LabScreen({ isDesktop, switcher }: Props) {
       <CorpseScreen
         key={run}
         isDesktop={isDesktop}
-        switcher={switcher}
+        switcher={
+          <>
+            <span className="lab-seed">Seed {setup.seed}</span>
+            {switcher}
+          </>
+        }
+        map={map}
         inside={inside}
         setInside={setInside}
         onCheckpoint={setInside}
@@ -83,8 +96,34 @@ export function LabScreen({ isDesktop, switcher }: Props) {
       <main className="stage">
         <div className="fight-end fight-setup" role="dialog" aria-label="Room lab setup">
           <h2>Room lab (test)</h2>
-          <p className="setup-lead">Straight into the Mossback with a squad of your choice. Nothing is saved, and nobody dies for good here.</p>
+          <p className="setup-lead">Straight into a generated Mossback with a squad of your choice. Nothing is saved, and nobody dies for good here.</p>
           {note && <p className="setup-lead">{note}</p>}
+          <h3>Map</h3>
+          <div className="setup-presets lab-seedrow">
+            <label className="lab-seedlabel">
+              Seed
+              <input
+                className="lab-seedinput"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={LAB_SEEDS - 1}
+                value={typed}
+                aria-label="Map seed"
+                onChange={(e) => {
+                  setTyped(e.target.value);
+                  const n = Math.floor(Number(e.target.value));
+                  if (e.target.value !== '' && Number.isFinite(n) && n >= 0) setSetup((x) => ({ ...x, seed: n }));
+                }}
+              />
+            </label>
+            <button type="button" onClick={() => setSeed(rerollSeed(setup.seed))}>
+              Reroll map
+            </button>
+          </div>
+          <p className="setup-lead">
+            Seed {setup.seed}: {map.chambers.length} rooms{map.tries > 1 ? `, laid out on try ${map.tries}` : ''}. The same seed always gives the same map.
+          </p>
           <h3>Heroes</h3>
           {HERO_KINDS.map((k) => {
             const on = setup.heroes.includes(k);
@@ -117,16 +156,16 @@ export function LabScreen({ isDesktop, switcher }: Props) {
               </div>
             );
           })}
-          <h3>Start at</h3>
-          <div className="setup-presets" role="radiogroup" aria-label="Start at">
-            {labStarts().map((s) => (
+          <h3>Room recipe</h3>
+          <div className="setup-presets" role="radiogroup" aria-label="Room recipe">
+            {labStarts(map).map((s) => (
               <button key={s.id} type="button" role="radio" aria-checked={setup.start === s.id} className={setup.start === s.id ? 'is-on' : ''} onClick={() => setSetup((x) => ({ ...x, start: s.id }))}>
                 {s.name}
               </button>
             ))}
           </div>
           <p className="setup-lead">
-            {setup.start === 'a' ? 'The squad walks in at the belly mouth.' : 'The squad stands at the doorway, with the chambers behind it already cleared.'}
+            {setup.start === 'a' ? 'The squad walks in at the belly mouth.' : 'The squad stands at the doorway of a room made from this recipe, with the rooms behind it already cleared.'}
           </p>
           <div className="setup-go">
             <button type="button" className="act-go" disabled={!ready} onClick={start}>

@@ -48,7 +48,7 @@ import {
   type DungeonEvent,
   type Played,
 } from '../corpse/dungeon';
-import { MOSSBACK, MOSSBACK_MAP, ROOM_TYPES, ZONES, itemDef, type BloomOutcome, type Chamber } from '../corpse/mossback';
+import { MOSSBACK, MOSSBACK_MAP, ROOM_TYPES, ZONES, itemDef, type BloomOutcome, type Chamber, type Corpse } from '../corpse/mossback';
 import { firstStrikeLine } from '../fight/describe';
 import { allLegalMoves, bombHexes, cutHexes, healTargets, stockLeft, whyNot } from '../fight/plan';
 import { playbackAt } from '../fight/playback';
@@ -129,6 +129,8 @@ interface Props {
   onLost(i: Inside): void;
   /** Creatures the squad can see, for the journal. */
   onSeen(kinds: KindId[]): void;
+  /** The map being played: the hand-made Mossback unless the room lab hands in a generated one. */
+  map?: Corpse;
 }
 
 function itemLine(id: string): string {
@@ -156,9 +158,9 @@ function eventful(p: Played): boolean {
   return p.turn.frames.some((f) => f.shots.length || f.strikes.length || f.windups.length || f.marks.length || f.heals.length || f.cuts.length || f.spores.length || f.burns.length || f.fell.length);
 }
 
-export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen }: Props) {
+export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP }: Props) {
   // A save from before milestone 16 has no dungeon: it is made here, once.
-  const inside = useMemo(() => (given.corpse.dungeon ? given : ensureDungeon(given)), [given]);
+  const inside = useMemo(() => (given.corpse.dungeon ? given : ensureDungeon(given, map)), [given, map]);
   useEffect(() => {
     if (inside !== given) setInside(inside);
   }, [inside, given, setInside]);
@@ -168,7 +170,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const [queue, setQueue] = useState<Hex[]>([]);
   /** Walking to the mouth to leave: arriving there walks out without asking. */
   const [leaving, setLeaving] = useState(false);
-  const here = chamberById(corpse.chamber);
+  const here = chamberById(corpse.chamber, map);
   const [hint, setHint] = useState(() => (here ? `${ZONES[here.zone]}: ${here.name}. ${here.line}` : START_HINT));
   /** A lore card or a story pause. */
   const [card, setCard] = useState<{ title: string; text?: string; lines?: Line[] } | null>(null);
@@ -195,7 +197,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   }, []);
 
   // ---- the dungeon as it stands ----
-  const fight = useMemo(() => fightOf(corpse), [corpse]);
+  const fight = useMemo(() => fightOf(corpse, map), [corpse, map]);
   const lead = leaderUnit(inside);
   const fighting = inFight(corpse);
   const actor = actorOf(fight);
@@ -204,14 +206,14 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const canAct = ready && myTurn && !autoOn && !queue.length;
 
   const explored = useMemo(() => new Set(corpse.explored), [corpse.explored]);
-  const tracks = useMemo(() => corpseTracks(world, corpse), [world, corpse]);
-  const finds = useMemo(() => visibleFinds(corpse), [corpse]);
-  const known = knownChambers(corpse);
-  const onMouth = hexEquals(corpse.at, MOSSBACK_MAP.mouth);
+  const tracks = useMemo(() => corpseTracks(world, corpse, map), [world, corpse, map]);
+  const finds = useMemo(() => visibleFinds(corpse, map), [corpse, map]);
+  const known = knownChambers(corpse, map);
+  const onMouth = hexEquals(corpse.at, map.mouth);
 
   const view = useMemo(() => (show ? playbackAt(show.before, show.played.turn.frames, show.tick, TURNS.linger) : null), [show]);
   const shownFight = show ? show.before : fight;
-  const vision = useMemo(() => dungeonVision(inside), [inside]);
+  const vision = useMemo(() => dungeonVision(inside, map), [inside, map]);
   const unitsBase: UnitView[] = shownFight.units.map((u) => {
     const r = view?.units[u.id];
     return { id: u.id, kind: u.kind, side: u.side, name: u.name, maxHp: u.maxHp, hex: r ? r.hex : u.hex, hp: r ? r.hp : u.hp, alive: r ? r.alive : u.alive, marked: view ? view.marked.includes(u.id) : u.marked, burning: r ? !!r.burning : !!u.burning };
@@ -275,7 +277,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         }
         if (e.kind === 'wake') {
           const auto = fightIsAuto(e.chamber);
-          const manualToo = next.corpse.dungeon!.awake.some((id) => id !== e.chamber.id && !fightIsAuto(chamberById(id)));
+          const manualToo = next.corpse.dungeon!.awake.some((id) => id !== e.chamber.id && !fightIsAuto(chamberById(id, map)));
           setAutoOn(auto && !manualToo);
           lines.push(
             `${e.chamber.fight!.intro} ${next.corpse.dungeon!.awake.length === 1 ? firstStrikeLine(next.world.leader) : ''}${auto && !manualToo ? 'The squad plays this one itself: tap Take over any time. ' : 'Pick an action, see where you land in the turn strip, then tap it again or Go. '}Walking away is the retreat.`,
@@ -337,7 +339,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   /** Plays the next turn (the leader's with `choice`), showing its effects on the board first when it is worth watching. */
   const playOne = useCallback(
     (choice?: TurnChoice) => {
-      const r = playTurn(inside, choice);
+      const r = playTurn(inside, choice, map);
       const who = unitById(fight, r.turn.by);
       const watch = eventful(r) && (who?.side === 'hero' || r.turn.frames.some((f) => f.shots.some((sh) => sh.hit && unitById(fight, sh.hit)?.side === 'hero') || f.strikes.length) || seenFoe(r.turn.by));
       clearPick();
@@ -391,7 +393,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
       if (!fighting) {
         // Away from a fight the others' turns pass at once.
         const id = window.setTimeout(() => {
-          const r = playOthers(inside);
+          const r = playOthers(inside, map);
           apply(r.inside, r.events);
         }, 0);
         return () => window.clearTimeout(id);
@@ -412,13 +414,13 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         setHint(`The ${hurt.name} is badly hurt (${hurt.hp}/${hurt.maxHp}). You have the lead now; tap Auto to hand it back.`);
         return;
       }
-      const id = window.setTimeout(() => playOne(autoLeaderChoice(inside)), TURNS.heroDelayMs);
+      const id = window.setTimeout(() => playOne(autoLeaderChoice(inside, map)), TURNS.heroDelayMs);
       return () => window.clearTimeout(id);
     }
     if (!queue.length) return;
     // Walking: the leader takes a step, then everyone else takes their turns.
     const id = window.setTimeout(() => {
-      const choice = stepChoiceTo(inside, queue[0]);
+      const choice = stepChoiceTo(inside, queue[0], map);
       const rest = queue.slice(1);
       if (!choice) {
         setQueue([]);
@@ -426,11 +428,11 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         setHint('Something stands in the way.');
         return;
       }
-      const r = playTurn(inside, choice);
+      const r = playTurn(inside, choice, map);
       let next = r.inside;
       let events = r.events;
       if (!events.some(stops)) {
-        const o = playOthers(next);
+        const o = playOthers(next, map);
         next = o.inside;
         events = [...events, ...o.events];
       }
@@ -476,7 +478,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     if (!isSeen(corpse, h)) return tracks.some((t) => hexEquals(t, h)) ? 'Fresh tracks in the fog. Something waits there.' : 'Fog. Nobody has seen this hex.';
     const there = units.find((u) => u.alive && hexEquals(u.hex, h));
     if (there && (there.side === 'hero' || seenFoe(there.id))) return `${there.name}, ${there.hp}/${there.maxHp}. ${UNIT_KINDS[there.kind].note}`;
-    const ch = chamberAt(h);
+    const ch = chamberAt(h, map);
     const find = finds.find((f) => hexEquals(f.hex, h));
     if (find) return `${itemLine(find.id)}. ${itemDef(find.id).note}`;
     const mark = fight.units.find((u) => u.alive && u.pending?.hexes.some((x) => hexEquals(x, h)));
@@ -510,7 +512,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
       return setHint(orderHint(there.name));
     }
     if (there && seenFoe(there.id)) return order(setAim(inside, mate.id, there.id), `The ${mate.name} goes for the ${there.name}.`);
-    order(sendTo(inside, mate.id, h), `The ${mate.name} heads there, and holds that spot in a fight.`);
+    order(sendTo(inside, mate.id, h, map), `The ${mate.name} heads there, and holds that spot in a fight.`);
   };
 
   /** A companion takes a stance (milestone 18). Costs no time, so it works on anyone's turn. */
@@ -524,7 +526,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   /** Any living hero can be made the leader at any time (milestone 18); the old leader goes back to its stance. */
   const takeLead = (id: string) => {
     if (phase !== 'map' || show) return;
-    const r = makeLeader(inside, id);
+    const r = makeLeader(inside, id, map);
     if ('why' in r) return setHint(r.why);
     const old = UNIT_KINDS[world.leader].name;
     setOrderFor(null);
@@ -600,7 +602,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
       setHint('Fog. Walk closer to see what is there.');
       return;
     }
-    const path = corpsePath(corpse, h);
+    const path = corpsePath(corpse, h, map);
     if (!path) {
       setQueue([]);
       const cell = cellAt(fight.board, h);
@@ -613,7 +615,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
 
   const walkOutNow = () => {
     if (phase !== 'map' || fighting) return;
-    const path = pathOut(corpse);
+    const path = pathOut(corpse, map);
     if (!path) return setHint('No way back to the mouth that the squad has seen.');
     if (!path.length) return onWalkOut(inside);
     setHint('Heading back to the belly mouth to walk out.');
@@ -668,7 +670,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
           : healTargets(fight, me, tool).map((u) => ({ hex: u.hex, kind: 'heal' as const }))
       : [];
 
-  const heroAims = useMemo(() => heroTargets(inside), [inside]);
+  const heroAims = useMemo(() => heroTargets(inside, map), [inside, map]);
   const targets: TargetView[] = heroAims.flatMap((t): TargetView[] => {
     const from = units.find((u) => u.id === t.hero && u.alive);
     if (!from) return [];
@@ -684,7 +686,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         hexSize={hexSize}
         stepMs={MOSSBACK.stepMs}
         explored={explored}
-        chambers={MOSSBACK_MAP.chambers}
+        chambers={map.chambers}
         waiting={new Set()}
         finds={finds}
         tracks={tracks}
@@ -722,8 +724,8 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   );
 
   // ---- the turn strip ----
-  const preview = canAct && choice ? previewStrip(inside, choice.choice) : null;
-  const strip = preview ?? (fighting ? turnStrip(inside) : []);
+  const preview = canAct && choice ? previewStrip(inside, choice.choice, TURNS.orderShown, map) : null;
+  const strip = preview ?? (fighting ? turnStrip(inside, TURNS.orderShown, map) : []);
   const chips: TurnChip[] = strip.map((o, i) => {
     const u = unitById(fight, o.id)!;
     const seen = u.side === 'hero' || seenFoe(u.id);
@@ -766,7 +768,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     );
   });
   const waitPicked = choice?.choice.type === 'wait';
-  const anyAuto = corpse.dungeon?.awake.some((id) => fightIsAuto(chamberById(id))) ?? false;
+  const anyAuto = corpse.dungeon?.awake.some((id) => fightIsAuto(chamberById(id, map))) ?? false;
   const fightActions = (
     <div className="fight-actions">
       {kitButtons}
@@ -945,10 +947,10 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     </div>
   );
 
-  const fightNames = (corpse.dungeon?.awake ?? []).map((id) => chamberById(id)?.name).filter(Boolean);
+  const fightNames = (corpse.dungeon?.awake ?? []).map((id) => chamberById(id, map)?.name).filter(Boolean);
   const progress = (
     <p className="corpse-progress">
-      {fighting ? `Fight: ${fightNames.join(', ')}${autoOn ? ' (the squad plays it)' : ''}` : `${here ? `${ZONES[here.zone]}: ${here.name} (${ROOM_TYPES[here.type]})` : 'The Mossback'} · ${corpse.entered.length} of ${MOSSBACK_MAP.chambers.length} chambers${allEntered(corpse) ? ', all explored' : ''}`}
+      {fighting ? `Fight: ${fightNames.join(', ')}${autoOn ? ' (the squad plays it)' : ''}` : `${here ? `${ZONES[here.zone]}: ${here.name} (${ROOM_TYPES[here.type]})` : 'The Mossback'} · ${corpse.entered.length} of ${map.chambers.length} chambers${allEntered(corpse, map) ? ', all explored' : ''}`}
     </p>
   );
 
@@ -1050,7 +1052,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
                   type="button"
                   className="act-go"
                   onClick={() => {
-                    const r = touchBloom(inside, bloom.chamber.id);
+                    const r = touchBloom(inside, bloom.chamber.id, map);
                     // The heroes' wounds in the dungeon follow the squad.
                     const d = r.inside.corpse.dungeon;
                     const synced = d ? { ...r.inside, corpse: { ...r.inside.corpse, dungeon: { ...d, units: d.units.map((u) => { const m = r.inside.world.squad.find((x) => x.kind === u.id); return m && u.side === 'hero' ? { ...u, hp: m.hp } : u; }) } } } : r.inside;

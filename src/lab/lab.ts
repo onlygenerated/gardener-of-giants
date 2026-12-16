@@ -3,13 +3,15 @@ import { pathFlasks, pathFor } from '../camp/levels';
 import { chamberAt, chamberById, enterCorpse, newCorpse, reveal, walkable, type CorpseState, type Inside } from '../corpse/corpse';
 import { ensureDungeon } from '../corpse/dungeon';
 import { MOSSBACK_MAP, type Corpse } from '../corpse/mossback';
+import { generateCorpse, type GenMap } from '../gen/generate';
 import { HERO_KINDS, type KindId } from '../fight/rules';
 import { cellAt } from '../board/board';
 import { hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { newOverworld, withHeroes } from '../overworld/world';
 
 // The room lab (a test tool, first slice): pick a squad and drop straight into the Mossback's open dungeon, with no
-// camp, story or overworld. Nothing here touches the save, the balance log or the journal: the lab's squad is made
+// camp, story or overworld. Since G2 the Mossback is a generated one, made from the setup's seed (labMap), and the same
+// seed is the seed of the run. Nothing here touches the save, the balance log or the journal: the lab's squad is made
 // from a throwaway camp, and a hero who falls in the lab is only gone until the next lab run.
 
 export interface LabSetup {
@@ -24,6 +26,26 @@ export interface LabSetup {
 }
 
 export const DEFAULT_LAB: LabSetup = { heroes: ['hunter', 'brewer'], leader: 'hunter', level2: [], start: 'a', seed: 5 };
+
+/** Seeds the lab hands out are whole numbers below this, so they stay short enough to read off the screen and type back in. */
+export const LAB_SEEDS = 1_000_000;
+
+/** The generated Mossback for a lab seed (side track G2): the same seed always gives the same map. */
+export function labMap(seed: number): GenMap {
+  return generateCorpse(seed);
+}
+
+/** The next seed to try: always a different one, and the same one every time for a given seed, so a reroll can be replayed. */
+export function rerollSeed(seed: number): number {
+  const next = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+  const small = next % LAB_SEEDS;
+  return small === seed ? (small + 1) % LAB_SEEDS : small;
+}
+
+/** A fresh seed for opening the lab: the one place that reads the clock, so the rest stays reproducible. */
+export function freshSeed(): number {
+  return Math.floor(Math.random() * LAB_SEEDS);
+}
 
 /** Chambers the lab can start at: the mouth, and each chamber with a fight, in map order. */
 export function labStarts(map: Corpse = MOSSBACK_MAP): { id: string; name: string }[] {
@@ -88,7 +110,7 @@ export function corpseBeside(chamber: string, seed: number, map: Corpse = MOSSBA
 }
 
 /** A lab run: the squad inside the Mossback with the open dungeon made, standing where the setup says. */
-export function labStart(setup: LabSetup, map: Corpse = MOSSBACK_MAP): Inside {
+export function labStart(setup: LabSetup, map: Corpse = labMap(setup.seed)): Inside {
   const heroes = HERO_KINDS.filter((k) => setup.heroes.includes(k));
   const camp = labCamp({ ...setup, heroes });
   const lead = heroes.includes(setup.leader) ? setup.leader : heroes[0];
