@@ -181,6 +181,17 @@ The first corpse should feel lush and alive, with only subtle signs that it is s
 
 **The moss lynx:** a stalker on the flank that blends into the moss, which here stands for the lushness starting to take over.
 
+### Generated maps
+
+A corpse should not be learnable by heart. Each run builds the Mossback fresh, and it should feel close to totally random, not the same rooms reshuffled.
+
+- **A room is a recipe.** A recipe gives a size range, how much open ground versus cover, which terrain, and which creatures. Each run rolls a new room from it, so two runs of the fern hollow share a feel but not a layout.
+- **Landmarks are rules, not places.** Deep in the Mossback there is always an orchid spot, but never in the same place twice.
+- **Every room is checked before the player reaches it.** The game plays the room with the automatic planner and rerolls rooms that fail, so wins land near 80 to 90 percent.
+- **The room lab is the test tool.** Pick a recipe, reroll, see the seed on screen, and send in one to three heroes.
+
+The build plan is the side track in the [MVP PRD](mvp-prd.md).
+
 ### Creatures of the Mossback
 
 - **Moss boars:** mossier cousins of the moss-backed boars outside. Tough grazers that charge in straight lines, lightly armored by the moss on their backs.
