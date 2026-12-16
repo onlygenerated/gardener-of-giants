@@ -589,6 +589,7 @@ Done when a new `src/gen/` turns a seed and a list of room recipes into a corpse
 Done when the room lab starts from a generated map, with a reroll button and the seed shown on screen, one to three heroes, and a recipe picker.
 
 - Only `src/lab/` and `LabScreen` change. Still never saved or logged.
+- **Built:** the lab opens on a random seed and shows it on the setup card and in the top bar during a run. Reroll map picks the next seed, and a seed can be typed back in. The seed is both the map seed and the run seed. The recipe picker is the "start beside" list, with the same recipe ids on every seed. `CorpseScreen` takes an optional `map` prop (default the hand-made map) so the lab can play a generated one.
 - **Tests:** a lab start from a seed is reproducible; reroll changes the seed and the map.
 
 ### G3: fairness check
