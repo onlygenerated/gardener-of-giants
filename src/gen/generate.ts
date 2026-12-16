@@ -168,13 +168,7 @@ function layout(rng: Rng, recipes: RoomRecipe[]): Omit<GenMap, 'seed' | 'tries'>
 
   // The landmark rule: a deep room's feature lies far along the walk from the mouth.
   const mouth = features.get(recipes[0].id)!;
-  const walk = walkFrom(mouth, board);
-  const longest = Math.max(...walk.values());
-  for (const r of recipes) {
-    if (r.landmark !== 'deep') continue;
-    const d = walk.get(hexKey(features.get(r.id)!));
-    if (d === undefined || d < GEN.deep * longest) return null;
-  }
+  if (!landmarksHold(mouth, board, recipes, recipes.map((r) => ({ id: r.id, at: features.get(r.id) })))) return null;
 
   const chamberOf = new Map<string, string>();
   for (const room of rooms.values()) for (const h of room.hexes) chamberOf.set(hexKey(h), room.recipe.id);
@@ -188,6 +182,42 @@ function layout(rng: Rng, recipes: RoomRecipe[]): Omit<GenMap, 'seed' | 'tries'>
   const depth: Record<string, number> = {};
   for (const room of rooms.values()) depth[room.recipe.id] = room.depth;
   return { board, chambers, chamberOf, mouth, finds, doors, depth };
+}
+
+/**
+ * The map with one room rolled again (side track G3): the same place, doorway, feature and finds, but its ground and its
+ * creatures rolled afresh from roll `n`. Null when that roll does not fit (the ground cannot be laid, or the landmark rule
+ * no longer holds); the next roll may. The same map, room and roll always give the same result.
+ */
+export function rerollRoom(map: GenMap, id: string, n: number, recipes: RoomRecipe[] = MOSSBACK_RECIPES): GenMap | null {
+  const recipe = recipes.find((r) => r.id === id);
+  const chamber = map.chambers.find((c) => c.id === id);
+  if (!recipe || !chamber) throw new Error(`No room '${id}' to reroll`);
+  const rng = createRng(mix(mix(map.seed, 0x7f000 + n), [...id].reduce((h, ch) => Math.imul(h, 31) + ch.charCodeAt(0), 7)));
+  const mine = new Set(chamber.hexes.map(hexKey));
+  // Kept as floor, as when the room was first laid: the feature, the finds, and the hexes just inside every doorway.
+  const keep = new Set<string>();
+  if (chamber.at) keep.add(hexKey(chamber.at));
+  for (const f of map.finds) if (f.chamber === id) keep.add(hexKey(f.hex));
+  for (const d of map.doors) for (const h of neighbors(d)) if (mine.has(hexKey(h))) keep.add(hexKey(h));
+  const ground = new Map<string, TerrainId>();
+  if (!paint({ recipe, hexes: chamber.hexes, depth: 0 }, chamber.at, keep, ground, rng)) return null;
+  const board = makeBoard(map.board.cells.map((c) => (mine.has(hexKey(c.hex)) ? { hex: c.hex, terrain: ground.get(hexKey(c.hex))! } : c)));
+  if (!landmarksHold(map.mouth, board, recipes, map.chambers)) return null;
+  const chambers = map.chambers.map((c) => (c.id === id && c.fight ? { ...c, fight: { ...c.fight, foes: rollFoes(recipe, rng) } } : c));
+  return { ...map, board, chambers };
+}
+
+/** Every deep landmark's feature lies far along the walk from the mouth (GEN.deep). */
+function landmarksHold(mouth: Hex, board: ReturnType<typeof makeBoard>, recipes: RoomRecipe[], chambers: { id: string; at?: Hex }[]): boolean {
+  const walk = walkFrom(mouth, board);
+  const longest = Math.max(...walk.values());
+  return recipes.every((r) => {
+    if (r.landmark !== 'deep') return true;
+    const at = chambers.find((c) => c.id === r.id)?.at;
+    const d = at && walk.get(hexKey(at));
+    return d !== undefined && d >= GEN.deep * longest;
+  });
 }
 
 /** Grows a room from `start`, one hex at a time. Null when it cannot reach the recipe's smallest size. */
