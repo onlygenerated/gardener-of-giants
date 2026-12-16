@@ -546,3 +546,40 @@ Uses 16 to 20. Done when the balance targets hold again: 80 to 90% wins, early r
 Uses 16 to 21. Done when the rounds and turn-order modes, their toggle and their code are gone and the game has one fight style. Not started until Phil says so, and after the rebalance in milestone 21 settles on the new rules.
 
 - **Tests that will need rewriting:** tests that still exercise rounds or turn order directly (`fight.test.ts`, `turns.test.ts`, `kits.test.ts`, `living.test.ts`, `auto.test.ts`) and the settings tests.
+
+## Side track: generated maps
+
+Phil's idea, Dec 16: the Mossback is generated fresh every run (see "Generated maps" in [concept.md](concept.md)). G1 to G3 stay in their own files, so they can run alongside milestones 17 to 20. When a milestone PR and a G PR touch the same file, the milestone PR goes first. G4 waits for milestone 18 and comes before milestone 21, so the rebalance measures the generated map.
+
+### G1: generator
+
+Done when a new `src/gen/` turns a seed and a list of room recipes into a corpse map shaped like `MOSSBACK_MAP`, and the same seed always gives the same map.
+
+- The current rooms (fern hollow, log slope, lynx run, orchid hollow) become recipes. The orchid is a landmark rule: deep in the Mossback there is always an orchid spot, never in the same place twice.
+- Nothing outside `src/gen/` and its tests changes.
+- **Tests:** same seed gives the same map; different seeds give different maps; every map is connected from the mouth to the orchid spot; doorways stay one hex wide; each recipe's size, terrain and creature limits hold; the orchid spot is always deep and moves between seeds.
+
+### G2: lab
+
+Done when the room lab starts from a generated map, with a reroll button and the seed shown on screen, one to three heroes, and a recipe picker.
+
+- Only `src/lab/` and `LabScreen` change. Still never saved or logged.
+- **Tests:** a lab start from a seed is reproducible; reroll changes the seed and the map.
+
+### G3: fairness check
+
+Done when every fight room is played with the automatic planner before the player reaches it, failures are rerolled, and the lab reports how often rooms had to be rerolled.
+
+- Target: wins near 80 to 90 percent. The check is a gate on generation, not a metrics project; keep it as small as it can be.
+- **Tests:** a room the planner cannot win is rerolled; a reroll limit stops an endless loop; the check is deterministic for a seed.
+
+### G4: switch over
+
+Done when new runs use a generated Mossback instead of `MOSSBACK_MAP`. Starts only after milestone 18 merges, and finishes before milestone 21.
+
+- **Tests that will need rewriting:** `mossbackWalk.ts` helpers and any test that pins hex positions in the hand-made map (`corpse.test.ts`, `setpieces.test.ts`, `dungeon` tests).
+
+### Open questions
+
+- How many recipes does the Mossback need?
+- Do old saves keep the hand-made map?
