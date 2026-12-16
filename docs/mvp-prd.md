@@ -547,8 +547,8 @@ Phil's idea, Dec 16, replacing the old milestone 19 (overland battle rooms on th
 
 - The overland becomes a waypoint map between camp, the wilting garden, the forest edge and the Mossback hill. No beasts roam it and no battle rooms open there. The party is still one token.
 - Walking from waypoint to waypoint replaces the hex walk and the fog on the overland. The Mossback hill still asks to enter, and it stays locked until the Brewer has joined (the hook moves, see milestone 20).
-- The overland battle rooms (`src/overworld/room.ts`, battle modifiers, the overland retreat) stop being reachable from play. Whether the code is deleted now or later is an open question (below).
-- The hook and the first overland win: until milestone 20, the hook scene has no fight to wait for. Keep the old trigger working or place a stand-in, whichever is smaller (**Default**: the scene plays on the first walk to the wilting garden waypoint, which is replaced when milestone 20 lands).
+- The overland battle rooms (`src/overworld/room.ts`, battle modifiers, the overland retreat) are deleted in this milestone (Phil, Dec 16: remove the old overland code as soon as nothing depends on it). If something else still imports a piece of it, such as the test arena or the room lab, that piece stays until milestone 21 moves those tools to the new presets, and the milestone says which. The rounds and turn-order fight modes are separate and stay until milestone 23.
+- The hook: the first overland win no longer exists. Phil's decision, Dec 16: it is replaced by the garden win, which gives you the party member (milestone 20). Until milestone 20 lands, use the smallest stand-in (**Default**: the scene plays on the first walk to the wilting garden waypoint, and milestone 20 replaces it).
 - **Tests that will need rewriting:** `overworld.test.ts` and `room.test.ts`, the hook tests, and the save tests that hold overland fog and beaten beasts.
 
 ### Milestone 20: the wilting garden as the first place to explore
@@ -557,7 +557,7 @@ Phil's idea, Dec 16. Uses 19, and the generator from G1 (G1 is merged). Done whe
 
 - The wilting garden (the one by camp) becomes an explorable place like the Mossback: one fogged map, open dungeon rules, the same leader, companions, stances and turn strip. It is smaller than the Mossback and holds the easiest, learning-to-play monsters. It is built with the map generator, with its own short list of recipes.
 - It comes first. The Mossback comes after it.
-- **Reward:** clearing the garden recruits new party members. The Brewer's joining scene moves into the garden, so the hook now happens there. Where the story moments of the old hook go (the three garden lines, the walk to the hill) is worked out in this milestone.
+- **Reward:** clearing the garden recruits new party members, and the garden win replaces the first overland win as the story hook (Phil, Dec 16). The Brewer is the first recruit, and his joining scene moves into the garden. The Spotter does not come from the garden: he is still recruited from the guest hut, as before. Where the story moments of the old hook go (the three garden lines, the walk to the hill) is worked out in this milestone.
 - The garden does not turn into a resource garden the way the cleared Mossback does, unless a later decision says so.
 - **Tests that will need rewriting:** the hook and story tests, and any test that starts a new game with the Hunter alone and expects an overland fight first.
 
@@ -627,6 +627,3 @@ Done when new runs use a generated Mossback instead of `MOSSBACK_MAP`, and the g
 
 - How many recipes does the Mossback need?
 - Do old saves keep the hand-made map?
-- Does the Spotter also come from the garden, or does he stay with the guest hut?
-- When is the old overland battle-room code removed: with milestone 19, or with milestone 23?
-- Does the first overland win still matter for the story hook, now that nothing fights you on the overland?
