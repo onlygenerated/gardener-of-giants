@@ -30,7 +30,11 @@ function corner(x: number, y: number, i: number): string {
 
 function draw(seed: number): void {
   seedInput.value = String(seed);
-  history.replaceState(null, '', `?seed=${seed}`);
+  try {
+    history.replaceState(null, '', `?seed=${seed}`);
+  } catch {
+    // Some frames do not allow it; the seed box still shows the seed.
+  }
   const map = generateCorpse(seed);
   const pts = map.board.cells.map((c) => hexToPixel(c.hex, SIZE));
   const minX = Math.min(...pts.map((p) => p.x)) - W;
