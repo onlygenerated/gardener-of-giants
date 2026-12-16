@@ -178,7 +178,9 @@ export function decode(text: string | null): Snapshot | null {
   if (!c.resources || !(Object.keys(CAMP.startResources) as ResourceId[]).every((id) => isNum((c.resources as Record<string, unknown>)[id]))) return null;
   if (!isStrings(c.gear) || !isStrings(c.artifacts) || !c.kit || !isNum(c.kit.bombs) || !isNum(c.kit.salves) || !isKind(c.leader)) return null;
   if (!Array.isArray(w.squad) || !w.squad.every((m) => m && isKind(m.kind) && isNum(m.hp) && isNum(m.maxHp))) return null;
-  if (!isKind(w.leader) || !isHex(w.at) || !Array.isArray(w.trail) || !w.trail.every(isHex) || !isStrings(w.explored) || !isStrings(w.defeated)) return null;
+  if (!isKind(w.leader) || !isHex(w.at) || !isStrings(w.explored) || !isStrings(w.defeated)) return null;
+  // Saves from before milestone 15 also carry the overworld trail followers stood on. The squad is one token now, so it is dropped.
+  const world: OverworldState = { leader: w.leader, squad: w.squad as OverworldState['squad'], at: w.at as OverworldState['at'], explored: w.explored, defeated: w.defeated };
   const f = r.fight as PendingFight | null | undefined;
   const fight = f && typeof f.enc === 'string' && isNum(f.seed) ? { enc: f.enc, seed: f.seed } : null;
   const defaults = newCamp();
@@ -195,7 +197,7 @@ export function decode(text: string | null): Snapshot | null {
   // that was waiting in a chamber is dropped: the squad no longer stands where it began. Walking back in starts it again.
   const corpse = read && reshapeCorpse(read);
   const reshaped = !!read && corpse !== read;
-  return settle({ version: SAVE_VERSION, camp, world: w as OverworldState, out: r.out, fight: reshaped && fight && chamberOfFight(fight.enc) ? null : fight, fights: isNum(r.fights) ? r.fights : 0, inside: r.inside === true && !!corpse, corpse, story: readStory(r.story) });
+  return settle({ version: SAVE_VERSION, camp, world, out: r.out, fight: reshaped && fight && chamberOfFight(fight.enc) ? null : fight, fights: isNum(r.fights) ? r.fights : 0, inside: r.inside === true && !!corpse, corpse, story: readStory(r.story) });
 }
 
 /** Experience and paths (milestone 12). A save from before it has none: everyone is at level 1. A damaged entry is dropped. */

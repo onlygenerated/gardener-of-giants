@@ -2,12 +2,12 @@ import type { Board } from '../board/board';
 import { hexKey, hexToPixel, type Hex } from '../hex/hex';
 import { UNIT_KINDS } from '../fight/rules';
 import { OVERWORLD, type Encounter, type Poi } from '../overworld/map';
-import type { Token } from '../overworld/world';
+import type { PartyToken } from '../overworld/world';
 import { board as boardTheme, colors, fight as fightTheme } from '../theme';
 import { Sprite, tokenShape } from './FightOverlay';
 import { polygonPoints } from './HexBoard';
 
-// Everything the overworld draws over the hexes: fog, landmarks, beasts, tracks, the squad and the walk ahead.
+// Everything the overworld draws over the hexes: fog, landmarks, beasts, tracks, the squad's one token and the walk ahead.
 
 interface Props {
   board: Board;
@@ -16,20 +16,17 @@ interface Props {
   pois: Poi[];
   beasts: Encounter[];
   tracks: Hex[];
-  tokens: Token[];
-  /** The path the leader is walking, from where it stands. */
+  /** The whole squad as one token (milestone 15). */
+  party: PartyToken;
+  /** The path the squad is walking, from where it stands. */
   path: Hex[];
 }
 
 const fmt = (n: number) => n.toFixed(2);
 
-export function OverworldOverlay({ board, hexSize: size, explored, pois, beasts, tracks, tokens, path }: Props) {
+export function OverworldOverlay({ board, hexSize: size, explored, pois, beasts, tracks, party, path }: Props) {
   const px = (h: Hex) => hexToPixel(h, size);
   const r = size * fightTheme.tokenScale;
-
-  // Heroes sharing a hex (the squad has not spread out yet) stand side by side.
-  const byHex = new Map<string, Token[]>();
-  for (const t of tokens) byHex.set(hexKey(t.hex), [...(byHex.get(hexKey(t.hex)) ?? []), t]);
 
   return (
     <g className="overworld-overlay" pointerEvents="none">
@@ -96,23 +93,21 @@ export function OverworldOverlay({ board, hexSize: size, explored, pois, beasts,
           );
         })}
 
-      {tokens.map((t) => {
-        const group = byHex.get(hexKey(t.hex))!;
-        const i = group.indexOf(t);
-        const shrink = group.length > 1 ? 0.78 : 1;
-        const c = px(t.hex);
-        const dx = (i - (group.length - 1) / 2) * r * 0.95;
-        const rr = r * shrink;
-        return (
-          <g key={t.kind} className="unit" style={{ transform: `translate(${fmt(c.x + dx)}px, ${fmt(c.y)}px)`, transition: `transform ${Math.max(0, OVERWORLD.stepMs - 20)}ms linear` }}>
-            {t.leader && <circle r={rr + 5} fill="none" stroke={colors.focus} strokeWidth={3} />}
-            <g fill={colors.heroToken} stroke={colors.ink} strokeWidth={1.8}>
-              <circle r={rr} />
-            </g>
-            <Sprite id={t.kind} at={{ x: 0, y: -1 }} scale={rr * 0.72} color={colors.ink} />
+      {party.kinds.length > 0 && (
+        <g className="unit" style={{ transform: `translate(${fmt(px(party.hex).x)}px, ${fmt(px(party.hex).y)}px)`, transition: `transform ${Math.max(0, OVERWORLD.stepMs - 20)}ms linear` }}>
+          <g fill={colors.heroToken} stroke={colors.ink} strokeWidth={1.8}>
+            <circle r={r} />
           </g>
-        );
-      })}
+          {/* The squad's heroes side by side inside the one token, the leader in front. */}
+          {party.kinds.map((k, i) => {
+            const n = party.kinds.length;
+            const scale = n === 1 ? 0.72 : n === 2 ? 0.5 : 0.42;
+            const dx = (i - (n - 1) / 2) * r * (n === 2 ? 0.75 : 0.62);
+            return <Sprite key={k} id={k} at={{ x: dx, y: -1 }} scale={r * scale} color={colors.ink} />;
+          })}
+          <title>{party.kinds.map((k) => UNIT_KINDS[k].name).join(', ')}</title>
+        </g>
+      )}
     </g>
   );
 }

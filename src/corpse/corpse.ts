@@ -9,7 +9,7 @@ import { makeUnit, type FightState, type Unit } from '../fight/state';
 import { arenaRoster, outfit } from '../fight/testFight';
 import { startTurns } from '../fight/turns';
 import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
-import { squadTokens, type OverworldState, type Token } from '../overworld/world';
+import type { OverworldState } from '../overworld/world';
 import type { MomentId } from '../story/story';
 import { BLOOM, BLOOM_OUTCOMES, MOSSBACK, MOSSBACK_MAP, herbId, itemDef, type BloomOutcome, type Chamber, type Corpse, type Find } from './mossback';
 
@@ -670,7 +670,7 @@ export function dropFallen(c: CorpseState, alive: KindId[]): CorpseState {
 export function walkOut(world: OverworldState, c: CorpseState, camp: CampState, hill: Hex): { world: OverworldState; corpse: CorpseState; camp: CampState; items: string[] } {
   const items = carried(c);
   return {
-    world: { ...world, at: hill, trail: [hill] },
+    world: { ...world, at: hill },
     corpse: { ...c, slots: {}, pack: [] },
     camp: bank(camp, items),
     items,
@@ -682,7 +682,21 @@ export function allEntered(c: CorpseState, map: Corpse = MOSSBACK_MAP): boolean 
   return map.chambers.every((ch) => c.entered.includes(ch.id));
 }
 
+/** One hero on the corpse map. Inside, the squad walks as a leader and followers; on the overworld it is one token (milestone 15). */
+export interface Token {
+  kind: KindId;
+  hp: number;
+  hex: Hex;
+  leader: boolean;
+}
+
 /** Where each hero stands inside: the leader at the front and each follower one more hex back along the trail. */
 export function corpseTokens(world: OverworldState, c: CorpseState): Token[] {
-  return squadTokens({ ...world, at: c.at, trail: c.trail });
+  const lead = world.squad.find((m) => m.kind === world.leader);
+  const rest = world.squad.filter((m) => m !== lead);
+  const at = (i: number) => c.trail[Math.min(i, c.trail.length - 1)];
+  return [
+    ...(lead ? [{ kind: lead.kind, hp: lead.hp, hex: c.at, leader: true }] : []),
+    ...rest.map((m, i) => ({ kind: m.kind, hp: m.hp, hex: at(i + 1), leader: false })),
+  ];
 }

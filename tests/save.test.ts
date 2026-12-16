@@ -55,6 +55,16 @@ describe('reading a save', () => {
     expect(loadGame(memoryStore())).toBeNull();
   });
 
+  it('reads a save from before milestone 15, dropping the overworld trail now that the squad is one token', () => {
+    const snap = leave({ ...freshSnapshot(), camp: fullCamp() });
+    const old = JSON.parse(encode(snap));
+    old.world.trail = [old.world.at, { q: 0, r: 0 }];
+    const back = decode(JSON.stringify(old))!;
+    expect(back).not.toBeNull();
+    expect(back.world).not.toHaveProperty('trail');
+    expect(back.world).toEqual(snap.world);
+  });
+
   it('gives back what was written', () => {
     const snap = freshSnapshot();
     expect(reload(snap)).toEqual(snap);

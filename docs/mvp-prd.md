@@ -53,8 +53,8 @@ A small fogged hex map around camp, moved across with the leader.
 
 - [ ] Camp, your wilting garden, a forest edge and the Mossback hill sit on one map of about 60 hexes (**Default**).
 - [ ] Fog lifts by the leader's sight range and stays lifted.
-- [ ] Tapping a hex moves the leader there by the shortest path; followers trail one hex behind.
-- [ ] Regular beasts (moss-backed boar, hollow deer) wait at set spots. Walking into one starts a fight on an open-field hex board.
+- [ ] Tapping a hex moves the squad there by the shortest path. Since milestone 15 the squad is one token on the overworld; followers trail the leader only inside a corpse.
+- [ ] Regular beasts (moss-backed boar, hollow deer) wait at set spots. Walking into one starts a fight in a battle room built from its tile and one modifier (milestone 15; it was an open-field hex board).
 - [ ] A retreat option during any overworld fight sends the squad back to camp, as long as one hero can reach the board edge (**Default**).
 - [ ] Stepping onto the Mossback hill asks to enter, then opens the corpse map.
 
@@ -77,8 +77,8 @@ The Mossback is one top-down hex map of about 10 chambers, grouped into five zon
 
 ### Leader and followers
 
-- [ ] Before each outing you choose a leader. On the map you steer only the leader.
-- [ ] Leader perks: the Hunter shows tracks of hidden enemies near the fog edge, the Brewer finds extra herbs in Groves (**Default** values).
+- [ ] Before each outing you choose a leader. Inside a corpse you steer only the leader (on the overworld the squad is one token since milestone 15).
+- [ ] Leader perks: the Hunter shows tracks (on the overworld, since milestone 15, any Hunter in the squad does) of hidden enemies near the fog edge, the Brewer finds extra herbs in Groves (**Default** values).
 - [ ] When a fight starts, every hero spreads onto their own hex, and the leader gets a small fight bonus, such as acting first on the first turn (**Default**).
 
 ### Fights
@@ -393,7 +393,7 @@ Phil asked for Sightline's tick clock as an alternate battle system (Dec 15). It
 
 ## Fight redesign
 
-Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in four milestones (13 to 16) that follow the original twelve. Milestones 13 and 14 are built (their defaults are below); 15 and 16 are still the plan.
+Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in four milestones (13 to 16) that follow the original twelve. Milestones 13, 14 and 15 are built (their defaults are below); 16 is still the plan.
 
 ### Rules
 
@@ -453,6 +453,17 @@ Uses 13. Done when the party is a single token on the overland map and meeting a
 - Battle room builder: terrain by tile type plus one modifier from a small starting set (fog, mud, high grass; **Default**). Room size is a setting.
 - The simultaneous/turn-order toggle still applies here.
 - **Tests that will need rewriting:** `overworld.test.ts` (leader and followers, encounters, retreat), `auto.test.ts` and `camp.test.ts` (setups that use the old overworld party), `save.test.ts` (overworld party and fight saves), `story.test.ts` (overworld story triggers) and `board.test.ts` (any board size assumptions).
+
+### Milestone 15 built defaults
+
+The calls milestone 15 made where the plan left them open. The rooms are built in `src/overworld/room.ts` (`ROOM`, `roomFor`, `newRoomFight`); the overworld rules are in `src/overworld/world.ts`.
+
+- **One token.** The overworld state keeps only where the squad stands (the trail is gone, and a save from before drops it on load). The token draws the squad's heroes side by side, the leader first. The squad sees as far as its farthest-sighted hero (gear included), and any Hunter in it reads tracks, whoever leads. The leader is still picked at camp: it leads inside the Mossback and strikes first in every fight, a room included.
+- **Battle rooms** are a hexagon of radius 3 (37 hexes, the size of the old open field). Room size is `ROOM.radius`, and a beast can carry its own size (`Encounter.roomRadius`) for the giants later. Heroes start along the south edge and the beast across the north, as on the old field. Retreat is from the rim.
+- **Terrain by tile:** a meadow tile gives a meadow room with two single fern hexes and one boulder; a fern tile gives two fern brakes (a hex and its neighbors) and a boulder; a moss tile gives three moss banks and two boulders. Boulders never land on or next to a start hex, and every open hex stays reachable. The ground under the beasts changed to show this off: the deer by the forest edge stands in ferns and the boar below the hill on moss; the boar by camp stays on meadow.
+- **Modifiers** (one per room, rolled from the fight's own seed on a separate random stream, so a fight started again from a save is the same room): **fog** turns fight fog on and caps every hero's sight at 2 hexes (`FightState.sightCap`); **mud** lays two patches across the middle rows, each step into mud costing 10 extra ticks (`LIVING.mudDrag`), like roots; **high grass** lays three patches that give cover (half damage from shots fired from farther than a hex) and that a hiding creature could lie in. A beast can carry a fixed modifier: the boar by camp always fights in mud, which slows its charge, so a lone Hunter's first fight stays near a sure win. The fight's first line names the tile and the modifier.
+- **The battle toggle** applies to rooms as it did to the open field: rounds by default, turn order from camp's Battles card or the button at the start of the fight.
+- **Balance seen while building (for milestone 16),** 30 seeds a room with the automatic planner, aggressive. The Hunter and the Brewer win every room against all three beasts in both systems. A lone Hunter wins every room against the young boar and the deer except the deer in fog in rounds (27 of 30); against the full-grown boar below the hill it wins every room in turn order, and in rounds every room but fog (16 of 30, losing about 8 hit points a win). Fog is the hard modifier.
 
 ### Milestone 16: replace the arena test presets, then rebalance
 

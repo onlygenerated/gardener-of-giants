@@ -311,6 +311,8 @@ export function unitKind(id: KindId): UnitKind {
 export const LIVING = {
   /** Roots: each root hex a move enters adds this many ticks to the move's cost, for heroes and creatures alike. */
   rootDrag: 10,
+  /** Mud in an overland battle room (milestone 15): like roots, each mud hex a move enters adds this many ticks. */
+  mudDrag: 10,
   /** Spore patches: a unit standing in one as the round ends takes this much, heroes and creatures alike. */
   sporeDamage: 2,
   /** Pollen clouds (milestone 10): they hurt like spores, and drift this many hexes along the wind each round. */

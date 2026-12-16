@@ -23,6 +23,9 @@ export const colors = {
   vine: '#5f8a55',
   /** Pollen clouds over the heart hollow (milestone 10). */
   pollen: '#e6d977',
+  /** Overland battle rooms (milestone 15): mud and high grass. */
+  mud: '#a88e6c',
+  grass: '#b9c47e',
   /** Inside a corpse (milestone 8): walls of dense growth, bone ridges, flesh, and the floors deeper in. */
   thicket: '#3f4d37',
   boneDeep: '#ddd1b6',

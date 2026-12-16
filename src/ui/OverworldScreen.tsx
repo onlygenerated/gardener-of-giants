@@ -8,15 +8,17 @@ import type { PendingFight } from '../save/save';
 import { UNIT_KINDS } from '../fight/rules';
 import { hexEquals, hexKey, type Hex } from '../hex/hex';
 import { OVERWORLD, WORLD, type Encounter } from '../overworld/map';
+import { ROOM_MODIFIERS } from '../overworld/room';
 import {
   applyFight,
   canEnterHill,
   encounterAt,
+  encounterRoom,
   findPath,
   isExplored,
   poiAt,
   returnToCamp,
-  squadTokens,
+  partyToken,
   startEncounter,
   stepTo,
   trackHexes,
@@ -32,8 +34,8 @@ import { HexBoard, type HexBoardHandle } from './HexBoard';
 import { OverworldOverlay } from './OverworldOverlay';
 import { StoryCard } from './StoryCard';
 
-// The overworld (milestone 5): a small fogged map around camp. Tap a hex and the leader walks there by the
-// shortest path, followers trailing one hex behind. Walking into a beast starts a fight on an open field, and
+// The overworld (milestone 5): a small fogged map around camp. Tap a hex and the squad, one token (milestone 15), walks
+// there by the shortest path. Walking into a beast opens a battle room built from its tile and one modifier, and
 // a retreat sends the squad home. Camp is its own screen (milestone 6): the squad comes out of it with the loadouts
 // chosen there, and every way home (walking onto camp, retreat, a lost fight) hands the survivors back to it.
 // Entering the Mossback hill opens the corpse map (milestone 8).
@@ -108,7 +110,7 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
   const hexSize = isDesktop ? boardTheme.hexSizeDesktop : boardTheme.hexSizePhone;
 
   const explored = useMemo(() => new Set(world.explored), [world.explored]);
-  const tokens = useMemo(() => squadTokens(world), [world]);
+  const party = useMemo(() => partyToken(world), [world]);
   const tracks = useMemo(() => trackHexes(world), [world]);
   const beasts = useMemo(() => WORLD.encounters.filter((e) => !world.defeated.includes(e.id)), [world.defeated]);
   const squadKinds = useMemo(() => world.squad.map((m) => m.kind), [world.squad]);
@@ -158,7 +160,7 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
       const next = queue[0];
       const enc = encounterAt(world, next);
       if (enc) {
-        // The beast is in the way: the leader stops short and the fight starts.
+        // The beast is in the way: the squad stops short and the fight starts.
         beginFight(enc);
         return;
       }
@@ -181,7 +183,7 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
     return () => window.clearTimeout(id);
   }, [phase, queue, world, beginFight, setWorld, onHome, openHill, hookDue]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Keep the leader in view as it walks.
+  // Keep the squad in view as it walks.
   useEffect(() => {
     boardRef.current?.focus(world.at);
   }, [world.at, hexSize, phase]);
@@ -257,6 +259,8 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
   };
 
   if (phase === 'fight' && fightOn) {
+    const room = encounterRoom(fightOn.enc, fightOn.seed);
+    const roomLine = `${TERRAIN[room.tile].name}, ${ROOM_MODIFIERS[room.modifier].name.toLowerCase()}. ${ROOM_MODIFIERS[room.modifier].note} `;
     return (
       <FightScreen
         key={`${fightOn.enc.id}-${fightOn.seed}`}
@@ -264,7 +268,7 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
         session={{
           fight: fightOn.state,
           seed: fightOn.seed,
-          intro: `A ${fightOn.enc.foes.map((f) => UNIT_KINDS[f].name.toLowerCase()).join(' and a ')} bars the way. ${firstStrikeLine(world.leader)}Retreat sends the squad back to camp.`,
+          intro: `A ${fightOn.enc.foes.map((f) => UNIT_KINDS[f].name.toLowerCase()).join(' and a ')} bars the way. ${roomLine}${firstStrikeLine(world.leader)}Retreat sends the squad back to camp.`,
           onDone: finishFight,
           onSeen,
           onProgress: (state) => {
@@ -288,7 +292,7 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
 
   // ---- layout ----
   const overlay = (
-    <OverworldOverlay board={WORLD.board} hexSize={hexSize} explored={explored} pois={WORLD.pois} beasts={beasts} tracks={tracks} tokens={tokens} path={queue} />
+    <OverworldOverlay board={WORLD.board} hexSize={hexSize} explored={explored} pois={WORLD.pois} beasts={beasts} tracks={tracks} party={party} path={queue} />
   );
 
   const squadRows = world.squad.map((m) => (
@@ -390,7 +394,7 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
             {hintLine}
             {mapActions}
           </section>
-          <p className="keys muted">Click a hex to walk there. Drag or scroll to look around. Right click for details. A beast stops the walk and starts a fight. Retreat sends the squad back to camp.</p>
+          <p className="keys muted">Click a hex to walk there. Drag or scroll to look around. Right click for details. A beast stops the walk and opens a battle room. Retreat sends the squad back to camp.</p>
         </aside>
       ) : (
         <footer className="bottombar fight-bottom overworld-bottom">

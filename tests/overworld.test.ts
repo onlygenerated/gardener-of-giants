@@ -16,7 +16,7 @@ import {
   isExplored,
   newOverworld,
   returnToCamp,
-  squadTokens,
+  partyToken,
   startEncounter,
   stepTo,
   trackHexes,
@@ -78,7 +78,7 @@ describe('the overworld map', () => {
 });
 
 describe('fog', () => {
-  it('lifts by the leader sight range and stays lifted', () => {
+  it('lifts by the squad sight range and stays lifted', () => {
     let s = newOverworld(['hunter']);
     expect(isExplored(s, WORLD.camp)).toBe(true);
     for (const e of s.explored) expect(hexDistance(WORLD.camp, { q: Number(e.split(',')[0]), r: Number(e.split(',')[1]) })).toBeLessThanOrEqual(UNIT_KINDS.hunter.sight);
@@ -92,21 +92,23 @@ describe('fog', () => {
     for (const k of kept) expect(s.explored).toContain(k);
   });
 
-  it('reaches farther with a Spotter leading', () => {
-    const hunter = newOverworld(['hunter', 'spotter'], 'hunter');
-    const spotter = newOverworld(['hunter', 'spotter'], 'spotter');
-    expect(spotter.explored.length).toBeGreaterThan(hunter.explored.length);
+  it('reaches farther with a Spotter in the squad, whoever leads', () => {
+    const alone = newOverworld(['hunter', 'brewer'], 'hunter');
+    const hunterLeads = newOverworld(['hunter', 'spotter'], 'hunter');
+    const spotterLeads = newOverworld(['hunter', 'spotter'], 'spotter');
+    expect(hunterLeads.explored.length).toBeGreaterThan(alone.explored.length);
+    expect(spotterLeads.explored.length).toBe(hunterLeads.explored.length);
   });
 
-  it('shows Hunter tracks of beasts just past the fog, and only for a Hunter leader', () => {
+  it('shows tracks of beasts just past the fog when a Hunter is in the squad, whoever leads', () => {
     const h = newOverworld(['hunter']);
     const deer = WORLD.encounters.find((e) => e.id === 'deer-edge')!;
     const hill = WORLD.encounters.find((e) => e.id === 'boar-hill')!;
     expect(isExplored(h, deer.hex)).toBe(false);
     expect(trackHexes(h)).toEqual([deer.hex]);
     expect(trackHexes(h)).not.toContainEqual(hill.hex);
-    const lead = newOverworld(['hunter', 'brewer'], 'brewer');
-    expect(trackHexes(lead)).toEqual([]);
+    expect(trackHexes(newOverworld(['hunter', 'brewer'], 'brewer'))).toEqual([deer.hex]);
+    expect(trackHexes(newOverworld(['brewer']))).toEqual([]);
     // Once the deer is seen its tracks go away.
     const closer = walk(h, { q: -1, r: 1 });
     expect(isExplored(closer, deer.hex)).toBe(true);
@@ -152,16 +154,14 @@ describe('walking', () => {
     expect(encounterAt(s, boar.hex)).toBeUndefined();
   });
 
-  it('has followers trail the leader one hex behind', () => {
-    let s = newOverworld(['hunter', 'brewer', 'spotter'], 'hunter');
-    expect(squadTokens(s).every((t) => hexEquals(t.hex, WORLD.camp))).toBe(true);
+  it('moves the whole squad as one token on one hex, the leader shown first', () => {
+    let s = newOverworld(['hunter', 'brewer', 'spotter'], 'brewer');
+    expect(partyToken(s)).toEqual({ hex: WORLD.camp, kinds: ['brewer', 'hunter', 'spotter'] });
     const a = { q: -2, r: 3 };
     const b = { q: -1, r: 2 };
     s = stepTo(stepTo(s, a), b);
-    const t = squadTokens(s);
-    expect(t.find((x) => x.leader)!.hex).toEqual(b);
-    expect(t[1].hex).toEqual(a);
-    expect(t[2].hex).toEqual(WORLD.camp);
+    expect(partyToken(s).hex).toEqual(b);
+    expect(s).not.toHaveProperty('trail');
   });
 });
 
@@ -183,17 +183,19 @@ describe('the Mossback hill', () => {
 describe('fights from the map', () => {
   const boar = WORLD.encounters.find((e) => e.id === 'boar-camp')!;
 
-  it('starts an open-field fight with the squad as it stands, wounds included', () => {
+  it('starts a battle-room fight with the squad as it stands, wounds included', () => {
     let s = newOverworld(['hunter', 'brewer']);
     s = { ...s, squad: s.squad.map((m) => (m.kind === 'hunter' ? { ...m, hp: 5 } : m)) };
     const f = startEncounter(s, boar, 3);
     expect(f.units.find((u) => u.id === 'hunter')!.hp).toBe(5);
     expect(f.units.find((u) => u.id === 'brewer')!.hp).toBe(UNIT_KINDS.brewer.hp);
     expect(f.units.filter((u) => u.side === 'foe').map((u) => u.kind)).toEqual(['boar']);
+    // The first boar's room always has mud and no fog.
     expect(f.fog).toBe(false);
+    expect(f.board.cells.some((c) => c.terrain === 'mud')).toBe(true);
   });
 
-  it('a won fight clears the beast, carries the wounds and walks the leader into its hex', () => {
+  it('a won fight clears the beast, carries the wounds and walks the squad into its hex', () => {
     let s = newOverworld(['hunter']);
     s = walk(s, { q: boar.hex.q, r: boar.hex.r + 1 });
     const done = playOut(startEncounter(s, boar, 1));

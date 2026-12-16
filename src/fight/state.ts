@@ -89,6 +89,8 @@ export interface FightState {
   explored: string[];
   /** False in the open test arena: every hex is always seen. Missing means fog is on. */
   fog?: boolean;
+  /** Nobody on the squad sees farther than this many hexes (an overland battle room in fog, milestone 15). Missing means each hero's own sight. */
+  sightCap?: number;
   /** The way pollen clouds drift each round (milestone 10), as a hex step. Missing means nothing drifts. */
   wind?: Hex;
   /** Set when the fight uses the turn-order system (src/fight/turns.ts) instead of simultaneous rounds. */

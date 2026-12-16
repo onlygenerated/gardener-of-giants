@@ -2,7 +2,7 @@ import type { Board } from '../board/board';
 import { FEATURE_SPRITE, type Chamber, type Find } from '../corpse/mossback';
 import { hexKey, hexToPixel, type Hex } from '../hex/hex';
 import { UNIT_KINDS } from '../fight/rules';
-import type { Token } from '../overworld/world';
+import type { Token } from '../corpse/corpse';
 import { board as boardTheme, colors, fight as fightTheme } from '../theme';
 import { Sprite, tokenShape } from './FightOverlay';
 import { polygonPoints } from './HexBoard';

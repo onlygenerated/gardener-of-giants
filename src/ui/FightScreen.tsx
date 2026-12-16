@@ -155,7 +155,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     if (fight.fog === false) return allHexes(boardNow);
     if (!view) return squadVision(fight);
     const viewers = fight.units.filter((u) => u.side === 'hero' && view.units[u.id]?.alive).map((u) => ({ hex: view.units[u.id].hex, kind: u.kind }));
-    return visionOf(boardNow, viewers);
+    return visionOf(boardNow, viewers, fight.sightCap);
   }, [fight, view, boardNow]);
   const mapBoard = session?.map?.board;
   const mapExplored = session?.map?.explored;
