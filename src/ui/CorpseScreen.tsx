@@ -24,18 +24,23 @@ import {
 import {
   autoLeaderChoice,
   clearOrders,
+  COMPANION_STANCES,
   dungeonVision,
   ensureDungeon,
   fightOf,
   heroTargets,
   inFight,
   leaderUnit,
+  makeLeader,
   orderOf,
   playOthers,
   playTurn,
   previewStrip,
   sendTo,
   setAim,
+  setStance,
+  stanceOf,
+  type CompanionStance,
   stepChoiceTo,
   stops,
   turnsBeforeLeader,
@@ -98,7 +103,12 @@ interface LogLine {
 const START_HINT = 'Tap a hex to walk there, a companion to give it an order. Drag to look around. Long press for details.';
 
 function orderHint(name: string): string {
-  return `Orders for the ${name}: tap a foe to go for it, or a hex to go there. Tap the ${name} again to call it back.`;
+  return `The ${name}: tap a foe to go for it or a hex to go there, pick a stance, or Lead to steer it yourself. Tap the ${name} again to call it back.`;
+}
+
+/** The line for a stance in the squad list and the hint: "follows", "guards the leader", and so on. */
+function stanceTag(stance: CompanionStance): string {
+  return COMPANION_STANCES.find((x) => x.id === stance)!.tag;
 }
 const LOG_LIMIT = 60;
 
@@ -431,14 +441,14 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     return () => window.clearTimeout(id);
   }, [ready, actor, myTurn, fighting, autoOn, queue, inside, fight, apply, playOne]);
 
-  // Keep the leader in view.
+  // Keep the leader in view, also when the panel for a companion opens or closes and the board changes size.
   const leadKey = lead ? hexKey(lead.hex) : '';
   useEffect(() => {
     if (!lead) return;
     boardRef.current?.focus(lead.hex);
     const id = window.requestAnimationFrame(() => boardRef.current?.focus(lead.hex));
     return () => window.cancelAnimationFrame(id);
-  }, [leadKey, hexSize]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [leadKey, hexSize, orderFor === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the leader's actions ----
   const moves = canAct && fighting && !tool && lead ? allLegalMoves(fight, unitById(fight, lead.id)!) : [];
@@ -493,7 +503,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     const mate = unitById(fight, orderFor);
     setOrderFor(null);
     if (!mate?.alive) return;
-    if (there?.id === mate.id) return order(clearOrders(inside, mate.id), `The ${mate.name} follows the leader again.`);
+    if (there?.id === mate.id) return order(clearOrders(inside, mate.id), `The ${mate.name} ${stanceTag(stanceOf(corpse.dungeon, mate.id))}.`);
     if (there?.side === 'hero') {
       if (there.id === world.leader) return setHint('Order dropped.');
       setOrderFor(there.id);
@@ -501,6 +511,42 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     }
     if (there && seenFoe(there.id)) return order(setAim(inside, mate.id, there.id), `The ${mate.name} goes for the ${there.name}.`);
     order(sendTo(inside, mate.id, h), `The ${mate.name} heads there, and holds that spot in a fight.`);
+  };
+
+  /** A companion takes a stance (milestone 18). Costs no time, so it works on anyone's turn. */
+  const pickStance = (id: string, stance: CompanionStance) => {
+    const mate = unitById(fight, id);
+    if (!mate) return;
+    const def = COMPANION_STANCES.find((x) => x.id === stance)!;
+    order(setStance(inside, id, stance), `The ${mate.name} ${def.tag}. ${def.note}`);
+  };
+
+  /** Any living hero can be made the leader at any time (milestone 18); the old leader goes back to its stance. */
+  const takeLead = (id: string) => {
+    if (phase !== 'map' || show) return;
+    const r = makeLeader(inside, id);
+    if ('why' in r) return setHint(r.why);
+    const old = UNIT_KINDS[world.leader].name;
+    setOrderFor(null);
+    clearPick();
+    setQueue([]);
+    setLeaving(false);
+    apply(r.inside, r.events);
+    // After apply, so the swap is what the hint says even when the new leader stands in another chamber.
+    setHint(`The ${UNIT_KINDS[r.inside.world.leader].name} leads now. The ${old} ${stanceTag(stanceOf(r.inside.corpse.dungeon, world.leader))}.`);
+  };
+
+  /** Picks a companion for orders, or drops it. */
+  const pickMate = (id: string) => {
+    if (id === world.leader) return;
+    clearPick();
+    if (orderFor === id) {
+      setOrderFor(null);
+      setHint('');
+      return;
+    }
+    setOrderFor(id);
+    setHint(orderHint(UNIT_KINDS[id as KindId]?.name ?? id));
   };
 
   const onTap = (h: Hex) => {
@@ -761,24 +807,53 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   );
   const emptyChips = (n: number) => Array.from({ length: n }, (_, i) => <span key={`e${i}`} className="item-chip is-empty">empty</span>);
 
-  /** What a hero is doing, for the squad list: leading, following, or an order the player gave. */
+  /** What a hero is doing, for the squad list: leading, an order the player gave, or its stance. */
   function orderTag(kind: KindId): string {
     if (kind === world.leader) return targetId ? `leads, aims at the ${unitById(fight, targetId)!.name}` : 'leads';
     const o = orderOf(inside, kind);
     if (o?.kind === 'focus') return `goes for the ${unitById(fight, o.target)?.name ?? 'foe'}`;
     if (o?.kind === 'spot') return 'holds a spot';
-    return 'follows';
+    return stanceTag(stanceOf(corpse.dungeon, kind));
   }
+
+  // The companion picked for orders: its stance, and the lead (milestone 18).
+  const mate = orderFor ? unitById(fight, orderFor) : undefined;
+  const mateStance = mate ? stanceOf(corpse.dungeon, mate.id) : null;
+  const matePanel = mate && mate.alive && (
+    <div className="mate-panel" role="group" aria-label={`Orders for the ${mate.name}`}>
+      <span className="mate-name">The {mate.name}: stance, or take the lead</span>
+      <div className="mate-actions">
+        {COMPANION_STANCES.map((st) => (
+          <button key={st.id} type="button" className={`act${mateStance === st.id ? ' is-picked' : ''}`} aria-pressed={mateStance === st.id} title={st.note} disabled={phase !== 'map'} onClick={() => pickStance(mate.id, st.id)}>
+            <span className="act-name">{st.name}</span>
+          </button>
+        ))}
+        <button type="button" className="act act-go" title={`Make the ${mate.name} the leader. The ${UNIT_KINDS[world.leader].name} goes back to its stance.`} disabled={phase !== 'map' || !!show} onClick={() => takeLead(mate.id)}>
+          <span className="act-name">Lead</span>
+        </button>
+        <button type="button" className="act" title="Close" aria-label="Close" onClick={() => (setOrderFor(null), setHint(''))}>
+          <span className="act-name">×</span>
+        </button>
+      </div>
+    </div>
+  );
 
   const squadRows = world.squad.map((m) => {
     const n = slotsOf(corpse, m.kind).length;
     return (
       <li key={m.kind} className={`squad-row${m.kind === world.leader ? ' is-leader' : ''}`}>
         <HeroIcon kind={m.kind} />
-        <span className="squad-name">
-          {UNIT_KINDS[m.kind].name}
-          <span className="squad-tag"> {orderTag(m.kind)}</span>
-        </span>
+        {m.kind === world.leader ? (
+          <span className="squad-name">
+            {UNIT_KINDS[m.kind].name}
+            <span className="squad-tag"> {orderTag(m.kind)}</span>
+          </span>
+        ) : (
+          <button type="button" className={`squad-name squad-pick${orderFor === m.kind ? ' is-on' : ''}`} aria-pressed={orderFor === m.kind} title="Stance, orders, or make this hero the leader" onClick={() => pickMate(m.kind)}>
+            {UNIT_KINDS[m.kind].name}
+            <span className="squad-tag"> {orderTag(m.kind)}</span>
+          </button>
+        )}
         <span className="squad-items">{n ? `${n}/${MOSSBACK.itemSlots} items` : ''}</span>
         <span className="squad-hp" aria-label={`${m.hp} of ${m.maxHp} hit points`}>
           <span className="squad-hp-fill" style={{ width: `${(100 * m.hp) / m.maxHp}%` }} />
@@ -905,10 +980,15 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     </div>
   );
   // Away from a fight the kit is there too (cut a curtain, shoot first), in a second row.
-  const controls = fighting ? fightActions : (
+  const controls = (
     <>
-      {mapActions}
-      {fightActions}
+      {matePanel}
+      {fighting ? fightActions : (
+        <>
+          {mapActions}
+          {fightActions}
+        </>
+      )}
     </>
   );
 
@@ -1057,13 +1137,13 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
             </section>
           )}
           <p className="keys muted">
-            Click a hex to walk there. Click a foe to aim at it. Click a companion, then a foe (go for it) or a hex (go there); click the companion again to call it back. In a fight, click a lit hex or a button to pick the leader's action, then click it again or press Enter. Escape drops it. Right click for details. Known chambers: {known.map((c) => c.name).join(', ')}.
+            Click a hex to walk there. Click a foe to aim at it. Click a companion (on the map or in the squad list) to set its stance, make it the leader, or give an order: then a foe (go for it) or a hex (go there); click the companion again to call it back. In a fight, click a lit hex or a button to pick the leader's action, then click it again or press Enter. Escape drops it. Right click for details. Known chambers: {known.map((c) => c.name).join(', ')}.
           </p>
         </aside>
       ) : (
         <footer className="bottombar fight-bottom overworld-bottom corpse-bottom">
           {stripView}
-          {!fighting && <ul className="squad">{squadRows}</ul>}
+          {!fighting && !matePanel && <ul className="squad">{squadRows}</ul>}
           {progress}
           {hintLine}
           {controls}
