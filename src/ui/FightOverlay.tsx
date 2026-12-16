@@ -44,6 +44,20 @@ export interface AimView {
   kind: 'shot' | 'mark' | 'heal';
 }
 
+/**
+ * A hero's current target (milestone 17): a line from the hero to the creature it goes for, or to the hex it was sent to.
+ * The player's own picks are drawn bolder than the heroes' own.
+ */
+export interface TargetView {
+  key: string;
+  from: Hex;
+  to: Hex;
+  /** The player chose it: a tap on a creature, or an order. */
+  ordered: boolean;
+  /** A "go here" spot rather than a creature. */
+  spot: boolean;
+}
+
 /** A planned bomb: the hexes it will cover. */
 export interface BlastView {
   key: string;
@@ -103,6 +117,10 @@ interface Props {
   moves: MoveOption[];
   plans: PlanView[];
   aims: AimView[];
+  /** Every hero's current target (milestone 17). */
+  targets?: TargetView[];
+  /** The companion the player is giving an order to: drawn with a dashed ring. */
+  orderingId?: string | null;
   blasts: BlastView[];
   picks: PickView[];
   /** Vines the active hero has planned to cut. */
@@ -332,6 +350,34 @@ export function FightOverlay(p: Props) {
         );
       })}
 
+      {/* Every hero's current target: a line to the creature it goes for, or to the spot it was sent to, with a flag. */}
+      {(p.targets ?? []).map((t) => {
+        const f = px(t.from);
+        const to = px(t.to);
+        const dx = to.x - f.x;
+        const dy = to.y - f.y;
+        const len = Math.hypot(dx, dy) || 1;
+        // Stop short of the tokens at both ends (a spot has no token at its end).
+        const a = Math.min(r + 2, len / 3);
+        const b = t.spot ? 0 : Math.min(r + 4, len / 3);
+        const x1 = f.x + (dx * a) / len;
+        const y1 = f.y + (dy * a) / len;
+        const x2 = to.x - (dx * b) / len;
+        const y2 = to.y - (dy * b) / len;
+        return (
+          <g key={t.key} className="target-line" opacity={t.ordered ? 0.95 : 0.5}>
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={colors.aim} strokeWidth={t.ordered ? 2.5 : 1.8} strokeDasharray={t.ordered ? '9 5' : '2 6'} strokeLinecap="round" />
+            {!t.spot && <circle cx={x2} cy={y2} r={t.ordered ? 3.5 : 2.5} fill={colors.aim} />}
+            {t.spot && (
+              <g transform={`translate(${fmt(to.x)} ${fmt(to.y)})`} stroke={colors.ink} strokeWidth={1.2} strokeLinejoin="round">
+                <line x1={-size * 0.1} y1={size * 0.35} x2={-size * 0.1} y2={-size * 0.45} strokeWidth={2} />
+                <path d={`M ${fmt(-size * 0.1)} ${fmt(-size * 0.45)} L ${fmt(size * 0.38)} ${fmt(-size * 0.28)} L ${fmt(-size * 0.1)} ${fmt(-size * 0.1)} Z`} fill={colors.aim} />
+              </g>
+            )}
+          </g>
+        );
+      })}
+
       {/* Aim lines of the active hero's planned shots: broken where something blocks the view. */}
       {p.aims.map((a) => {
         const f = px(a.from);
@@ -369,6 +415,7 @@ export function FightOverlay(p: Props) {
         return (
           <g key={u.id} className="unit" style={{ transform: `translate(${fmt(c.x)}px, ${fmt(c.y)}px)`, transition: `transform ${fightTheme.slideMs}ms ease-out` }}>
             {active && <circle r={r + 5} fill="none" stroke={colors.focus} strokeWidth={3} />}
+            {u.id === p.orderingId && <circle r={r + 8} fill="none" stroke={colors.aim} strokeWidth={3} strokeDasharray="5 4" />}
             {targeted && (
               <g stroke={colors.danger} strokeWidth={2.5} strokeLinecap="round">
                 <circle r={r + 6} fill="none" strokeDasharray="6 4" />

@@ -393,7 +393,7 @@ Phil asked for Sightline's tick clock as an alternate battle system (Dec 15). It
 
 ## Fight redesign
 
-Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in milestones 13 to 22 that follow the original twelve. Milestones 13 to 16 are built (their defaults are below). On Dec 16 Phil changed the plan again: fights become an open dungeon with one leader and a turn strip. The old milestone 16 is replaced by milestones 16 to 21 below, which are still the plan.
+Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in milestones 13 to 22 that follow the original twelve. Milestones 13 to 17 are built (their defaults are below). On Dec 16 Phil changed the plan again: fights become an open dungeon with one leader and a turn strip. The old milestone 16 is replaced by milestones 16 to 21 below, which are still the plan.
 
 ### Rules as built in milestones 13 to 15
 
@@ -507,6 +507,17 @@ The calls milestone 16 made where the plan left them open. The rules are in `src
 Uses 16. Done when tapping an enemy sets the leader's target, a companion can be given a target ("focus this one") or a spot ("go here") with one tap and without taking control, and every hero's current target is drawn on the map.
 
 - **Tests that will need rewriting:** `turns.test.ts`, `kits.test.ts` and `living.test.ts` (target choice in actions); new tests for orders and the target overlay.
+
+### Milestone 17 built defaults
+
+The calls milestone 17 made where the plan left them open. The rules are in `src/corpse/dungeon.ts` (`setAim`, `sendTo`, `clearOrders`, `orderOf`, `heroTargets`), the planner's part in `src/fight/autoplay.ts` (`AutoOptions.focus` and `hold`).
+
+- **Aims and spots are saved with the dungeon** (`DungeonState.aims`, hero id to creature id, and `spots`, hero id to hex). The leader's target is its aim, so a leader swap in milestone 18 carries it over. A companion has an aim or a spot, never both: giving one replaces the other. Orders cost no ticks and can be given on anyone's turn.
+- **Tapping a creature** the squad can see aims the leader at it (tap it again to clear, or Escape). Shots and marks go there while it is in reach; out of reach the nearest one in reach is hit, as before. In an automatic fight the planner leading the squad goes for the aim too.
+- **One-tap orders:** tap a companion, then a creature ("focus this one") or a seen open hex ("go here"); tap the companion again to call it back. With a focus the companion's planner marks that creature, throws only bombs that catch it, shoots only it, and walks toward it when no shot reaches. A focus ignores the leash and works on a sleeping creature too, so a companion can open a fight. Sent to a spot, a companion walks there (ignoring the leash) and, in a fight, holds it: it shoots, marks, bombs and salves from there and steps only to get off a hex marked for a strike.
+- **When orders end:** an aim when its creature falls or its chamber gives up and goes home; a spot when the companion reaches it with no fight under way, or when the last fight under way ends; everything a hero was told when it falls.
+- **Every hero's target on the map:** a bold dashed line from the hero to the creature the player picked for it, or to a flag on its spot. In a fight, a hero without an aim gets a faint dotted line to its own pick: the leader's is the creature its first shot would hit (the nearest in reach), a companion's the creature its planner would shoot or mark next. Creatures the squad cannot see get no line. The companion being given an order has a dashed ring.
+- **Tapping a companion** no longer swaps places with it (a walked path through it still does).
 
 ### Milestone 18: companion AI stances and leader swap
 

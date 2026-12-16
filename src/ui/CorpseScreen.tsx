@@ -23,14 +23,19 @@ import {
 } from '../corpse/corpse';
 import {
   autoLeaderChoice,
+  clearOrders,
   dungeonVision,
   ensureDungeon,
   fightOf,
+  heroTargets,
   inFight,
   leaderUnit,
+  orderOf,
   playOthers,
   playTurn,
   previewStrip,
+  sendTo,
+  setAim,
   stepChoiceTo,
   stops,
   turnsBeforeLeader,
@@ -50,7 +55,7 @@ import { hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { linesFor, MOMENTS, type Line } from '../story/story';
 import { board as boardTheme } from '../theme';
 import { CorpseOverlay } from './CorpseOverlay';
-import { FightOverlay, type AimView, type BlastView, type PickView, type PlanView, type UnitView } from './FightOverlay';
+import { FightOverlay, type AimView, type BlastView, type PickView, type PlanView, type TargetView, type UnitView } from './FightOverlay';
 import { HeroIcon } from './HeroIcon';
 import { HexBoard, type HexBoardHandle } from './HexBoard';
 import { StoryCard } from './StoryCard';
@@ -61,8 +66,9 @@ import { TurnOrder, type TurnChip } from './TurnOrder';
 // acts. Away from a fight, tap a hex and the leader walks there a step at a time while everyone else takes their turns. When
 // creatures notice the squad a fight starts right there on the map: the turn strip shows who acts next, and each action
 // you pick (a move, a shot, a flask, a wait) first shows where the leader lands in the strip; tap it again, or Go, to do it.
-// Walking away is the retreat: creatures that lose the squad go back to their chamber. Finds go into the heroes' slots and
-// then the run pack. Walk out at any time from the belly mouth, and everything carried goes to the stockpile.
+// Walking away is the retreat: creatures that lose the squad go back to their chamber. Tapping a creature aims the leader
+// at it; tapping a companion and then a creature or a hex gives it an order (milestone 17), and every hero's current target
+// is drawn on the map. Finds go into the heroes' slots and then the run pack. Walk out at any time from the belly mouth, and everything carried goes to the stockpile.
 
 type Phase = 'map' | 'card' | 'bloom' | 'mouth';
 
@@ -89,7 +95,11 @@ interface LogLine {
   text: string;
 }
 
-const START_HINT = 'Tap a hex to walk there. Drag to look around. Long press for details.';
+const START_HINT = 'Tap a hex to walk there, a companion to give it an order. Drag to look around. Long press for details.';
+
+function orderHint(name: string): string {
+  return `Orders for the ${name}: tap a foe to go for it, or a hex to go there. Tap the ${name} again to call it back.`;
+}
 const LOG_LIMIT = 60;
 
 interface Props {
@@ -159,7 +169,8 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const [choice, setChoice] = useState<Picked | null>(null);
   /** Bomb, Salve or Cut, waiting for a tap on the board. */
   const [tool, setTool] = useState<ActionId | null>(null);
-  const [targetId, setTargetId] = useState<string | null>(null);
+  /** The companion the player is giving an order to (milestone 17): the next tap on a creature or a hex is the order. */
+  const [orderFor, setOrderFor] = useState<string | null>(null);
   /** The leader plays itself (an automatic fight, milestone 9: the Log slope) until the player takes over. */
   const [autoOn, setAutoOn] = useState(false);
   const warned = useRef<string[]>([]);
@@ -202,6 +213,9 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     const v = units.find((u) => u.id === id);
     return !!v && v.alive && !v.hidden && vision.has(hexKey(v.hex));
   };
+  // The leader's aim (milestone 17) counts while the squad can see that creature.
+  const aimed = corpse.dungeon?.aims?.[world.leader];
+  const targetId = aimed && seenFoe(aimed) ? aimed : null;
   const seenKey = [...new Set(units.filter((u) => u.side === 'foe' && seenFoe(u.id)).map((u) => u.kind))].sort().join(',');
   useEffect(() => {
     if (seenKey) onSeen(seenKey.split(',') as KindId[]);
@@ -467,9 +481,47 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     return mark?.pending ? `${base} Marked: takes ${mark.pending.damage} when the ${mark.name}'s turn comes up.` : base;
   };
 
+  /** An order or an aim, or why not. Orders cost no time, so they work on anyone's turn. */
+  const order = (r: Inside | { why: string }, done: string) => {
+    if ('why' in r) return setHint(r.why);
+    setInside(r);
+    setHint(done);
+  };
+
+  /** The tap after a companion was picked for an order: a creature to focus, a hex to go to, or the companion to call it back. */
+  const giveOrder = (h: Hex, there: UnitView | undefined) => {
+    const mate = unitById(fight, orderFor);
+    setOrderFor(null);
+    if (!mate?.alive) return;
+    if (there?.id === mate.id) return order(clearOrders(inside, mate.id), `The ${mate.name} follows the leader again.`);
+    if (there?.side === 'hero') {
+      if (there.id === world.leader) return setHint('Order dropped.');
+      setOrderFor(there.id);
+      return setHint(orderHint(there.name));
+    }
+    if (there && seenFoe(there.id)) return order(setAim(inside, mate.id, there.id), `The ${mate.name} goes for the ${there.name}.`);
+    order(sendTo(inside, mate.id, h), `The ${mate.name} heads there, and holds that spot in a fight.`);
+  };
+
   const onTap = (h: Hex) => {
     if (phase !== 'map' || show) return;
     setLeaving(false);
+    const there = units.find((u) => u.alive && hexEquals(u.hex, h));
+    if (orderFor) return giveOrder(h, there);
+    // A companion: give it an order (unless the Salve is armed and waiting for a hero).
+    if (there && there.side === 'hero' && there.id !== world.leader && !tool) {
+      clearPick();
+      setOrderFor(there.id);
+      setHint(orderHint(there.name));
+      return;
+    }
+    // A creature: the leader aims at it, or stops aiming.
+    if (there && there.side === 'foe' && seenFoe(there.id) && !tool) {
+      const on = targetId === there.id ? null : there.id;
+      setChoice(null);
+      order(setAim(inside, world.leader, on), on ? `Aiming at the ${there.name}. Shots and marks go there while it is in reach.` : 'Target cleared. Shots go at the nearest foe in sight.');
+      return;
+    }
     if (!myTurn || autoOn) {
       setHint(autoOn ? 'The squad is playing this fight. Tap Take over to lead it yourself.' : describeHex(h));
       return;
@@ -477,19 +529,11 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     const s = fight;
     const me = lead && unitById(s, lead.id);
     if (!me) return;
-    const there = units.find((u) => u.alive && hexEquals(u.hex, h));
     if (tool) {
       const def = ACTIONS[tool];
       if (def.effect === 'lob' || def.effect === 'cut') pick({ type: tool, at: h }, `${tool}@${hexKey(h)}`, def.effect === 'lob' ? `Throw a ${def.name} there` : 'Cut those vines', h);
       else if (there && there.side === 'hero') pick({ type: tool, target: there.id }, `${tool}>${there.id}`, `${def.name} on the ${there.name}`);
       else setHint('Tap one of the lit heroes, or tap the button again to put it away.');
-      return;
-    }
-    if (there && there.side === 'foe' && seenFoe(there.id)) {
-      const on = targetId === there.id ? null : there.id;
-      setTargetId(on);
-      setChoice(null);
-      setHint(on ? `Aiming at the ${there.name}. Pick a shot or a Mark.` : 'Target cleared. Shots go at the nearest foe in sight.');
       return;
     }
     if (hexEquals(h, me.hex)) {
@@ -532,8 +576,9 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   };
 
   // Keys: Enter does the picked action, Escape drops it, the tool or the target.
-  const keyRef = useRef({ confirm, clearPick, setTargetId, choice, tool, targetId });
-  keyRef.current = { confirm, clearPick, setTargetId, choice, tool, targetId };
+  const dropAim = () => order(setAim(inside, world.leader, null), 'Target cleared. Shots go at the nearest foe in sight.');
+  const keyRef = useRef({ confirm, clearPick, dropAim, setOrderFor, choice, tool, targetId, orderFor });
+  keyRef.current = { confirm, clearPick, dropAim, setOrderFor, choice, tool, targetId, orderFor };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' '))) return;
@@ -542,8 +587,9 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         e.preventDefault();
         k.confirm();
       } else if (e.key === 'Escape') {
-        if (k.choice || k.tool) k.clearPick();
-        else if (k.targetId) k.setTargetId(null);
+        if (k.orderFor) k.setOrderFor(null);
+        else if (k.choice || k.tool) k.clearPick();
+        else if (k.targetId) k.dropAim();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -576,6 +622,15 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
           : healTargets(fight, me, tool).map((u) => ({ hex: u.hex, kind: 'heal' as const }))
       : [];
 
+  const heroAims = useMemo(() => heroTargets(inside), [inside]);
+  const targets: TargetView[] = heroAims.flatMap((t): TargetView[] => {
+    const from = units.find((u) => u.id === t.hero && u.alive);
+    if (!from) return [];
+    if (t.spot) return [{ key: `spot${t.hero}`, from: from.hex, to: t.spot, ordered: true, spot: true }];
+    const to = units.find((u) => u.id === t.target);
+    return to && seenFoe(to.id) ? [{ key: `aim${t.hero}`, from: from.hex, to: to.hex, ordered: t.ordered, spot: false }] : [];
+  });
+
   const overlay = (
     <>
       <CorpseOverlay
@@ -603,6 +658,8 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         moves={choice ? [] : moves}
         plans={plans}
         aims={aims}
+        targets={targets}
+        orderingId={orderFor}
         blasts={blasts}
         picks={picks}
         cutting={cutting}
@@ -704,6 +761,15 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   );
   const emptyChips = (n: number) => Array.from({ length: n }, (_, i) => <span key={`e${i}`} className="item-chip is-empty">empty</span>);
 
+  /** What a hero is doing, for the squad list: leading, following, or an order the player gave. */
+  function orderTag(kind: KindId): string {
+    if (kind === world.leader) return targetId ? `leads, aims at the ${unitById(fight, targetId)!.name}` : 'leads';
+    const o = orderOf(inside, kind);
+    if (o?.kind === 'focus') return `goes for the ${unitById(fight, o.target)?.name ?? 'foe'}`;
+    if (o?.kind === 'spot') return 'holds a spot';
+    return 'follows';
+  }
+
   const squadRows = world.squad.map((m) => {
     const n = slotsOf(corpse, m.kind).length;
     return (
@@ -711,7 +777,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         <HeroIcon kind={m.kind} />
         <span className="squad-name">
           {UNIT_KINDS[m.kind].name}
-          {m.kind === world.leader ? <span className="squad-tag"> leads</span> : <span className="squad-tag"> follows</span>}
+          <span className="squad-tag"> {orderTag(m.kind)}</span>
         </span>
         <span className="squad-items">{n ? `${n}/${MOSSBACK.itemSlots} items` : ''}</span>
         <span className="squad-hp" aria-label={`${m.hp} of ${m.maxHp} hit points`}>
@@ -991,7 +1057,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
             </section>
           )}
           <p className="keys muted">
-            Click a hex to walk there. In a fight, click a lit hex, a foe or a button to pick the leader's action, then click it again or press Enter. Escape drops it. Right click for details. Known chambers: {known.map((c) => c.name).join(', ')}.
+            Click a hex to walk there. Click a foe to aim at it. Click a companion, then a foe (go for it) or a hex (go there); click the companion again to call it back. In a fight, click a lit hex or a button to pick the leader's action, then click it again or press Enter. Escape drops it. Right click for details. Known chambers: {known.map((c) => c.name).join(', ')}.
           </p>
         </aside>
       ) : (
