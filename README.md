@@ -2,7 +2,9 @@
 
 You start out salvaging dead giants and end up healing living ones. Huge beasts roam the world, like Mossbacks, Burrowbacks and Titans. Each one is a walking ecosystem, closer to a moving forest than an animal.
 
-This is the Claude Code build. The Codex build of the same game lives in `games/gardener-of-giants/`, and the two are kept separate for a head-to-head comparison.
+Play it at https://onlygenerated.github.io/gardener-of-giants/.
+
+This game moved here from the `games/gardener-of-giants-claude/` folder of the game-experiments repo, with its history. PR numbers from before the move refer to game-experiments.
 
 ## Planning docs
 
@@ -12,8 +14,7 @@ This is the Claude Code build. The Codex build of the same game lives in `games/
 ## Run it
 
 ```bash
-npm install            # once, at the repo root (it is a workspace)
-cd games/gardener-of-giants-claude
+npm install
 npm run dev            # http://localhost:5173
 npm test               # rules and input logic, no browser needed
 npm run build          # static build in dist/
