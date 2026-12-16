@@ -252,8 +252,10 @@ The surface is a hex overworld you move across, not a menu of places to pick.
 - **Start at camp:** the game opens inside your base, where you set up your hero. Step outside and your own farm, garden and forest are nearby.
 - **One hero first:** you start with only the Hunter, to learn the controls. Fights are manual by default while you learn.
 - **One token, one tile:** the party moves as a single token that shares one overland tile. Heroes spread onto their own hexes only inside a battle.
-- **Close-up battle rooms:** meeting a beast opens a small close-up battle room built from that tile's terrain (grass, wood, marsh and so on) plus one battle modifier drawn from a small starting set, such as fog, mud or high grass. You can always retreat to camp.
-- **The hook, a sick garden:** your own garden starts to wilt. The Brewer notices it, traces the sickness to a nearby hill and joins you. That hill is the first corpse.
+- **Close-up battle rooms (built today, planned to go):** meeting a beast opens a small close-up battle room built from that tile's terrain (grass, wood, marsh and so on) plus one battle modifier drawn from a small starting set, such as fog, mud or high grass. You can always retreat to camp. Phil's change of Dec 16 replaces this, see the next two points.
+- **A waypoint map (planned):** the overland becomes a map of waypoints between camp, the wilting garden, the forest edge and the Mossback hill. No beasts roam it and no battle rooms open there. Roaming surface beasts return later with the unwoven giants.
+- **The wilting garden is the first place you explore (planned):** your own garden by camp is a small explorable place like the Mossback, built with the map generator and holding the easiest, learning-to-play monsters. You explore it first and the Mossback after. Clearing it recruits new party members as the reward.
+- **The hook, a sick garden:** your own garden starts to wilt. The Brewer notices it, traces the sickness to a nearby hill and joins you. That hill is the first corpse. In the planned design the Brewer joins inside the garden, as the reward for clearing it.
 - **Corpses are doors:** entering a corpse opens a new map with its own look, like walking into a dungeon.
 - **Back to camp:** after the heart and the hump lookout, you return home with what you found to regroup. From then on you pick a party of up to three heroes for each new corpse. The Spotter joins after the first run, once you build the guest hut at camp.
 
@@ -392,3 +394,6 @@ Ways to widen the gap from Breath of the Wild:
 - How does this connect to Unfolding and its portals, if at all?
 - Is there a later use for dungeon actions changing the surface?
 - Which parts of Unfolding's dungeon system carry over into expeditions?
+- Does the Spotter also come from the garden, or stay with the guest hut?
+- When is the old overland battle-room code removed?
+- Does the first overland win still matter for the story hook, now that nothing fights you on the overland?
