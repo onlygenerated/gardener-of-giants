@@ -1,5 +1,7 @@
 import { cellAt, makeBoard, type Board } from '../board/board';
 import { TERRAIN, type TerrainId } from '../board/terrain';
+import { autoPlanHeroes } from '../fight/autoplay';
+import { pickTarget } from '../fight/plan';
 import { autoHeroChoice, foeChoice, heroChoice, actorOf, startTurns, takeTurn, turnOrder, type OrderEntry, type TurnChoice, type TurnResult } from '../fight/turns';
 import { nextRand } from '../fight/rng';
 import { ACTIONS, FIGHT, TURNS, UNIT_KINDS, type KindId } from '../fight/rules';
@@ -19,6 +21,7 @@ import { MOSSBACK, MOSSBACK_MAP, type Chamber, type Corpse } from './mossback';
 //   other hero and creature takes its turns, in clock order, until the leader's comes up again.
 // - The other heroes are companions with the "follow" stance: away from a fight they keep close behind the leader; in a
 //   fight they fight by the automatic planner (src/fight/autoplay.ts), but never stray more than DUNGEON.leash hexes from it.
+//   The player can aim the leader and give a companion an order (milestone 17, "aiming and orders" below).
 // - Creatures start in their chambers. The moss boar and the glow beetles wander their chamber; the rest lie still (the
 //   lynx in its moss, the puffcaps in their log, the rooted orchid) and take no turns until the squad comes near. A
 //   chamber's creatures wake together, which is a fight starting: when a hero walks into their chamber, when one of them
@@ -59,6 +62,13 @@ export interface DungeonState {
   lastSeen: Record<string, number>;
   /** Fights under way, for the balance log: chamber id to the tick it began and the heroes in it. */
   battles: Record<string, { since: number; heroes: string[] }>;
+  /**
+   * Who each hero aims at (milestone 17): hero id to creature id. The leader's comes from a tap on a creature, a
+   * companion's from a "focus this one" order. Gone when the creature falls or goes home.
+   */
+  aims?: Record<string, string>;
+  /** Where companions were sent ("go here", milestone 17): hero id to hex. A companion has an aim or a spot, never both. */
+  spots?: Record<string, Hex>;
 }
 
 /** Everything that can happen on a turn in the open dungeon, for the screen to show. */
@@ -290,15 +300,45 @@ function followChoice(s: FightState, u: Unit, lead: Unit, rank: number): TurnCho
   return 'choice' in c ? c.choice : { type: 'wait' };
 }
 
-function companionChoice(s: FightState, u: Unit, leaderId: string, awake: string[]): TurnChoice {
+/** The creatures a hero's planner looks at: the awake ones, and the one it was told to go for (which may be asleep). */
+function plannerView(s: FightState, awake: string[], extra?: string): FightState {
+  return { ...s, units: s.units.filter((v) => isHero(v) || awake.includes(homeOf(v.id) ?? '') || v.id === extra) };
+}
+
+/** The creature a hero aims at, while it lives. */
+function aimOf(s: FightState, d: DungeonState, heroId: string): string | undefined {
+  const id = d.aims?.[heroId];
+  return id && unitById(s, id)?.alive ? id : undefined;
+}
+
+function companionChoice(s: FightState, u: Unit, leaderId: string, d: DungeonState): TurnChoice {
   const lead = unitById(s, leaderId);
   if (!lead?.alive) return { type: 'wait' };
+  const awake = d.awake;
   const rank = s.units.filter((v) => isHero(v) && v.alive && v.id !== leaderId).indexOf(u);
   const hunting = s.units.some((v) => v.side === 'foe' && v.alive && awake.includes(homeOf(v.id) ?? ''));
+  const spot = d.spots?.[u.id];
+  const aim = aimOf(s, d, u.id);
+  // Sent to a spot: walk there, dodging a strike on the way; once there, fight from it without walking off.
+  if (spot && !hexEquals(u.hex, spot)) {
+    const next = stepToward(s, u.hex, spot, u);
+    if (next) {
+      const c = heroChoice(s, stepChoice(u.hex, next));
+      if ('choice' in c) return c.choice;
+    }
+  }
+  if (spot && hunting) {
+    const c = autoHeroChoice(plannerView(s, awake), { hold: [u.id] });
+    return c;
+  }
+  // Told to go for a creature: the planner aims at it, however far from the leader that takes the companion.
+  if (aim) {
+    const c = autoHeroChoice(plannerView(s, awake, aim), { focus: { [u.id]: aim } });
+    if (c.type !== 'wait') return c;
+  }
   if (!hunting || hexDistance(u.hex, lead.hex) > DUNGEON.leash) return followChoice(s, u, lead, rank);
   // In a fight: the automatic planner, looking only at the creatures that are awake.
-  const probe = { ...s, units: s.units.filter((v) => isHero(v) || awake.includes(homeOf(v.id) ?? '')) };
-  const c = autoHeroChoice(probe);
+  const c = autoHeroChoice(plannerView(s, awake));
   return c.type === 'wait' ? followChoice(s, u, lead, rank) : c;
 }
 
@@ -326,17 +366,18 @@ function creatureChoice(s: FightState, u: Unit, awake: string[], map: Corpse): T
 }
 
 /** What the acting unit does, if it is not the leader. Changes `s` (its random state). */
-function otherChoice(s: FightState, leaderId: string, awake: string[], map: Corpse): TurnChoice {
+function otherChoice(s: FightState, leaderId: string, d: DungeonState, map: Corpse): TurnChoice {
   const u = actorOf(s)!;
-  return isHero(u) ? companionChoice(s, u, leaderId, awake) : creatureChoice(s, u, awake, map);
+  return isHero(u) ? companionChoice(s, u, leaderId, d) : creatureChoice(s, u, d.awake, map);
 }
 
 /** What the leader does when the squad plays itself (an automatic fight, or a test): the automatic planner, else wait. */
 export function autoLeaderChoice(inside: Inside, map: Corpse = MOSSBACK_MAP): TurnChoice {
   const s = fightOf(inside.corpse, map);
-  const awake = inside.corpse.dungeon!.awake;
-  const probe = { ...s, units: s.units.filter((v) => isHero(v) || awake.includes(homeOf(v.id) ?? '')) };
-  return autoHeroChoice(probe);
+  const d = inside.corpse.dungeon!;
+  const lead = inside.world.leader;
+  const aim = aimOf(s, d, lead);
+  return autoHeroChoice(plannerView(s, d.awake, aim), aim ? { focus: { [lead]: aim } } : {});
 }
 
 // ---- seeing and waking ----
@@ -409,7 +450,7 @@ export function playTurn(inside: Inside, choice?: TurnChoice, map: Corpse = MOSS
   if (actor.id === world.leader) {
     if (!choice) throw new Error('The leader needs a choice');
     pick = choice;
-  } else pick = otherChoice(work, world.leader, d.awake, map);
+  } else pick = otherChoice(work, world.leader, d, map);
 
   // The leader can step onto a companion's hex: they swap places.
   const by = pick.type !== 'wait' && ACTIONS[pick.type].effect === 'move' ? (pick as { by?: Hex }).by : undefined;
@@ -524,8 +565,32 @@ export function playTurn(inside: Inside, choice?: TurnChoice, map: Corpse = MOSS
     if (ch.fight?.foes.includes('orchid')) s.wind = { ...POLLEN_WIND };
     events.push({ kind: 'wake', chamber: ch });
   }
+  dn = tidyOrders(dn, s, d.awake.length > 0, events.flatMap((e) => (e.kind === 'left' ? [e.chamber.id] : [])));
   dn = store(c, s, dn, map);
   return { inside: { world, corpse: { ...c, dungeon: dn } }, turn, events };
+}
+
+/**
+ * Orders that are done (milestone 17): an aim at a creature that fell or went home to sleep, a spot reached with no fight
+ * under way, every spot once the last fight ends, and anything a fallen hero was told.
+ */
+function tidyOrders(d: DungeonState, s: FightState, wasFighting: boolean, wentHome: string[]): DungeonState {
+  if (!d.aims && !d.spots) return d;
+  const heroUp = (id: string) => s.units.some((u) => u.id === id && isHero(u) && u.alive);
+  const aims: Record<string, string> = {};
+  for (const [hero, target] of Object.entries(d.aims ?? {})) {
+    // An aim at a sleeping creature stands (that is how a fight is opened), but not once its chamber gave up and went home.
+    if (heroUp(hero) && unitById(s, target)?.alive && !wentHome.includes(homeOf(target) ?? '')) aims[hero] = target;
+  }
+  const spots: Record<string, Hex> = {};
+  const fightEnded = wasFighting && !d.awake.length;
+  for (const [hero, at] of Object.entries(d.spots ?? {})) {
+    const u = unitById(s, hero);
+    if (!u || !heroUp(hero) || fightEnded) continue;
+    if (!d.awake.length && hexEquals(u.hex, at)) continue;
+    spots[hero] = at;
+  }
+  return { ...d, aims, spots };
 }
 
 /** Events that should stop a run of turns so the screen can show them. */
@@ -586,6 +651,141 @@ export function stepInside(inside: Inside, h: Hex, map: Corpse = MOSSBACK_MAP): 
   if (r.events.some(stops)) return { inside, events };
   const o = playOthers(inside, map);
   return { inside: o.inside, events: [...events, ...o.events] };
+}
+
+// ---- aiming and orders (milestone 17) ----
+//
+// Tapping a creature sets the leader's aim: its shots and marks go there while it is in reach. A companion can be told to
+// go for a creature ("focus this one") or to go to a hex ("go here") without the player taking it over. Orders cost no
+// time. Every hero's target is drawn on the map (heroTargets).
+
+/** Why an order cannot be given, for the hint line. */
+export interface Refused {
+  why: string;
+}
+
+function aliveHero(inside: Inside, heroId: string): Unit | undefined {
+  return inside.corpse.dungeon?.units.find((u) => u.id === heroId && isHero(u) && u.alive);
+}
+
+function withOrders(inside: Inside, aims: Record<string, string>, spots: Record<string, Hex>): Inside {
+  const d = inside.corpse.dungeon!;
+  return { ...inside, corpse: { ...inside.corpse, dungeon: { ...d, aims, spots } } };
+}
+
+/**
+ * A hero aims at a creature: the leader's own target, or a companion's "focus this one". Null takes the aim away. A
+ * companion's aim replaces any spot it was sent to. Pure.
+ */
+export function setAim(inside: Inside, heroId: string, foeId: string | null): Inside | Refused {
+  const d = inside.corpse.dungeon;
+  const u = aliveHero(inside, heroId);
+  if (!d || !u) return { why: 'That hero is not here.' };
+  const aims = { ...(d.aims ?? {}) };
+  const spots = { ...(d.spots ?? {}) };
+  if (foeId === null) {
+    delete aims[heroId];
+    return withOrders(inside, aims, spots);
+  }
+  const foe = d.units.find((v) => v.id === foeId && v.side === 'foe' && v.alive);
+  if (!foe) return { why: 'Nothing to aim at there.' };
+  aims[heroId] = foeId;
+  delete spots[heroId];
+  return withOrders(inside, aims, spots);
+}
+
+/** A companion is sent to a hex ("go here"): it walks there and fights from it. Null calls it back. Replaces its aim. Pure. */
+export function sendTo(inside: Inside, heroId: string, at: Hex | null, map: Corpse = MOSSBACK_MAP): Inside | Refused {
+  const d = inside.corpse.dungeon;
+  const u = aliveHero(inside, heroId);
+  if (!d || !u) return { why: 'That hero is not here.' };
+  if (heroId === inside.world.leader) return { why: 'The leader goes where you tap.' };
+  const aims = { ...(d.aims ?? {}) };
+  const spots = { ...(d.spots ?? {}) };
+  if (at === null) {
+    delete spots[heroId];
+    return withOrders(inside, aims, spots);
+  }
+  if (hexEquals(u.hex, at)) return { why: `The ${u.name} is there already.` };
+  if (!inside.corpse.explored.includes(hexKey(at))) return { why: 'Fog. Nobody has seen that hex.' };
+  const s = fightOf(inside.corpse, map);
+  if (!fightWalkable(s.board, at)) return { why: 'Nobody can stand there.' };
+  if (s.units.some((v) => v.alive && hexEquals(v.hex, at))) return { why: 'Someone stands there.' };
+  if (!stepToward(s, u.hex, at, u)) return { why: `The ${u.name} has no way there.` };
+  delete aims[heroId];
+  spots[heroId] = { ...at };
+  return withOrders(inside, aims, spots);
+}
+
+/** Takes back everything a companion was told: it follows the leader again. Pure. */
+export function clearOrders(inside: Inside, heroId: string): Inside {
+  const d = inside.corpse.dungeon;
+  if (!d) return inside;
+  const aims = { ...(d.aims ?? {}) };
+  const spots = { ...(d.spots ?? {}) };
+  delete aims[heroId];
+  delete spots[heroId];
+  return withOrders(inside, aims, spots);
+}
+
+/** What a hero was told, for the squad list and the hint: go for a creature, go to a hex, or nothing. */
+export type Order = { kind: 'focus'; target: string } | { kind: 'spot'; at: Hex } | null;
+
+export function orderOf(inside: Inside, heroId: string): Order {
+  const d = inside.corpse.dungeon;
+  if (!d) return null;
+  const spot = d.spots?.[heroId];
+  if (spot) return { kind: 'spot', at: spot };
+  const aim = d.aims?.[heroId];
+  return aim && d.units.some((u) => u.id === aim && u.alive) ? { kind: 'focus', target: aim } : null;
+}
+
+/** One hero's current target as drawn on the map. */
+export interface HeroTarget {
+  hero: string;
+  /** The creature it goes for. */
+  target?: string;
+  /** The hex it was sent to. */
+  spot?: Hex;
+  /** The player chose it (a tap or an order), rather than the hero's own pick in a fight. */
+  ordered: boolean;
+}
+
+/**
+ * Every living hero's current target. An aim or a spot the player gave comes first. Otherwise, in a fight, the leader's is
+ * the creature its first shot would go at (the nearest in reach), and a companion's is the creature its planner would
+ * shoot or mark next. Creatures the squad cannot see are left for the screen to hide.
+ */
+export function heroTargets(inside: Inside, map: Corpse = MOSSBACK_MAP): HeroTarget[] {
+  const d = inside.corpse.dungeon;
+  if (!d) return [];
+  const s = fightOf(inside.corpse, map);
+  const out: HeroTarget[] = [];
+  let planned: FightState | null = null;
+  for (const u of s.units) {
+    if (!isHero(u) || !u.alive) continue;
+    const spot = d.spots?.[u.id];
+    const aim = aimOf(s, d, u.id);
+    if (spot) out.push({ hero: u.id, spot, ordered: true });
+    else if (aim) out.push({ hero: u.id, target: aim, ordered: true });
+    if (aim || !d.awake.length) continue;
+    // In a fight, without an aim: the hero's own pick.
+    if (u.id === inside.world.leader) {
+      const shot = u.kit.find((t) => ACTIONS[t].effect === 'shot');
+      const view = plannerView(s, d.awake);
+      const t = shot ? pickTarget(view, unitById(view, u.id)!, shot) : undefined;
+      if (t) out.push({ hero: u.id, target: t.id, ordered: false });
+      continue;
+    }
+    if (!planned) {
+      planned = cloneFight(plannerView(s, d.awake));
+      const focus = Object.fromEntries(Object.entries(d.aims ?? {}).filter(([h]) => aimOf(s, d, h)));
+      autoPlanHeroes(planned, { focus, hold: Object.keys(d.spots ?? {}) });
+    }
+    const next = unitById(planned, u.id)!.plan.find((a) => a.target && unitById(planned!, a.target)?.side === 'foe');
+    if (next?.target) out.push({ hero: u.id, target: next.target, ordered: false });
+  }
+  return out;
 }
 
 // ---- the turn strip ----

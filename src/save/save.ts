@@ -249,7 +249,10 @@ function readDungeon(x: unknown): DungeonState | undefined {
   const t = d.turns;
   const turnsOk = !!t && typeof t === 'object' && !!t.clocks && typeof t.clocks === 'object' && isNum(t.time);
   if (!unitsOk || !turnsOk || !isNum(d.round) || !isNum(d.rng) || !isStrings(d.awake) || !d.ground || typeof d.ground !== 'object') return undefined;
-  return { ...(d as DungeonState), lastSeen: d.lastSeen && typeof d.lastSeen === 'object' ? d.lastSeen : {}, battles: d.battles && typeof d.battles === 'object' ? d.battles : {} };
+  // Aims and spots (milestone 17) are dropped when damaged: the heroes just go back to their own picks.
+  const aims = d.aims && typeof d.aims === 'object' && Object.values(d.aims).every((v) => typeof v === 'string') ? d.aims : undefined;
+  const spots = d.spots && typeof d.spots === 'object' && Object.values(d.spots).every(isHex) ? d.spots : undefined;
+  return { ...(d as DungeonState), lastSeen: d.lastSeen && typeof d.lastSeen === 'object' ? d.lastSeen : {}, battles: d.battles && typeof d.battles === 'object' ? d.battles : {}, aims, spots };
 }
 
 export function saveGame(store: Store, snap: Snapshot): void {

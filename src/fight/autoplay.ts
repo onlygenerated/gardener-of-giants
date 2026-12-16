@@ -15,6 +15,8 @@ import { foesOf, living, nearest, retreatHexes, terrainAt, unitById, type FightS
 // - careful: keep some space, stepping back from foes that get close and never walking up to one, and salve sooner.
 // On top of the stance the player can pull one hero back (it keeps clear of the fight and only heals) or call a
 // retreat (every hero heads for the board edge and the first to reach it pulls the squad out).
+// In the open dungeon (milestone 17) the player can also give a hero a focus (it goes for that one foe only) or have it
+// hold its ground (it steps only to dodge a strike).
 
 export type Stance = 'aggressive' | 'careful';
 
@@ -24,6 +26,13 @@ export interface AutoOptions {
   heldBack?: string[];
   /** Everyone heads for the board edge and retreats from it. */
   retreat?: boolean;
+  /**
+   * Foes the player told heroes to go for (milestone 17): hero id to foe id. While the foe is seen, the hero marks, bombs
+   * and shoots only that one, and walks toward it when it is out of reach.
+   */
+  focus?: Record<string, string>;
+  /** Hero ids that stand their ground (sent to a spot, milestone 17): they step only to get off a hex marked for a strike. */
+  hold?: string[];
 }
 
 export const STANCES: { id: Stance; name: string; note: string }[] = [
@@ -84,16 +93,20 @@ function stepAway(s: FightState, u: Unit): boolean {
   return !!best && addMove(s, u, best.m);
 }
 
-function planStrikes(s: FightState, u: Unit): void {
+function planStrikes(s: FightState, u: Unit, focus?: Unit): void {
   const has = (t: ActionId) => u.kit.includes(t) && stockLeft(u, t) > 0;
 
   // A mark is only worth its time when a shot follows it in the same lane.
   const shotCosts = u.kit.filter((t) => ACTIONS[t].effect === 'shot').map((t) => ACTIONS[t].cost);
   const markFits = timeLeft(u) >= ACTIONS.mark.cost + Math.min(...shotCosts, Infinity);
-  if (has('mark') && markFits && !markedByAnyone(s)) {
+  const inMarkReach = (v: Unit) => hexDistance(posAfter(u), v.hex) <= (ACTIONS.mark.range ?? 0);
+  if (has('mark') && markFits && focus) {
+    // A hero told to go for one foe marks that one, unless it is marked already.
+    if (!focus.marked && markedByAnyone(s) !== focus.id && !UNIT_KINDS[focus.kind].partOf && inMarkReach(focus)) addAction(s, u, { type: 'mark', target: focus.id });
+  } else if (has('mark') && markFits && !markedByAnyone(s)) {
     const strongest = visibleFoes(s, u)
       .filter((v) => !UNIT_KINDS[v.kind].partOf)
-      .filter((v) => hexDistance(posAfter(u), v.hex) <= (ACTIONS.mark.range ?? 0))
+      .filter(inMarkReach)
       .sort((a, b) => b.hp - a.hp)[0];
     if (strongest) addAction(s, u, { type: 'mark', target: strongest.id });
   }
@@ -101,6 +114,8 @@ function planStrikes(s: FightState, u: Unit): void {
   if (has('bomb')) {
     let best: { at: Hex; hits: number } | null = null;
     for (const h of bombHexes(s, u, 'bomb')) {
+      // With a focus, only a throw that catches that foe.
+      if (focus && hexDistance(focus.hex, h) > 1) continue;
       const hits = foesOf(s, u).filter((f) => hexDistance(f.hex, h) <= 1).length;
       if (hits && (!best || hits > best.hits)) best = { at: h, hits };
     }
@@ -108,7 +123,28 @@ function planStrikes(s: FightState, u: Unit): void {
   }
 }
 
-function planShots(s: FightState, u: Unit, stance: Stance): void {
+/** The step that gets `u` closest to `goal` by walking, within the stance's rules, if it gets any closer. */
+function stepTowardFoe(s: FightState, u: Unit, goal: Unit, stance: Stance): boolean {
+  const field = distanceField(s, goal.hex);
+  const here = field.get(hexKey(posAfter(u))) ?? 99;
+  const step = allLegalMoves(s, u)
+    .filter((m) => m.type === 'step' && !isMarked(s, m.to) && (stance === 'aggressive' || (!bad(s, m.to) && foeDistance(s, u, m.to) > AUTO.carefulSpace)))
+    .sort((a, b) => (field.get(hexKey(a.to)) ?? 99) - (field.get(hexKey(b.to)) ?? 99))[0];
+  if (!step || (field.get(hexKey(step.to)) ?? 99) >= here || hexDistance(step.to, goal.hex) < 1) return false;
+  return addMove(s, u, step);
+}
+
+/** Shots at one foe the player picked, walking toward it while no shot reaches it (unless the hero holds its ground). */
+function planFocusShots(s: FightState, u: Unit, focus: Unit, stance: Stance, hold: boolean): void {
+  const shots = u.kit.filter((t) => ACTIONS[t].effect === 'shot').sort((a, b) => (ACTIONS[b].damage ?? 0) - (ACTIONS[a].damage ?? 0));
+  for (let guard = 0; guard < 6 && focus.alive; guard++) {
+    const fired = shots.some((type) => pickTarget(s, u, type, focus.id)?.id === focus.id && !whyNot(s, u, type, focus.id) && addAction(s, u, { type, target: focus.id }));
+    if (fired) continue;
+    if (hold || !stepTowardFoe(s, u, focus, stance)) break;
+  }
+}
+
+function planShots(s: FightState, u: Unit, stance: Stance, hold = false): void {
   const shots = u.kit.filter((t) => ACTIONS[t].effect === 'shot').sort((a, b) => (ACTIONS[b].damage ?? 0) - (ACTIONS[a].damage ?? 0));
   for (let guard = 0; guard < 6; guard++) {
     const roots = seenRoots(s, u);
@@ -126,28 +162,27 @@ function planShots(s: FightState, u: Unit, stance: Stance): void {
     if (fired) continue;
     if (!roots.length && shots.some((t) => pickTarget(s, u, t))) break;
     if (roots.length && shots.some((t) => { const p = pickTarget(s, u, t, focus); return !!p && roots.includes(p); })) break;
+    if (hold) break;
     // Nobody in reach: step toward the nearest foe (a feeding root first), seen or not.
     const goal = nearest(posAfter(u), roots.length ? roots : visibleFoes(s, u).length ? visibleFoes(s, u) : foesOf(s, u));
-    if (!goal) break;
-    const field = distanceField(s, goal.hex);
-    const here = field.get(hexKey(posAfter(u))) ?? 99;
-    const step = allLegalMoves(s, u)
-      .filter((m) => m.type === 'step' && !isMarked(s, m.to) && (stance === 'aggressive' || (!bad(s, m.to) && foeDistance(s, u, m.to) > AUTO.carefulSpace)))
-      .sort((a, b) => (field.get(hexKey(a.to)) ?? 99) - (field.get(hexKey(b.to)) ?? 99))[0];
-    if (!step || (field.get(hexKey(step.to)) ?? 99) >= here || hexDistance(step.to, goal.hex) < 1) break;
-    if (!addMove(s, u, step)) break;
+    if (!goal || !stepTowardFoe(s, u, goal, stance)) break;
   }
 }
 
-function planFighter(s: FightState, u: Unit, stance: Stance): void {
+function planFighter(s: FightState, u: Unit, stance: Stance, opts: AutoOptions): void {
+  const hold = !!opts.hold?.includes(u.id);
+  // The player's focus counts while that foe lives and the squad can see it.
+  const want = unitById(s, opts.focus?.[u.id]);
+  const focus = want?.alive && visibleFoes(s, u).includes(want) ? want : undefined;
   dodge(s, u);
   salveIfHurt(s, u, AUTO.salveMissing[stance]);
-  if (stance === 'careful') {
+  if (stance === 'careful' && !hold) {
     // Foes close in: give ground first, then shoot from where the hero ends up.
     for (let n = 0; n < 2 && foeDistance(s, u, posAfter(u)) <= AUTO.carefulSpace; n++) if (!stepAway(s, u)) break;
   }
-  planStrikes(s, u);
-  planShots(s, u, stance);
+  planStrikes(s, u, focus);
+  if (focus) planFocusShots(s, u, focus, stance, hold);
+  else planShots(s, u, stance, hold);
 }
 
 /** A hero pulled back keeps clear of the foes and only heals. */
@@ -186,7 +221,7 @@ export function autoPlanHeroes(s: FightState, opts: AutoOptions = {}): void {
     const u = unitById(s, hero.id)!;
     if (opts.retreat) planRetreat(s, u);
     else if (held.includes(u.id)) planHeldBack(s, u);
-    else planFighter(s, u, stance);
+    else planFighter(s, u, stance, opts);
   }
 }
 
