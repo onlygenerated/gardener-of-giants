@@ -204,7 +204,7 @@ export function App() {
     commit({ inside: true, corpse: c, fight: null });
   }, [commit, updateLog]);
   const setInside = useCallback((i: Inside) => commit({ world: i.world, corpse: i.corpse }, false), [commit]);
-  const insideCheckpoint = useCallback((i: Inside, fight: PendingFight | null) => commit({ world: i.world, corpse: i.corpse, fight }), [commit]);
+  const insideCheckpoint = useCallback((i: Inside) => commit({ world: i.world, corpse: i.corpse, fight: null }), [commit]);
   /** The squad walks out onto the hill, and what it carried goes to the stockpile. Saved. */
   const leaveCorpse = useCallback(
     (i: Inside) => {
@@ -300,8 +300,6 @@ export function App() {
         inside={{ world, corpse }}
         setInside={setInside}
         onCheckpoint={insideCheckpoint}
-        fight={game.fight}
-        nextSeed={nextSeed}
         onFallen={onFallen}
         onWalkOut={leaveCorpse}
         onLost={lostInside}

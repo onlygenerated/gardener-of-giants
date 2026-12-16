@@ -202,7 +202,7 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
         const sprite = sprites[t.sprite];
         const s = hexSize * 0.55;
         return (
-          <g key={hexKey(cell.hex)}>
+          <g key={hexKey(cell.hex)} data-cell={hexKey(cell.hex)}>
             <polygon
               className={`terrain-${cell.terrain}`}
               points={polygonPoints(cell.hex, hexSize)}

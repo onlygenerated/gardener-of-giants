@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TERRAIN } from '../board/terrain';
-import { cellAt, makeBoard, withTerrain, type Board } from '../board/board';
+import { cellAt, withTerrain } from '../board/board';
 import { hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { intentOf, planFoes, revealedPlan } from '../fight/ai';
 import { outcomeLine } from '../fight/describe';
@@ -41,15 +41,9 @@ interface Replay {
   by?: string;
 }
 
-/** A fight in the battle system the player picked: turn order switches it over before anyone acts. A fight that is
- * already in turn order (one inside a corpse) stays so. */
+/** A fight in the battle system the player picked: turn order switches it over before anyone acts. */
 function inMode(s: FightState, mode: BattleMode): FightState {
   return mode === 'turns' && !s.turns ? startTurns(s) : s;
-}
-
-/** The map with the fight's own ground laid over it: cut vines and drifting pollen show where the fight has them. */
-function overMap(map: Board, fight: Board): Board {
-  return makeBoard(map.cells.map((c) => cellAt(fight, c.hex) ?? c));
 }
 
 /** A why-not reason cut down to fit under a button label. The hint line has the full one. */
@@ -59,7 +53,6 @@ function shortReason(why: string): string {
   if (why === 'No foe in sight') return 'None in sight';
   if (why === 'Nobody in reach') return 'Nobody near';
   if (why === 'Not at the edge') return 'Not at edge';
-  if (why === 'Not in a doorway') return 'Not at a door';
   if (why === 'No vines in reach') return 'No vines';
   return why;
 }
@@ -88,15 +81,8 @@ export interface FightSession {
    * player can change the stance, pull a hero back, retreat, step in for a round or take over for good.
    */
   auto?: boolean;
-  /** What the button that leaves a finished fight says, where it differs: a retreat inside a corpse steps out of the chamber. */
+  /** What the button that leaves a finished fight says, where it differs. */
   doneLabels?: Partial<Record<FightState['phase'], string>>;
-  /** The fight is always in turn order (inside a corpse, milestone 13): the toggle is hidden. */
-  turnsOnly?: boolean;
-  /**
-   * The map the fight plays on in place (milestone 13): drawn round the fight area, dimmed where it has been seen and
-   * fogged where it has not. The fight's own board shares its hex coordinates.
-   */
-  map?: { board: Board; explored: string[] };
 }
 
 const DONE_LABEL: Record<FightState['phase'], string> = { plan: '', won: 'Walk on', lost: 'Continue', draw: 'Continue', retreated: 'Back to camp' };
@@ -157,11 +143,8 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     const viewers = fight.units.filter((u) => u.side === 'hero' && view.units[u.id]?.alive).map((u) => ({ hex: view.units[u.id].hex, kind: u.kind }));
     return visionOf(boardNow, viewers, fight.sightCap);
   }, [fight, view, boardNow]);
-  const mapBoard = session?.map?.board;
-  const mapExplored = session?.map?.explored;
-  const explored = useMemo(() => new Set([...fight.explored, ...vision, ...(mapExplored ?? [])]), [fight.explored, vision, mapExplored]);
-  // In place on a map: the whole map is drawn, with the fight's ground over it.
-  const shownBoard = useMemo(() => (mapBoard ? overMap(mapBoard, boardNow) : boardNow), [mapBoard, boardNow]);
+  const explored = useMemo(() => new Set([...fight.explored, ...vision]), [fight.explored, vision]);
+  const shownBoard = boardNow;
 
   const unitsBase: UnitView[] = fight.units.map((u) => {
     const r = view?.units[u.id];
@@ -518,16 +501,15 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
   };
   const restart = () => start(config, seed + 1);
 
-  // Start each fight with the squad in view. In place on a map, the middle of everyone in the fight; the map's box may
-  // not have its final size on the first frame, so it is done again a moment later.
+  // Start each fight with the squad in view. The board's box may not have its final size on the first frame, so it is
+  // done again a moment later.
   useEffect(() => {
     const aim = () => {
-      const inPlace = !!session?.map;
-      const hs = (inPlace ? living(fight) : living(fight, 'hero')).map((u) => u.hex);
+      const hs = living(fight, 'hero').map((u) => u.hex);
       if (!hs.length) return;
       const q = hs.reduce((n, h) => n + h.q, 0) / hs.length;
       const r = hs.reduce((n, h) => n + h.r, 0) / hs.length;
-      boardRef.current?.focus(inPlace ? { q, r } : { q: q + 1, r: r - 2 });
+      boardRef.current?.focus({ q: q + 1, r: r - 2 });
     };
     const id = window.setTimeout(aim, 0);
     const again = window.setTimeout(aim, 120);
@@ -557,7 +539,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
       steppingIn
         ? `You stepped in. Edit the plan, use a flask, then press Go. Automatic play carries on after.`
         : retreating
-          ? (fight.exits ? 'Retreating: heading for a doorway out of the chamber.' : 'Retreating: heading for the edge of the board.')
+          ? 'Retreating: heading for the edge of the board.'
           : `Round ${fight.round} planned, ${stance}${heldBack.length ? `, ${heldBack.length} held back` : ''}. Playing in a moment.`,
     );
   }, [turnsMode, auto, planning, warning, steppingIn, plannedKey, planKey, fight, warned, stance, heldBack, retreating]);
@@ -605,7 +587,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
       setWarning(w);
       return;
     }
-    setHint(retreating ? (fight.exits ? 'Retreating: heading for a doorway out of the chamber.' : 'Retreating: heading for the edge of the board.') : `The ${who.name}'s turn, ${stance}${heldBack.length ? `, ${heldBack.length} held back` : ''}.`);
+    setHint(retreating ? 'Retreating: heading for the edge of the board.' : `The ${who.name}'s turn, ${stance}${heldBack.length ? `, ${heldBack.length} held back` : ''}.`);
     const id = window.setTimeout(() => runTurnRef.current(takeTurn(fight, autoHeroChoice(fight, { stance, heldBack, retreat: retreating }))), TURNS.heroDelayMs);
     return () => window.clearTimeout(id);
   }, [turnsMode, planning, actorId, fight, autoLocked, warning, warned, stance, heldBack, retreating]);
@@ -681,8 +663,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
       cutDown={view?.cuts ?? []}
       hazards={hazards}
       drift={planning ? pollenNext(fight) : []}
-      rim={planning && !fight.exits}
-      exits={planning ? fight.exits : undefined}
+      rim={planning}
       shots={view?.shots ?? []}
       strikes={view?.strikes ?? []}
       floaters={view?.floaters ?? []}
@@ -732,9 +713,9 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
             <span className="act-sub">{stance === st.id ? 'stance' : 'switch'}</span>
           </button>
         ))}
-        <button type="button" className={`act${retreating ? ' is-armed' : ''}`} aria-pressed={retreating} title={fight.exits ? 'Everyone heads for a doorway out of the chamber and the first there walks the squad out.' : 'Everyone heads for the edge of the board and the first there pulls the squad out.'} onClick={() => setRetreating((r) => !r)}>
+        <button type="button" className={`act${retreating ? ' is-armed' : ''}`} aria-pressed={retreating} title="Everyone heads for the edge of the board and the first there pulls the squad out." onClick={() => setRetreating((r) => !r)}>
           <span className="act-name">Retreat</span>
-          <span className="act-sub">{retreating ? 'heading out' : fight.exits ? 'out the door' : 'to the edge'}</span>
+          <span className="act-sub">{retreating ? 'heading out' : 'to the edge'}</span>
         </button>
       </div>
       <div className="fight-actions">
@@ -923,7 +904,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
       </header>
       <main className="stage">
         <HexBoard ref={boardRef} board={shownBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} overlay={overlay} noHover={!planning} />
-        {notStarted(fight) && !replay && !setupOpen && !session?.turnsOnly && (
+        {notStarted(fight) && !replay && !setupOpen && (
           <button type="button" className={`mode-btn${turnsMode ? ' is-on' : ''}`} aria-pressed={turnsMode} title="Switch between simultaneous rounds and turn order. Only before anyone acts." onClick={switchMode}>
             Turn order: {turnsMode ? 'on' : 'off'}
           </button>

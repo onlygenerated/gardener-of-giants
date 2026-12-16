@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TerrainId } from '../src/board/terrain';
-import { chamberById, startChamberFight } from '../src/corpse/corpse';
+import { fightOf, homeOf } from '../src/corpse/dungeon';
 import { planFoes } from '../src/fight/ai';
 import { autoPlanHeroes } from '../src/fight/autoplay';
 import { legalMoves } from '../src/fight/plan';
@@ -10,7 +10,7 @@ import { boardFrom, makeUnit, unitById, type FightState } from '../src/fight/sta
 import { newArena } from '../src/fight/testFight';
 import { actorOf, autoTurn, foeChoice, heroChoice, notStarted, startTurns, stopTurns, takeTurn, turnCost, turnOrder, type TurnChoice } from '../src/fight/turns';
 import { hexKey, hexesInRange, type Hex } from '../src/hex/hex';
-import { reachFight } from './mossbackWalk';
+import { battleOf, reachFight } from './mossbackWalk';
 
 // The turn-order battle system: Sightline's tick clock as an alternative to simultaneous rounds.
 
@@ -224,16 +224,18 @@ describe('automatic fights in turn order', () => {
   /** A Mossback fight as it starts in place, the squad having walked up to the chamber. */
   function corpseFight(chamber: string, seed: number): FightState {
     const i = reachFight(chamber, ['hunter', 'brewer']);
-    return startChamberFight(i.world, i.corpse, chamberById(chamber)!, seed);
+    return battleOf(i, chamber, seed);
   }
 
-  it('is the only system inside the Mossback: every chamber fight starts in turn order, nobody having acted', () => {
+  it('is the only system inside the Mossback: the open dungeon runs on one clock, and a chamber\'s creatures wake no sooner than the leader', () => {
     for (const chamber of ['b', 'd', 'f', 'j']) {
-      const s = corpseFight(chamber, 1);
+      const i = reachFight(chamber, ['hunter', 'brewer']);
+      const s = fightOf(i.corpse);
       expect(s.turns, chamber).toBeDefined();
-      expect(Object.values(s.turns!.clocks).every((c) => c === 0)).toBe(true);
+      expect(s.open).toBe(true);
+      const t = s.turns!;
+      for (const u of s.units) if (homeOf(u.id) === chamber) expect(t.clocks[u.id], u.id).toBeGreaterThanOrEqual(t.clocks.hunter);
       expect(s.units.every((u) => !u.plan.length)).toBe(true);
-      expect(s.exits!.length).toBeGreaterThan(0);
     }
   });
 
@@ -247,11 +249,5 @@ describe('automatic fights in turn order', () => {
       }
       expect(won, chamber).toBeGreaterThanOrEqual(27);
     }
-  });
-
-  it('retreats when told to, out of a doorway', () => {
-    const s = play(corpseFight('d', 1), { retreat: true });
-    expect(s.phase).toBe('retreated');
-    expect(s.units.some((u) => u.side === 'hero' && u.alive && s.exits!.some((e) => e.q === u.hex.q && e.r === u.hex.r))).toBe(true);
   });
 });

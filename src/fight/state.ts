@@ -96,10 +96,13 @@ export interface FightState {
   /** Set when the fight uses the turn-order system (src/fight/turns.ts) instead of simultaneous rounds. */
   turns?: TurnClock;
   /**
-   * Inside a corpse (milestone 13) the fight plays on the corpse map, and these are the hexes a hero can retreat from: the
-   * doorway hexes just outside the chamber. Leaving by one ends the fight. Missing means the rim of the board, as in the arena.
+   * The open dungeon inside a corpse (milestone 16, src/corpse/dungeon.ts): one turn-order clock for the whole map that never
+   * ends in a win or a draw. Creatures come and go, only the squad falling ends it, and spore vents hurt on the step in
+   * (the dungeon's own rule) rather than as a round ends.
    */
-  exits?: Hex[];
+  open?: boolean;
+  /** Units that take no turns for now: creatures asleep in their chamber in the open dungeon. */
+  idle?: string[];
 }
 
 /**
@@ -155,14 +158,14 @@ export function walkable(board: Board, h: Hex): boolean {
   return !!t && !t.blocksMove;
 }
 
-/** The hexes a hero can retreat from: the fight's exits inside a corpse, otherwise every hex on the rim of the board. */
+/** The hexes a hero can retreat from: every hex on the rim of the board. */
 export function retreatHexes(s: FightState): Hex[] {
-  return s.exits ?? s.board.cells.map((c) => c.hex).filter((h) => isEdge(s.board, h));
+  return s.board.cells.map((c) => c.hex).filter((h) => isEdge(s.board, h));
 }
 
-/** A hero standing on `h` can retreat: a doorway out of the chamber inside a corpse, the rim of the board anywhere else. */
+/** A hero standing on `h` can retreat: the rim of the board. The open dungeon has no retreat: the squad simply walks away. */
 export function canRetreatFrom(s: FightState, h: Hex): boolean {
-  return s.exits ? s.exits.some((e) => hexEquals(e, h)) : isEdge(s.board, h);
+  return !s.open && isEdge(s.board, h);
 }
 
 export function cloneFight(s: FightState): FightState {
@@ -178,6 +181,7 @@ export function cloneFight(s: FightState): FightState {
       pending: u.pending && { ...u.pending, hexes: u.pending.hexes.map((h) => ({ ...h })) },
     })),
     explored: [...s.explored],
+    idle: s.idle && [...s.idle],
     turns: s.turns && {
       ...s.turns,
       clocks: { ...s.turns.clocks },

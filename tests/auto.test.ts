@@ -1,19 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { MOSSBACK_MAP } from '../src/corpse/mossback';
-import { chamberById, fightIsAuto, startChamberFight } from '../src/corpse/corpse';
+import { chamberById, fightIsAuto } from '../src/corpse/corpse';
 import { autoPlanHeroes, healthWarning, warningKey, type AutoOptions, type Stance } from '../src/fight/autoplay';
-import { hexDistance, hexEquals } from '../src/hex/hex';
+import { hexDistance } from '../src/hex/hex';
 import { AUTO, type KindId } from '../src/fight/rules';
 import { canRetreatFrom, cloneFight, living, unitAt, unitById, type FightState } from '../src/fight/state';
-import { actorOf, autoHeroChoice, autoTurn, takeTurn } from '../src/fight/turns';
-import { reachFight } from './mossbackWalk';
+import { actorOf, autoHeroChoice, autoTurn, startTurns, takeTurn } from '../src/fight/turns';
+import { DEFAULT_ARENA, newArena } from '../src/fight/testFight';
+import { battleOf, reachFight } from './mossbackWalk';
 
 // Automatic fights (milestone 9): which fights run on their own, how a stance plays them, and the health warning. Since
-// milestone 13 they play in place on the corpse map and in turn order, so the squad walks up to the chamber first.
+// milestone 16 a Mossback fight is part of the open dungeon; these tests walk the squad up until the chamber's creatures
+// wake, then play that one chamber's fight on its own (battleOf in tests/mossbackWalk.ts).
 
 function fightOf(chamber: string, kinds: KindId[] = ['hunter', 'brewer'], hp: Partial<Record<KindId, number>> = {}, seed = 1): FightState {
   const i = reachFight(chamber, kinds, kinds[0], hp);
-  return startChamberFight(i.world, i.corpse, chamberById(chamber)!, seed);
+  return battleOf(i, chamber, seed);
 }
 
 /** Plays turns until the fight ends or `ticks` of clock time have passed. */
@@ -101,7 +103,7 @@ describe('stances', () => {
       const hunter = unitById(s, 'hunter')!;
       const boar = unitById(s, 'mossBoar')!;
       // Put the boar right next to the Hunter, on the chamber's floor.
-      const near = s.board.cells.map((c) => c.hex).find((h) => hexDistance(h, hunter.hex) === 1 && !unitAt(s, h) && !s.exits!.some((e) => hexEquals(e, h)) && !s.board.byKey.get(`${h.q},${h.r}`)?.terrain.match(/thicket|rib|flesh/));
+      const near = s.board.cells.map((c) => c.hex).find((h) => hexDistance(h, hunter.hex) === 1 && !unitAt(s, h) && s.board.byKey.get(`${h.q},${h.r}`)?.terrain !== 'vines' && !s.board.byKey.get(`${h.q},${h.r}`)?.terrain.match(/thicket|rib|flesh/));
       boar.hex = { ...near! };
       expect(actorOf(s)!.id).toBe('hunter');
       return { before: hexDistance(hunter.hex, boar.hex), choice: autoHeroChoice(s, { stance }) };
@@ -143,22 +145,19 @@ describe('pulling a hero back', () => {
 });
 
 describe('retreating', () => {
-  it('heads for a doorway and walks the squad out of the chamber within a few rounds', () => {
-    for (const chamber of ['d', 'j']) {
-      const s = play(fightOf(chamber), { retreat: true }, 6 * 60);
-      expect(s.phase, chamber).toBe('retreated');
-      expect(s.round).toBeLessThanOrEqual(4);
-    }
+  // Inside the Mossback there is no retreat since milestone 16: the squad simply walks away (tests/corpse.test.ts). A battle
+  // room on the land still pulls out from the rim of the board.
+  const field = (seed = 1) => startTurns(newArena(DEFAULT_ARENA, seed));
+
+  it('heads for the rim and pulls the squad out within a few rounds', () => {
+    const s = play(field(), { retreat: true }, 6 * 60);
+    expect(s.phase).toBe('retreated');
+    expect(s.round).toBeLessThanOrEqual(4);
   });
 
-  it('has a hero already in a doorway retreat at once', () => {
-    const s = fightOf('d');
+  it('has a hero already on the rim retreat at once', () => {
+    const s = field();
     const hunter = unitById(s, 'hunter')!;
-    // Doorways are one hex wide since milestone 14, and the follower behind the leader may stand in it: swap them.
-    const door = s.exits![0];
-    const there = unitAt(s, door);
-    if (there) there.hex = { ...hunter.hex };
-    hunter.hex = { ...door };
     expect(canRetreatFrom(s, hunter.hex)).toBe(true);
     expect(autoHeroChoice(s, { retreat: true }).type).toBe('retreat');
   });

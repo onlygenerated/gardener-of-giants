@@ -23,11 +23,13 @@ interface Props {
   tracks: Hex[];
   tokens: Token[];
   path: Hex[];
+  /** Draw the fog here. Off when the dungeon's fight overlay draws fog and units on top (milestone 16). */
+  fog?: boolean;
 }
 
 const fmt = (n: number) => n.toFixed(2);
 
-export function CorpseOverlay({ board, hexSize: size, stepMs, explored, chambers, waiting, finds, tracks, tokens, path }: Props) {
+export function CorpseOverlay({ board, hexSize: size, stepMs, explored, chambers, waiting, finds, tracks, tokens, path, fog = true }: Props) {
   const px = (h: Hex) => hexToPixel(h, size);
   const r = size * fightTheme.tokenScale;
   const byHex = new Map<string, Token[]>();
@@ -35,7 +37,7 @@ export function CorpseOverlay({ board, hexSize: size, stepMs, explored, chambers
 
   return (
     <g className="corpse-overlay" pointerEvents="none">
-      {board.cells.map((c) => {
+      {fog && board.cells.map((c) => {
         const k = hexKey(c.hex);
         if (explored.has(k)) return null;
         return <polygon key={`fog${k}`} points={polygonPoints(c.hex, size)} fill={colors.fogDeep} fillOpacity={0.97} stroke={colors.inkFaint} strokeWidth={boardTheme.lineWidth * 0.6} />;

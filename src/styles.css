@@ -1642,3 +1642,38 @@ span.item-chip.is-empty {
 .layout-phone.fight {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* The turn strip in the open dungeon (milestone 16): portraits, the leader's own turns, and where it lands after the picked action. */
+.turn-chip .setup-icon {
+  width: 14px;
+  height: 14px;
+  margin-right: 3px;
+  vertical-align: -2px;
+}
+
+.turn-chip.is-leader {
+  border-width: 2.5px;
+}
+
+.turn-chip.is-landing {
+  background: var(--c-amberSoft);
+  box-shadow: 0 0 0 2px var(--c-focus);
+}
+
+.turn-order.is-preview .turn-now {
+  color: var(--c-focus);
+}
+
+.fight-actions .act.is-picked {
+  background: var(--c-amberSoft);
+  box-shadow: inset 0 0 0 2px var(--c-focus);
+}
+
+.corpse .turn-chip {
+  min-width: 0;
+  padding: 2px 5px;
+}
+
+.corpse .turn-chip .turn-name {
+  font-size: 11px;
+}

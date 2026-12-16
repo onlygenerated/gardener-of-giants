@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isEdge } from '../src/board/board';
 import { TERRAIN, type TerrainId } from '../src/board/terrain';
-import { chamberAt, chamberById, startChamberFight } from '../src/corpse/corpse';
+import { chamberAt, chamberById } from '../src/corpse/corpse';
 import { MOSSBACK_MAP } from '../src/corpse/mossback';
 import { hexDistance, hexKey, hexesInRange, type Hex } from '../src/hex/hex';
 import { planFoes } from '../src/fight/ai';
@@ -15,7 +15,7 @@ import { boardFrom, makeUnit, unitById, type FightState } from '../src/fight/sta
 import { LIVING_ARENA, newArena } from '../src/fight/testFight';
 import { frameLines, outcomeLine } from '../src/fight/describe';
 import { heroChoice, takeTurn, type TurnChoice } from '../src/fight/turns';
-import { reachFight } from './mossbackWalk';
+import { battleOf, reachFight } from './mossbackWalk';
 
 /** A fight with no fog on a hexagonal board of radius 4, with the given terrain and units. Foes have no plans. */
 function field(units: [string, KindId, Hex][], terrain: [Hex, TerrainId][] = []): FightState {
@@ -425,7 +425,7 @@ describe('the living-terrain test field', () => {
 describe('living terrain in the Mossback, in place (milestone 14)', () => {
   const fightOf = (id: string) => {
     const i = reachFight(id, ['hunter', 'brewer']);
-    return startChamberFight(i.world, i.corpse, chamberById(id)!, 1);
+    return battleOf(i, id, 1);
   };
   /** Makes `id` the next to act, by holding everyone else's clock back a tick. Changes `s`. */
   const nextUp = (s: FightState, id: string) => {

@@ -1,13 +1,11 @@
-import { cellAt, makeBoard, withTerrain, type Board, type Cell } from '../board/board';
+import { cellAt, withTerrain, type Board } from '../board/board';
+import type { DungeonState } from './dungeon';
 import { TERRAIN, type TerrainId } from '../board/terrain';
 import type { CampState } from '../camp/camp';
 import type { ResourceId } from '../camp/items';
 import { createRng } from '../rng';
 import { UNIT_KINDS, type KindId } from '../fight/rules';
-import { updateExplored, visibleFrom } from '../fight/sight';
-import { makeUnit, type FightState, type Unit } from '../fight/state';
-import { arenaRoster, outfit } from '../fight/testFight';
-import { startTurns } from '../fight/turns';
+import { visibleFrom } from '../fight/sight';
 import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import type { OverworldState } from '../overworld/world';
 import type { MomentId } from '../story/story';
@@ -22,7 +20,7 @@ import { BLOOM, BLOOM_OUTCOMES, MOSSBACK, MOSSBACK_MAP, herbId, itemDef, type Bl
 
 export interface CorpseState {
   at: Hex;
-  /** Where the leader has been, newest first, starting with where it stands. Followers stand on it. */
+  /** Where the squad stands: the leader first (the same hex as `at`), then the other heroes in squad order. */
   trail: Hex[];
   /** Hex keys seen. Fog stays lifted. */
   explored: string[];
@@ -46,6 +44,11 @@ export interface CorpseState {
   seed: number;
   /** The drawing of the map the hexes above belong to (MOSSBACK.shape). Saves from before milestone 14 have none. */
   shape?: number;
+  /**
+   * The open dungeon (milestone 16): every hero and creature on the map, on one turn-order clock. Only while the squad is
+   * inside; made fresh each time it walks in (src/corpse/dungeon.ts).
+   */
+  dungeon?: DungeonState;
 }
 
 /** The overworld squad and the corpse together: everything a step inside can change. */
@@ -142,7 +145,7 @@ export function bank(camp: CampState, items: string[]): CampState {
 // ---- fog and sight ----
 
 /** Lifts fog: everything the leader sees, and the whole chamber it stands in. */
-function reveal(inside: Inside, map: Corpse): CorpseState {
+export function reveal(inside: Inside, map: Corpse): CorpseState {
   const { world, corpse: c } = inside;
   const seen = new Set(c.explored);
   for (const h of visibleFrom(map.board, c.at, corpseSight(world, c))) seen.add(hexKey(h));
@@ -198,13 +201,16 @@ export function reshapeCorpse(c: CorpseState, map: Corpse = MOSSBACK_MAP): Corps
   const seen = new Set<string>();
   for (const id of entered) for (const h of chamberById(id, map)!.hexes) for (const n of [h, ...neighbors(h)]) if (cellAt(map.board, n) && (hexEquals(n, h) || !map.chamberOf.has(hexKey(n)))) seen.add(hexKey(n));
   const entry = chamberAt(map.mouth, map)!.id;
-  return { ...c, at: map.mouth, trail: [map.mouth], explored: [...seen], entered, cleared: c.cleared.filter((id) => known.has(id)), chamber: entry, prev: null, shape: MOSSBACK.shape };
+  return { ...c, at: map.mouth, trail: [map.mouth], explored: [...seen], entered, cleared: c.cleared.filter((id) => known.has(id)), chamber: entry, prev: null, shape: MOSSBACK.shape, dungeon: undefined };
 }
 
-/** The squad walks in at the mouth. What the corpse remembers (fog, cleared chambers, finds taken) is kept; nobody carries anything yet. */
+/**
+ * The squad walks in at the mouth. What the corpse remembers (fog, cleared chambers, finds taken) is kept; nobody carries
+ * anything yet. The open dungeon is made when the squad starts walking (ensureDungeon in src/corpse/dungeon.ts).
+ */
 export function enterCorpse(world: OverworldState, c: CorpseState, map: Corpse = MOSSBACK_MAP): CorpseState {
   const entry = chamberAt(map.mouth, map)!.id;
-  const fresh: CorpseState = { ...c, at: map.mouth, trail: [map.mouth], slots: {}, pack: [], chamber: entry, prev: null, entered: c.entered.includes(entry) ? c.entered : [...c.entered, entry] };
+  const fresh: CorpseState = { ...c, at: map.mouth, trail: [map.mouth], slots: {}, pack: [], chamber: entry, prev: null, entered: c.entered.includes(entry) ? c.entered : [...c.entered, entry], dungeon: undefined };
   return reveal({ world, corpse: fresh }, map);
 }
 
@@ -229,7 +235,7 @@ export function corpseBoard(c: CorpseState, map: Corpse = MOSSBACK_MAP): Board {
   return settled.reduce((b, cell) => withTerrain(b, cell.hex, 'heartFloor'), map.board);
 }
 
-function isVent(c: CorpseState, h: Hex, map: Corpse): boolean {
+export function isVent(c: CorpseState, h: Hex, map: Corpse = MOSSBACK_MAP): boolean {
   return !!TERRAIN[groundAt(c, h, map) ?? 'meadow'].hurts;
 }
 
@@ -271,7 +277,6 @@ export type StepEvent =
   | { kind: 'enter'; chamber: Chamber; first: boolean }
   | { kind: 'find'; item: string; to: KindId | 'pack' }
   | { kind: 'vent'; damage: number }
-  | { kind: 'fight'; chamber: Chamber }
   | { kind: 'card'; chamber: Chamber }
   | { kind: 'moment'; moment: MomentId; chamber: Chamber }
   | { kind: 'bloom'; chamber: Chamber }
@@ -283,15 +288,15 @@ export function momentFlag(id: MomentId): string {
 }
 
 /**
- * The leader takes one step onto `h`. Followers move up behind it and the fog lifts. Then, in order: walking
- * into a new chamber (its story pause shows the first time, then a fight waiting there starts), spore vents hurting
- * everyone, a find picked up, and a feature underfoot (a memory node shows its card, the lookout its view, a bloom
- * asks to be touched, the mouth leads out).
+ * The leader has stepped onto `h` (the open dungeon moved it there). In order: walking into a new chamber (its story pause
+ * shows the first time), the fog lifting, a find picked up, and a feature underfoot (a memory node shows its card, the
+ * lookout its view, a bloom asks to be touched, the mouth leads out). Fights are the dungeon's business.
  */
-export function stepInside(inside: Inside, h: Hex, map: Corpse = MOSSBACK_MAP): { inside: Inside; events: StepEvent[] } {
-  let { world, corpse: c } = inside;
+export function arrive(inside: Inside, h: Hex, map: Corpse = MOSSBACK_MAP): { inside: Inside; events: StepEvent[] } {
+  const { world } = inside;
+  let c = inside.corpse;
   const events: StepEvent[] = [];
-  c = { ...c, at: h, trail: [h, ...c.trail].slice(0, 6) };
+  c = { ...c, at: h };
   const ch = chamberAt(h, map);
   if (ch && ch.id !== c.chamber) {
     const first = !c.entered.includes(ch.id);
@@ -303,15 +308,6 @@ export function stepInside(inside: Inside, h: Hex, map: Corpse = MOSSBACK_MAP): 
     }
   }
   c = reveal({ world, corpse: c }, map);
-  if (ch && fightWaits(c, ch)) {
-    events.push({ kind: 'fight', chamber: ch });
-    return { inside: { world, corpse: c }, events };
-  }
-  if (isVent(c, h, map)) {
-    const squad = world.squad.map((m) => ({ ...m, hp: Math.max(1, m.hp - MOSSBACK.ventDamage) }));
-    world = { ...world, squad };
-    events.push({ kind: 'vent', damage: MOSSBACK.ventDamage });
-  }
   const find = map.finds.find((f) => hexEquals(f.hex, h) && !c.taken.includes(f.id));
   if (find) {
     c = { ...c, taken: [...c.taken, find.id] };
@@ -389,71 +385,14 @@ export function fightIsAuto(ch: Chamber | undefined): boolean {
   return !!ch?.fight?.auto;
 }
 
-// Fights play in place (milestone 13). There is no arena: the fight's board is the chamber, the doorway hexes just
-// outside it and any hex a hero already stands on, walled in by the growth round them. Heroes start where they stand,
-// the creatures round the chamber's feature, and the fog over the fight area lifts. Creatures in the chambers next door
-// stay where they are. Turn order (src/fight/turns.ts) is the only fight system inside a corpse. A hero who retreats
-// from a doorway hex walks the squad out of the chamber.
-
-/** Where a chamber's fight is played. */
-export interface FightArea {
-  /** Every hex a unit can stand on: the chamber's floor, then the exits. */
-  hexes: Hex[];
-  /**
-   * The part of the fight area outside the chamber: doorway hexes into chambers the squad has already walked into and
-   * that hold no waiting creatures, and any hex outside where a hero stands. A hero retreats from one of these.
-   */
-  exits: Hex[];
-}
-
-export function fightArea(c: CorpseState, ch: Chamber, heroAt: Hex[], map: Corpse = MOSSBACK_MAP): FightArea {
-  const inside = new Set(ch.hexes.map(hexKey));
-  const exits: Hex[] = [];
-  const seen = new Set<string>();
-  const add = (h: Hex) => {
-    const k = hexKey(h);
-    if (inside.has(k) || seen.has(k) || !walkable(h, map)) return;
-    seen.add(k);
-    exits.push(h);
-  };
-  for (const h of ch.hexes) {
-    for (const n of neighbors(h)) {
-      const next = chamberAt(n, map);
-      if (next && next.id !== ch.id && c.entered.includes(next.id) && !fightWaits(c, next)) add(n);
-    }
-  }
-  for (const h of heroAt) add(h);
-  return { hexes: [...ch.hexes.filter((h) => walkable(h, map)), ...exits], exits };
-}
-
-/**
- * Where each hero starts: on its hex on the map. Followers bunched on one hex (the trail is short just inside the mouth)
- * spread to the nearest free hex of the fight area, outside the chamber when they can.
- */
-function heroPlaces(world: OverworldState, c: CorpseState, area: FightArea): Map<KindId, Hex> {
-  const free = new Set(area.hexes.map(hexKey));
-  const outside = new Set(area.exits.map(hexKey));
-  const out = new Map<KindId, Hex>();
-  for (const t of corpseTokens(world, c)) {
-    let at: Hex | undefined = free.has(hexKey(t.hex)) ? t.hex : undefined;
-    if (!at) {
-      const options = area.hexes.filter((h) => free.has(hexKey(h)));
-      options.sort((a, b) => hexDistance(a, t.hex) - hexDistance(b, t.hex) || Number(!outside.has(hexKey(a))) - Number(!outside.has(hexKey(b))));
-      at = options[0];
-    }
-    if (!at) continue;
-    free.delete(hexKey(at));
-    out.set(t.kind, at);
-  }
-  return out;
-}
+// Fights (milestone 16) play in the open dungeon: src/corpse/dungeon.ts. The creatures of a chamber start round its feature.
 
 /**
  * Where each creature starts, in lane order: round the chamber's feature, not next to a hero when there is room, a
  * creature that hides on ground that hides it (the lynx in its moss), and a part of a bigger creature (a feeding root)
  * on the roots ground drawn for it round the heart.
  */
-function foePlaces(ch: Chamber, roster: { kind: KindId }[], heroes: Hex[], leader: Hex | undefined, map: Corpse): Hex[] {
+export function foePlaces(ch: Chamber, roster: { kind: KindId }[], heroes: Hex[], leader: Hex | undefined, map: Corpse): Hex[] {
   const anchor = ch.at ?? ch.hexes[0];
   const free = ch.hexes.filter((h) => walkable(h, map) && !heroes.some((x) => hexEquals(x, h)));
   const out: Hex[] = [];
@@ -483,178 +422,6 @@ function foePlaces(ch: Chamber, roster: { kind: KindId }[], heroes: Hex[], leade
 /** The way pollen drifts inside a corpse: east, a hex a round. */
 export const POLLEN_WIND: Hex = { q: 1, r: 0 };
 
-/**
- * The fight a chamber starts, in place on the corpse map: the squad where it stands, wounds and all, with its leader
- * striking first, against the chamber's creatures round its feature. Always in turn order. The same squad, corpse and
- * seed always give the same fight, so a fight interrupted by a reload starts again exactly as it began.
- */
-export function startChamberFight(world: OverworldState, c: CorpseState, ch: Chamber, seed: number, map: Corpse = MOSSBACK_MAP): FightState {
-  const f = ch.fight!;
-  const area = fightArea(c, ch, corpseTokens(world, c).map((t) => t.hex), map);
-  const heroAt = heroPlaces(world, c, area);
-  const config = {
-    heroes: world.squad.map((m) => m.kind),
-    foes: f.foes,
-    heroHp: Object.fromEntries(world.squad.map((m) => [m.kind, m.hp])),
-    gear: Object.fromEntries(world.squad.flatMap((m) => (m.gear ? [[m.kind, m.gear]] : []))),
-    leader: world.leader,
-  };
-  const roster = arenaRoster(config);
-  const heroRoster = roster.filter((r) => UNIT_KINDS[r.kind].side === 'hero' && heroAt.has(r.kind));
-  const foeRoster = roster.filter((r) => UNIT_KINDS[r.kind].side === 'foe');
-  const foeAt = foePlaces(ch, foeRoster, [...heroAt.values()], heroAt.get(world.leader), map);
-  const units: Unit[] = [...heroRoster.map((r) => makeUnit(r.id, r.kind, heroAt.get(r.kind)!, r.name)), ...foeRoster.map((r, i) => makeUnit(r.id, r.kind, foeAt[i], r.name))];
-  outfit(units, config);
-
-  // The ground is the map's, the orchid's pollen included (milestone 14): it drifts in the fight and is back where the map
-  // has it when the fight starts again.
-  const floor = new Set(area.hexes.map(hexKey));
-  const cells: Cell[] = area.hexes.map((h) => ({ hex: h, terrain: groundAt(c, h, map)! }));
-  const pollen = cells.some((cell) => cell.terrain === 'pollen');
-  // The walls round the fight area, so it is drawn and seen closed in. Open floor past the area is off the board.
-  const walls = new Set<string>();
-  for (const h of area.hexes) {
-    for (const n of neighbors(h)) {
-      const cell = cellAt(map.board, n);
-      const k = hexKey(n);
-      if (!cell || floor.has(k) || walls.has(k) || !TERRAIN[cell.terrain].blocksMove) continue;
-      walls.add(k);
-      cells.push({ hex: n, terrain: cell.terrain });
-    }
-  }
-  const s: FightState = {
-    board: makeBoard(cells),
-    units,
-    round: 1,
-    phase: 'plan',
-    rng: seed >>> 0,
-    explored: [],
-    fog: false,
-    exits: area.exits,
-    ...(pollen ? { wind: { ...POLLEN_WIND } } : {}),
-  };
-  updateExplored(s);
-  return startTurns(s);
-}
-
-/**
- * Walking into a chamber where something waits: the fog over the fight area lifts for good, and the fight starts. The
- * squad as returned is what the game saves, so a reload starts the same fight again.
- */
-export function beginChamberFight(inside: Inside, ch: Chamber, seed: number, map: Corpse = MOSSBACK_MAP): { inside: Inside; fight: FightState } {
-  const { world, corpse: c } = inside;
-  const area = fightArea(c, ch, corpseTokens(world, c).map((t) => t.hex), map);
-  const seen = new Set(c.explored);
-  for (const h of area.hexes) seen.add(hexKey(h));
-  const corpse = seen.size === c.explored.length ? c : { ...c, explored: [...seen] };
-  return { inside: { world, corpse }, fight: startChamberFight(world, corpse, ch, seed, map) };
-}
-
-/**
- * Where the squad stands after a fight. The leader stands on `at`, and each follower on its own hex. The chamber is
- * the one `at` is in.
- */
-function standAt(c: CorpseState, w: OverworldState, at: Hex, places: Map<KindId, Hex>, fought: Chamber, map: Corpse): CorpseState {
-  const rest = w.squad.filter((m) => m.kind !== w.leader).map((m) => places.get(m.kind) ?? at);
-  const here = chamberAt(at, map)?.id ?? fought.id;
-  return { ...c, at, trail: [at, ...rest], chamber: here, prev: here === fought.id ? c.prev : fought.id };
-}
-
-/**
- * Hexes outside the chamber for heroes still inside it when the squad leaves: the nearest open floor to the doorway,
- * outside the chamber, seen, and not in a chamber where creatures wait.
- */
-function outsideHexes(c: CorpseState, from: Hex, ch: Chamber, n: number, taken: Hex[], map: Corpse): Hex[] {
-  const out: Hex[] = [];
-  const visited = new Set([hexKey(from)]);
-  const queue = [from];
-  for (let i = 0; i < queue.length && out.length < n; i++) {
-    for (const nb of neighbors(queue[i])) {
-      const k = hexKey(nb);
-      const there = chamberAt(nb, map);
-      if (visited.has(k) || !walkable(nb, map) || !isSeen(c, nb) || !there || there.id === ch.id || fightWaits(c, there)) continue;
-      visited.add(k);
-      queue.push(nb);
-      if (!taken.some((t) => hexEquals(t, nb))) out.push(nb);
-      if (out.length >= n) break;
-    }
-  }
-  return out;
-}
-
-export type ChamberOutcome = 'won' | 'lost' | 'left';
-
-/**
- * What a finished fight does inside the corpse. Wounds carry over and a hero who fell is out of the squad.
- * - won: the chamber is cleared, its loot is stowed, and the squad stands where the fight left it;
- * - retreated, or called off as a draw: the squad walks out of the chamber by a doorway and the creatures wait;
- * - lost: everyone is down, and everything carried is lost.
- * Items a fallen hero carried are lost with them.
- */
-export function applyChamberFight(
-  inside: Inside,
-  ch: Chamber,
-  fight: FightState,
-  map: Corpse = MOSSBACK_MAP,
-): { inside: Inside; outcome: ChamberOutcome; loot: { item: string; to: KindId | 'pack' }[]; moments: MomentId[] } {
-  const { world } = inside;
-  let c = inside.corpse;
-  const squad = world.squad.flatMap((m) => {
-    const u = fight.units.find((x) => x.id === m.kind);
-    return u && u.alive ? [{ ...m, hp: u.hp, gear: m.gear?.stock ? { ...m.gear, stock: { ...u.stock } } : m.gear }] : [];
-  });
-  const leader = squad.some((m) => m.kind === world.leader) ? world.leader : (squad[0]?.kind ?? world.leader);
-  const w: OverworldState = { ...world, squad, leader };
-  c = dropFallen(c, squad.map((m) => m.kind));
-  const loot: { item: string; to: KindId | 'pack' }[] = [];
-  const moments: MomentId[] = [];
-  if (!squad.length || fight.phase === 'lost') return { inside: { world: { ...w, squad: [] }, corpse: { ...c, slots: {}, pack: [] } }, outcome: 'lost', loot, moments };
-  const places = new Map<KindId, Hex>(squad.flatMap((m) => {
-    const u = fight.units.find((x) => x.id === m.kind);
-    return u ? [[m.kind, { ...u.hex }] as [KindId, Hex]] : [];
-  }));
-  const lead = places.get(leader) ?? c.at;
-  if (fight.phase === 'won') {
-    c = { ...c, cleared: [...c.cleared, ch.id] };
-    for (const item of ch.fight?.loot ?? []) {
-      const r = stow(w, c, item);
-      c = r.corpse;
-      loot.push({ item, to: r.to });
-    }
-    if (ch.winMoment && !c.done.includes(momentFlag(ch.winMoment))) {
-      c = { ...c, done: [...c.done, momentFlag(ch.winMoment)] };
-      moments.push(ch.winMoment);
-    }
-    c = standAt(c, w, lead, places, ch, map);
-    return { inside: { world: w, corpse: reveal({ world: w, corpse: c }, map) }, outcome: 'won', loot, moments };
-  }
-  // Out of the chamber: through the doorway the hero who retreated stands on (the leader's when it is one of them), or for
-  // a draw the doorway nearest the leader. Heroes still inside follow it out.
-  const exits = fight.exits ?? [];
-  const onExit = (h: Hex) => exits.some((e) => hexEquals(e, h));
-  const door =
-    (onExit(lead) ? lead : undefined) ??
-    squad.map((m) => places.get(m.kind)).find((h): h is Hex => !!h && onExit(h)) ??
-    [...exits].sort((a, b) => hexDistance(a, lead) - hexDistance(b, lead))[0];
-  if (!door) {
-    // No way out was recorded (an old fight): back to the hex the squad came in from.
-    const back = c.trail.find((h) => chamberAt(h, map)?.id !== ch.id && walkable(h, map)) ?? map.mouth;
-    c = { ...c, at: back, trail: [back], chamber: chamberAt(back, map)?.id ?? c.chamber, prev: ch.id };
-    return { inside: { world: w, corpse: reveal({ world: w, corpse: c }, map) }, outcome: 'left', loot, moments };
-  }
-  const outside = new Map<KindId, Hex>();
-  const inChamber = (h: Hex) => chamberAt(h, map)?.id === ch.id;
-  for (const m of squad) {
-    const h = places.get(m.kind);
-    if (h && !hexEquals(h, door) && !inChamber(h)) outside.set(m.kind, h);
-  }
-  const need = squad.filter((m) => m.kind !== leader && !outside.has(m.kind)).map((m) => m.kind);
-  const spots = outsideHexes(c, door, ch, need.length, [door, ...outside.values()], map);
-  need.forEach((k, i) => outside.set(k, spots[i] ?? door));
-  c = standAt(c, w, door, outside, ch, map);
-  return { inside: { world: w, corpse: reveal({ world: w, corpse: c }, map) }, outcome: 'left', loot, moments };
-}
-
 /** Slots of heroes who are no longer in the squad are emptied: what a fallen hero carried is gone. */
 export function dropFallen(c: CorpseState, alive: KindId[]): CorpseState {
   const gone = (Object.keys(c.slots) as KindId[]).filter((k) => !alive.includes(k));
@@ -671,7 +438,7 @@ export function walkOut(world: OverworldState, c: CorpseState, camp: CampState, 
   const items = carried(c);
   return {
     world: { ...world, at: hill },
-    corpse: { ...c, slots: {}, pack: [] },
+    corpse: { ...c, slots: {}, pack: [], dungeon: undefined },
     camp: bank(camp, items),
     items,
   };
@@ -682,7 +449,7 @@ export function allEntered(c: CorpseState, map: Corpse = MOSSBACK_MAP): boolean 
   return map.chambers.every((ch) => c.entered.includes(ch.id));
 }
 
-/** One hero on the corpse map. Inside, the squad walks as a leader and followers; on the overworld it is one token (milestone 15). */
+/** One hero on the corpse map. Inside, the squad walks as a leader and companions; on the overworld it is one token (milestone 15). */
 export interface Token {
   kind: KindId;
   hp: number;
@@ -690,7 +457,7 @@ export interface Token {
   leader: boolean;
 }
 
-/** Where each hero stands inside: the leader at the front and each follower one more hex back along the trail. */
+/** Where each hero stands inside, from the corpse's trail: the leader first, then the others in squad order. */
 export function corpseTokens(world: OverworldState, c: CorpseState): Token[] {
   const lead = world.squad.find((m) => m.kind === world.leader);
   const rest = world.squad.filter((m) => m !== lead);

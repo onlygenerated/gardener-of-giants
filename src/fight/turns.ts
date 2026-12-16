@@ -37,9 +37,9 @@ export interface TurnResult {
   state: FightState;
 }
 
-/** Whether a unit ever takes a turn: alive and with something in its kit. */
-export function takesTurns(u: Unit): boolean {
-  return u.alive && u.kit.length > 0;
+/** Whether a unit takes turns: alive, with something in its kit, and not asleep (a creature idle in the open dungeon). */
+export function takesTurns(u: Unit, s?: FightState): boolean {
+  return u.alive && u.kit.length > 0 && !s?.idle?.includes(u.id);
 }
 
 /** Switches a fight that has not started to turn order: clocks at 0 and no planned lanes. Pure. */
@@ -76,7 +76,7 @@ function before(a: Unit, ca: number, b: Unit, cb: number): boolean {
 export function actorOf(s: FightState): Unit | undefined {
   if (!s.turns || s.phase !== 'plan') return undefined;
   let best: Unit | undefined;
-  for (const u of s.units) if (takesTurns(u) && (!best || before(u, s.turns.clocks[u.id] ?? 0, best, s.turns.clocks[best.id] ?? 0))) best = u;
+  for (const u of s.units) if (takesTurns(u, s) && (!best || before(u, s.turns.clocks[u.id] ?? 0, best, s.turns.clocks[best.id] ?? 0))) best = u;
   return best;
 }
 
@@ -103,7 +103,7 @@ export interface OrderEntry {
 export function turnOrder(s: FightState, n: number = TURNS.orderShown): OrderEntry[] {
   if (!s.turns || s.phase !== 'plan') return [];
   const t = s.turns;
-  const sim = s.units.filter(takesTurns).map((u) => ({
+  const sim = s.units.filter((u) => takesTurns(u, s)).map((u) => ({
     u,
     clock: t.clocks[u.id] ?? 0,
     avg: t.acts[u.id] ? t.spent[u.id] / t.acts[u.id] : ACTIONS.step.cost,
@@ -190,7 +190,7 @@ export function takeTurn(s: FightState, choice: TurnChoice): TurnResult {
       for (const v of next.units) v.exposed = t.attacked.includes(v.id) || (!!UNIT_KINDS[v.kind].movesGiveAway && t.moved.includes(v.id));
       t.attacked = [];
       t.moved = [];
-      if (next.round >= FIGHT.maxRounds) {
+      if (next.round >= FIGHT.maxRounds && !next.open) {
         next.phase = 'draw';
         break;
       }
@@ -204,6 +204,8 @@ export function takeTurn(s: FightState, choice: TurnChoice): TurnResult {
 /** Ends the fight if a side is down or the squad pulled out. True when it ended. */
 function settle(s: FightState, retreated: boolean): boolean {
   if (!living(s, 'hero').length) s.phase = 'lost';
+  // The open dungeon never ends in a win: creatures come and go, and the squad walks on.
+  else if (s.open) return false;
   else if (!living(s, 'foe').length) s.phase = 'won';
   else if (retreated) s.phase = 'retreated';
   return s.phase !== 'plan';

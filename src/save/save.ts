@@ -5,6 +5,7 @@ import { PATHS, XP, type Progress } from '../camp/levels';
 import { WORLD } from '../overworld/map';
 import { newOverworld, withoutFallen, type OverworldState } from '../overworld/world';
 import { chamberOfFight, dropFallen, reshapeCorpse, type CorpseState } from '../corpse/corpse';
+import type { DungeonState } from '../corpse/dungeon';
 import { ENTRY_KINDS, newStory, type StoryState } from '../story/story';
 
 // Saving (milestone 7). One slot, autosave only, kept in the browser. This file is plain data and rules with no
@@ -15,9 +16,10 @@ import { ENTRY_KINDS, newStory, type StoryState } from '../story/story';
 // - on the overworld: when the squad leaves camp, when a fight starts and after each fight;
 // - in a corpse (milestone 8): on walking in, on entering each chamber, when a fight starts, after each fight and
 //   on walking out.
-// A fight is never saved halfway. The save written when it began says "this fight is waiting", so closing the tab
-// in the middle puts you back at its start. A death is the one exception: the hero is struck from the squad and
-// the roster at once, so reloading cannot undo it.
+// A fight on the land is never saved halfway. The save written when it began says "this fight is waiting", so closing
+// the tab in the middle puts you back at its start. Inside a corpse (milestone 16) the open dungeon is saved whole at
+// each save point, so a reload carries on from the last one: a fight starting, a hero falling or a fight ending. A death
+// is saved the moment it happens: the hero is struck from the squad and the roster at once, so reloading cannot undo it.
 
 export const SAVE_KEY = 'gardener-of-giants-claude/save';
 export const SAVE_VERSION = 1;
@@ -121,13 +123,14 @@ export function settle(snap: Snapshot): Snapshot {
   if (out && !world.squad.length) out = false;
   if (!out) fight = null;
   if (!out || !corpse) inside = false;
-  // Nothing is carried outside the corpse: a crew that fell lost it, and a squad that walked out banked it.
-  if (!inside && corpse && (corpse.pack.length || Object.keys(corpse.slots).length)) corpse = { ...corpse, slots: {}, pack: [] };
+  // Nothing is carried outside the corpse: a crew that fell lost it, and a squad that walked out banked it. The open
+  // dungeon only lives while the squad is inside.
+  if (!inside && corpse && (corpse.pack.length || Object.keys(corpse.slots).length || corpse.dungeon)) corpse = { ...corpse, slots: {}, pack: [], dungeon: undefined };
   if (fight) {
-    const ch = chamberOfFight(fight.enc);
-    if (ch) {
-      if (!inside || !corpse || corpse.cleared.includes(ch.id)) fight = null;
-    } else {
+    // Inside a corpse there is no waiting fight since milestone 16: the dungeon itself is saved. A save from before keeps
+    // the squad where it stood and the creatures wake again as it stands there.
+    if (chamberOfFight(fight.enc)) fight = null;
+    else {
       const enc = WORLD.encounters.find((e) => e.id === fight!.enc);
       if (inside || !enc || world.defeated.includes(enc.id)) fight = null;
     }
@@ -232,7 +235,21 @@ function readCorpse(x: unknown): CorpseState | null {
   if (!isHex(c.at) || !Array.isArray(c.trail) || !c.trail.every(isHex) || !isStrings(c.explored) || !isStrings(c.entered)) return null;
   if (!isStrings(c.cleared) || !isStrings(c.taken) || !isStrings(c.done) || !isStrings(c.pack) || typeof c.chamber !== 'string' || !isNum(c.seed)) return null;
   if (!c.slots || typeof c.slots !== 'object' || !Object.entries(c.slots).every(([k, v]) => isKind(k) && isStrings(v))) return null;
-  return { ...(c as CorpseState), prev: typeof c.prev === 'string' ? c.prev : null, shape: isNum(c.shape) ? c.shape : undefined };
+  return { ...(c as CorpseState), prev: typeof c.prev === 'string' ? c.prev : null, shape: isNum(c.shape) ? c.shape : undefined, dungeon: readDungeon(c.dungeon) };
+}
+
+/**
+ * The open dungeon inside a corpse (milestone 16), or undefined when it is missing or damaged: then a fresh one is made
+ * where the squad stands, with every creature not yet beaten back in its chamber.
+ */
+function readDungeon(x: unknown): DungeonState | undefined {
+  if (!x || typeof x !== 'object') return undefined;
+  const d = x as Partial<DungeonState>;
+  const unitsOk = Array.isArray(d.units) && d.units.every((u) => u && typeof u.id === 'string' && typeof u.kind === 'string' && isHex(u.hex) && isNum(u.hp) && isNum(u.maxHp) && typeof u.alive === 'boolean' && Array.isArray(u.kit));
+  const t = d.turns;
+  const turnsOk = !!t && typeof t === 'object' && !!t.clocks && typeof t.clocks === 'object' && isNum(t.time);
+  if (!unitsOk || !turnsOk || !isNum(d.round) || !isNum(d.rng) || !isStrings(d.awake) || !d.ground || typeof d.ground !== 'object') return undefined;
+  return { ...(d as DungeonState), lastSeen: d.lastSeen && typeof d.lastSeen === 'object' ? d.lastSeen : {}, battles: d.battles && typeof d.battles === 'object' ? d.battles : {} };
 }
 
 export function saveGame(store: Store, snap: Snapshot): void {

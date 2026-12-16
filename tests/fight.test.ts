@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { withTerrain } from '../src/board/board';
 import { TERRAIN, type TerrainId } from '../src/board/terrain';
-import { chamberAt, chamberById, startChamberFight } from '../src/corpse/corpse';
+import { chamberAt, chamberById } from '../src/corpse/corpse';
 import { MOSSBACK_MAP } from '../src/corpse/mossback';
 import { hexDistance, hexKey, hexesInRange, type Hex } from '../src/hex/hex';
 import { autoPlanHeroes } from '../src/fight/autoplay';
@@ -11,7 +11,7 @@ import { FIGHT, type KindId } from '../src/fight/rules';
 import { castShot, angleBetween, lineOfSight, squadVision, updateExplored, visibleFrom } from '../src/fight/sight';
 import { boardFrom, cloneFight, makeUnit, unitById, type FightState } from '../src/fight/state';
 import { takeTurn } from '../src/fight/turns';
-import { reachFight } from './mossbackWalk';
+import { battleOf, reachFight } from './mossbackWalk';
 import { newTestFight } from '../src/fight/testFight';
 
 /** A round open board of radius 4 with the given terrain and units, foes with empty plans. */
@@ -363,7 +363,7 @@ describe('sight and cover on the reshaped Mossback (milestone 14)', () => {
   const floorOf = (id: string) => chamberById(id)!.hexes.filter((h) => !TERRAIN[terrain(h)!].blocksMove);
   const fightOf = (id: string) => {
     const i = reachFight(id, ['hunter', 'brewer']);
-    return startChamberFight(i.world, i.corpse, chamberById(id)!, 1);
+    return battleOf(i, id, 1);
   };
   const nextUp = (s: FightState, id: string) => {
     const t = s.turns!;

@@ -229,7 +229,7 @@ export function whyNot(s: FightState, u: Unit, type: ActionId, target?: string |
   }
   if (def.effect === 'retreat') {
     if (u.plan.some((a) => a.type === type)) return 'Already planned';
-    return canRetreatFrom(s, posAfter(u)) ? null : s.exits ? 'Not in a doorway' : 'Not at the edge';
+    return canRetreatFrom(s, posAfter(u)) ? null : s.open ? 'Walk away instead' : 'Not at the edge';
   }
   return null;
 }

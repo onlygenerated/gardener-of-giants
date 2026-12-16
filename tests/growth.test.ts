@@ -35,9 +35,8 @@ import { MOMENTS, linesFor, newStory } from '../src/story/story';
 import { decode, encode, freshSnapshot } from '../src/save/save';
 import { fightsOf, newLog, startGame, logFight, startRun, endRun, addPlayMs, markEnded, summarize, decodeLog, LOG_LIMIT, clock } from '../src/log/log';
 import { reportFight } from '../src/log/report';
-import { chamberById, startChamberFight } from '../src/corpse/corpse';
-import { autoTurn } from '../src/fight/turns';
-import { reachFight } from './mossbackWalk';
+import { chamberById } from '../src/corpse/corpse';
+import { fightOut, reachFight } from './mossbackWalk';
 
 function field(units: [string, KindId, Hex][], gear: Record<string, ReturnType<typeof heroGear>> = {}): FightState {
   const s: FightState = {
@@ -401,9 +400,11 @@ describe('the balance log', () => {
 
   it('logs a fight played in place inside the Mossback and pays the heroes who stood', () => {
     const ch = chamberById('d')!;
-    const i = reachFight('d', ['hunter', 'brewer']);
-    let s = startChamberFight(i.world, i.corpse, ch, 3);
-    for (let n = 0; n < 3000 && s.phase === 'plan'; n++) s = autoTurn(s).state;
+    // The open dungeon reports the fight when its last creature falls: the heroes who were in it and the chamber's creatures.
+    const played = fightOut(reachFight('d', ['hunter', 'brewer']));
+    const won = played.events.find((e) => e.kind === 'won' && e.chamber.id === ch.id);
+    if (!won || won.kind !== 'won') throw new Error('the log slope was not won');
+    const s = won.report;
     expect(s.phase).toBe('won');
     const r = reportFight({ where: ch.name, inside: true, auto: true }, s);
     expect(r.entry).toMatchObject({ where: 'Log slope', inside: true, auto: true, result: 'won', squad: ['hunter', 'brewer'] });

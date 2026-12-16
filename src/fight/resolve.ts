@@ -445,7 +445,9 @@ export function playTick(next: FightState, starting: Map<string, Action>, tick: 
 export function roundEnd(next: FightState, tick: number = FIGHT.roundTicks): Frame | null {
   const end: Frame = { tick, moves: [], shots: [], strikes: [], windups: [], marks: [], heals: [], cuts: [], retreats: [], spores: [], burns: [], lit: [], fell: [], after: {} };
   for (const u of next.units) {
-    const damage = u.alive && !UNIT_KINDS[u.kind].sporeproof ? terrainAt(next.board, u.hex)?.hurts ?? 0 : 0;
+    const ground = cellAt(next.board, u.hex)?.terrain;
+    // In the open dungeon a spore vent stings on the step in instead (src/corpse/dungeon.ts); pollen still hurts here.
+    const damage = u.alive && !UNIT_KINDS[u.kind].sporeproof && !(next.open && ground === 'spores') ? terrainAt(next.board, u.hex)?.hurts ?? 0 : 0;
     if (!damage) continue;
     u.hp = Math.max(0, u.hp - damage);
     end.spores.push({ id: u.id, damage });

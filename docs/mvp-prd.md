@@ -393,11 +393,11 @@ Phil asked for Sightline's tick clock as an alternate battle system (Dec 15). It
 
 ## Fight redesign
 
-Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in milestones 13 to 22 that follow the original twelve. Milestones 13, 14 and 15 are built (their defaults are below). On Dec 16 Phil changed the plan again: fights become an open dungeon with one leader and a turn strip. The old milestone 16 is replaced by milestones 16 to 21 below, which are still the plan.
+Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in milestones 13 to 22 that follow the original twelve. Milestones 13 to 16 are built (their defaults are below). On Dec 16 Phil changed the plan again: fights become an open dungeon with one leader and a turn strip. The old milestone 16 is replaced by milestones 16 to 21 below, which are still the plan.
 
 ### Rules as built in milestones 13 to 15
 
-These describe the game as it stands today. Milestone 16 onward replaces rules 1 and 2 (see "Rules from milestone 16").
+These describe the game as it stood after milestone 15. Milestone 16 replaced rules 1 and 2 (see "Rules from milestone 16").
 
 1. **Fights play in place inside corpses** (later dungeons and gardens too). There is no separate arena board. Entering a chamber that holds creatures starts the fight with the heroes where they stand and the fog already lifted. The fight area is that chamber plus its doorway hexes. Leaving the chamber is the retreat. Creatures in neighboring chambers do not join.
 2. **Turn order is the only fight system inside corpses** (`src/fight/turns.ts`). The simultaneous-rounds and turn-order toggle stays only for overland battles.
@@ -486,6 +486,21 @@ Uses 13 to 15. Done when you walk the Mossback with one leader, the other heroes
 - Replace the chamber fight state (`startChamberFight`, `beginChamberFight`, `applyChamberFight`, `fightArea` and the exits and left outcome) with open-map play. Creatures get their own ticks and start from their chamber positions; sleeping or hiding ones still wait until the party comes near (**Default**).
 - Companions use "follow" as the only stance in this milestone.
 - **Tests that will need rewriting:** `corpse.test.ts`, `turns.test.ts`, `setpieces.test.ts`, `mossbackWalk.ts` (`reachFight`, `walk`), `growth.test.ts` (balance log checks that read fight results) and `camp.test.ts` where it enters a chamber fight. Add a test file for the turn strip preview.
+
+### Milestone 16 built defaults
+
+The calls milestone 16 made where the plan left them open. The rules are in `src/corpse/dungeon.ts` (`DUNGEON` holds the numbers), the screen in `src/ui/CorpseScreen.tsx`.
+
+- **One clock for the whole map.** Inside a corpse every hero and every creature sits on one turn-order clock (`src/fight/turns.ts`), kept in the corpse's save as plain data (`CorpseState.dungeon`). It is made fresh each time the squad walks in, with every creature of a chamber not yet cleared at its place and at full health. Spore vents sting a hero who steps onto one (1 damage, never below 1, as before) instead of every round; pollen still hurts each round. A chamber's creatures carry ids like `b:mossBoar`.
+- **Leader time.** The dungeon waits on the leader's turn. Tapping a hex walks the leader a step at a time; after each step everyone else plays their turns, in clock order, until the leader's comes up again. Out of a fight this runs at walking speed; in a fight each creature and companion turn shows for a moment so a phone can follow it. The leader can step onto a companion's hex and they swap places.
+- **Companions follow.** Away from a fight the first companion keeps next to the leader, the second within two hexes, and so on. In a fight a companion plays by the automatic planner against the creatures that are awake, but walks back toward the leader once it is more than 4 hexes away (`DUNGEON.leash`).
+- **Creatures roam and wake.** The moss boar and the glow beetles wander their own chamber (a step on 30% of their turns); the puffcaps, the lynx and the orchid lie still and take no turns. A chamber's creatures wake together, which is the fight starting: when a hero walks into their chamber, when one sees a hero (a wanderer by its sight, a sleeper only 2 hexes off with a clear line), or when one is hurt. On waking their clocks come up no sooner than the leader's, so the leader always acts first, and the leader strikes first (+2) in a fight that starts while no other is under way.
+- **No fight lock.** Awake creatures hunt by their usual AI but follow the squad at most 3 hexes out of their chamber (`DUNGEON.chase`). There is no Retreat button: walking away is the retreat. Once none of a chamber's creatures has seen a hero for 120 ticks (`DUNGEON.loseTicks`) they give up, go back to their places at full health and sleep, and the orchid's pollen goes back to where the map has it. When the last creature of a chamber falls the chamber is cleared and its loot stowed, as before. Two chambers can be awake at once.
+- **The turn strip** shows the next six turns of the heroes and of any creature that is awake (creatures asleep elsewhere are left off), each with its portrait, the leader outlined. Picking an action previews the strip after it: the leader's next turn is marked "you land here", the strip scrolls to it and runs past six turns when it has to, and the hint says how many turns come before it. Tapping the action again, or Go, confirms. Enter confirms and Escape clears on a keyboard. The leader's own landing tick is exact; the turns of others after the first are a guess, as in turn order before.
+- **Automatic fights.** The Log slope still plays itself: the leader's turns go to the automatic planner until the player taps Take over. The health warning hands control back as before.
+- **Saves** happen on walking into a chamber, a fight starting, a fight ending (won or got away) and a death. A reload carries on from that point with every creature where it was; a waiting chamber fight from an older save is dropped. The dungeon is dropped when the squad walks out.
+- **Companions have permadeath** (Phil, Dec 16): a companion who falls is gone, with what it carried. If the leader falls, the lead passes to the next hero.
+- **Balance seen while building (for milestone 21),** 12 corpse seeds a fight, the automatic planner leading, walking in from the mouth with the earlier fights won at once. Hunter and Brewer win all four fights every time, losing about 0.3 hit points at the fern hollow and log slope, 2.2 at the lynx run and 1.7 at the heart hollow. A lone Hunter wins the fern hollow 12 of 12 (losing about 8.5), the log slope 2 of 12, the lynx run 3 of 12 and the heart hollow 9 of 12. In a full run the companion's planner sometimes wastes its shots on doorway vines and spends its bombs early; a lone Hunter in the vein tunnels cannot see the orchid's roots behind it, so the set-piece test that a lone survivor wins the orchid now checks only that the fight ends.
 
 ### Milestone 17: aiming and one-tap orders
 

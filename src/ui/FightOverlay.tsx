@@ -115,8 +115,8 @@ interface Props {
   drift: Hex[];
   /** Draw the rim of the board: the hexes a squad can retreat from. */
   rim: boolean;
-  /** Inside a corpse (milestone 13): the doorway hexes a hero can retreat from, drawn with a dotted outline. */
-  exits?: Hex[];
+  /** How thick the fog is over hexes nobody has seen. The open dungeon hides its map fully (milestone 16). */
+  deepFog?: number;
   shots: ShotView[];
   strikes: StrikeView[];
   floaters: FloaterView[];
@@ -202,11 +202,6 @@ export function FightOverlay(p: Props) {
           <line key={`rim${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={colors.mossDeep} strokeWidth={4} strokeLinecap="round" strokeDasharray="1 6" opacity={0.9} />
         ))}
 
-      {/* Inside a corpse, the doorways out of the chamber: a hero can retreat from these. */}
-      {p.exits?.map((h) => (
-        <polygon key={`exit${hexKey(h)}`} points={polygonPoints(h, size, size * 0.86)} fill="none" stroke={colors.mossDeep} strokeWidth={3} strokeLinecap="round" strokeDasharray="1 6" opacity={0.9} />
-      ))}
-
       {/* Fog: deep over hexes never seen, light over hexes seen before but not now. */}
       {p.board.cells.map((c) => {
         const k = hexKey(c.hex);
@@ -217,7 +212,7 @@ export function FightOverlay(p: Props) {
             key={`fog${k}`}
             points={polygonPoints(c.hex, size)}
             fill={deep ? colors.fogDeep : colors.fog}
-            fillOpacity={deep ? fightTheme.fogDeepOpacity : fightTheme.fogOpacity}
+            fillOpacity={deep ? (p.deepFog ?? fightTheme.fogDeepOpacity) : fightTheme.fogOpacity}
             stroke={colors.inkFaint}
             strokeWidth={boardTheme.lineWidth * 0.6}
           />

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { newCamp } from '../src/camp/camp';
-import { applyChamberFight, chamberById, enterCorpse, momentFlag, newCorpse, startChamberFight, stepInside, type Inside } from '../src/corpse/corpse';
+import { arrive, chamberAt, chamberById, enterCorpse, momentFlag, newCorpse, walkable, type Inside } from '../src/corpse/corpse';
+import { ensureDungeon, inFight, playOthers, playTurn, stepInside } from '../src/corpse/dungeon';
 import { MOSSBACK_MAP } from '../src/corpse/mossback';
 import { HERO_KINDS, UNIT_KINDS, type KindId } from '../src/fight/rules';
 import { WORLD } from '../src/overworld/map';
-import { hexEquals, neighbors } from '../src/hex/hex';
-import { goIn as walkIn, reachFight, walk, wonFight } from './mossbackWalk';
+import { hexDistance, hexEquals, hexKey, neighbors } from '../src/hex/hex';
+import { goIn as walkIn, reachFight, walk, winNow } from './mossbackWalk';
 import { findPath, newOverworld, withMember } from '../src/overworld/world';
 import { decode, encode, freshSnapshot, loadGame, memoryStore, saveGame } from '../src/save/save';
 import { ENTRY_KINDS, FIELD_NOTES, MOMENTS, addToBestiary, hookPending, joinBrewer, linesFor, markSeen, newStory, type MomentId } from '../src/story/story';
@@ -90,49 +91,60 @@ describe('the pauses in the Mossback', () => {
     for (const [chamber, moment] of [['f', 'moss'], ['g', 'ribs'], ['i', 'heartbeat']] as const) {
       const ch = chamberById(chamber)!;
       const i = goIn();
-      // Step straight onto the chamber's first hex from one beside it; the pause is on the enter, not the walk.
-      const r = stepInside({ ...i, corpse: { ...i.corpse, chamber: 'a' } }, ch.hexes[0]);
+      // The leader arrives on the chamber's first hex from outside it; the pause is on the enter, not the walk.
+      const r = arrive({ ...i, corpse: { ...i.corpse, chamber: 'a' } }, ch.hexes[0]);
       expect(r.events.filter((e) => e.kind === 'moment').map((e) => (e.kind === 'moment' ? e.moment : ''))).toEqual([moment]);
       expect(r.inside.corpse.done).toContain(momentFlag(moment));
       // And only once.
-      const again = stepInside({ ...r.inside, corpse: { ...r.inside.corpse, chamber: 'a' } }, ch.hexes[0]);
+      const again = arrive({ ...r.inside, corpse: { ...r.inside.corpse, chamber: 'a' } }, ch.hexes[0]);
       expect(again.events.some((e) => e.kind === 'moment')).toBe(false);
     }
   });
 
-  it('the pause comes before the fight waiting in the lynx run', () => {
+  it('the pause comes before the lynx wakes', () => {
     const ch = chamberById('f')!;
-    const i = goIn();
-    const kinds = stepInside({ ...i, corpse: { ...i.corpse, chamber: 'a' } }, ch.hexes[0]).events.map((e) => e.kind);
+    // The leader stands in the doorway hex just outside the lynx run, with the fights before it won.
+    const inside = ch.hexes.filter((h) => walkable(h)).flatMap((h) => neighbors(h).filter((n) => walkable(n) && chamberAt(n)?.id !== 'f').map((n) => [h, n] as const));
+    const [step, door] = inside.sort((a, b) => hexDistance(b[0], ch.at!) - hexDistance(a[0], ch.at!))[0];
+    const i = walkIn();
+    const at = ensureDungeon({ ...i, corpse: { ...i.corpse, at: door, trail: [door], chamber: chamberAt(door)!.id, entered: ['a', 'b', 'd', 'e'], cleared: ['b', 'd'], explored: MOSSBACK_MAP.board.cells.map((c) => hexKey(c.hex)), dungeon: undefined } });
+    const kinds = stepInside(at, step).events.map((e) => e.kind);
     expect(kinds.indexOf('moment')).toBeGreaterThan(-1);
-    expect(kinds.indexOf('moment')).toBeLessThan(kinds.indexOf('fight'));
+    expect(kinds.indexOf('moment')).toBeLessThan(kinds.indexOf('wake'));
   });
 
-  it('winning the heart hollow in place pauses once for the seed, and a lost or called off fight does not', () => {
+  it('winning the heart hollow pauses once for the seed, and getting away from it does not', () => {
     const ch = chamberById('j')!;
     const i = reachFight('j');
-    const won = wonFight(i, ch);
-    const r = applyChamberFight(i, ch, won);
-    expect(r.moments).toEqual(['seed']);
-    expect(applyChamberFight(r.inside, ch, won).moments).toEqual([]);
-    const drawn = startChamberFight(i.world, i.corpse, ch, 1);
-    drawn.phase = 'draw';
-    const d = applyChamberFight(i, ch, drawn);
-    expect(d.moments).toEqual([]);
-    // Called off, the squad steps out of the hollow; walking back in starts the fight again, with no second pause.
-    expect(d.inside.corpse.chamber).not.toBe('j');
-    const back = stepInside(d.inside, ch.hexes.find((h) => neighbors(h).some((n) => hexEquals(n, d.inside.corpse.at)))!);
-    expect(back.events.map((e) => e.kind)).toContain('fight');
+    const r = winNow(i);
+    const won = r.events.find((e) => e.kind === 'won');
+    expect(won && won.kind === 'won' && won.moments).toEqual(['seed']);
+    expect(r.inside.corpse.done).toContain(momentFlag('seed'));
+    // Got away instead: the orchid goes back to sleep with no pause, and walking back in wakes it again, with no pause either.
+    const far = chamberById('h')!.hexes.filter((h) => walkable(h))[0];
+    const d = i.corpse.dungeon!;
+    let away: Inside = playOthers({ ...i, corpse: { ...i.corpse, at: far, trail: [far], chamber: 'h', dungeon: { ...d, units: d.units.map((u) => (u.side === 'hero' ? { ...u, hex: u.id === i.world.leader ? far : chamberById('h')!.hexes.filter((h) => walkable(h))[1] } : u)) } } }).inside;
+    const events: string[] = [];
+    for (let n = 0; n < 60 && inFight(away.corpse); n++) {
+      const t = playTurn(away, { type: 'wait' });
+      const o = playOthers(t.inside);
+      away = o.inside;
+      events.push(...[...t.events, ...o.events].map((e) => e.kind));
+    }
+    expect(events).toContain('left');
+    expect(events).not.toContain('moment');
+    const back = walk(away, ch.at!);
+    expect(back.events.map((e) => e.kind)).toContain('wake');
     expect(back.events.some((e) => e.kind === 'moment')).toBe(false);
   });
 
   it('the lookout shows the view once, and a save that already saw it does not show it again', () => {
     const k = chamberById('k')!;
     const i = goIn();
-    const at = { ...i, corpse: { ...i.corpse, chamber: 'k', at: k.at!, done: [] } };
-    const first = stepInside(at, k.at!);
+    const at = { ...i, corpse: { ...i.corpse, chamber: 'j', done: [] } };
+    const first = arrive(at, k.at!);
     expect(first.events.some((e) => e.kind === 'moment' && e.moment === 'hump')).toBe(true);
-    const old = stepInside({ ...at, corpse: { ...at.corpse, done: ['k'] } }, k.at!);
+    const old = arrive({ ...at, corpse: { ...at.corpse, done: ['k'] } }, k.at!);
     expect(old.events.some((e) => e.kind === 'moment')).toBe(false);
   });
 
@@ -150,11 +162,11 @@ describe('the pauses in the Mossback', () => {
         i = r.inside;
         for (const e of r.events) {
           if (e.kind === 'moment') seen.push(`${e.chamber.id}:${e.moment}`);
-          if (e.kind === 'fight') {
-            const w = applyChamberFight(i, e.chamber, wonFight(i, e.chamber));
-            i = w.inside;
-            seen.push(...w.moments.map((m) => `${e.chamber.id}:${m}`));
-          }
+        }
+        if (inFight(i.corpse)) {
+          const w = winNow(i);
+          i = w.inside;
+          for (const e of w.events) if (e.kind === 'won') seen.push(...e.moments.map((m) => `${e.chamber.id}:${m}`));
         }
       }
     }
