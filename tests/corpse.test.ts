@@ -13,7 +13,6 @@ import {
   corpseSight,
   corpseTracks,
   enterCorpse,
-  fightId,
   groundAt,
   holderOf,
   isSeen,
@@ -584,15 +583,13 @@ describe('saving inside', () => {
     expect(back.corpse).toEqual(withLoot.corpse);
   });
 
-  it('keeps a fight under way in the dungeon, with every creature where it stood, and no separate fight', () => {
+  it('keeps a fight under way in the dungeon, with every creature where it stood', () => {
     const i = reachFight('b');
-    const snap = { ...insideSnap(), world: i.world, corpse: i.corpse, fight: { enc: fightId('b'), seed: 42 } };
+    const snap = { ...insideSnap(), world: i.world, corpse: i.corpse };
     const back = reload(snap)!;
-    expect(back.fight).toBeNull();
     expect(back.corpse!.dungeon).toEqual(i.corpse.dungeon);
     expect(back.corpse!.dungeon!.awake).toEqual(['b']);
-    // An overworld beast is not waiting while the squad is inside.
-    expect(reload({ ...snap, fight: { enc: WORLD.encounters[0].id, seed: 1 } })!.fight).toBeNull();
+    expect(back).not.toHaveProperty('fight');
   });
 
   it('saves a death inside at once, with the fallen hero\'s finds gone', () => {

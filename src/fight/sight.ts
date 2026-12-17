@@ -85,7 +85,7 @@ export function visibleFrom(board: Board, from: Hex, range: number): Hex[] {
 /** Keys of every hex the living heroes see right now. This is the player's view; the rest is fog. */
 export function squadVision(s: FightState): Set<string> {
   if (s.fog === false) return allHexes(s.board);
-  return visionOf(s.board, s.units.filter((u) => u.alive && u.side === 'hero'), s.sightCap);
+  return visionOf(s.board, s.units.filter((u) => u.alive && u.side === 'hero'));
 }
 
 /** Every hex of the board, for a fight with no fog. */
@@ -94,9 +94,9 @@ export function allHexes(board: Board): Set<string> {
 }
 
 /** Keys of every hex these units see. The replay uses it with positions mid-round. `cap` limits everyone's sight range (a foggy battle room). */
-export function visionOf(board: Board, viewers: { hex: Hex; kind: Unit['kind'] }[], cap?: number): Set<string> {
+export function visionOf(board: Board, viewers: { hex: Hex; kind: Unit['kind'] }[]): Set<string> {
   const out = new Set<string>();
-  for (const u of viewers) for (const h of visibleFrom(board, u.hex, Math.min(UNIT_KINDS[u.kind].sight, cap ?? Infinity))) out.add(hexKey(h));
+  for (const u of viewers) for (const h of visibleFrom(board, u.hex, UNIT_KINDS[u.kind].sight)) out.add(hexKey(h));
   return out;
 }
 

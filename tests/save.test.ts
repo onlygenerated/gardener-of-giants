@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { bury, leaveCamp, newCamp, recruit, returnHome, setArmor, setGoal, toggleGoing, type CampState } from '../src/camp/camp';
-import { autoPlanHeroes } from '../src/fight/autoplay';
-import { resolveRound } from '../src/fight/resolve';
-import type { FightState } from '../src/fight/state';
 import { chamberAt, chamberById, fightId, groundAt, type CorpseState, type Inside } from '../src/corpse/corpse';
 import { ensureDungeon, leaderTurn, playOthers, playTurn } from '../src/corpse/dungeon';
 import { MOSSBACK, MOSSBACK_MAP } from '../src/corpse/mossback';
 import { hexEquals, hexKey } from '../src/hex/hex';
 import { getAway, reachFight, winNow } from './mossbackWalk';
 import { WORLD } from '../src/overworld/map';
-import { applyFight, encounterAt, newOverworld, startEncounter, withHeroes } from '../src/overworld/world';
+import { findPath, newOverworld, stepTo, withHeroes } from '../src/overworld/world';
 import {
   SAVE_KEY,
   buryFallen,
@@ -38,15 +35,7 @@ function fullCamp(): CampState {
 /** The squad leaves camp, as App.leave does, and the game is saved. */
 function leave(snap: Snapshot): Snapshot {
   const out = leaveCamp(snap.camp);
-  return { ...snap, camp: out.camp, world: withHeroes(snap.world, out.heroes, out.leader), out: true, fight: null };
-}
-
-function playOut(s: FightState): FightState {
-  for (let i = 0; i < 25 && s.phase === 'plan'; i++) {
-    autoPlanHeroes(s);
-    s = resolveRound(s).state;
-  }
-  return s;
+  return { ...snap, camp: out.camp, world: withHeroes(snap.world, out.heroes, out.leader), out: true };
 }
 
 describe('reading a save', () => {
@@ -54,14 +43,36 @@ describe('reading a save', () => {
     expect(loadGame(memoryStore())).toBeNull();
   });
 
-  it('reads a save from before milestone 15, dropping the overworld trail now that the squad is one token', () => {
+  it('reads a save from before milestone 19, keeping where the squad stood and dropping fog, beasts and the waiting fight', () => {
     const snap = leave({ ...freshSnapshot(), camp: fullCamp() });
+    const where = findPath(WORLD.camp, WORLD.hill)![2];
     const old = JSON.parse(encode(snap));
+    old.world.at = where;
+    old.world.explored = ['1,5', '0,0'];
+    old.world.defeated = ['boar-camp'];
     old.world.trail = [old.world.at, { q: 0, r: 0 }];
+    old.fights = 2;
+    old.fight = { enc: 'deer-edge', seed: 134 };
     const back = decode(JSON.stringify(old))!;
     expect(back).not.toBeNull();
-    expect(back.world).not.toHaveProperty('trail');
-    expect(back.world).toEqual(snap.world);
+    expect(back.out).toBe(true);
+    expect(back.world).toEqual({ ...snap.world, at: where });
+    expect(back).not.toHaveProperty('fight');
+    // The fight count still seeds the Mossback, so a game keeps the corpse it had.
+    expect(back.fights).toBe(2);
+  });
+
+  it('keeps the hex the squad stood on, and puts a squad that cannot stand where it was back at camp', () => {
+    const snap = leave(freshSnapshot());
+    expect(reload({ ...snap, world: stepTo(snap.world, WORLD.hill) })!.world.at).toEqual(WORLD.hill);
+    const bad = JSON.parse(encode(snap));
+    bad.world.at = { q: 40, r: 40 };
+    expect(decode(JSON.stringify(bad))!.world.at).toEqual(WORLD.camp);
+    const boulder = WORLD.board.cells.find((c) => c.terrain === 'stone')!.hex;
+    bad.world.at = boulder;
+    expect(decode(JSON.stringify(bad))!.world.at).toEqual(WORLD.camp);
+    bad.world.at = 'camp';
+    expect(decode(JSON.stringify(bad))!.world.at).toEqual(WORLD.camp);
   });
 
   it('gives back what was written', () => {
@@ -116,12 +127,11 @@ describe('saving at camp', () => {
   });
 });
 
-describe('saving on the overworld', () => {
-  it('saves when the squad leaves camp, and a reload finds the squad out on the map', () => {
+describe('saving on the overland', () => {
+  it('saves when the squad leaves camp, and a reload finds the squad out on the map at camp', () => {
     const snap = leave({ ...freshSnapshot(), camp: fullCamp() });
     const back = reload(snap)!;
     expect(back.out).toBe(true);
-    expect(back.fight).toBeNull();
     expect(back.world.squad.map((m) => m.kind)).toEqual(snap.world.squad.map((m) => m.kind));
     expect(back.world.at).toEqual(WORLD.camp);
   });
@@ -134,87 +144,31 @@ describe('saving on the overworld', () => {
     expect(back.world.squad.find((m) => m.kind === 'brewer')?.gear?.stock).toEqual({ bomb: c.kit.bombs, salve: c.kit.salves });
   });
 
-  it('saves after a won fight with the beast beaten and the wounds kept', () => {
-    let snap = leave(freshSnapshot());
-    const enc = WORLD.encounters.find((e) => e.id === 'boar-camp')!;
-    const world = snap.world;
-    const end = playOut(startEncounter(world, enc, fightSeed(1)));
-    expect(end.phase).toBe('won');
-    const { state } = applyFight(world, enc, end);
-    snap = { ...snap, world: state, fight: null };
-    const back = reload(snap)!;
-    expect(back.out).toBe(true);
-    expect(back.world.defeated).toContain('boar-camp');
-    expect(back.world.squad[0].hp).toBe(state.squad[0].hp);
-    expect(back.world.at).toEqual(enc.hex);
-  });
-});
-
-describe('closing the tab in a fight', () => {
-  /** A squad stopped one hex short of the boar by camp, with the fight begun and saved. */
-  function inFight(): { snap: Snapshot; enc: (typeof WORLD.encounters)[number] } {
-    const enc = WORLD.encounters.find((e) => e.id === 'boar-camp')!;
-    const out = leave({ ...freshSnapshot(), camp: fullCamp() });
-    return { enc, snap: { ...out, fights: 1, fight: { enc: enc.id, seed: fightSeed(1) } } };
-  }
-
-  it('saves the fight as waiting, so a reload goes back to its start', () => {
-    const { snap, enc } = inFight();
-    const back = reload(snap)!;
-    expect(back.out).toBe(true);
-    expect(back.fight).toEqual({ enc: enc.id, seed: fightSeed(1) });
-    // The fight that starts again is the same one: same seed, same squad, same wounds.
-    const first = startEncounter(snap.world, enc, snap.fight!.seed);
-    const again = startEncounter(back.world, enc, back.fight!.seed);
-    expect(again).toEqual(first);
-  });
-
-  it('does not keep anything that happened inside the fight except deaths', () => {
-    const { snap, enc } = inFight();
-    // Round one is played but nothing is saved: the save still says the fight is at its start.
-    const mid = startEncounter(snap.world, enc, snap.fight!.seed);
-    autoPlanHeroes(mid);
-    resolveRound(mid);
-    const back = reload(snap)!;
-    expect(back.world.squad.map((m) => m.hp)).toEqual(snap.world.squad.map((m) => m.hp));
-    expect(back.world.defeated).toEqual([]);
+  it('keeps wounds carried out of the Mossback', () => {
+    const snap = leave(freshSnapshot());
+    const hurt = { ...snap, world: { ...stepTo(snap.world, WORLD.hill), squad: snap.world.squad.map((m) => ({ ...m, hp: 3 })) } };
+    const back = reload(hurt)!;
+    expect(back.world.squad[0].hp).toBe(3);
+    expect(back.world.at).toEqual(WORLD.hill);
   });
 
   it('counts fights so each one gets its own seed', () => {
     expect(new Set([1, 2, 3, 4].map(fightSeed)).size).toBe(4);
-    const { snap } = inFight();
-    expect(reload(snap)!.fights).toBe(1);
-  });
-
-  it('drops a waiting fight that names a beast that is not there or is already beaten', () => {
-    const { snap } = inFight();
-    expect(reload({ ...snap, fight: { enc: 'nothing', seed: 1 } })!.fight).toBeNull();
-    expect(reload({ ...snap, world: { ...snap.world, defeated: ['boar-camp'] } })!.fight).toBeNull();
-  });
-
-  it('never keeps a waiting fight at camp', () => {
-    const { snap } = inFight();
-    expect(reload({ ...snap, out: false })!.fight).toBeNull();
   });
 });
 
 describe('deaths are saved at once', () => {
   function outThree(): Snapshot {
-    const snap = leave({ ...freshSnapshot(), camp: setArmor(fullCamp(), 'brewer', 'paddedHide') });
-    return { ...snap, fights: 1, fight: { enc: 'boar-camp', seed: fightSeed(1) } };
+    return leave({ ...freshSnapshot(), camp: setArmor(fullCamp(), 'brewer', 'paddedHide') });
   }
 
-  it('takes a fallen hero out of the roster, the squad and the waiting fight', () => {
+  it('takes a fallen hero out of the roster and the squad', () => {
     const snap = outThree();
     expect(snap.camp.going).toEqual(['hunter', 'brewer', 'spotter']);
     const back = reload(buryFallen(snap, ['brewer']))!;
     expect(back.camp.roster).toEqual(['hunter', 'spotter']);
     expect(back.world.squad.map((m) => m.kind)).toEqual(['hunter', 'spotter']);
-    // The fight that starts again is fought by whoever is left.
     expect(back.out).toBe(true);
-    expect(back.fight).not.toBeNull();
-    const enc = encounterAt(back.world, WORLD.encounters.find((e) => e.id === 'boar-camp')!.hex)!;
-    expect(startEncounter(back.world, enc, back.fight!.seed).units.filter((u) => u.side === 'hero').map((u) => u.id)).toEqual(['hunter', 'spotter']);
   });
 
   it('cannot be undone by reloading and the dead hero keeps nothing', () => {
@@ -232,12 +186,11 @@ describe('deaths are saved at once', () => {
     expect(back.camp.leader).toBe(back.camp.going[0]);
   });
 
-  it('puts the squad back at camp, with the fight over, when everyone who went out has fallen', () => {
+  it('puts the squad back at camp when everyone who went out has fallen', () => {
     const c = fullCamp();
     const snap = leave({ ...freshSnapshot(), camp: { ...c, going: ['hunter', 'brewer'], leader: 'hunter' } });
-    const back = reload(buryFallen({ ...snap, fight: { enc: 'boar-camp', seed: 1 } }, ['hunter', 'brewer']))!;
+    const back = reload(buryFallen(snap, ['hunter', 'brewer']))!;
     expect(back.out).toBe(false);
-    expect(back.fight).toBeNull();
     // The Spotter waited at camp, so the game goes on with them.
     expect(back.camp.roster).toEqual(['spotter']);
     expect(back.camp.going).toEqual(['spotter']);
@@ -246,7 +199,7 @@ describe('deaths are saved at once', () => {
 
   it('is game over on reload when nobody is left anywhere', () => {
     const snap = leave(freshSnapshot());
-    const back = reload(buryFallen({ ...snap, fight: { enc: 'boar-camp', seed: 1 } }, ['hunter']))!;
+    const back = reload(buryFallen(snap, ['hunter']))!;
     expect(back.out).toBe(false);
     expect(back.camp.roster).toEqual([]);
   });
@@ -284,23 +237,15 @@ describe('a full outing and a reload at every save point', () => {
 
     snap = leave(snap);
     saveGame(store, snap);
-    expect(loadGame(store)).toMatchObject({ out: true, fight: null }); // out on the map
+    expect(loadGame(store)).toMatchObject({ out: true, world: { at: WORLD.camp } }); // out on the map
 
-    const enc = WORLD.encounters.find((e) => e.id === 'boar-camp')!;
-    snap = { ...snap, fights: 1, fight: { enc: enc.id, seed: fightSeed(1) } };
+    snap = { ...snap, world: stepTo(snap.world, WORLD.hill) };
     saveGame(store, snap);
-    expect(loadGame(store)).toMatchObject({ out: true, fight: { enc: enc.id } }); // at the start of the fight
-
-    const end = playOut(startEncounter(snap.world, enc, fightSeed(1)));
-    snap = { ...snap, world: applyFight(snap.world, enc, end).state, fight: null };
-    saveGame(store, snap);
-    const afterFight = loadGame(store)!;
-    expect(afterFight).toMatchObject({ out: true, fight: null }); // after the fight, no fight waiting
-    expect(afterFight.world.defeated).toEqual(['boar-camp']);
+    expect(loadGame(store)).toMatchObject({ out: true, world: { at: WORLD.hill } }); // on the hill
 
     const home = returnHome(snap.camp, snap.world.squad.map((m) => ({ kind: m.kind })));
     saveGame(store, { ...snap, camp: home, out: false });
-    expect(loadGame(store)).toMatchObject({ out: false, fight: null }); // home again
+    expect(loadGame(store)).toMatchObject({ out: false }); // home again
   });
 });
 
@@ -314,12 +259,11 @@ describe('a new world matches a loaded one', () => {
 
 describe('the open dungeon in a save (milestone 16)', () => {
   /** The game as it stands with the squad inside, saved at a checkpoint. */
-  const insideSnap = (i: Inside, fight: Snapshot['fight']): Snapshot => ({ ...freshSnapshot(), camp: fullCamp(), world: i.world, out: true, inside: true, corpse: i.corpse, fight, fights: 1 });
+  const insideSnap = (i: Inside): Snapshot => ({ ...freshSnapshot(), camp: fullCamp(), world: i.world, out: true, inside: true, corpse: i.corpse, fights: 1 });
 
   it('saves every hero and creature as a fight begins, and a reload carries on exactly from there', () => {
     const i = reachFight('b');
-    const back = reload(insideSnap(i, null))!;
-    expect(back.fight).toBeNull();
+    const back = reload(insideSnap(i))!;
     expect(back.corpse!.dungeon).toEqual(i.corpse.dungeon);
     const again: Inside = ensureDungeon({ world: back.world, corpse: back.corpse! });
     expect(again.corpse.dungeon).toEqual(i.corpse.dungeon);
@@ -330,7 +274,7 @@ describe('the open dungeon in a save (milestone 16)', () => {
 
   it('keeps a death in the middle of a fight, and carries on with whoever is left', () => {
     const i = reachFight('b', ['hunter', 'brewer', 'spotter']);
-    const back = reload(buryFallen(insideSnap(i, null), ['brewer']))!;
+    const back = reload(buryFallen(insideSnap(i), ['brewer']))!;
     expect(back.world.squad.map((m) => m.kind)).toEqual(['hunter', 'spotter']);
     const again = ensureDungeon({ world: back.world, corpse: back.corpse! });
     const heroes = again.corpse.dungeon!.units.filter((u) => u.side === 'hero' && u.alive);
@@ -342,8 +286,10 @@ describe('the open dungeon in a save (milestone 16)', () => {
   it('after getting away, saves the creatures back at home and still waiting, and drops any old waiting fight', () => {
     const out = getAway(reachFight('b', ['hunter']), 'c');
     expect(out.events.some((e) => e.kind === 'left')).toBe(true);
-    const back = reload(insideSnap(out.inside, { enc: fightId('b'), seed: 1 }))!;
-    expect(back.fight).toBeNull();
+    const raw = JSON.parse(encode(insideSnap(out.inside)));
+    raw.fight = { enc: fightId('b'), seed: 1 };
+    const back = decode(JSON.stringify(raw))!;
+    expect(back).not.toHaveProperty('fight');
     expect(chamberAt(back.corpse!.at)?.id).toBe('c');
     expect(back.corpse!.cleared).not.toContain('b');
     expect(back.corpse!.dungeon!.awake).toEqual([]);
@@ -352,13 +298,13 @@ describe('the open dungeon in a save (milestone 16)', () => {
 
   it('drops the dungeon once the squad is out, so the next trip in starts it fresh', () => {
     const i = reachFight('b');
-    const back = reload({ ...insideSnap(i, null), inside: false })!;
+    const back = reload({ ...insideSnap(i), inside: false })!;
     expect(back.corpse!.dungeon).toBeUndefined();
   });
 });
 
 describe('saved chamber state on the reshaped Mossback (milestone 14)', () => {
-  const insideSnap = (i: Inside, fight: Snapshot['fight'] = null): Snapshot => ({ ...freshSnapshot(), camp: fullCamp(), world: i.world, out: true, inside: true, corpse: i.corpse, fight, fights: 1 });
+  const insideSnap = (i: Inside): Snapshot => ({ ...freshSnapshot(), camp: fullCamp(), world: i.world, out: true, inside: true, corpse: i.corpse, fights: 1 });
 
   it('marks a corpse with the drawing of the map it was saved on, and keeps it through a reload', () => {
     const i = reachFight('d');
@@ -383,7 +329,8 @@ describe('saved chamber state on the reshaped Mossback (milestone 14)', () => {
     const i = reachFight('d');
     const old: CorpseState = { ...i.corpse, at: { q: 2, r: -3 }, trail: [{ q: 2, r: -3 }, { q: 2, r: -2 }], explored: ['2,-3', '2,-2', '9,9'], slots: { hunter: ['c-resin'] }, pack: ['g-bone'] };
     delete old.shape;
-    const raw = JSON.parse(encode(insideSnap({ ...i, corpse: old }, { enc: fightId('d'), seed: 5 })));
+    const raw = JSON.parse(encode(insideSnap({ ...i, corpse: old })));
+    raw.fight = { enc: fightId('d'), seed: 5 };
     const back = decode(JSON.stringify(raw))!;
     const c = back.corpse!;
     expect(c.shape).toBe(MOSSBACK.shape);
@@ -400,7 +347,7 @@ describe('saved chamber state on the reshaped Mossback (milestone 14)', () => {
     for (const h of chamberById('k')!.hexes) expect(c.explored).not.toContain(hexKey(h));
     // The fight that was waiting is dropped: the squad no longer stands where it began. Walking back in starts it.
     expect(back.inside).toBe(true);
-    expect(back.fight).toBeNull();
+    expect(back).not.toHaveProperty('fight');
     // Out on the overworld an old corpse is reshaped too, and nothing else changes.
     const outside = decode(JSON.stringify({ ...raw, inside: false, fight: null }))!;
     expect(outside.corpse!.shape).toBe(MOSSBACK.shape);

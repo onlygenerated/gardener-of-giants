@@ -24,10 +24,11 @@ import { ARMORS, CAMP, WEAPONS, kitWithWeapon, weaponById } from '../src/camp/it
 import { addAction, stockLeft, whyNot } from '../src/fight/plan';
 import { resolveRound } from '../src/fight/resolve';
 import { ACTIONS, UNIT_KINDS } from '../src/fight/rules';
-import { unitById } from '../src/fight/state';
+import { unitById, type FightState } from '../src/fight/state';
 import { newArena } from '../src/fight/testFight';
-import { WORLD } from '../src/overworld/map';
-import { applyFight, newOverworld, startEncounter, withHeroes } from '../src/overworld/world';
+import { newOverworld, withHeroes, type OverworldState } from '../src/overworld/world';
+import { enterCorpse, newCorpse } from '../src/corpse/corpse';
+import { openDungeon } from '../src/corpse/dungeon';
 
 /** Camp with all three heroes, as the test recruit buttons make it. */
 function fullCamp(): CampState {
@@ -38,6 +39,13 @@ function fullCamp(): CampState {
 }
 
 /** Sends the camp's squad out and returns the overworld with them at camp, plus camp as it is after leaving. */
+/** A test fight against a boar with the squad as it left camp: its wounds and camp's gear. */
+function fightFor(world: OverworldState, seed = 5): FightState {
+  const heroHp = Object.fromEntries(world.squad.map((m) => [m.kind, m.hp]));
+  const gear = Object.fromEntries(world.squad.flatMap((m) => (m.gear ? [[m.kind, m.gear]] : [])));
+  return newArena({ heroes: world.squad.map((m) => m.kind), foes: ['boar'], heroHp, gear, leader: world.leader }, seed);
+}
+
 function goOut(c: CampState) {
   const out = leaveCamp(c);
   return { camp: out.camp, world: withHeroes(newOverworld(['hunter']), out.heroes, out.leader) };
@@ -96,7 +104,7 @@ describe('loadouts show up in the next fight', () => {
   it('a weapon changes the shots the hero can plan', () => {
     const c = setWeapon(newCamp(), 'hunter', 'shortBow');
     const { world } = goOut(c);
-    const s = startEncounter(world, WORLD.encounters[0], 5);
+    const s = fightFor(world);
     const hunter = unitById(s, 'hunter')!;
     expect(hunter.kit).toContain('snap');
     expect(hunter.kit).not.toContain('quick');
@@ -111,7 +119,7 @@ describe('loadouts show up in the next fight', () => {
     c = toggleGoing(toggleGoing(c, 'brewer'), 'spotter');
     const { world } = goOut(c);
     expect(world.squad.find((m) => m.kind === 'hunter')!.maxHp).toBe(UNIT_KINDS.hunter.hp + 2);
-    const s = startEncounter(world, WORLD.encounters[0], 5);
+    const s = fightFor(world);
     const hunter = unitById(s, 'hunter')!;
     const brewer = unitById(s, 'brewer')!;
     expect(hunter.maxHp).toBe(14);
@@ -131,37 +139,33 @@ describe('loadouts show up in the next fight', () => {
     c = setKit(c, { bombs: 3, salves: 1 });
     c = toggleGoing(c, 'brewer');
     const { world } = goOut(c);
-    const s = startEncounter(world, WORLD.encounters[0], 5);
+    const s = fightFor(world);
     const brewer = unitById(s, 'brewer')!;
     expect(stockLeft(brewer, 'bomb')).toBe(3);
     expect(stockLeft(brewer, 'salve')).toBe(1);
   });
 
-  it('wounded heroes keep their gear and their flasks from fight to fight', () => {
+  it('wounded heroes keep their gear and their flasks on the way into the Mossback', () => {
     let c = fullCamp();
     c = setKit(c, { bombs: 2, salves: 2 });
     c = setWeapon(c, 'hunter', 'shortBow');
     c = setArmor(c, 'hunter', 'barkPlate');
     c = toggleGoing(c, 'brewer');
     const { world } = goOut(c);
-    const enc = WORLD.encounters.find((e) => e.id === 'boar-camp')!;
-    const s0 = startEncounter(world, enc, 7);
-    // One bomb is thrown and the Hunter takes a wound, then the fight is won.
-    unitById(s0, 'brewer')!.stock.bomb = 1;
-    const fought = { ...s0, phase: 'won' as const };
-    unitById(fought, 'hunter')!.hp = 4;
-    const { state, outcome } = applyFight(world, enc, fought);
-    expect(outcome).toBe('won');
-    const hunter = state.squad.find((m) => m.kind === 'hunter')!;
-    expect(hunter.hp).toBe(4);
+    const hunter = world.squad.find((m) => m.kind === 'hunter')!;
     expect(hunter.maxHp).toBe(10);
     expect(hunter.gear?.kit).toContain('snap');
-    expect(state.squad.find((m) => m.kind === 'brewer')!.gear?.stock).toEqual({ bomb: 1, salve: 2 });
-    // The next fight starts with those wounds and flasks.
-    const next = startEncounter(state, WORLD.encounters.find((e) => e.id === 'deer-edge')!, 9);
-    expect(unitById(next, 'hunter')!.hp).toBe(4);
-    expect(stockLeft(unitById(next, 'brewer')!, 'bomb')).toBe(1);
-    expect(unitById(next, 'hunter')!.armor).toBe(1);
+    expect(world.squad.find((m) => m.kind === 'brewer')!.gear?.stock).toEqual({ bomb: 2, salve: 2 });
+    // A wound and a bomb thrown inside are carried by the squad into the next fight.
+    const hurt = {
+      ...world,
+      squad: world.squad.map((m) => (m.kind === 'hunter' ? { ...m, hp: 4 } : { ...m, gear: { ...m.gear!, stock: { bomb: 1, salve: 2 } } })),
+    };
+    const d = openDungeon(hurt, enterCorpse(hurt, newCorpse(7)));
+    const units = d.units;
+    expect(units.find((u) => u.id === 'hunter')!.hp).toBe(4);
+    expect(units.find((u) => u.id === 'hunter')!.armor).toBe(1);
+    expect(stockLeft(units.find((u) => u.id === 'brewer')!, 'bomb')).toBe(1);
   });
 });
 

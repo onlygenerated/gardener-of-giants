@@ -18,9 +18,6 @@ export type TerrainId =
   | 'cutVines'
   // The heart hollow (milestone 10): drifting pollen over the beating floor.
   | 'pollen'
-  // Overland battle rooms (milestone 15): the mud and high grass modifiers lay these down.
-  | 'mud'
-  | 'grass'
   // Inside a corpse (milestone 8): walls of growth, rib and flesh, and the floors deeper in.
   | 'thicket'
   | 'rib'
@@ -69,7 +66,5 @@ export const TERRAIN: Record<TerrainId, Terrain> = {
   vein: { id: 'vein', name: 'Vein tunnel floor', note: 'Slick and ridged, and it narrows the deeper it goes.', wash: 'veinFloor', sprite: 'vein', blocksMove: false, blocksSight: false, cover: false },
   heartFloor: { id: 'heartFloor', name: 'Beating floor', note: 'The ground rises and falls under your feet in a slow, steady beat.', wash: 'heart', sprite: 'heartFloor', blocksMove: false, blocksSight: false, cover: false },
   pollen: { id: 'pollen', name: 'Pollen cloud', note: `Pale pollen drifting over the beating floor. Anyone standing in it as the round ends takes ${LIVING.pollenDamage}. It drifts a hex along the wind each round.`, wash: 'pollen', sprite: 'pollen', blocksMove: false, blocksSight: false, cover: false, hurts: LIVING.pollenDamage },
-  mud: { id: 'mud', name: 'Mud', note: `Churned, sucking mud. Stepping in costs ${LIVING.mudDrag} extra ticks, for anyone.`, wash: 'mud', sprite: 'mud', blocksMove: false, blocksSight: false, cover: false, drag: LIVING.mudDrag },
-  grass: { id: 'grass', name: 'High grass', note: 'Grass taller than a deer. Cover: shots from afar do half, for heroes and beasts alike.', wash: 'grass', sprite: 'grass', blocksMove: false, blocksSight: false, cover: true, hides: true },
   cutVines: { id: 'cutVines', name: 'Cut vines', note: 'Limp, hacked-down vines. Open ground now.', wash: 'fern', sprite: 'cutVines', blocksMove: false, blocksSight: false, cover: false },
 };

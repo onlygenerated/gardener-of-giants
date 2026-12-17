@@ -7,7 +7,7 @@ import { WORLD } from './overworld/map';
 import { enterCorpse, newCorpse, walkOut, type Inside } from './corpse/corpse';
 import { MOSSBACK_MAP, itemDef } from './corpse/mossback';
 import { costText, type Cost, type ResourceId } from './camp/items';
-import { buryFallen, clearGame, fightSeed, freshSnapshot, loadGame, saveGame, browserStore, type PendingFight, type Snapshot } from './save/save';
+import { buryFallen, clearGame, fightSeed, freshSnapshot, loadGame, saveGame, browserStore, type Snapshot } from './save/save';
 import { ENTRY_KINDS, addToBestiary, hasSeen, joinBrewer, linesFor, markSeen, type StoryState } from './story/story';
 import { LOG_KEY, addPlayMs, endRun, loadLog, logFight, markEnded, newLog, saveLog, startGame, startRun, type BalanceLog } from './log/log';
 import { reportFight, type FightInfo } from './log/report';
@@ -25,8 +25,8 @@ import { StoryCard } from './ui/StoryCard';
 import { OverworldScreen } from './ui/OverworldScreen';
 import { useMediaQuery } from './ui/useMediaQuery';
 
-// The game is camp, the overworld and the Mossback (milestones 5, 6 and 8), saved by itself (milestone 7). Camp is home: the game opens there, the squad leaves
-// it with the loadouts chosen there, and every way back from the overworld lands there. Fight and Board are the
+// The game is camp, the overland and the Mossback (milestones 5, 6 and 8), saved by itself (milestone 7). Camp is home: the game opens there, the squad leaves
+// it with the loadouts chosen there, and every way back from the overland lands there. Nothing on the overland fights since milestone 19. Fight and Board are the
 // test screens from earlier milestones, and Lab is the room lab: a chosen squad straight into the Mossback, never saved.
 
 type Screen = 'game' | 'fight' | 'board' | 'lab' | 'log';
@@ -98,12 +98,6 @@ export function App() {
   // Walking is not a save point; camp changes are.
   const setWorld = useCallback((w: OverworldState) => commit({ world: w }, false), [commit]);
   const setCamp = useCallback((c: CampState) => commit({ camp: c }), [commit]);
-  const nextSeed = useCallback(() => {
-    const fights = live.current.fights + 1;
-    commit({ fights }, false);
-    return fightSeed(fights);
-  }, [commit]);
-  const checkpoint = useCallback((w: OverworldState, fight: PendingFight | null) => commit({ world: w, fight }), [commit]);
 
   // ---- the story (milestone 11) ----
   const setStory = useCallback((next: StoryState) => commit({ story: next }, false), [commit]);
@@ -178,7 +172,7 @@ export function App() {
     fallen.current = [];
     setNote('');
     setOutNote('');
-    commit({ camp: outing.camp, world: withHeroes(world, outing.heroes, outing.leader), out: true, fight: null });
+    commit({ camp: outing.camp, world: withHeroes(world, outing.heroes, outing.leader), out: true });
   };
 
   /** The squad is home: unused flasks go back, a fallen hero is gone from the roster for good. Saved at camp. */
@@ -193,7 +187,7 @@ export function App() {
       fallen.current = [];
       const garden = crop.resin ? ` The garden yields ${crop.resin} amber resin.` : '';
       setNote(lost.length ? `${line} ${lost.join(' and ')} did not come back and is gone for good.${garden}` : `${line}${garden}`);
-      commit({ camp: next, world: back, out: false, fight: null, inside: false });
+      commit({ camp: next, world: back, out: false, inside: false });
     },
     [commit],
   );
@@ -204,10 +198,10 @@ export function App() {
     const g = live.current;
     const c = enterCorpse(g.world, g.corpse ?? newCorpse(fightSeed(g.fights) + 7));
     updateLog((l) => startRun(l, Date.now()));
-    commit({ inside: true, corpse: c, fight: null });
+    commit({ inside: true, corpse: c });
   }, [commit, updateLog]);
   const setInside = useCallback((i: Inside) => commit({ world: i.world, corpse: i.corpse }, false), [commit]);
-  const insideCheckpoint = useCallback((i: Inside) => commit({ world: i.world, corpse: i.corpse, fight: null }), [commit]);
+  const insideCheckpoint = useCallback((i: Inside) => commit({ world: i.world, corpse: i.corpse }), [commit]);
   /** The squad walks out onto the hill, and what it carried goes to the stockpile. Saved. */
   const leaveCorpse = useCallback(
     (i: Inside) => {
@@ -225,7 +219,7 @@ export function App() {
         setOutNote((n) => `${n} The heart is cleared and the Mossback is quiet: it will be a garden. It yields amber resin each time the squad gets home.`);
       }
       updateLog((l) => endRun(l, Date.now(), 'walkedOut', i.corpse.entered.length));
-      commit({ world: r.world, corpse: r.corpse, camp, inside: false, fight: null });
+      commit({ world: r.world, corpse: r.corpse, camp, inside: false });
     },
     [commit, updateLog],
   );
@@ -320,10 +314,6 @@ export function App() {
         world={world}
         setWorld={setWorld}
         onHome={home}
-        fight={game.fight}
-        nextSeed={nextSeed}
-        onCheckpoint={checkpoint}
-        onFallen={onFallen}
         onEnter={enter}
         beenInside={!!corpse?.entered.length}
         note={outNote}
@@ -331,8 +321,6 @@ export function App() {
         roster={camp.roster}
         onStory={setStory}
         onJoinBrewer={brewerJoins}
-        onSeen={seeCreatures}
-        onFightEnd={fightDone}
       />,
     );
 

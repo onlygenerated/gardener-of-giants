@@ -34,7 +34,7 @@ export type FightResult = 'won' | 'lost' | 'retreated' | 'draw';
 export interface FightEntry {
   game: number;
   at: number;
-  /** Where it happened: a beast on the overworld, or a chamber of the Mossback. */
+  /** Where it happened: a chamber of the Mossback (or, in logs from before milestone 19, a beast on the old overland). */
   where: string;
   inside: boolean;
   foes: string[];

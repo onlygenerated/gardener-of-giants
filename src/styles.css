@@ -729,12 +729,28 @@ h2 {
   border-color: var(--c-focus);
 }
 
-/* Overworld (milestone 5). */
-.poi-label {
-  font: 700 9px var(--f-ui);
+/* The overland (milestone 5, reworked in 19): places with something to do. */
+.place-label {
+  font: 700 10px var(--f-ui);
   paint-order: stroke;
   stroke: var(--c-paper);
   stroke-width: 3px;
+}
+
+.place-ring {
+  animation: place-call 1.6s ease-in-out infinite;
+}
+
+@keyframes place-call {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .place-ring {
+    animation: none;
+  }
 }
 
 .squad {
