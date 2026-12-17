@@ -1,6 +1,6 @@
 import type { Board } from '../board/board';
 import { hexDistance, hexEquals, hexKey, hexToPixel, hexesInRange, pixelToHex, type Hex, type Point } from '../hex/hex';
-import { FIGHT, UNIT_KINDS } from './rules';
+import { FIGHT, TRAITS, UNIT_KINDS, type Trait } from './rules';
 import { terrainAt, type FightState, type Unit } from './state';
 
 // Sight lines on the hex grid. Geometry works in hex sizes: center to corner is 1, so neighbors sit
@@ -94,10 +94,15 @@ export function allHexes(board: Board): Set<string> {
 }
 
 /** Keys of every hex these units see. The replay uses it with positions mid-round. `cap` limits everyone's sight range (a foggy battle room). */
-export function visionOf(board: Board, viewers: { hex: Hex; kind: Unit['kind'] }[]): Set<string> {
+export function visionOf(board: Board, viewers: { hex: Hex; kind: Unit['kind']; traits?: Trait[] }[]): Set<string> {
   const out = new Set<string>();
-  for (const u of viewers) for (const h of visibleFrom(board, u.hex, UNIT_KINDS[u.kind].sight)) out.add(hexKey(h));
+  for (const u of viewers) for (const h of visibleFrom(board, u.hex, sightOf(u))) out.add(hexKey(h));
   return out;
+}
+
+/** How far a unit sees: its kind's sight, and farther with Keen Eye (the traits hook). */
+export function sightOf(u: { kind: Unit['kind']; traits?: Trait[] }): number {
+  return UNIT_KINDS[u.kind].sight + (u.traits?.includes('keenEye') ? TRAITS.keenEyeSight : 0);
 }
 
 /**

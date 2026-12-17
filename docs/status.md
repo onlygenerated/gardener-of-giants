@@ -1,6 +1,6 @@
 # Build status
 
-What the design doc ([mvp-prd.md](mvp-prd.md)) has built, as of `main` on Dec 17, 2026 (after PR 17). Update the row in the same PR that changes it.
+What the design doc ([mvp-prd.md](mvp-prd.md)) has built, as of `main` on Dec 17, 2026 (after PR 17), plus Bigger maps and sight. Update the row in the same PR that changes it.
 
 - **Built:** playable in the browser as the section describes.
 - **In progress:** partly built, or built but the design doc says it changes.
@@ -13,7 +13,7 @@ What the design doc ([mvp-prd.md](mvp-prd.md)) has built, as of `main` on Dec 17
 | Camp | Built | Heroes, loadouts, stockpile, crafting goal, build menu. |
 | Overworld | Built | Milestone 19: small hex map with marked places, one squad token, no fights. |
 | The hook and the Brewer joining | In progress | Scene plays at the garden hex. Milestone 20 moves it into the garden win. |
-| Corpse map and fog | Built | Hand-made Mossback, sight-only fog. The generator (G1 to G3) exists but new runs do not use it yet (G4). |
+| Corpse map and fog | Built | Hand-made Mossback, redrawn about twice as big (27 by 64), sight-only fog, short wake ranges. The generator (G1 to G3) exists but new runs do not use it yet (G4). |
 | Leader and followers | Built | Milestones 16 to 18: open dungeon, orders, stances, take the lead. |
 | Fights | Built | Open dungeon with F1 to F3, two weapon slots, bump, Fire, Reach, bag and message log. The rounds and turn-order modes and automatic fights are still in the code, test arena only (milestone 23 removes them). |
 | The strangler orchid | Built | |
@@ -46,7 +46,7 @@ What the design doc ([mvp-prd.md](mvp-prd.md)) has built, as of `main` on Dec 17
 The next build steps. Each is its own PR with a test build.
 
 1. Accept the proposals. Done Dec 17: all six are accepted and folded into the design doc.
-2. Sight range and a smaller wake range, and maps about twice as big, so the party gets into a room before a fight ([maps-and-sight](proposals/maps-and-sight.md)).
+2. Sight range and a smaller wake range, and maps about twice as big, so the party gets into a room before a fight ([maps-and-sight](proposals/maps-and-sight.md)). Built Dec 17.
 3. The wilting garden as the first place to explore (milestone 20).
 4. Switch runs to generated maps, garden and Mossback (G4).
 5. The 1 to 5 speed scale and weapon speed modifiers, with fixed hero speeds for now ([speed-and-weapons](proposals/speed-and-weapons.md)).
@@ -60,9 +60,9 @@ Milestone 23 (remove old fight modes) waits for Phil's say-so after the rebalanc
 
 Later: camp stats, more visitors, choosing a starter, the silk story.
 
-## Accepted Dec 17, on paper
+## Accepted Dec 17
 
-All of these are in the design doc under "Speed, loot, camp, party, stats and sight" and none is built. The order is in Planned order above.
+All of these are in the design doc under "Speed, loot, camp, party, stats and sight". Only Bigger maps and sight is built so far. The order is in Planned order above.
 
 | Design doc section | State |
 |---|---|
@@ -72,8 +72,8 @@ All of these are in the design doc under "Speed, loot, camp, party, stats and si
 | Camp economy | On paper |
 | Party | On paper |
 | Stats, traits and roles | On paper |
-| Bigger maps and sight | On paper |
+| Bigger maps and sight | Built (traits are hooks only until Stats, traits and roles) |
 
 ## Proposals
 
-All six are accepted and folded in. None is built. See [proposals/](proposals/README.md).
+All six are accepted and folded in. Maps and sight is built; the rest are not. See [proposals/](proposals/README.md).

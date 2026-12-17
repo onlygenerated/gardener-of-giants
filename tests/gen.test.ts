@@ -61,11 +61,12 @@ describe('generated maps: shape', () => {
     }
   });
 
-  it('makes rooms about twice the size of the hand-made ones', () => {
+  it('makes rooms about the size of the hand-made ones', () => {
+    // G1 made rooms twice the hand-made ones; since Bigger maps and sight the hand-made map is drawn that size too.
     const handMade = MOSSBACK_MAP.chambers.reduce((n, c) => n + c.hexes.length, 0);
     const average = maps.reduce((n, m) => n + m.chambers.reduce((k, c) => k + c.hexes.length, 0), 0) / maps.length;
-    expect(average / handMade).toBeGreaterThan(1.7);
-    expect(average / handMade).toBeLessThan(2.3);
+    expect(average / handMade).toBeGreaterThan(0.75);
+    expect(average / handMade).toBeLessThan(1.3);
   });
 });
 

@@ -1,7 +1,7 @@
 import { cellAt, isEdge, makeBoard, type Board, type Cell } from '../board/board';
 import { TERRAIN, type TerrainId } from '../board/terrain';
 import { hexDistance, hexEquals, hexKey, type Hex } from '../hex/hex';
-import { UNIT_KINDS, type ActionId, type KindId, type Side } from './rules';
+import { UNIT_KINDS, type ActionId, type KindId, type Side, type Trait } from './rules';
 
 // Fight state is plain data, so a round can be resolved on a copy and a fight can be saved later.
 
@@ -45,6 +45,8 @@ export interface Unit {
   kit: ActionId[];
   /** Taken off every hit to a least of 1: its kind's armor, or the armor a hero wears from camp. */
   armor: number;
+  /** Its traits (sight and waking hooks, see TRAITS). None yet in play. */
+  traits?: Trait[];
   /** The squad's leader strikes first (milestone 8): this much extra damage on its first hit of the fight, then gone. */
   firstStrike?: number;
   /** Rounds of burning left (milestone 12). Burning units take damage as each round ends. */

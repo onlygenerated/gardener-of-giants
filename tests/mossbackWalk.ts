@@ -37,14 +37,16 @@ export function heroAt(i: Inside, kind: KindId): Hex | undefined {
 }
 
 /**
- * Walks toward a hex the way the screen does, step by step, stopping when a fight starts. When the hex is still in
- * fog it walks to the seen hex of the same chamber nearest to it first, as a player would, and when none of that
- * chamber is seen yet, to the edge of the fog nearest to it (a seen hex next to unseen floor). Returns every event.
+ * Walks toward a hex the way the screen does, step by step, stopping when a fight starts. While the hex is still in
+ * fog it heads for the seen hex of the same chamber nearest to it, as a player would, and when none of that chamber is
+ * seen yet, for the edge of the fog nearest to it (a seen hex next to unseen floor). Returns every event.
  */
 export function walk(i: Inside, to: Hex): { inside: Inside; events: DungeonEvent[] } {
-  const goal = goalToward(i, to);
   const events: DungeonEvent[] = [];
-  for (let guard = 0; guard < 80 && !hexEquals(i.corpse.at, goal); guard++) {
+  // Since the maps doubled (Bigger maps and sight) the goal is picked again every step, as the fog lifts on the way.
+  for (let guard = 0; guard < 200 && !hexEquals(i.corpse.at, to); guard++) {
+    const goal = goalToward(i, to);
+    if (hexEquals(i.corpse.at, goal)) break;
     const path = corpsePath(i.corpse, goal);
     expect(path, `no path to ${hexKey(goal)}`).not.toBeNull();
     const before = i.corpse.at;

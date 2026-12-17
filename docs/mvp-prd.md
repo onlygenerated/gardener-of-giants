@@ -600,7 +600,7 @@ Uses 16 to 19. Done when nothing on screen switches when creatures start or stop
 The calls step F1 made where the plan left them open. The rules are in `src/corpse/dungeon.ts` (`huntingIds`, `keepUpChoice`, `DUNGEON.keepUp`), the screen in `src/ui/CorpseScreen.tsx`.
 
 - **Who hunts is saved with the dungeon** (`DungeonState.hunting`, creature ids). A save from before F1 has none: every creature of a fight under way counts as hunting. `awake` stays, as the chambers with any creature hunting, only so the balance log and experience still get one report per chamber fight.
-- **Noticing:** a sleeper notices a hero only within 2 hexes with a clear line (`DUNGEON.noticeNear`), a wanderer or a hunter by its sight; standing in its chamber is no longer enough. A creature that is hurt hunts. The orchid and its feeding roots notice together; creatures of one kind do not. A creature that notices the squad never acts before the leader, and the leader strikes first when nothing hunted before.
+- **Noticing:** a sleeper notices a hero only within 2 hexes with a clear line (`DUNGEON.noticeNear`, now `DUNGEON.wake`), a wanderer or a hunter by its sight (since Bigger maps and sight a wanderer only within 3); standing in its chamber is no longer enough. A creature that is hurt hunts. The orchid and its feeding roots notice together; creatures of one kind do not. A creature that notices the squad never acts before the leader, and the leader strikes first when nothing hunted before.
 - **Giving up:** a creature that has not seen a hero for 120 ticks gives up alone, heals to full and walks back to its place (a wanderer only to its chamber) before it sleeps again. The orchid's pollen goes back when the orchid gives up. A chamber's "got away" report comes when the last of its creatures stops hunting.
 - **Companions on "follow":** no planner. A companion salves a hero at half health or less in reach, else shoots a hunting creature it can see and reach (the leader's aim first, then the nearest) with the shot that does the most damage for its time. With no shot it steps to a hex at most 2 from the leader that gives it one (`DUNGEON.keepUp`), and failing that cuts a vine hex next to the leader, so it can shoot past a leader holding a doorway. Otherwise it keeps close: the first companion next to the leader. Guard, hang back and hold still use the planner.
 - **The stuck companion** was the doorway: the leader stopped on a doorway's vine curtain when the fight began, the only way in, and the companion behind it could neither see nor reach the fight. The cut above fixes it.
@@ -777,6 +777,21 @@ Source: [maps-and-sight](proposals/maps-and-sight.md).
 - Rooms and the map are about twice as big again. No extra stuff inside rooms. **Open:** long tunnels between chambers.
 - Most important: when the party enters a space, all three members can get in before a fight starts.
 - No whole-room light-up on entering a door. A sight range of a few hexes reveals the map as you walk, and a smaller wake range means creatures stir only if you get close or make noise. Keen Eye stretches sight and Light Step stops waking sleepers.
+
+### Bigger maps and sight: built defaults
+
+Built Dec 17 (step 2 of the planned order). The map is in `src/corpse/mossback.ts`, the waking rules in `src/corpse/dungeon.ts` (`DUNGEON.wake`, `wakeRoaming`, `roamReach`, `noise`), the trait hooks in `src/fight/rules.ts` (`Trait`, `TRAITS`) and `src/fight/sight.ts` (`sightOf`).
+
+- **The hand-made Mossback is redrawn at 27 by 64** (was 19 by 41), about twice the area, with the same eleven chambers, finds and creatures. Fight rooms: fern hollow 63 hexes, log slope 60, lynx run 73, heart hollow 99. Nothing new inside the rooms; ground comes in the same mix as before. Some doorways now sit at the end of a short neck of tunnel (two to four hexes), with the vine curtain on the hex next to the room before it. **Open** stays: long tunnels.
+- **Generated maps keep their size** (**Default**). G1 already made rooms twice the old hand-made ones, so they now match the redrawn Mossback, and switching runs to generated maps (G4) keeps the size.
+- **Creatures lie at the far side.** Each fight room's creatures start about 6 to 10 hexes in from the way in (boar 10, log slope 8, lynx 6, orchid 6), between the squad and the way on, so the fight still comes but only once the party is inside.
+- **Hero sight is unchanged:** Hunter and Brewer 4, Spotter 6, glowing fungus +2. The fog already lifted only by sight since F1.
+- **Wake range:** a creature that is not hunting notices a hero only this close, with a clear line: a sleeper 2 hexes (`DUNGEON.wake`), a wanderer 3 (`DUNGEON.wakeRoaming`). Both are shorter than any hero's sight, so the squad always sees a creature before it stirs. A hunting creature keeps the squad in view by its full sight, as before. This replaces "a wanderer notices by its sight" in the F1 built defaults.
+- **Wanderers stay near their place:** the moss boar and the glow beetles roam at most 2 hexes from where they start (`DUNGEON.roamReach`), so they do not drift to the doorway.
+- **Noise:** a hero's attack (a shot, a melee blow, a bomb) wakes every creature within 4 hexes (`DUNGEON.noise`) of the hero or of the creature it hit, seen or not. Mark, Salve, Cut and walking make no noise. Being hurt still wakes a creature.
+- **Traits are hooks only.** Nothing gives a hero a trait yet (that comes with Stats, traits and roles). A unit can carry `traits`: Keen Eye adds 2 to its sight (`TRAITS.keenEyeSight`), and a sleeper never notices a Light Step hero by closeness (noise still wakes it).
+- **Companions keep up through a tunnel:** a companion that cannot reach the leader because another companion fills the tunnel now steps up behind it instead of waiting.
+- **Measured shift for milestone 22:** in the old automatic planner (test only), a lone careful Hunter used to beat the lynx 37 of 40 times and an aggressive one 14; in the bigger lynx run it is 12 and 18.
 
 ## Side track: generated maps
 
