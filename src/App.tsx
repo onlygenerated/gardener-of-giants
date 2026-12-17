@@ -3,6 +3,7 @@ import { addXp, harvest, isGameOver, leaveCamp, progressOf, returnHome, wakeGard
 import { XP, canLevelUp, xpForFoes } from './camp/levels';
 import { UNIT_KINDS, type KindId } from './fight/rules';
 import { withHeroes, withMember, type OverworldState } from './overworld/world';
+import { WORLD } from './overworld/map';
 import { enterCorpse, newCorpse, walkOut, type Inside } from './corpse/corpse';
 import { MOSSBACK_MAP, itemDef } from './corpse/mossback';
 import { costText, type Cost, type ResourceId } from './camp/items';
@@ -25,7 +26,7 @@ import { OverworldScreen } from './ui/OverworldScreen';
 import { useMediaQuery } from './ui/useMediaQuery';
 
 // The game is camp, the overland and the Mossback (milestones 5, 6 and 8), saved by itself (milestone 7). Camp is home: the game opens there, the squad leaves
-// it with the loadouts chosen there, and every way back from the overland lands there. The overland is a map of waypoints (milestone 19). Fight and Board are the
+// it with the loadouts chosen there, and every way back from the overland lands there. Nothing on the overland fights since milestone 19. Fight and Board are the
 // test screens from earlier milestones, and Lab is the room lab: a chosen squad straight into the Mossback, never saved.
 
 type Screen = 'game' | 'fight' | 'board' | 'lab' | 'log';
@@ -204,7 +205,7 @@ export function App() {
   /** The squad walks out onto the hill, and what it carried goes to the stockpile. Saved. */
   const leaveCorpse = useCallback(
     (i: Inside) => {
-      const r = walkOut(i.world, i.corpse, live.current.camp);
+      const r = walkOut(i.world, i.corpse, live.current.camp, WORLD.hill);
       const total: Cost = {};
       for (const id of r.items) for (const [k, n] of Object.entries(itemDef(id).gives ?? {}) as [ResourceId, number][]) total[k] = (total[k] ?? 0) + n;
       const arts = r.items.map((id) => itemDef(id).artifact).filter(Boolean);

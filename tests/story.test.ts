@@ -6,7 +6,8 @@ import { MOSSBACK_MAP } from '../src/corpse/mossback';
 import { HERO_KINDS, UNIT_KINDS, type KindId } from '../src/fight/rules';
 import { hexDistance, hexEquals, hexKey, neighbors } from '../src/hex/hex';
 import { goIn as walkIn, reachFight, walk, winNow } from './mossbackWalk';
-import { newOverworld, route, withMember } from '../src/overworld/world';
+import { WORLD } from '../src/overworld/map';
+import { findPath, newOverworld, withMember } from '../src/overworld/world';
 import { decode, encode, freshSnapshot, loadGame, memoryStore, saveGame } from '../src/save/save';
 import { ENTRY_KINDS, FIELD_NOTES, MOMENTS, addToBestiary, hookPending, joinBrewer, linesFor, markSeen, newStory, type MomentId } from '../src/story/story';
 
@@ -58,9 +59,10 @@ describe('the hook', () => {
     expect(hookPending(story, ['hunter', 'brewer'])).toBe(false);
   });
 
-  it('has the garden one road from camp, and a road home from it', () => {
-    expect(route('camp', 'garden')).toEqual(['garden']);
-    expect(route('garden', 'camp')).toEqual(['camp']);
+  it('has the garden a short walk from camp, and a walk home from it', () => {
+    const garden = WORLD.places.find((p) => p.id === 'garden')!.hex;
+    expect(findPath(WORLD.camp, garden)!.length).toBeLessThanOrEqual(4);
+    expect(findPath(garden, WORLD.camp)).not.toBeNull();
   });
 
   it('the Brewer joins the roster, the squad and the next outing at level 1', () => {

@@ -5,7 +5,8 @@ import { ensureDungeon, leaderTurn, playOthers, playTurn } from '../src/corpse/d
 import { MOSSBACK, MOSSBACK_MAP } from '../src/corpse/mossback';
 import { hexEquals, hexKey } from '../src/hex/hex';
 import { getAway, reachFight, winNow } from './mossbackWalk';
-import { newOverworld, walkTo, withHeroes } from '../src/overworld/world';
+import { WORLD } from '../src/overworld/map';
+import { findPath, newOverworld, stepTo, withHeroes } from '../src/overworld/world';
 import {
   SAVE_KEY,
   buryFallen,
@@ -42,10 +43,11 @@ describe('reading a save', () => {
     expect(loadGame(memoryStore())).toBeNull();
   });
 
-  it('reads a save from the old hex overland, standing a squad out there at camp and dropping its fog, beasts and fight', () => {
+  it('reads a save from before milestone 19, keeping where the squad stood and dropping fog, beasts and the waiting fight', () => {
     const snap = leave({ ...freshSnapshot(), camp: fullCamp() });
+    const where = findPath(WORLD.camp, WORLD.hill)![2];
     const old = JSON.parse(encode(snap));
-    old.world.at = { q: 1, r: 5 };
+    old.world.at = where;
     old.world.explored = ['1,5', '0,0'];
     old.world.defeated = ['boar-camp'];
     old.world.trail = [old.world.at, { q: 0, r: 0 }];
@@ -54,19 +56,23 @@ describe('reading a save', () => {
     const back = decode(JSON.stringify(old))!;
     expect(back).not.toBeNull();
     expect(back.out).toBe(true);
-    expect(back.world).toEqual(snap.world);
-    expect(back.world.at).toBe('camp');
+    expect(back.world).toEqual({ ...snap.world, at: where });
     expect(back).not.toHaveProperty('fight');
     // The fight count still seeds the Mossback, so a game keeps the corpse it had.
     expect(back.fights).toBe(2);
   });
 
-  it('keeps the waypoint the squad stood on', () => {
+  it('keeps the hex the squad stood on, and puts a squad that cannot stand where it was back at camp', () => {
     const snap = leave(freshSnapshot());
-    expect(reload({ ...snap, world: walkTo(snap.world, 'forestEdge') })!.world.at).toBe('forestEdge');
+    expect(reload({ ...snap, world: stepTo(snap.world, WORLD.hill) })!.world.at).toEqual(WORLD.hill);
     const bad = JSON.parse(encode(snap));
-    bad.world.at = 'the moon';
-    expect(decode(JSON.stringify(bad))!.world.at).toBe('camp');
+    bad.world.at = { q: 40, r: 40 };
+    expect(decode(JSON.stringify(bad))!.world.at).toEqual(WORLD.camp);
+    const boulder = WORLD.board.cells.find((c) => c.terrain === 'stone')!.hex;
+    bad.world.at = boulder;
+    expect(decode(JSON.stringify(bad))!.world.at).toEqual(WORLD.camp);
+    bad.world.at = 'camp';
+    expect(decode(JSON.stringify(bad))!.world.at).toEqual(WORLD.camp);
   });
 
   it('gives back what was written', () => {
@@ -127,7 +133,7 @@ describe('saving on the overland', () => {
     const back = reload(snap)!;
     expect(back.out).toBe(true);
     expect(back.world.squad.map((m) => m.kind)).toEqual(snap.world.squad.map((m) => m.kind));
-    expect(back.world.at).toBe('camp');
+    expect(back.world.at).toEqual(WORLD.camp);
   });
 
   it('keeps the flasks drawn from the stockpile when the squad left', () => {
@@ -140,10 +146,10 @@ describe('saving on the overland', () => {
 
   it('keeps wounds carried out of the Mossback', () => {
     const snap = leave(freshSnapshot());
-    const hurt = { ...snap, world: { ...walkTo(snap.world, 'hill'), squad: snap.world.squad.map((m) => ({ ...m, hp: 3 })) } };
+    const hurt = { ...snap, world: { ...stepTo(snap.world, WORLD.hill), squad: snap.world.squad.map((m) => ({ ...m, hp: 3 })) } };
     const back = reload(hurt)!;
     expect(back.world.squad[0].hp).toBe(3);
-    expect(back.world.at).toBe('hill');
+    expect(back.world.at).toEqual(WORLD.hill);
   });
 
   it('counts fights so each one gets its own seed', () => {
@@ -231,11 +237,11 @@ describe('a full outing and a reload at every save point', () => {
 
     snap = leave(snap);
     saveGame(store, snap);
-    expect(loadGame(store)).toMatchObject({ out: true, world: { at: 'camp' } }); // out on the map
+    expect(loadGame(store)).toMatchObject({ out: true, world: { at: WORLD.camp } }); // out on the map
 
-    snap = { ...snap, world: walkTo(walkTo(snap.world, 'forestEdge'), 'hill') };
+    snap = { ...snap, world: stepTo(snap.world, WORLD.hill) };
     saveGame(store, snap);
-    expect(loadGame(store)).toMatchObject({ out: true, world: { at: 'hill' } }); // on the hill
+    expect(loadGame(store)).toMatchObject({ out: true, world: { at: WORLD.hill } }); // on the hill
 
     const home = returnHome(snap.camp, snap.world.squad.map((m) => ({ kind: m.kind })));
     saveGame(store, { ...snap, camp: home, out: false });

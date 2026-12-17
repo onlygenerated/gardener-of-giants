@@ -1,11 +1,14 @@
+import { cellAt } from '../board/board';
+import { TERRAIN } from '../board/terrain';
 import type { HeroGear } from '../fight/state';
 import { UNIT_KINDS, type KindId } from '../fight/rules';
-import { ROADS, type WaypointId } from './map';
+import { hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
+import { WORLD, type HexMap, type Place } from './map';
 
 // The overland's state and rules, plain data with no drawing, so they can be tested without a browser.
-// The squad is the heroes who are alive, one token standing on a waypoint (milestone 19). Heroes carry their wounds
-// out of the Mossback and heal at camp. The state still names a leader: the one chosen at camp, who leads inside a
-// corpse and strikes first in a fight.
+// The squad is the heroes who are alive, one token on one hex (milestone 15). Nothing on the map fights since
+// milestone 19. Heroes carry their wounds out of the Mossback and heal at camp. The state still names a leader:
+// the one chosen at camp, who leads inside a corpse and strikes first in a fight.
 
 export interface Member {
   kind: KindId;
@@ -31,13 +34,13 @@ export interface OverworldState {
   leader: KindId;
   /** Living heroes only. A hero who falls is gone for good. */
   squad: Member[];
-  /** The waypoint the squad stands on. */
-  at: WaypointId;
+  /** The hex the squad's one token stands on. */
+  at: Hex;
 }
 
 /** A fresh squad of these heroes at full health, standing at camp. The first one leads unless another is named. */
 export function newOverworld(kinds: KindId[] = ['hunter'], leader: KindId = kinds[0]): OverworldState {
-  return { leader: kinds.includes(leader) ? leader : kinds[0], squad: kinds.map((kind) => member({ kind })), at: 'camp' };
+  return { leader: kinds.includes(leader) ? leader : kinds[0], squad: kinds.map((kind) => member({ kind })), at: WORLD.camp };
 }
 
 /** A new squad of full-health heroes at camp. */
@@ -48,7 +51,7 @@ export function withSquad(s: OverworldState, kinds: KindId[], leader: KindId): O
 /** Like withSquad, for heroes that carry gear from camp. */
 export function withHeroes(s: OverworldState, heroes: Hero[], leader: KindId): OverworldState {
   const kinds = heroes.map((h) => h.kind);
-  return { ...s, squad: heroes.map(member), leader: kinds.includes(leader) ? leader : kinds[0], at: 'camp' };
+  return { ...s, squad: heroes.map(member), leader: kinds.includes(leader) ? leader : kinds[0], at: WORLD.camp };
 }
 
 /** A hero joins the squad at full health, as the Brewer does at the wilting garden. Camp's gear is handed out on the next outing. */
@@ -64,32 +67,38 @@ export function withoutFallen(s: OverworldState, fallen: KindId[]): OverworldSta
   return { ...s, squad, leader: squad.some((m) => m.kind === s.leader) ? s.leader : (squad[0]?.kind ?? s.leader) };
 }
 
-/** Waypoints one road away. */
-export function nextTo(id: WaypointId): WaypointId[] {
-  return ROADS.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : []));
+/** The place on a hex, if there is one. */
+export function placeAt(h: Hex, map: HexMap = WORLD): Place | undefined {
+  return map.places.find((p) => hexEquals(p.hex, h));
 }
 
-/** The waypoints the squad passes on the way from `from` to `to`, by the fewest roads, not counting `from`. Empty when already there. */
-export function route(from: WaypointId, to: WaypointId): WaypointId[] {
-  if (from === to) return [];
-  const prev = new Map<WaypointId, WaypointId | null>([[from, null]]);
-  const queue: WaypointId[] = [from];
-  for (let i = 0; i < queue.length && !prev.has(to); i++) {
-    for (const n of nextTo(queue[i])) {
-      if (prev.has(n)) continue;
-      prev.set(n, queue[i]);
+export function walkable(h: Hex, map: HexMap = WORLD): boolean {
+  const cell = cellAt(map.board, h);
+  return !!cell && !TERRAIN[cell.terrain].blocksMove;
+}
+
+/** The shortest walk from `from` to `to` over ground that can be walked, not counting `from`, or null if there is none. */
+export function findPath(from: Hex, to: Hex, map: HexMap = WORLD): Hex[] | null {
+  if (hexEquals(from, to) || !walkable(to, map)) return null;
+  const prev = new Map<string, Hex | null>([[hexKey(from), null]]);
+  const queue: Hex[] = [from];
+  for (let i = 0; i < queue.length && !prev.has(hexKey(to)); i++) {
+    for (const n of neighbors(queue[i])) {
+      const k = hexKey(n);
+      if (prev.has(k) || !walkable(n, map)) continue;
+      prev.set(k, queue[i]);
       queue.push(n);
     }
   }
-  if (!prev.has(to)) return [];
-  const path: WaypointId[] = [];
-  for (let w: WaypointId | null | undefined = to; w && w !== from; w = prev.get(w)) path.unshift(w);
+  if (!prev.has(hexKey(to))) return null;
+  const path: Hex[] = [];
+  for (let h: Hex | null | undefined = to; h && !hexEquals(h, from); h = prev.get(hexKey(h))) path.unshift(h);
   return path;
 }
 
-/** The squad walks one road, onto `to`. */
-export function walkTo(s: OverworldState, to: WaypointId): OverworldState {
-  return { ...s, at: to };
+/** The squad takes one step onto `h`. */
+export function stepTo(s: OverworldState, h: Hex): OverworldState {
+  return { ...s, at: h };
 }
 
 /** The squad's heroes, the leader first: what the one token on the map shows. */
@@ -100,7 +109,7 @@ export function squadOrder(s: OverworldState): KindId[] {
 
 /** Camp: the squad is back, everyone heals fully. */
 export function returnToCamp(s: OverworldState): OverworldState {
-  return { ...s, squad: s.squad.map((m) => ({ ...m, hp: m.maxHp })), at: 'camp' };
+  return { ...s, squad: s.squad.map((m) => ({ ...m, hp: m.maxHp })), at: WORLD.camp };
 }
 
 /**

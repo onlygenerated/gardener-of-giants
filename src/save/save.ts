@@ -2,8 +2,9 @@ import { HERO_KINDS, type KindId } from '../fight/rules';
 import { CAMP, type ResourceId } from '../camp/items';
 import { bury, newCamp, type CampState } from '../camp/camp';
 import { PATHS, XP, type Progress } from '../camp/levels';
-import { isWaypointId } from '../overworld/map';
-import { newOverworld, withoutFallen, type OverworldState } from '../overworld/world';
+import { WORLD } from '../overworld/map';
+import { newOverworld, walkable, withoutFallen, type OverworldState } from '../overworld/world';
+import type { Hex } from '../hex/hex';
 import { dropFallen, reshapeCorpse, type CorpseState } from '../corpse/corpse';
 import { COMPANION_STANCES, type DungeonState } from '../corpse/dungeon';
 import { ENTRY_KINDS, newStory, type StoryState } from '../story/story';
@@ -13,7 +14,7 @@ import { ENTRY_KINDS, newStory, type StoryState } from '../story/story';
 //
 // Save points, as the PRD gives them:
 // - at camp: every change there, and every time the squad gets home;
-// - on the overland: when the squad leaves camp and when a story scene there ends (walking between waypoints is not);
+// - on the overland: when the squad leaves camp and when the garden scene ends (walking is not);
 // - in a corpse (milestone 8): on walking in, on entering each chamber, when a fight starts, after each fight and
 //   on walking out.
 // Inside a corpse (milestone 16) the open dungeon is saved whole at each save point, so a reload carries on from the
@@ -164,9 +165,10 @@ export function decode(text: string | null): Snapshot | null {
   if (!isStrings(c.gear) || !isStrings(c.artifacts) || !c.kit || !isNum(c.kit.bombs) || !isNum(c.kit.salves) || !isKind(c.leader)) return null;
   if (!Array.isArray(w.squad) || !w.squad.every((m) => m && isKind(m.kind) && isNum(m.hp) && isNum(m.maxHp))) return null;
   if (!isKind(w.leader)) return null;
-  // Saves from before milestone 19 stand the squad on a hex of the old hex overland, with its fog, beaten beasts and
-  // perhaps a fight waiting. All of that is gone: a squad out there stands at camp, and the fight is dropped.
-  const world: OverworldState = { leader: w.leader, squad: w.squad as OverworldState['squad'], at: isWaypointId(w.at) ? w.at : 'camp' };
+  // Saves from before milestone 19 also carry the overland's fog, beaten beasts and perhaps a fight waiting there. All
+  // of that is gone and is dropped. A squad standing where it can no longer stand is put back at camp.
+  const at = isHex(w.at) && walkable(w.at as Hex) ? (w.at as Hex) : WORLD.camp;
+  const world: OverworldState = { leader: w.leader, squad: w.squad as OverworldState['squad'], at };
   const defaults = newCamp();
   const camp: CampState = {
     ...defaults,

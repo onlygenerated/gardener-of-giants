@@ -21,7 +21,7 @@ What the player should feel:
 The MVP is one straight run through these beats, played once. Later builds repeat the middle with more corpses.
 
 1. **Camp:** the game opens in your base with only the Hunter. You see the stockpile and the Hunter's loadout.
-2. **Overworld:** you step out onto a map of waypoints around camp: your garden, the forest edge and the Mossback hill. No beasts roam it (milestone 19). (Planned, milestone 20: the first place you explore is the wilting garden, a small generated map with the easiest monsters, in a manual fight.)
+2. **Overworld:** you step out onto a small hex map around camp. Your garden and the Mossback are marked hexes on it. No beasts roam it (milestone 19). (Planned, milestone 20: the first place you explore is the wilting garden, a small generated map with the easiest monsters, in a manual fight.)
 3. **The hook:** your own garden starts to wilt. The Brewer notices, traces the sickness to a nearby hill, and joins you. (Planned: clearing the garden is how the Brewer joins, and new party members are the reward.)
 4. **Prepare:** back at camp you pick a leader and loadouts for the Hunter and the Brewer.
 5. **The Mossback:** entering the hill opens a new map, one fogged body explored room by room: belly, flank, ribs, heart, hump lookout. Most rooms are discoveries. A few hold fights, including the moss lynx.
@@ -49,16 +49,17 @@ Camp is the home screen: heroes, loadouts, the shared stockpile, and what you ca
 
 ### Overworld
 
-A map of waypoints round camp (milestone 19; it was a small fogged hex map with beasts until then).
+A small hex map round camp. Since milestone 19 nothing on it fights.
 
-- [ ] Camp, your wilting garden, the forest edge and the Mossback hill are waypoints joined by roads. The hill is past the forest edge.
-- [ ] Tapping a waypoint walks the squad there road by road. The squad is one token.
-- [ ] No beasts roam the map and nothing on it fights. Roaming surface beasts return later with the unwoven giants.
-- [ ] Stepping onto the Mossback hill asks to enter, then opens the corpse map.
+- [ ] Camp, your wilting garden and the Mossback sit on one hex map of about 60 hexes (**Default**). Each is one hex.
+- [ ] Every hex with something to do is clearly marked, so it stands apart from plain ground. A place asking for a visit (the garden while its scene is due) is marked more strongly still.
+- [ ] Tapping a hex walks the squad there by the shortest path. The squad is one token.
+- [ ] No beasts roam the map and nothing on it fights. Roaming surface beasts return later with the unwoven giants, on maps at a bigger scale; the hex map code is kept general for that.
+- [ ] Stepping onto the Mossback asks to enter, then opens the corpse map.
 
 ### The hook and the Brewer joining
 
-- [ ] The first walk to the wilting garden waypoint triggers a short scene there (**Default**, milestone 19; milestone 20 replaces it with the garden win).
+- [ ] The first walk to the wilting garden hex triggers a short scene there (**Default**, milestone 19; milestone 20 replaces it with the garden win).
 - [ ] The Brewer appears, names the sickness, points to the hill, and joins the squad at level 1.
 - [ ] The Mossback cannot be entered until the Brewer has joined.
 
@@ -139,7 +140,7 @@ Fights use Sightline's classic simultaneous rounds. Each hero queues actions in 
 
 - [ ] Autosave only, one save slot, no manual saves.
 - [ ] Saves happen at camp and each time the squad enters a new chamber in a corpse.
-- [ ] On the overland, saves happen when you leave camp and when the garden scene ends (**Default**). Walking between waypoints is not saved.
+- [ ] On the overland, saves happen when you leave camp and when the garden scene ends (**Default**). Walking is not saved.
 - [ ] Closing the game mid-fight returns you to the start of that fight on reload.
 - [ ] A death is saved at once, so reloading cannot undo it.
 
@@ -413,7 +414,7 @@ Phil asked for these on Dec 16, before more balance work. They replace rules 1 a
 4. **AI companions.** Other heroes are AI-controlled with a stance: follow, guard leader, hang back and shoot, or hold position.
 5. **Aiming.** Tapping an enemy sets the leader's target. One-tap orders let the player give a companion a target ("focus this one") or a spot ("go here") without taking control of it. Every hero's current target is visible on the map.
 6. **Swap leader.** The player can make any living hero the leader at any time, and the old leader returns to AI.
-7. **Overland.** Meeting a beast overland still opens a battle room with its ground and modifier, but the room uses these same rules by default. The rounds and turn-order modes stay reachable as a test-only setting for now and are removed before the final version (milestone 23). Superseded on Dec 16: milestone 19 makes the overland a waypoint map with no battle rooms, so this rule is not built.
+7. **Overland.** Meeting a beast overland still opens a battle room with its ground and modifier, but the room uses these same rules by default. The rounds and turn-order modes stay reachable as a test-only setting for now and are removed before the final version (milestone 23). Superseded on Dec 16: milestone 19 makes the overland a hex map with marked places and no battle rooms, so this rule is not built.
 
 ### Milestone 13: in-place turn-order fights on the current map
 
@@ -537,27 +538,31 @@ The calls milestone 18 made where the plan left them open. The rules are in `src
 - **Leader swap.** Lead makes that companion the leader at once, on anyone's turn and at no cost in time; the player steers it when its own turn comes up. The old leader goes back to AI with its own stance ("follow" unless it was given another; a holder holds where it stands). Aims stay with the hero that had them: the old leader goes on with its target as a focus, and the new leader keeps a focus it had as its target. A spot the new leader was sent to is dropped. The squad's place moves to the new leader: its chamber counts as entered, and a find or a feature under it counts as stepped on (standing on the mouth does not ask to walk out). The new leader stays the leader after the squad walks out, until camp picks one for the next outing. The swap is saved at the next save point, like an order.
 - **What stayed:** the leader first-strike bonus still goes to whoever leads when a fight starts. The leader choice at camp, battle rooms and the automatic fight on the Log slope are unchanged, so the tests named above did not need rewriting; the new tests are in `tests/stances.test.ts`.
 
-### Milestone 19: waypoint overland
+### Milestone 19: overland with marked places and no fights
 
-Phil's idea, Dec 16, replacing the old milestone 19 (overland battle rooms on the new rules). Milestone 18 is merged. The stopped milestone 19 wrote no code, so nothing needs undoing. Uses 15 to 18. Done when the overland is a map of waypoints, you can walk between them, and nothing on it fights you.
+Phil's idea, Dec 16, replacing the old milestone 19 (overland battle rooms on the new rules). Reworked on Dec 17 after Phil played a waypoint-graph build: the overland stays a hex map. Uses 15 to 18. Done when the overland is a hex map with its places clearly marked, you can walk it, and nothing on it fights you.
 
-- The overland becomes a waypoint map between camp, the wilting garden, the forest edge and the Mossback hill. No beasts roam it and no battle rooms open there. The party is still one token.
-- Walking from waypoint to waypoint replaces the hex walk and the fog on the overland. The Mossback hill still asks to enter, and it stays locked until the Brewer has joined (the hook moves, see milestone 20).
+- The overland stays a hex map at the normal hex size. No beasts roam it and no battle rooms open there. The party is still one token, and tapping a hex walks it there.
+- The wilting garden is one hex. Every hex with something to do (camp, the garden, the Mossback) is highlighted so it reads apart from plain terrain. The hill is the Mossback and is labelled so. The forest edge is gone: it had nothing to do.
+- Later stages bring battles and exploration at the scale of giants and megafauna, and the hex scale may one day hint at that. Nothing about scale is built now, but the hex map code stays general so a bigger map can reuse it.
+- The Mossback still asks to enter, and it stays locked until the Brewer has joined (the hook moves, see milestone 20).
 - The overland battle rooms (`src/overworld/room.ts`, battle modifiers, the overland retreat) are deleted in this milestone (Phil, Dec 16: remove the old overland code as soon as nothing depends on it). If something else still imports a piece of it, such as the test arena or the room lab, that piece stays until milestone 21 moves those tools to the new presets, and the milestone says which. The rounds and turn-order fight modes are separate and stay until milestone 23.
-- The hook: the first overland win no longer exists. Phil's decision, Dec 16: it is replaced by the garden win, which gives you the party member (milestone 20). Until milestone 20 lands, use the smallest stand-in (**Default**: the scene plays on the first walk to the wilting garden waypoint, and milestone 20 replaces it).
+- The hook: the first overland win no longer exists. Phil's decision, Dec 16: it is replaced by the garden win, which gives you the party member (milestone 20). Until milestone 20 lands, use the smallest stand-in (**Default**: the scene plays on the first walk to the wilting garden hex, and milestone 20 replaces it).
 - **Tests that will need rewriting:** `overworld.test.ts` and `room.test.ts`, the hook tests, and the save tests that hold overland fog and beaten beasts.
 
 ### Milestone 19 built defaults
 
-The calls milestone 19 made where the plan left them open. The map is in `src/overworld/map.ts` (`WAYPOINTS`, `ROADS`, `OVERWORLD.roadMs`), the rules in `src/overworld/world.ts`, the screen in `src/ui/OverworldScreen.tsx`.
+The calls milestone 19 made where the plan left them open. The map is in `src/overworld/map.ts` (`OVERWORLD`, the text layout, `buildHexMap`), the rules in `src/overworld/world.ts`, the screen in `src/ui/OverworldScreen.tsx` and `OverworldOverlay.tsx`.
 
-- **The map.** Four waypoints drawn on a plain page, not a hex board: camp at the bottom, the garden one road away, the forest edge one road from both, and the hill one road past the forest edge. Roads are drawn dashed. The squad walks by the fewest roads, about half a second a road, and can be stopped between waypoints. There is no fog and no hex walking.
-- **Using a waypoint.** Arriving at one, or tapping the one the squad stands on, uses it: camp goes home, the hill opens its card, the garden plays the scene while it is due, and the forest edge only shows its line. The forest edge is a landmark for now.
-- **The hook stand-in.** The scene is due from the start of a new game until the Brewer joins. The garden is drawn in a warmer color while it is due, and the first hint says to go and look at it. Walking past the garden on the way somewhere else also stops there for the scene. After it, the pair walks home together.
-- **The overland state** is only the squad, its leader and the waypoint it stands on. Fog, beaten beasts and the waiting overland fight are gone from the save. A save from before this milestone loads: a squad out on the old hex map stands at camp, and a fight that was waiting there is dropped. The fight counter stays in the save because it still seeds the Mossback.
-- **What was deleted:** the battle rooms (`src/overworld/room.ts`), their modifiers (the mud and high grass ground, mud's drag and the fog sight cap), the hex overland and its beasts, tracks and fog (`OverworldOverlay.tsx`), the overland fight and retreat, and the fight screen's hand-over mode that only the overland used. Nothing the test arena or the room lab imports had to stay, so nothing is left for milestone 21 from this list. The arena's rounds and turn-order modes stay until milestone 23.
+- **The map** is the milestone 5 map, 7 by 9 hexes, with the beasts and the forest edge turned into plain ground. Places are letters in the text layout (`C` camp, `G` the garden, `M` the Mossback). `buildHexMap(layout, cols, rows, places)` builds any layout with any places, so a later map can reuse it.
+- **Marked places.** A place hex is drawn in amber with a thick ink outline, its sketch in the middle and its name under it. The garden, while its scene is due, also gets a pulsing dashed ring and a dot (no pulse with reduced motion).
+- **No fog.** Fog only hid where beasts were and where to go. With nothing to find on the overland, the whole map is shown from the start.
+- **Using a place.** Arriving on one, or tapping the hex the squad stands on, uses it: camp goes home, the Mossback opens its card, the garden plays the scene while it is due. A long press on any hex says what it is.
+- **The hook stand-in.** The scene is due from the start of a new game until the Brewer joins, and the first hint says to go and look at the garden. A walk that passes over the garden also stops there for the scene. After it, the pair walks home together.
+- **The overland state** is only the squad, its leader and the hex it stands on. Fog, beaten beasts and the waiting overland fight are gone from the save. A save from before this milestone loads where the squad stood; a fight that was waiting there is dropped. The fight counter stays in the save because it still seeds the Mossback.
+- **What was deleted:** the battle rooms (`src/overworld/room.ts`), their modifiers (the mud and high grass ground, mud's drag and the fog sight cap), the overland's beasts, tracks and fog, the overland fight and retreat, and the fight screen's hand-over mode that only the overland used. Nothing the test arena or the room lab imports had to stay, so nothing is left for milestone 21 from this list. The arena's rounds and turn-order modes stay until milestone 23.
 - **The journal** can no longer show the boar or the hollow deer, since nothing outside fights. Milestone 20's garden is where easy creatures come back.
-- **Tests:** `room.test.ts` is gone; `overworld.test.ts` now checks the waypoints, roads, routes, the squad and the hill rule. The camp loadout tests build their fight in the test arena, and the save tests check old hex-overland saves.
+- **Tests:** `room.test.ts` is gone; `overworld.test.ts` now checks the map, its places, walking and the hill rule. The camp loadout tests build their fight in the test arena, and the save tests check older saves.
 
 ### Milestone 20: the wilting garden as the first place to explore
 

@@ -32,6 +32,7 @@ import { MOSSBACK, ROOM_TYPES, ZONES, herbId } from '../src/corpse/mossback';
 import { ARENA, FIGHT, UNIT_KINDS } from '../src/fight/rules';
 import { newArena } from '../src/fight/testFight';
 import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../src/hex/hex';
+import { WORLD } from '../src/overworld/map';
 import { canEnterHill } from '../src/overworld/world';
 import { buryFallen, decode, encode, freshSnapshot, loadGame, memoryStore, saveGame, type Snapshot } from '../src/save/save';
 import { fightOut, goIn, goalToward, heroAt, map, reachFight, squad, walk, winNow } from './mossbackWalk';
@@ -544,8 +545,8 @@ describe('a whole run', () => {
     expect(path.length).toBeGreaterThan(0);
     for (const h of path) i = stepInside(i, h).inside;
     const camp = newCamp();
-    const out = walkOut(i.world, i.corpse, camp);
-    expect(out.world.at).toBe('hill');
+    const out = walkOut(i.world, i.corpse, camp, WORLD.hill);
+    expect(hexEquals(out.world.at, WORLD.hill)).toBe(true);
     expect(out.corpse.slots).toEqual({});
     expect(out.corpse.pack).toEqual([]);
     expect(out.camp.resources.resin).toBeGreaterThan(camp.resources.resin);
