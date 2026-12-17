@@ -16,7 +16,7 @@ export interface ArenaConfig {
   foes: KindId[];
   /** Open meadow when missing. */
   board?: ArenaBoard;
-  /** Hit points a hero starts the fight with, for a squad carrying wounds from the overworld. Full health when missing. */
+  /** Hit points a hero starts the fight with, for a squad carrying wounds. Full health when missing. */
   heroHp?: Partial<Record<KindId, number>>;
   /** Hit points a creature starts with, kept for beasts that are weaker than their kind (a young boar). Its kind's full health when missing. */
   foeHp?: Partial<Record<KindId, number>>;

@@ -8,7 +8,7 @@ import { autoPlanHeroes, healthWarning, STANCES, warningKey, type Stance, type W
 import { addAction, allLegalMoves, bombHexes, cutHexes, healTargets, planPath, posAfter, removeAction, schedule, stockLeft, timeLeft, undo, whyNot } from '../fight/plan';
 import { endTickOf, nextStepTick, playbackAt, prevStepTick } from '../fight/playback';
 import { pollenNext, resolveRound, type Frame } from '../fight/resolve';
-import { ACTIONS, AUTO, FIGHT, TURNS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
+import { ACTIONS, AUTO, FIGHT, TURNS, UNIT_KINDS, type ActionId } from '../fight/rules';
 import { actorOf, autoHeroChoice, foeTurn, heroChoice, notStarted, startTurns, stopTurns, takeTurn, turnOrder, type TurnChoice, type TurnResult } from '../fight/turns';
 import { BATTLE_MODES, loadBattleMode, saveBattleMode, type BattleMode } from '../settings';
 import { TurnOrder, type TurnChip } from './TurnOrder';
@@ -62,45 +62,20 @@ function firstLivingHero(s: FightState): string | null {
   return living(s, 'hero')[0]?.id ?? null;
 }
 
-/**
- * A fight handed over by the overworld: the board is ready, there is no setup card, and when the fight ends
- * the player carries on from a single button that calls `onDone` with the final state.
- */
-export interface FightSession {
-  fight: FightState;
-  seed: number;
-  /** The first hint line. */
-  intro: string;
-  onDone(final: FightState): void;
-  /** Called the moment a round is worked out, before its replay plays, so a death can be saved at once. */
-  onProgress?(state: FightState): void;
-  /** The foes the squad can see right now, by kind, so the journal gets an entry the first time each is seen (milestone 11). */
-  onSeen?(kinds: KindId[]): void;
-  /**
-   * Runs on its own (milestone 9): the squad plans every round by a stance and the round plays when planned. The
-   * player can change the stance, pull a hero back, retreat, step in for a round or take over for good.
-   */
-  auto?: boolean;
-  /** What the button that leaves a finished fight says, where it differs. */
-  doneLabels?: Partial<Record<FightState['phase'], string>>;
-}
-
-const DONE_LABEL: Record<FightState['phase'], string> = { plan: '', won: 'Walk on', lost: 'Continue', draw: 'Continue', retreated: 'Back to camp' };
-
-export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boolean; switcher?: ReactNode; session?: FightSession }) {
+export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switcher?: ReactNode }) {
   const [config, setConfig] = useState<ArenaConfig>(DEFAULT_ARENA);
-  const [seed, setSeed] = useState(session?.seed ?? 1);
-  const [fight, setFight] = useState<FightState>(() => inMode(session?.fight ?? newArena(DEFAULT_ARENA, 1), loadBattleMode()));
-  const [activeId, setActiveId] = useState<string | null>(() => (session ? firstLivingHero(session.fight) : 'hunter'));
+  const [seed, setSeed] = useState(1);
+  const [fight, setFight] = useState<FightState>(() => inMode(newArena(DEFAULT_ARENA, 1), loadBattleMode()));
+  const [activeId, setActiveId] = useState<string | null>('hunter');
   const [targetId, setTargetId] = useState<string | null>(null);
   /** The Bomb or Salve waiting for a tap on a hex or a hero. */
   const [tool, setTool] = useState<ActionId | null>(null);
-  const [hint, setHint] = useState<string>(session?.intro ?? '');
+  const [hint, setHint] = useState<string>('');
   const [log, setLog] = useState<LogLine[]>([]);
   const [replay, setReplay] = useState<Replay | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   // Automatic fights (milestone 9).
-  const [auto, setAuto] = useState(!!session?.auto);
+  const [auto, setAuto] = useState(false);
   /** The test arena's own choice, so Fight again starts the same way. */
   const [arenaAuto, setArenaAuto] = useState(false);
   const [stance, setStance] = useState<Stance>('aggressive');
@@ -141,7 +116,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     if (fight.fog === false) return allHexes(boardNow);
     if (!view) return squadVision(fight);
     const viewers = fight.units.filter((u) => u.side === 'hero' && view.units[u.id]?.alive).map((u) => ({ hex: view.units[u.id].hex, kind: u.kind }));
-    return visionOf(boardNow, viewers, fight.sightCap);
+    return visionOf(boardNow, viewers);
   }, [fight, view, boardNow]);
   const explored = useMemo(() => new Set([...fight.explored, ...vision]), [fight.explored, vision]);
   const shownBoard = boardNow;
@@ -158,12 +133,6 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     const v = units.find((u) => u.id === id);
     return !!v && v.alive && !v.hidden && vision.has(hexKey(v.hex));
   };
-
-  // The journal: a foe counts as seen once the squad can see it, so a lynx hiding in the moss is not written up until it shows itself.
-  const seenKey = [...new Set(units.filter((u) => u.side === 'foe' && seenFoe(u.id)).map((u) => u.kind))].sort().join(',');
-  useEffect(() => {
-    if (seenKey) session?.onSeen?.(seenKey.split(',') as KindId[]);
-  }, [seenKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const marks = (view ? Object.values(view.windups) : living(fight, 'foe').flatMap((u) => (u.pending ? [{ hexes: u.pending.hexes, damage: u.pending.damage }] : [])))
     .map((m) => ({ ...m, hexes: m.hexes.filter((h) => vision.has(hexKey(h))) }))
@@ -368,7 +337,6 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
   const go = () => {
     if (!planning || turnsMode) return;
     const result = resolveRound(fight);
-    session?.onProgress?.(result.state);
     const ended = result.state.phase !== 'plan';
     addLog([`Round ${fight.round}.`]);
     setHint('');
@@ -380,7 +348,6 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
   // ---- turn order: one action at a time ----
   /** Shows a turn that has been worked out: its replay plays at once, and the next turn follows when it is done. */
   const runTurn = (r: TurnResult) => {
-    session?.onProgress?.(r.state);
     setHint('');
     setTool(null);
     const last = r.frames[r.frames.length - 1];
@@ -759,7 +726,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
           <span className="act-name">Wait</span>
           <span className="act-sub">{TURNS.waitCost} ticks</span>
         </button>
-        {(session?.auto || arenaAuto) && (!auto || steppingIn) && (
+        {arenaAuto && (!auto || steppingIn) && (
           <button type="button" className="act" title="Let the squad take its turns again." onClick={() => (auto ? stepIn(false) : setAuto(true))}>
             <span className="act-name">Auto</span>
             <span className="act-sub">hand back</span>
@@ -825,7 +792,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
       <button type="button" className="act" disabled={!activeHero?.plan.length} onClick={undoLast}>
         <span className="act-name">Undo</span>
       </button>
-      {(session?.auto || arenaAuto) && (!auto || steppingIn) && (
+      {arenaAuto && (!auto || steppingIn) && (
         <button type="button" className="act" title="Let the squad plan the rounds again." onClick={() => (auto ? stepIn(false) : setAuto(true))}>
           <span className="act-name">Auto</span>
           <span className="act-sub">hand back</span>
@@ -837,15 +804,9 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
     </div>
   ) : (
     <div className="fight-actions">
-      {session ? (
-        <button type="button" className="act act-go" onClick={() => session.onDone(fight)}>
-          <span className="act-name">{session.doneLabels?.[fight.phase] ?? DONE_LABEL[fight.phase]}</span>
-        </button>
-      ) : (
-        <button type="button" className="act act-go" onClick={restart}>
-          <span className="act-name">Fight again</span>
-        </button>
-      )}
+      <button type="button" className="act act-go" onClick={restart}>
+        <span className="act-name">Fight again</span>
+      </button>
     </div>
   );
 
@@ -909,7 +870,7 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
             Turn order: {turnsMode ? 'on' : 'off'}
           </button>
         )}
-        {!setupOpen && !session && (
+        {!setupOpen && (
           <button type="button" className="setup-btn" onClick={() => setSetupOpen(true)} aria-label="Change who fights">
             Setup
           </button>
@@ -918,22 +879,14 @@ export function FightScreen({ isDesktop, switcher, session }: { isDesktop: boole
           <div className="fight-end" role="dialog" aria-label="Fight over">
             <h2>{fight.phase === 'won' ? 'Won' : fight.phase === 'lost' ? 'Lost' : fight.phase === 'retreated' ? 'Retreated' : 'Called off'}</h2>
             <p>{outcomeLine(fight)}</p>
-            {session ? (
-              <div className="setup-go">
-                <button type="button" className="act-go" onClick={() => session.onDone(fight)}>
-                  {session.doneLabels?.[fight.phase] ?? DONE_LABEL[fight.phase]}
-                </button>
-              </div>
-            ) : (
-              <div className="setup-go">
-                <button type="button" onClick={() => setSetupOpen(true)}>
-                  Setup
-                </button>
-                <button type="button" className="act-go" onClick={restart}>
-                  Fight again
-                </button>
-              </div>
-            )}
+            <div className="setup-go">
+              <button type="button" onClick={() => setSetupOpen(true)}>
+                Setup
+              </button>
+              <button type="button" className="act-go" onClick={restart}>
+                Fight again
+              </button>
+            </div>
           </div>
         )}
         {auto && warning && planning && (

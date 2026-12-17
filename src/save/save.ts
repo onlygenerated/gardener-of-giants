@@ -2,9 +2,9 @@ import { HERO_KINDS, type KindId } from '../fight/rules';
 import { CAMP, type ResourceId } from '../camp/items';
 import { bury, newCamp, type CampState } from '../camp/camp';
 import { PATHS, XP, type Progress } from '../camp/levels';
-import { WORLD } from '../overworld/map';
+import { isWaypointId } from '../overworld/map';
 import { newOverworld, withoutFallen, type OverworldState } from '../overworld/world';
-import { chamberOfFight, dropFallen, reshapeCorpse, type CorpseState } from '../corpse/corpse';
+import { dropFallen, reshapeCorpse, type CorpseState } from '../corpse/corpse';
 import { COMPANION_STANCES, type DungeonState } from '../corpse/dungeon';
 import { ENTRY_KINDS, newStory, type StoryState } from '../story/story';
 
@@ -13,32 +13,24 @@ import { ENTRY_KINDS, newStory, type StoryState } from '../story/story';
 //
 // Save points, as the PRD gives them:
 // - at camp: every change there, and every time the squad gets home;
-// - on the overworld: when the squad leaves camp, when a fight starts and after each fight;
+// - on the overland: when the squad leaves camp and when a story scene there ends (walking between waypoints is not);
 // - in a corpse (milestone 8): on walking in, on entering each chamber, when a fight starts, after each fight and
 //   on walking out.
-// A fight on the land is never saved halfway. The save written when it began says "this fight is waiting", so closing
-// the tab in the middle puts you back at its start. Inside a corpse (milestone 16) the open dungeon is saved whole at
-// each save point, so a reload carries on from the last one: a fight starting, a hero falling or a fight ending. A death
-// is saved the moment it happens: the hero is struck from the squad and the roster at once, so reloading cannot undo it.
+// Inside a corpse (milestone 16) the open dungeon is saved whole at each save point, so a reload carries on from the
+// last one: a fight starting, a hero falling or a fight ending. A death is saved the moment it happens: the hero is
+// struck from the squad and the roster at once, so reloading cannot undo it. Nothing fights on the overland since
+// milestone 19, so a save never holds a fight waiting there; a save from before that drops it.
 
 export const SAVE_KEY = 'gardener-of-giants-claude/save';
 export const SAVE_VERSION = 1;
-
-/** A fight that has started and not yet ended: the beast and the seed it was begun with. */
-export interface PendingFight {
-  enc: string;
-  seed: number;
-}
 
 export interface Snapshot {
   version: number;
   camp: CampState;
   world: OverworldState;
-  /** Is the squad out on the overworld? */
+  /** Is the squad out of camp? */
   out: boolean;
-  /** The fight to start again when the game is loaded, if one was under way. */
-  fight: PendingFight | null;
-  /** How many fights have begun, so each gets its own seed. */
+  /** How many overland fights had begun (before milestone 19 removed them). It still seeds the Mossback, so a game keeps its corpse. */
   fights: number;
   /** Is the squad inside the Mossback? Only while it is out. */
   inside: boolean;
@@ -104,7 +96,7 @@ export function browserStore(key: string = SAVE_KEY): Store {
 
 /** A new game: camp with only the Hunter, nothing out on the map. */
 export function freshSnapshot(): Snapshot {
-  return { version: SAVE_VERSION, camp: newCamp(), world: newOverworld(['hunter']), out: false, fight: null, fights: 0, inside: false, corpse: null, story: newStory() };
+  return { version: SAVE_VERSION, camp: newCamp(), world: newOverworld(['hunter']), out: false, fights: 0, inside: false, corpse: null, story: newStory() };
 }
 
 /** Seed for the nth fight of a game. */
@@ -114,32 +106,22 @@ export function fightSeed(n: number): number {
 
 /**
  * Makes a snapshot consistent, so a save is always something the game can start from:
- * - nobody out (or a fight with nobody to fight it) means the squad is home at camp, with no fight waiting;
- * - the squad at camp always has someone going and someone leading;
- * - a fight that names a beast that is not there, or is already beaten, is dropped.
+ * - nobody out means the squad is home at camp;
+ * - the squad at camp always has someone going and someone leading.
  */
 export function settle(snap: Snapshot): Snapshot {
-  let { camp, world, out, fight, inside, corpse } = snap;
+  let { camp, out, inside, corpse } = snap;
+  const world = snap.world;
   if (out && !world.squad.length) out = false;
-  if (!out) fight = null;
   if (!out || !corpse) inside = false;
   // Nothing is carried outside the corpse: a crew that fell lost it, and a squad that walked out banked it. The open
   // dungeon only lives while the squad is inside.
   if (!inside && corpse && (corpse.pack.length || Object.keys(corpse.slots).length || corpse.dungeon)) corpse = { ...corpse, slots: {}, pack: [], dungeon: undefined };
-  if (fight) {
-    // Inside a corpse there is no waiting fight since milestone 16: the dungeon itself is saved. A save from before keeps
-    // the squad where it stood and the creatures wake again as it stands there.
-    if (chamberOfFight(fight.enc)) fight = null;
-    else {
-      const enc = WORLD.encounters.find((e) => e.id === fight!.enc);
-      if (inside || !enc || world.defeated.includes(enc.id)) fight = null;
-    }
-  }
   if (!out && !camp.going.length && camp.roster.length) {
     const going = camp.roster.slice(0, 1);
     camp = { ...camp, going, leader: going[0] };
   }
-  return { ...snap, camp, world, out, fight, inside, corpse };
+  return { ...snap, camp, world, out, inside, corpse };
 }
 
 /**
@@ -181,11 +163,10 @@ export function decode(text: string | null): Snapshot | null {
   if (!c.resources || !(Object.keys(CAMP.startResources) as ResourceId[]).every((id) => isNum((c.resources as Record<string, unknown>)[id]))) return null;
   if (!isStrings(c.gear) || !isStrings(c.artifacts) || !c.kit || !isNum(c.kit.bombs) || !isNum(c.kit.salves) || !isKind(c.leader)) return null;
   if (!Array.isArray(w.squad) || !w.squad.every((m) => m && isKind(m.kind) && isNum(m.hp) && isNum(m.maxHp))) return null;
-  if (!isKind(w.leader) || !isHex(w.at) || !isStrings(w.explored) || !isStrings(w.defeated)) return null;
-  // Saves from before milestone 15 also carry the overworld trail followers stood on. The squad is one token now, so it is dropped.
-  const world: OverworldState = { leader: w.leader, squad: w.squad as OverworldState['squad'], at: w.at as OverworldState['at'], explored: w.explored, defeated: w.defeated };
-  const f = r.fight as PendingFight | null | undefined;
-  const fight = f && typeof f.enc === 'string' && isNum(f.seed) ? { enc: f.enc, seed: f.seed } : null;
+  if (!isKind(w.leader)) return null;
+  // Saves from before milestone 19 stand the squad on a hex of the old hex overland, with its fog, beaten beasts and
+  // perhaps a fight waiting. All of that is gone: a squad out there stands at camp, and the fight is dropped.
+  const world: OverworldState = { leader: w.leader, squad: w.squad as OverworldState['squad'], at: isWaypointId(w.at) ? w.at : 'camp' };
   const defaults = newCamp();
   const camp: CampState = {
     ...defaults,
@@ -196,11 +177,9 @@ export function decode(text: string | null): Snapshot | null {
     hutBuilt: c.hutBuilt === true,
   };
   const read = readCorpse(r.corpse);
-  // A corpse saved on an older drawing of the map (before milestone 14) is moved to the mouth of this one, and a fight
-  // that was waiting in a chamber is dropped: the squad no longer stands where it began. Walking back in starts it again.
+  // A corpse saved on an older drawing of the map (before milestone 14) is moved to the mouth of this one.
   const corpse = read && reshapeCorpse(read);
-  const reshaped = !!read && corpse !== read;
-  return settle({ version: SAVE_VERSION, camp, world, out: r.out, fight: reshaped && fight && chamberOfFight(fight.enc) ? null : fight, fights: isNum(r.fights) ? r.fights : 0, inside: r.inside === true && !!corpse, corpse, story: readStory(r.story) });
+  return settle({ version: SAVE_VERSION, camp, world, out: r.out, fights: isNum(r.fights) ? r.fights : 0, inside: r.inside === true && !!corpse, corpse, story: readStory(r.story) });
 }
 
 /** Experience and paths (milestone 12). A save from before it has none: everyone is at level 1. A damaged entry is dropped. */

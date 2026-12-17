@@ -24,7 +24,7 @@ export interface Moment {
 }
 
 export const MOMENTS: Record<MomentId, Moment> = {
-  // At the wilting garden, after the first fight. The Brewer is not in the squad yet, so every line shows.
+  // At the wilting garden, the first time the squad walks there (milestone 19; milestone 20 moves it into the garden). The Brewer is not in the squad yet, so every line shows.
   hook: {
     title: 'The wilting garden',
     lines: [
@@ -137,11 +137,11 @@ export function markSeen(s: StoryState, id: StoryMark): StoryState {
 }
 
 /**
- * The hook is due once the Hunter has won a first fight and the Brewer has not joined: the next walk home goes by
- * the wilting garden. A game that already has the Brewer (a save from before this milestone) never sees it.
+ * The hook is due until the Brewer has joined: the first walk to the wilting garden plays it (milestone 19, a stand-in
+ * until milestone 20 makes clearing the garden the way he joins). A game that already has the Brewer never sees it.
  */
-export function hookPending(s: StoryState, roster: KindId[], defeated: string[]): boolean {
-  return !hasSeen(s, 'hook') && !roster.includes('brewer') && defeated.length > 0;
+export function hookPending(s: StoryState, roster: KindId[]): boolean {
+  return !hasSeen(s, 'hook') && !roster.includes('brewer');
 }
 
 /** The Brewer joins at level 1 and goes on the next outing, so camp has the pair ready to equip. */

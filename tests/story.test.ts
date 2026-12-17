@@ -4,10 +4,9 @@ import { arrive, chamberAt, chamberById, enterCorpse, momentFlag, newCorpse, wal
 import { ensureDungeon, inFight, playOthers, playTurn, stepInside } from '../src/corpse/dungeon';
 import { MOSSBACK_MAP } from '../src/corpse/mossback';
 import { HERO_KINDS, UNIT_KINDS, type KindId } from '../src/fight/rules';
-import { WORLD } from '../src/overworld/map';
 import { hexDistance, hexEquals, hexKey, neighbors } from '../src/hex/hex';
 import { goIn as walkIn, reachFight, walk, winNow } from './mossbackWalk';
-import { findPath, newOverworld, withMember } from '../src/overworld/world';
+import { newOverworld, route, withMember } from '../src/overworld/world';
 import { decode, encode, freshSnapshot, loadGame, memoryStore, saveGame } from '../src/save/save';
 import { ENTRY_KINDS, FIELD_NOTES, MOMENTS, addToBestiary, hookPending, joinBrewer, linesFor, markSeen, newStory, type MomentId } from '../src/story/story';
 
@@ -50,20 +49,18 @@ describe('the lines', () => {
 describe('the hook', () => {
   const story = newStory();
 
-  it('is due after the first fight is won, before the Brewer joins', () => {
-    expect(hookPending(story, ['hunter'], [])).toBe(false);
-    expect(hookPending(story, ['hunter'], ['boar-camp'])).toBe(true);
+  it('is due from the start of a new game, with no fight needed first (milestone 19)', () => {
+    expect(hookPending(story, ['hunter'])).toBe(true);
   });
 
   it('is not due once it has been seen, or when the Brewer is already there', () => {
-    expect(hookPending(markSeen(story, 'hook'), ['hunter'], ['boar-camp'])).toBe(false);
-    expect(hookPending(story, ['hunter', 'brewer'], ['boar-camp'])).toBe(false);
+    expect(hookPending(markSeen(story, 'hook'), ['hunter'])).toBe(false);
+    expect(hookPending(story, ['hunter', 'brewer'])).toBe(false);
   });
 
-  it('has the garden and a walk from it to camp on the map', () => {
-    const garden = WORLD.pois.find((p) => p.id === 'garden')!.hex;
-    const at = { ...newOverworld(['hunter']), at: garden };
-    expect(findPath(at, WORLD.camp)).not.toBeNull();
+  it('has the garden one road from camp, and a road home from it', () => {
+    expect(route('camp', 'garden')).toEqual(['garden']);
+    expect(route('garden', 'camp')).toEqual(['camp']);
   });
 
   it('the Brewer joins the roster, the squad and the next outing at level 1', () => {

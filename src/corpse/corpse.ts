@@ -376,10 +376,6 @@ export function fightId(chamber: string): string {
   return `mossback:${chamber}`;
 }
 
-export function chamberOfFight(id: string, map: Corpse = MOSSBACK_MAP): Chamber | undefined {
-  return id.startsWith('mossback:') ? chamberById(id.slice('mossback:'.length), map) : undefined;
-}
-
 /** True when this chamber's fight runs on its own and the player only watches, steps in or takes over. */
 export function fightIsAuto(ch: Chamber | undefined): boolean {
   return !!ch?.fight?.auto;
@@ -433,11 +429,11 @@ export function dropFallen(c: CorpseState, alive: KindId[]): CorpseState {
 
 // ---- walking out ----
 
-/** The squad walks out of the belly: it stands on the hill on the overworld, and what it carried goes to the stockpile. */
-export function walkOut(world: OverworldState, c: CorpseState, camp: CampState, hill: Hex): { world: OverworldState; corpse: CorpseState; camp: CampState; items: string[] } {
+/** The squad walks out of the belly: it stands on the hill waypoint, and what it carried goes to the stockpile. */
+export function walkOut(world: OverworldState, c: CorpseState, camp: CampState): { world: OverworldState; corpse: CorpseState; camp: CampState; items: string[] } {
   const items = carried(c);
   return {
-    world: { ...world, at: hill },
+    world: { ...world, at: 'hill' },
     corpse: { ...c, slots: {}, pack: [], dungeon: undefined },
     camp: bank(camp, items),
     items,
@@ -449,7 +445,7 @@ export function allEntered(c: CorpseState, map: Corpse = MOSSBACK_MAP): boolean 
   return map.chambers.every((ch) => c.entered.includes(ch.id));
 }
 
-/** One hero on the corpse map. Inside, the squad walks as a leader and companions; on the overworld it is one token (milestone 15). */
+/** One hero on the corpse map. Inside, the squad walks as a leader and companions; on the overland it is one token on a waypoint (milestone 19). */
 export interface Token {
   kind: KindId;
   hp: number;

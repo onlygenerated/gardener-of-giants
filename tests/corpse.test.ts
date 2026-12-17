@@ -13,7 +13,6 @@ import {
   corpseSight,
   corpseTracks,
   enterCorpse,
-  fightId,
   groundAt,
   holderOf,
   isSeen,
@@ -33,7 +32,6 @@ import { MOSSBACK, ROOM_TYPES, ZONES, herbId } from '../src/corpse/mossback';
 import { ARENA, FIGHT, UNIT_KINDS } from '../src/fight/rules';
 import { newArena } from '../src/fight/testFight';
 import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../src/hex/hex';
-import { WORLD } from '../src/overworld/map';
 import { canEnterHill } from '../src/overworld/world';
 import { buryFallen, decode, encode, freshSnapshot, loadGame, memoryStore, saveGame, type Snapshot } from '../src/save/save';
 import { fightOut, goIn, goalToward, heroAt, map, reachFight, squad, walk, winNow } from './mossbackWalk';
@@ -546,8 +544,8 @@ describe('a whole run', () => {
     expect(path.length).toBeGreaterThan(0);
     for (const h of path) i = stepInside(i, h).inside;
     const camp = newCamp();
-    const out = walkOut(i.world, i.corpse, camp, WORLD.hill);
-    expect(hexEquals(out.world.at, WORLD.hill)).toBe(true);
+    const out = walkOut(i.world, i.corpse, camp);
+    expect(out.world.at).toBe('hill');
     expect(out.corpse.slots).toEqual({});
     expect(out.corpse.pack).toEqual([]);
     expect(out.camp.resources.resin).toBeGreaterThan(camp.resources.resin);
@@ -584,15 +582,13 @@ describe('saving inside', () => {
     expect(back.corpse).toEqual(withLoot.corpse);
   });
 
-  it('keeps a fight under way in the dungeon, with every creature where it stood, and no separate fight', () => {
+  it('keeps a fight under way in the dungeon, with every creature where it stood', () => {
     const i = reachFight('b');
-    const snap = { ...insideSnap(), world: i.world, corpse: i.corpse, fight: { enc: fightId('b'), seed: 42 } };
+    const snap = { ...insideSnap(), world: i.world, corpse: i.corpse };
     const back = reload(snap)!;
-    expect(back.fight).toBeNull();
     expect(back.corpse!.dungeon).toEqual(i.corpse.dungeon);
     expect(back.corpse!.dungeon!.awake).toEqual(['b']);
-    // An overworld beast is not waiting while the squad is inside.
-    expect(reload({ ...snap, fight: { enc: WORLD.encounters[0].id, seed: 1 } })!.fight).toBeNull();
+    expect(back).not.toHaveProperty('fight');
   });
 
   it('saves a death inside at once, with the fallen hero\'s finds gone', () => {
