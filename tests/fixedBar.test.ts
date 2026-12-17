@@ -47,7 +47,7 @@ describe('bump to melee (step F2)', () => {
     const s = fightOf(goIn(['hunter', 'brewer', 'spotter']).corpse);
     for (const u of s.units) expect(u.kit.some((a) => ACTIONS[a].melee)).toBe(u.side === 'hero');
     expect(ACTIONS.hit.range).toBe(1);
-    // With no gear from camp, each hero holds its starting melee weapon.
+    // Each hero holds its starting melee weapon from camp.
     expect(s.units.find((u) => u.id === 'hunter')!.kit).toContain('spearThrust');
     expect(s.units.find((u) => u.id === 'spotter')!.kit).toContain('hatchet');
   });

@@ -70,6 +70,8 @@ export interface HeroGear {
   /** The weapons in hand (two weapon slots): ids, the same one twice for a two-handed weapon, null for an empty hand. */
   melee?: string | null;
   ranged?: string | null;
+  /** Weapons in the bag (Dec 17): the hero's other weapons, carried on the way, to change into inside a corpse. */
+  spares?: string[];
   /** From the hero's level-up path (milestone 12). Shots do this much more; the Hunter's mark and the Brewer's salve do more. */
   shotBonus?: number;
   markBonus?: number;

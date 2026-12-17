@@ -664,6 +664,16 @@ Phil asked for heroes who carry a melee weapon and a ranged weapon, melee that o
 - **Swap is gone from the dock.** Tap a companion and pick Take lead.
 - **Companions** use their melee blows and shots as before, by their own judgment, and may use reach.
 
+### The bag and the message log (Phil, Dec 17)
+
+Second half of Phil's Dec 17 ask, after "Two weapon slots and targeting". The bag's rules are in `src/corpse/dungeon.ts` (`bagOf`, `equip`, `equipCosts`), the log's lines in `src/corpse/messages.ts`, the screen in `src/ui/CorpseScreen.tsx`.
+
+- **The bag** opens from a bag button in the top line, by the menu (the dock is full in a fight), from Bag in the menu, or with B. It shows each hero's two hands and the spare weapons it carries, then the finds in the item slots and the run pack as before.
+- **What the bag holds (Default):** each hero carries every other weapon of its own that the stockpile holds (for a new game: the Hunter's Short bow and Hunting knife, the Brewer's Herb sickle and Blowgun, the Spotter's Heavy javelins). There is no packing step at camp.
+- **Equip in the dungeon:** Equip on a spare weapon puts it in hand and the old one in the bag (a two-handed weapon frees or fills both hands). Free while nothing hunts the squad. While anything hunts it, only on the leader's turn, and it takes that turn, as long as a normal action. A change made inside lasts for the run only: back at camp the loadout is what camp says.
+- **The message log:** every turn the squad watches adds its lines (hits, misses, heals, wind-ups, falls) to a log, with what the corpse says (rooms entered, finds, rooms cleared). The last two lines sit just above the dock; tap them, pick Message log in the menu, or press L for the whole log, newest at the bottom. It keeps the last 200 lines and is not saved.
+- **Floating text, after Unfolding:** a creature slain, a hero down, a wind-up, a find and a room cleared also float over the map for about 4 seconds, three at most at once. Kills and finds are green, a hero down and wind-ups red.
+
 ### Milestone 20: the wilting garden as the first place to explore
 
 Phil's idea, Dec 16. Uses 19, F1 to F3, and the generator from G1 (G1 is merged). Done when a new game starts at camp, the first place you explore is the wilting garden, and clearing it adds new party members to the roster.

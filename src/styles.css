@@ -1883,3 +1883,176 @@ span.item-chip.is-empty {
   max-height: calc(100% - 180px);
   overflow-y: auto;
 }
+
+/* The message log (Dec 17, after Unfolding): the last two lines just above the dock, tap for the whole log. */
+.log-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  padding: 4px 10px;
+  border: 1px solid rgba(43, 38, 32, 0.35);
+  border-radius: 10px;
+  background: rgba(246, 240, 226, 0.82);
+  font: 12px/1.3 var(--f-ui);
+  text-align: left;
+  color: var(--c-ink);
+  cursor: pointer;
+}
+
+.log-line {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.log-line:first-child:not(:last-child) {
+  color: var(--c-inkSoft);
+}
+
+.tone-good {
+  color: var(--c-mossDeep);
+}
+
+.tone-bad,
+.tone-warn {
+  color: var(--c-danger);
+}
+
+.log-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  max-height: 55vh;
+  overflow-y: auto;
+  font: 13px/1.4 var(--f-ui);
+}
+
+.log-list li + li {
+  margin-top: 3px;
+  padding-top: 3px;
+  border-top: 1px solid rgba(43, 38, 32, 0.12);
+}
+
+/* Floating text over the map for what matters most: a kill, a hero down, a wind-up, a find. */
+.map-toasts {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 104px);
+  left: 20px;
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 14;
+}
+
+.map-toast {
+  max-width: 100%;
+  padding: 5px 14px;
+  border: 1.5px solid currentColor;
+  border-radius: 10px;
+  background: rgba(246, 240, 226, 0.92);
+  font: 700 17px/1.25 var(--f-body);
+  text-align: center;
+  color: var(--c-ink);
+  animation: map-toast 3.8s ease forwards;
+}
+
+.map-toast.tone-good {
+  color: var(--c-mossDeep);
+}
+
+.map-toast.tone-bad,
+.map-toast.tone-warn {
+  color: var(--c-danger);
+}
+
+@keyframes map-toast {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.9);
+  }
+  9% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  16% {
+    transform: scale(1);
+  }
+  86% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-toast {
+    animation: none;
+  }
+}
+
+/* The bag: each hero's hands and spare weapons, then the finds. */
+.bag-head {
+  margin: 10px 0 4px;
+  font: 700 14px var(--f-ui);
+}
+
+.bag-hands {
+  margin: 4px 0;
+  font: 14px/1.35 var(--f-ui);
+}
+
+.bag-spares {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+}
+
+.bag-spares li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid rgba(43, 38, 32, 0.15);
+}
+
+.bag-weapon {
+  display: flex;
+  flex-direction: column;
+}
+
+.bag-spares button {
+  min-height: 44px;
+  min-width: 72px;
+}
+
+.topline .topline-bag .icon {
+  color: var(--c-ink);
+}
+
+.topline-bag {
+  position: relative;
+}
+
+.topline-count {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--c-ink);
+  color: var(--c-paper);
+  font: 700 10px/16px var(--f-ui);
+}

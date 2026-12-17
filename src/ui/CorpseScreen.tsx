@@ -2,7 +2,7 @@ import type { FightInfo } from '../log/report';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cellAt } from '../board/board';
 import { TERRAIN } from '../board/terrain';
-import { costText } from '../camp/items';
+import { costText, describeShot, weaponById } from '../camp/items';
 import {
   chamberAt,
   chamberById,
@@ -19,8 +19,11 @@ import {
   type Inside,
 } from '../corpse/corpse';
 import {
+  bagOf,
   barTargets,
   bumpChoice,
+  equip,
+  equipCosts,
   clearOrders,
   COMPANION_STANCES,
   dungeonVision,
@@ -66,6 +69,7 @@ import { HexBoard, type HexBoardHandle } from './HexBoard';
 import { StoryCard } from './StoryCard';
 import { Icon, type IconId } from './icons';
 import { MapShell, RoundButton, type Hint } from './MapShell';
+import { eventMessages, turnMessages, type Message, type Tone } from '../corpse/messages';
 
 // Inside the Mossback. Since milestone 16 it is an open dungeon (src/corpse/dungeon.ts): one map, one turn-order clock, no
 // fight screen. You steer the leader; the other heroes follow it and fight on their own. Time moves only when the leader
@@ -92,6 +96,14 @@ interface Show {
 interface LogLine {
   id: number;
   text: string;
+  tone: Tone;
+}
+
+/** A line floating over the map for a moment (Dec 17, after Unfolding). */
+interface Floater {
+  id: number;
+  text: string;
+  tone: Tone;
 }
 
 const START_HINT = 'Tap a hex to walk there, walk into a creature to strike it, tap a companion for orders. Fire and the other buttons ask you to tap a target. Drag to look around. Long press for details.';
@@ -114,7 +126,10 @@ function kindNames(kinds: KindId[]): { text: string; many: boolean } | null {
 function stanceTag(stance: CompanionStance): string {
   return COMPANION_STANCES.find((x) => x.id === stance)!.tag;
 }
-const LOG_LIMIT = 60;
+const LOG_LIMIT = 200;
+/** How long a floating line stays over the map, in ms, and how many show at once. */
+const FLOAT_MS = 3800;
+const FLOAT_MAX = 3;
 
 interface Props {
   isDesktop: boolean;
@@ -190,10 +205,19 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const boardRef = useRef<HexBoardHandle>(null);
   const hexSize = isDesktop ? boardTheme.hexSizeDesktop : boardTheme.hexSizePhone;
 
-  const addLog = useCallback((lines: string[]) => {
+  const [floats, setFloats] = useState<Floater[]>([]);
+  /** Adds lines to the message log (newest first), and floats the ones that matter most over the map. */
+  const addLog = useCallback((lines: (string | Message)[]) => {
     if (!lines.length) return;
-    setLog((old) => [...lines.map((text) => ({ id: nextLogId.current++, text })).reverse(), ...old].slice(0, LOG_LIMIT));
+    const msgs: Message[] = lines.map((l) => (typeof l === 'string' ? { text: l, tone: 'plain' } : l));
+    setLog((old) => [...msgs.map((m) => ({ id: nextLogId.current++, text: m.text, tone: m.tone })).reverse(), ...old].slice(0, LOG_LIMIT));
+    const up = msgs.filter((m) => m.float).map((m) => ({ id: nextLogId.current++, text: m.float!, tone: m.tone }));
+    if (!up.length) return;
+    setFloats((old) => [...old, ...up].slice(-FLOAT_MAX));
+    const ids = new Set(up.map((f) => f.id));
+    window.setTimeout(() => setFloats((old) => old.filter((f) => !ids.has(f.id))), FLOAT_MS);
   }, []);
+  const [logOpen, setLogOpen] = useState(false);
 
   // ---- the dungeon as it stands ----
   const fight = useMemo(() => fightOf(corpse, map), [corpse, map]);
@@ -242,6 +266,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
       const squadKinds = next.world.squad.map((m) => m.kind);
       const talks: { title: string; lines: Line[] }[] = [];
       const fell: KindId[] = [];
+      addLog(eventMessages(events));
       for (const e of events) {
         if (e.kind === 'enter') {
           lines.push(`${ZONES[e.chamber.zone]}: ${e.chamber.name}. ${e.chamber.line}`);
@@ -277,7 +302,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
           const said = whole ? e.chamber.fight!.intro : names ? `${names.text} ${names.many ? 'notice' : 'notices'} the squad.` : '';
           if (e.opens) {
             lines.push(`${said} ${first ? firstStrikeLine(next.world.leader) : ''}Walking away is the retreat.`);
-            addLog([`${e.chamber.name}: ${e.chamber.fight!.intro}`]);
+            addLog([{ text: `${e.chamber.name}: ${e.chamber.fight!.intro}`, tone: 'warn' }]);
             save = true;
           } else if (said) lines.push(said);
           go = false;
@@ -286,7 +311,6 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
           onFightEnd({ where: e.chamber.name, inside: true, auto: false }, e.report);
           const got = e.loot.map((l) => `${itemLine(l.item)} to ${whereName(l.to)}`);
           lines.push(`${e.chamber.name} is clear.${got.length ? ` Taken: ${got.join('; ')}.` : ''}`);
-          addLog([`${e.chamber.name} is clear.`]);
           for (const m of e.moments) {
             const t = { title: MOMENTS[m].title, lines: linesFor(m, squadKinds) };
             if (t.lines.length) talks.push(t);
@@ -296,7 +320,6 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         if (e.kind === 'left') {
           onFightEnd({ where: e.chamber.name, inside: true, auto: false }, e.report);
           lines.push(`The creatures of the ${e.chamber.name} lost the squad and go back. They wait there, whole again.`);
-          addLog([`The ${e.chamber.name}'s creatures go back.`]);
           save = true;
         }
         if (e.kind === 'fell') {
@@ -358,13 +381,14 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     (choice?: TurnChoice) => {
       const r = playTurn(inside, choice, map);
       if (!worthWatching(r, inside)) {
+        addLog(turnMessages(fight, r));
         apply(r.inside, r.events);
         return;
       }
       const last = r.turn.frames[r.turn.frames.length - 1];
       setShow({ before: fight, played: r, tick: r.turn.at - 1, end: last.tick + TURNS.linger });
     },
-    [inside, fight, apply, worthWatching, map], // eslint-disable-line react-hooks/exhaustive-deps
+    [inside, fight, apply, worthWatching, map, addLog], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   /**
@@ -413,8 +437,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   }, [show !== null, showDone]); // eslint-disable-line react-hooks/exhaustive-deps
   const finishShow = useCallback(() => {
     if (!show) return;
-    const lines = show.played.turn.frames.flatMap((f) => playbackAt(show.before, [f], f.tick).caption.map((t) => `Tick ${f.tick}: ${t}`));
-    addLog(lines);
+    addLog(turnMessages(show.before, show.played));
     setShow(null);
     apply(show.played.inside, show.played.events);
   }, [show, apply, addLog]);
@@ -601,7 +624,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
 
   // Keys: 1 to 5 press the bar's buttons, Escape drops an order or the target.
   const dropAim = () => order(setAim(inside, world.leader, null), 'Target cleared. Shots go at the nearest foe in sight.');
-  const keyRef = useRef<{ bar: (() => void)[]; dropAim: () => void; setOrderFor: (id: string | null) => void; targetId: string | null; orderFor: string | null; aiming: BarKey | null; setAiming: (k: BarKey | null) => void }>({ bar: [], dropAim, setOrderFor, targetId, orderFor, aiming: null, setAiming: () => {} });
+  const keyRef = useRef<{ bar: (() => void)[]; dropAim: () => void; setOrderFor: (id: string | null) => void; targetId: string | null; orderFor: string | null; aiming: BarKey | null; setAiming: (k: BarKey | null) => void; openBag: () => void; openLog: () => void }>({ bar: [], dropAim, setOrderFor, targetId, orderFor, aiming: null, setAiming: () => {}, openBag: () => {}, openLog: () => {} });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
@@ -610,6 +633,10 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
       if (Number.isInteger(n) && n >= 1 && n <= k.bar.length) {
         e.preventDefault();
         k.bar[n - 1]();
+      } else if (e.key === 'b' || e.key === 'B') {
+        k.openBag();
+      } else if (e.key === 'l' || e.key === 'L') {
+        k.openLog();
       } else if (e.key === 'Escape') {
         if (k.aiming) k.setAiming(null);
         else if (k.orderFor) k.setOrderFor(null);
@@ -810,7 +837,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
       run: () => aim('reach', reachTargets),
     },
   ];
-  keyRef.current = { bar: bar.map((b) => () => stateOf(b).shown && b.run()), dropAim, setOrderFor, targetId, orderFor, aiming, setAiming };
+  keyRef.current = { bar: bar.map((b) => () => stateOf(b).shown && b.run()), dropAim, setOrderFor, targetId, orderFor, aiming, setAiming, openBag: () => phase === 'map' && (setPackOpen((o) => !o), setPickedItem(null)), openLog: () => setLogOpen((o) => !o) };
   // The targets are only known on the leader's turn: while the others act, the row keeps the buttons as they were then.
   const before = useRef<Record<string, { shown: boolean; off: boolean }>>({});
   if (canAct) before.current = Object.fromEntries(bar.map((b) => [b.key, { shown: b.shown, off: b.off }]));
@@ -929,8 +956,63 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     </div>
   );
 
+  // Weapons (Dec 17): each hero's two hands and the spare weapons in the bag, to change into here.
+  const equipNow = (heroId: KindId, weaponId: string) => {
+    if (phase !== 'map' || show) return;
+    const r = equip(inside, heroId, weaponId, map);
+    if ('why' in r) return setHint(r.why);
+    const line = `The ${UNIT_KINDS[heroId].name} takes the ${weaponById(weaponId).name} in hand${r.played ? ', and that takes the leader\'s turn' : ''}.`;
+    addLog([line]);
+    setPackOpen(false);
+    setPickedItem(null);
+    if (r.played) apply(r.inside, r.played.events);
+    else setInside(r.inside);
+    setHint(line);
+  };
+  const costs = equipCosts(inside);
+  const canEquip = phase === 'map' && !show && (!costs || canAct);
+  const handLine = (id: string | null, slot: 'melee' | 'ranged') => (id ? weaponById(id).name : slot === 'melee' ? 'bare hands' : 'nothing');
+  const weaponRows = world.squad.map((m) => {
+    const bag = bagOf(inside, m.kind);
+    const two = !!bag.melee && bag.melee === bag.ranged;
+    return (
+      <div key={m.kind} className="bag-hero">
+        <p className="bag-hands">
+          <strong>{UNIT_KINDS[m.kind].name}</strong>
+          {two ? ` holds the ${handLine(bag.melee, 'melee')} in both hands.` : ` holds ${handLine(bag.melee, 'melee')} (melee) and ${handLine(bag.ranged, 'ranged')} (ranged).`}
+        </p>
+        {bag.spares.length > 0 && (
+          <ul className="bag-spares" aria-label={`Spare weapons of the ${UNIT_KINDS[m.kind].name}`}>
+            {bag.spares.map((id) => {
+              const w = weaponById(id);
+              return (
+                <li key={id}>
+                  <span className="bag-weapon">
+                    <span className="camp-value">
+                      {w.name} <span className="muted">({w.hand === 'two' ? 'two-handed' : w.hand})</span>
+                    </span>
+                    <span className="camp-detail">{w.actions.map(describeShot).join(' · ')}</span>
+                  </span>
+                  <button type="button" disabled={!canEquip} onClick={() => equipNow(m.kind, id)}>
+                    Equip
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    );
+  });
+
   const itemsView = (
     <div className="items-view">
+      <h3 className="bag-head">Weapons</h3>
+      <p className="muted item-help">
+        {costs ? (canAct ? 'Something hunts the squad: changing a weapon takes the leader\'s turn.' : 'Something hunts the squad: wait for the leader\'s turn to change weapons.') : 'Nothing hunts the squad, so changing weapons is free.'}
+      </p>
+      {weaponRows}
+      <h3 className="bag-head">Finds</h3>
       {slotRows}
       {packRow}
       {itemPanel || <p className="muted item-help">Tap a find to see it, use it, or hand it to someone. Finds in the pack are lost if the whole crew falls.</p>}
@@ -941,31 +1023,35 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const menu = (
     <>
       <button type="button" className="menu-item" disabled={phase !== 'map'} onClick={() => (setPackOpen(true), setPickedItem(null))}>
-        Items{carried ? ` (${carried})` : ''}
+        Bag{carried ? ` (${carried} finds)` : ''}
+      </button>
+      <button type="button" className="menu-item" onClick={() => setLogOpen(true)}>
+        Message log
       </button>
       {switcher}
-      {log.length > 0 && (
-        <details className="menu-log">
-          <summary>What happened</summary>
-          <ol>
-            {log.map((line) => (
-              <li key={line.id}>{line.text}</li>
-            ))}
-          </ol>
-        </details>
-      )}
       <p className="muted menu-help">
         {isDesktop ? 'Click' : 'Tap'} a hex to walk there, a creature next to the leader to strike it with the melee weapon, one farther off to aim at it, a companion to give it orders or take the lead. Fire and the other attack buttons highlight what they can reach: tap one. Drag to look around; {isDesktop ? 'right click' : 'long press'} for details.
-        {isDesktop ? ' Keys 1 to 5 press the round buttons (Wait, Fire, special, flask, Reach), Escape puts a button away or drops an order or the target.' : ''}
+        {isDesktop ? ' Keys 1 to 5 press the round buttons (Wait, Fire, special, flask, Reach), B opens the bag, L the message log, Escape puts a button away or drops an order or the target.' : ''}
       </p>
     </>
   );
 
   const cards = (
     <>
+      {logOpen && (
+        <div className="fight-end log-sheet" role="dialog" aria-label="Message log">
+          <h2>Message log</h2>
+          <LogList lines={log} />
+          <div className="setup-go">
+            <button type="button" className="act-go" onClick={() => setLogOpen(false)}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
       {packOpen && phase === 'map' && (
-        <div className="fight-end pack-sheet" role="dialog" aria-label="Items">
-          <h2>Items</h2>
+        <div className="fight-end pack-sheet" role="dialog" aria-label="Bag">
+          <h2>Bag</h2>
           {itemsView}
           <div className="setup-go">
             <button type="button" className="act-go" onClick={() => (setPackOpen(false), setPickedItem(null))}>
@@ -1056,13 +1142,60 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     </>
   );
 
+  // The bag sits in the top line, by the menu (Dec 17): the dock is full in a fight.
+  const bagButton = (
+    <button type="button" className="topline-menu topline-bag" aria-label={`Bag: weapons and finds${carried ? `, ${carried} finds` : ''}`} title="Bag (key B)" disabled={phase !== 'map'} onClick={() => (setPackOpen(true), setPickedItem(null))}>
+      <Icon id="bag" size={22} />
+      {carried > 0 && <b className="topline-count">{carried}</b>}
+    </button>
+  );
+
+  // The last lines of the message log, just above the dock: tap them for the whole log (Dec 17, after Unfolding).
+  const logStrip = (
+    <button type="button" className="log-strip" aria-label="Message log: tap for the whole log" onClick={() => setLogOpen(true)}>
+      {log
+        .slice(0, 2)
+        .reverse()
+        .map((l) => (
+          <span key={l.id} className={`log-line tone-${l.tone}`}>
+            {l.text}
+          </span>
+        ))}
+    </button>
+  );
+
   const showCaption = view && view.captionTick !== null ? view.caption.join(' ') : '';
   const title = `${here ? here.name : 'The Mossback'} · ${corpse.entered.length} of ${map.chambers.length}`;
 
   return (
-    <MapShell className={`corpse ${isDesktop ? 'is-wide' : ''}`} title={title} menu={menu} hint={showCaption && show ? { text: showCaption, n: -1 - show.played.turn.at } : hint} above={matePanel || undefined} dock={dock}>
+    <MapShell className={`corpse ${isDesktop ? 'is-wide' : ''}`} title={title} menu={menu} hint={showCaption && show ? { text: showCaption, n: -1 - show.played.turn.at } : hint} above={matePanel || (log.length ? logStrip : undefined)} tools={bagButton} dock={dock}>
       <HexBoard ref={boardRef} board={fight.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={(h) => setHint(describeHex(h))} overlay={overlay} noHover={!canAct} followLead />
+      <div className="map-toasts" aria-hidden="true">
+        {floats.map((f) => (
+          <div key={f.id} className={`map-toast tone-${f.tone}`}>
+            {f.text}
+          </div>
+        ))}
+      </div>
       {cards}
     </MapShell>
+  );
+}
+
+/** The whole message log, oldest first, scrolled to the newest. */
+function LogList({ lines }: { lines: LogLine[] }) {
+  const ref = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lines.length]);
+  return (
+    <ol ref={ref} className="log-list">
+      {lines.length ? [...lines].reverse().map((l) => (
+        <li key={l.id} className={`tone-${l.tone}`}>
+          {l.text}
+        </li>
+      )) : <li className="muted">Nothing yet.</li>}
+    </ol>
   );
 }
