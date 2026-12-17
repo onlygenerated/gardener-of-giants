@@ -80,6 +80,7 @@ export function LabScreen({ isDesktop, switcher }: Props) {
           </>
         }
         map={fair.map}
+        showStrip
         inside={inside}
         setInside={setInside}
         onCheckpoint={setInside}

@@ -21,6 +21,10 @@ import {
   type Inside,
 } from '../corpse/corpse';
 import {
+  barFlask,
+  barShot,
+  barSpecial,
+  bumpChoice,
   clearOrders,
   COMPANION_STANCES,
   dungeonVision,
@@ -29,36 +33,39 @@ import {
   heroTargets,
   huntingIds,
   inFight,
+  leaderShots,
   leaderUnit,
   makeLeader,
+  nextLeader,
   orderOf,
   playTurn,
-  previewStrip,
   sendTo,
   setAim,
   setStance,
+  specialOf,
   stanceOf,
   type CompanionStance,
   stepChoiceTo,
   stops,
-  turnsBeforeLeader,
+  turnStrip,
+  type BarPick,
   whoActs,
   type DungeonEvent,
   type Played,
 } from '../corpse/dungeon';
 import { MOSSBACK, MOSSBACK_MAP, ROOM_TYPES, ZONES, itemDef, type BloomOutcome, type Chamber, type Corpse } from '../corpse/mossback';
 import { firstStrikeLine } from '../fight/describe';
-import { bombHexes, cutHexes, healTargets, stockLeft, whyNot } from '../fight/plan';
+import { stockLeft } from '../fight/plan';
 import { playbackAt } from '../fight/playback';
 import { ACTIONS, FIGHT, TURNS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
-import { isConcealed, lineOfSight } from '../fight/sight';
+import { isConcealed } from '../fight/sight';
 import { living, unitById, type FightState } from '../fight/state';
-import { actorOf, heroChoice, type TurnChoice } from '../fight/turns';
-import { hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
+import { actorOf, type TurnChoice } from '../fight/turns';
+import { hexEquals, hexKey, type Hex } from '../hex/hex';
 import { linesFor, MOMENTS, type Line } from '../story/story';
 import { board as boardTheme } from '../theme';
 import { CorpseOverlay } from './CorpseOverlay';
-import { FightOverlay, type AimView, type BlastView, type PickView, type PlanView, type TargetView, type UnitView } from './FightOverlay';
+import { FightOverlay, type AimView, type TargetView, type UnitView } from './FightOverlay';
 import { HeroIcon } from './HeroIcon';
 import { HexBoard, type HexBoardHandle } from './HexBoard';
 import { StoryCard } from './StoryCard';
@@ -68,8 +75,9 @@ import { TurnOrder, type TurnChip } from './TurnOrder';
 // fight screen. You steer the leader; the other heroes follow it and fight on their own. Time moves only when the leader
 // acts. Since step F1 there is one mode: the screen, the taps and the buttons are the same whether or not something hunts
 // the squad. Tap a hex and the leader walks there a step at a time while everyone else takes their turns; the walk stops
-// when a creature comes into view or notices the squad. The kit buttons (a shot, a flask, a wait) still show where the
-// leader lands in the turn strip first; tap it again, or Go, to do it (step F2 makes every tap act at once).
+// when a creature comes into view or notices the squad. Since step F2 every tap acts at once: walking into a creature hits
+// it, and a fixed bar holds Wait, the leader's shot, its special, a flask and Swap. There is no preview and no Go; the turn
+// strip shows only in the Lab.
 // Walking away is the retreat: a creature that loses the squad goes back to its place. Tapping a creature aims the leader
 // at it; tapping a companion and then a creature or a hex gives it an order (milestone 17), and every hero's current target
 // is drawn on the map. Finds go into the heroes' slots and then the run pack. Walk out at any time from the belly mouth, and everything carried goes to the stockpile.
@@ -82,16 +90,6 @@ interface Show {
   played: Played;
   tick: number;
   end: number;
-}
-
-/** The action the player has picked for the leader, waiting to be confirmed. */
-interface Picked {
-  choice: TurnChoice;
-  /** Tapping the same thing again confirms it. */
-  key: string;
-  label: string;
-  /** Where a move ends. */
-  to?: Hex;
 }
 
 interface LogLine {
@@ -140,6 +138,8 @@ interface Props {
   onSeen(kinds: KindId[]): void;
   /** The map being played: the hand-made Mossback unless the room lab hands in a generated one. */
   map?: Corpse;
+  /** Shows the turn strip, a test tool kept for the Lab (step F2). */
+  showStrip?: boolean;
 }
 
 function itemLine(id: string): string {
@@ -167,7 +167,7 @@ function eventful(p: Played): boolean {
   return p.turn.frames.some((f) => f.shots.length || f.strikes.length || f.windups.length || f.marks.length || f.heals.length || f.cuts.length || f.spores.length || f.burns.length || f.fell.length);
 }
 
-export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP }: Props) {
+export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP, showStrip = false }: Props) {
   // A save from before milestone 16 has no dungeon: it is made here, once.
   const inside = useMemo(() => (given.corpse.dungeon ? given : ensureDungeon(given, map)), [given, map]);
   useEffect(() => {
@@ -187,9 +187,6 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const [picked, setPickedItem] = useState<string | null>(null);
   const [packOpen, setPackOpen] = useState(false);
   const [show, setShow] = useState<Show | null>(null);
-  const [choice, setChoice] = useState<Picked | null>(null);
-  /** Bomb, Salve or Cut, waiting for a tap on the board. */
-  const [tool, setTool] = useState<ActionId | null>(null);
   /** The companion the player is giving an order to (milestone 17): the next tap on a creature or a hex is the order. */
   const [orderFor, setOrderFor] = useState<string | null>(null);
   /** The creatures in view when a walk began: a walk stops when another one comes into view (step F1). */
@@ -240,11 +237,6 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   useEffect(() => {
     if (seenKey) onSeen(seenKey.split(',') as KindId[]);
   }, [seenKey]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const clearPick = () => {
-    setChoice(null);
-    setTool(null);
-  };
 
   // ---- what happened on a turn: hints, cards, saves, the log and experience ----
   /** Takes the dungeon after some turns and shows what happened. Returns false when walking must stop. */
@@ -372,7 +364,6 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const playOne = useCallback(
     (choice?: TurnChoice) => {
       const r = playTurn(inside, choice, map);
-      clearPick();
       if (!worthWatching(r, inside)) {
         apply(r.inside, r.events);
         return;
@@ -486,23 +477,6 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
 
   // ---- the leader's actions ----
 
-  /** Picks an action for the leader; picking the same one again does it. */
-  const pick = (wish: TurnChoice, key: string, label: string, to?: Hex) => {
-    if (!canAct) return;
-    if (choice?.key === key) return confirm();
-    const c = heroChoice(fight, wish);
-    if ('why' in c) {
-      setHint(c.why);
-      return;
-    }
-    setChoice({ choice: c.choice, key, label, to });
-    setHint(`${label}. See where you land in the turn strip, then tap it again or Go.`);
-  };
-  const confirm = () => {
-    if (!canAct || !choice) return;
-    playOne(choice.choice);
-  };
-
   const describeHex = (h: Hex): string => {
     const cell = cellAt(fight.board, h);
     if (!cell) return '';
@@ -561,7 +535,6 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     if ('why' in r) return setHint(r.why);
     const old = UNIT_KINDS[world.leader].name;
     setOrderFor(null);
-    clearPick();
     setQueue([]);
     setLeaving(false);
     apply(r.inside, r.events);
@@ -572,7 +545,6 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   /** Picks a companion for orders, or drops it. */
   const pickMate = (id: string) => {
     if (id === world.leader) return;
-    clearPick();
     if (orderFor === id) {
       setOrderFor(null);
       setHint('');
@@ -587,17 +559,24 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     setLeaving(false);
     const there = units.find((u) => u.alive && hexEquals(u.hex, h));
     if (orderFor) return giveOrder(h, there);
-    // A companion: give it an order (unless the Salve is armed and waiting for a hero).
-    if (there && there.side === 'hero' && there.id !== world.leader && !tool) {
-      clearPick();
+    // A companion: give it an order.
+    if (there && there.side === 'hero' && there.id !== world.leader) {
       setOrderFor(there.id);
       setHint(orderHint(there.name));
       return;
     }
-    // A creature: the leader aims at it, or stops aiming.
-    if (there && there.side === 'foe' && seenFoe(there.id) && !tool) {
+    // A creature next to the leader: walking into it hits it at once (step F2).
+    if (there && there.side === 'foe' && seenFoe(there.id) && myTurn && canAct) {
+      const bump = bumpChoice(inside, h, map);
+      if (bump) {
+        if ('why' in bump) return setHint(bump.why);
+        setHint(`${bump.label}.`);
+        return playOne(bump.choice);
+      }
+    }
+    // A creature farther off: the leader aims at it, or stops aiming.
+    if (there && there.side === 'foe' && seenFoe(there.id)) {
       const on = targetId === there.id ? null : there.id;
-      setChoice(null);
       order(setAim(inside, world.leader, on), on ? `Aiming at the ${there.name}. Shots and marks go there while it is in reach.` : 'Target cleared. Shots go at the nearest foe in sight.');
       return;
     }
@@ -608,20 +587,12 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     const s = fight;
     const me = lead && unitById(s, lead.id);
     if (!me) return;
-    if (tool) {
-      const def = ACTIONS[tool];
-      if (def.effect === 'lob' || def.effect === 'cut') pick({ type: tool, at: h }, `${tool}@${hexKey(h)}`, def.effect === 'lob' ? `Throw a ${def.name} there` : 'Cut those vines', h);
-      else if (there && there.side === 'hero') pick({ type: tool, target: there.id }, `${tool}>${there.id}`, `${def.name} on the ${there.name}`);
-      else setHint('Tap one of the lit heroes, or tap the button again to put it away.');
-      return;
-    }
     if (hexEquals(h, me.hex)) {
       setQueue([]);
       if (onMouth && !hunted) setPhase('mouth');
       else setHint(`The ${me.name} leads. Tap a hex to walk there, a foe to aim at it, or a button.`);
       return;
     }
-    clearPick();
     if (!isSeen(corpse, h)) {
       setQueue([]);
       setHint('Fog. Walk closer to see what is there.');
@@ -650,20 +621,19 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     setQueue(path);
   };
 
-  // Keys: Enter does the picked action, Escape drops it, the tool or the target.
+  // Keys: 1 to 5 press the bar's buttons, Escape drops an order or the target.
   const dropAim = () => order(setAim(inside, world.leader, null), 'Target cleared. Shots go at the nearest foe in sight.');
-  const keyRef = useRef({ confirm, clearPick, dropAim, setOrderFor, choice, tool, targetId, orderFor });
-  keyRef.current = { confirm, clearPick, dropAim, setOrderFor, choice, tool, targetId, orderFor };
+  const keyRef = useRef<{ bar: (() => void)[]; dropAim: () => void; setOrderFor: (id: string | null) => void; targetId: string | null; orderFor: string | null }>({ bar: [], dropAim, setOrderFor, targetId, orderFor });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' '))) return;
+      if (e.target instanceof HTMLInputElement) return;
       const k = keyRef.current;
-      if (e.key === 'Enter' && k.choice) {
+      const n = Number(e.key);
+      if (Number.isInteger(n) && n >= 1 && n <= k.bar.length) {
         e.preventDefault();
-        k.confirm();
+        k.bar[n - 1]();
       } else if (e.key === 'Escape') {
         if (k.orderFor) k.setOrderFor(null);
-        else if (k.choice || k.tool) k.clearPick();
         else if (k.targetId) k.dropAim();
       }
     };
@@ -676,26 +646,8 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const marks = (view ? Object.values(view.windups) : living(fight, 'foe').flatMap((u) => (u.pending ? [{ hexes: u.pending.hexes, damage: u.pending.damage }] : [])))
     .map((m) => ({ ...m, hexes: m.hexes.filter((h) => vision.has(hexKey(h))) }))
     .filter((m) => m.hexes.length);
-  const plans: PlanView[] = choice?.to && me ? [{ id: me.id, kind: me.kind, path: [me.hex, choice.to], ghost: choice.to }] : [];
-  const pickedAction = choice && choice.choice.type !== 'wait' ? (choice.choice as { type: ActionId; target?: string; at?: Hex }) : null;
-  const aims: AimView[] = (() => {
-    if (view) return view.links.map((l) => ({ key: l.key, from: l.from, to: l.to, clear: true, kind: l.kind }));
-    if (!pickedAction || !me) return [];
-    const effect = ACTIONS[pickedAction.type].effect;
-    const t = unitById(fight, pickedAction.target);
-    if (!t?.alive || (effect !== 'shot' && effect !== 'mark' && effect !== 'heal')) return [];
-    return [{ key: 'aim', from: me.hex, to: t.hex, clear: effect === 'shot' ? lineOfSight(fight.board, me.hex, t.hex) : true, kind: effect === 'shot' ? 'shot' : effect === 'mark' ? 'mark' : 'heal' }];
-  })();
-  const blasts: BlastView[] = pickedAction && ACTIONS[pickedAction.type].effect === 'lob' && pickedAction.at ? [{ key: 'blast', hexes: [pickedAction.at, ...neighbors(pickedAction.at)].filter((h) => cellAt(fight.board, h)), damage: ACTIONS[pickedAction.type].damage ?? 0 }] : [];
-  const cutting = pickedAction && ACTIONS[pickedAction.type].effect === 'cut' && pickedAction.at ? [pickedAction.at] : [];
-  const picks: PickView[] =
-    canAct && tool && me
-      ? ACTIONS[tool].effect === 'lob'
-        ? bombHexes(fight, me, tool).map((hex) => ({ hex, kind: 'bomb' as const }))
-        : ACTIONS[tool].effect === 'cut'
-          ? cutHexes(fight, me, tool).map((hex) => ({ hex, kind: 'cut' as const }))
-          : healTargets(fight, me, tool).map((u) => ({ hex: u.hex, kind: 'heal' as const }))
-      : [];
+  // Every tap acts at once (step F2), so nothing waits to be drawn: only a turn being shown draws its shots and strikes.
+  const aims: AimView[] = view ? view.links.map((l) => ({ key: l.key, from: l.from, to: l.to, clear: true, kind: l.kind })) : [];
 
   const heroAims = useMemo(() => heroTargets(inside, map), [inside, map]);
   const targets: TargetView[] = heroAims.flatMap((t): TargetView[] => {
@@ -731,13 +683,13 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         activeId={canAct ? (lead?.id ?? null) : (show?.played.turn.by ?? null)}
         targetId={targetId}
         moves={[]}
-        plans={plans}
+        plans={[]}
         aims={aims}
         targets={targets}
         orderingId={orderFor}
-        blasts={blasts}
-        picks={picks}
-        cutting={cutting}
+        blasts={[]}
+        picks={[]}
+        cutting={[]}
         cutDown={view?.cuts ?? []}
         hazards={[]}
         drift={[]}
@@ -750,67 +702,99 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     </>
   );
 
-  // ---- the turn strip: only while a picked action waits for Go, to show where the leader lands (step F2 moves it to the Lab) ----
-  const preview = canAct && choice ? previewStrip(inside, choice.choice, TURNS.orderShown, map) : null;
-  const strip = preview ?? [];
+  // ---- the turn strip: only in the Lab since step F2, as a test tool, while something hunts the squad ----
+  const strip = showStrip && hunted ? turnStrip(inside, TURNS.orderShown, map) : [];
   const chips: TurnChip[] = strip.map((o, i) => {
     const u = unitById(fight, o.id)!;
     const seen = u.side === 'hero' || seenFoe(u.id);
     return { key: `${i}${o.id}`, name: seen ? (u.id === world.leader ? `${u.name} (you)` : u.name) : 'Unseen', side: u.side, at: o.at, strike: o.strike && seen, status: seen ? `${u.hp}/${u.maxHp}` : '', kind: seen ? u.kind : undefined, landing: o.landing, leader: u.id === world.leader };
   });
-  const stripView = chips.length ? <TurnOrder chips={chips} now={strip[0]?.at ?? 0} preview={!!preview} /> : null;
-  const landLine = preview && choice ? (turnsBeforeLeader(preview) === 0 ? 'You act again straight away.' : `${turnsBeforeLeader(preview)} ${turnsBeforeLeader(preview) === 1 ? 'turn comes' : 'turns come'} before your next.`) : '';
+  const stripView = chips.length ? <TurnOrder chips={chips} now={strip[0]?.at ?? 0} preview={false} /> : null;
 
-  // ---- buttons ----
-  const kit = me ? me.kit.filter((t) => ACTIONS[t].effect !== 'move') : [];
-  const kitButtons = kit.map((type) => {
-    const def = ACTIONS[type];
-    const why = me && canAct ? whyNot(fight, me, type, def.effect === 'shot' || def.effect === 'mark' ? targetId : null) : 'Wait for your turn';
-    const armed = tool === type;
-    const isPicked = choice?.choice.type === type;
-    const left = me ? stockLeft(me, type) : Infinity;
-    const sub = armed ? 'tap target' : isPicked ? 'tap again' : why ? shortReason(why) : Number.isFinite(left) ? `${left} left, ${def.cost}` : `${def.cost} ticks`;
-    const onClick = () => {
-      if (def.effect === 'lob' || def.effect === 'heal' || def.effect === 'cut') {
-        setChoice(null);
-        if (armed) {
-          setTool(null);
-          setHint('');
-          return;
+  // ---- the fixed bar (step F2): Wait, shot, special, flask, Swap. Every tap acts at once. ----
+  const act = (p: BarPick | null) => {
+    if (!p) return;
+    if ('why' in p) return setHint(p.why);
+    setHint(`${p.label}.`);
+    playOne(p.choice);
+  };
+  const shotPick: BarPick = canAct ? barShot(inside, map) : { why: 'Wait for your turn' };
+  const specialPick: BarPick = canAct ? barSpecial(inside, map) : { why: 'Wait for your turn' };
+  const special = me ? specialOf(me) : undefined;
+  // The shot button is named for the shot it fires, else the leader's hardest-hitting one.
+  const mainShot = 'choice' in shotPick ? shotPick.choice.type as ActionId : me ? leaderShots(me)[0] : undefined;
+  // The flask: the leader's own salve, else a healing find in its slots (drinking one takes no time).
+  const salvePick = canAct ? barFlask(inside, map) : { why: 'Wait for your turn' };
+  const sap = slotsOf(corpse, world.leader).find((id) => itemDef(id).heal);
+  const drinkSap = (id: string) => {
+    const used = applyItem(inside, id);
+    const hp = used.world.squad.find((m) => m.kind === world.leader)?.hp;
+    const d = used.corpse.dungeon;
+    setInside(d && hp !== undefined ? { ...used, corpse: { ...used.corpse, dungeon: { ...d, units: d.units.map((u) => (u.id === world.leader ? { ...u, hp } : u)) } } } : used);
+    setHint(`The ${UNIT_KINDS[world.leader].name} drinks the ${itemDef(id).name} and heals ${itemDef(id).heal}.`);
+  };
+  const leaderHurt = me ? me.hp < me.maxHp : false;
+  const swapTo = nextLeader(inside);
+  const subOf = (p: BarPick, cost?: number) => ('why' in p ? shortReason(p.why) : cost !== undefined ? `${cost} ticks` : '');
+  const left = (t: ActionId | undefined) => (me && t && Number.isFinite(stockLeft(me, t)) ? `${stockLeft(me, t)} left` : '');
+  const bar: { name: string; sub: string; lit: boolean; title: string; run: () => void }[] = [
+    { name: 'Wait', sub: `${TURNS.waitCost} ticks`, lit: canAct, title: 'Do nothing for a moment.', run: () => canAct && (setHint(''), playOne({ type: 'wait' })) },
+    {
+      name: mainShot ? ACTIONS[mainShot].short : 'Shot',
+      sub: 'why' in shotPick ? shortReason(shotPick.why) : shotPick.label.split(' at the ')[1] ?? subOf(shotPick),
+      lit: canAct && 'choice' in shotPick,
+      title: mainShot ? `${ACTIONS[mainShot].note ?? `${ACTIONS[mainShot].name}.`} Goes at the target, else the nearest creature in sight.` : 'No shot in this kit.',
+      run: () => canAct && act(shotPick),
+    },
+    {
+      name: special ? ACTIONS[special].short : 'Special',
+      sub: 'why' in specialPick ? shortReason(specialPick.why) : left(special) || (specialPick.label.split(/ (?:at|on) the /)[1] ?? ''),
+      lit: canAct && 'choice' in specialPick,
+      title: special ? ACTIONS[special].note ?? ACTIONS[special].name : 'No special in this kit.',
+      run: () => canAct && act(specialPick),
+    },
+    salvePick
+      ? {
+          name: 'Flask',
+          sub: 'why' in salvePick ? shortReason(salvePick.why) : salvePick.label.split(' on the ')[1] ?? '',
+          lit: canAct && 'choice' in salvePick,
+          title: 'The leader\'s salve, on the most hurt hero in reach.',
+          run: () => canAct && act(salvePick),
         }
-        const w = me && whyNot(fight, me, type);
-        if (w) return setHint(w);
-        setTool(type);
-        setHint(def.effect === 'lob' ? `Tap a lit hex to throw the ${def.name}. It hits that hex and the six round it.` : def.effect === 'cut' ? 'Tap a lit patch of vines next to the leader to cut it.' : `Tap a lit hero to use the ${def.name} on.`);
-        return;
-      }
-      setTool(null);
-      pick({ type, target: targetId ?? undefined }, `${type}>${targetId ?? ''}`, def.name);
-    };
-    return (
-      <button key={type} type="button" className={`act${armed ? ' is-armed' : ''}${isPicked ? ' is-picked' : ''}`} disabled={!canAct || (!!why && !armed)} aria-pressed={armed || isPicked} onClick={onClick} title={def.note}>
-        <span className="act-name">{def.short}</span>
-        <span className="act-sub">{sub}</span>
-      </button>
-    );
-  });
-  const waitPicked = choice?.choice.type === 'wait';
+      : {
+          name: 'Flask',
+          sub: !sap ? 'None' : leaderHurt ? itemDef(sap).name : 'Not hurt',
+          lit: canAct && !!sap && leaderHurt,
+          title: 'Drink a healing find the leader carries.',
+          run: () => {
+            if (!canAct) return;
+            if (!sap) return setHint(`The ${UNIT_KINDS[world.leader].name} carries nothing to drink.`);
+            if (!leaderHurt) return setHint(`The ${UNIT_KINDS[world.leader].name} is not hurt.`);
+            drinkSap(sap);
+          },
+        },
+    {
+      name: 'Swap',
+      sub: swapTo ? `to ${UNIT_KINDS[swapTo].name}` : 'Alone',
+      lit: phase === 'map' && !show && !!swapTo,
+      title: 'Pass the lead to the next hero. The old leader goes back to its stance.',
+      run: () => swapTo && takeLead(swapTo),
+    },
+  ];
+  keyRef.current = { bar: bar.map((b) => b.run), dropAim, setOrderFor, targetId, orderFor };
   const fightActions = (
-    <div className="fight-actions">
-      {kitButtons}
-      <button type="button" className={`act${waitPicked ? ' is-picked' : ''}`} disabled={!canAct} title="Do nothing for a moment." onClick={() => pick({ type: 'wait' }, 'wait', 'Wait')}>
-        <span className="act-name">Wait</span>
-        <span className="act-sub">{waitPicked ? 'tap again' : `${TURNS.waitCost} ticks`}</span>
-      </button>
+    <div className="fight-actions fight-bar">
+      {bar.map((b, i) => (
+        <button key={b.name + i} type="button" className={`act${b.lit ? ' is-lit' : ''}`} disabled={!b.lit} title={`${b.title} (key ${i + 1})`} onClick={b.run}>
+          <span className="act-name">{b.name}</span>
+          <span className="act-sub">{b.sub}</span>
+        </button>
+      ))}
       {show && (
         <button type="button" className="act" onClick={() => setShow((cur) => (cur ? { ...cur, tick: cur.end } : cur))}>
           <span className="act-name">Skip</span>
         </button>
       )}
-      <button type="button" className="act act-go" disabled={!canAct || !choice} onClick={confirm}>
-        <span className="act-name">Go</span>
-        <span className="act-sub">{choice ? choice.label.split(' (')[0] : 'pick first'}</span>
-      </button>
     </div>
   );
 
@@ -971,7 +955,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const turnHint = '';
   const hintLine = (
     <p className="fight-hint" aria-live="polite">
-      {showCaption || (choice ? `${choice.label}. ${landLine} Tap it again or Go.` : hint || turnHint)}
+      {showCaption || hint || turnHint}
     </p>
   );
   const walking = queue.length > 0;
@@ -1120,7 +1104,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
           </section>
           {stripView && (
             <section>
-              <h2>{preview ? 'Turn order, after your action' : 'Turn order'}</h2>
+              <h2>Turn order (Lab)</h2>
               {stripView}
             </section>
           )}
@@ -1145,7 +1129,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
             </section>
           )}
           <p className="keys muted">
-            Click a hex to walk there; the walk stops when a creature comes into view. Click a foe to aim at it. Click a companion (on the map or in the squad list) to set its stance, make it the leader, or give an order: then a foe (go for it) or a hex (go there); click the companion again to call it back. Click a button to pick the leader's action, then click it again or press Enter. Escape drops it. Right click for details. Known chambers: {known.map((c) => c.name).join(', ')}.
+            Click a hex to walk there; the walk stops when a creature comes into view. Click a foe to aim at it. Click a companion (on the map or in the squad list) to set its stance, make it the leader, or give an order: then a foe (go for it) or a hex (go there); click the companion again to call it back. Click a creature next to the leader to hit it. The bar acts at once: Wait, the leader's shot, its special, a flask and Swap (keys 1 to 5). Escape drops an order or the target. Right click for details. Known chambers: {known.map((c) => c.name).join(', ')}.
           </p>
         </aside>
       ) : (

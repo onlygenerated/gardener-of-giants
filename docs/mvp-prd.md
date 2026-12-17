@@ -613,6 +613,14 @@ Uses F1. Done when the leader fights by walking into creatures and by the fixed 
 - Decide here whether a tap on a companion still opens stances and orders.
 - **Tests that will need rewriting:** `turnStrip.test.ts` (preview goes), the kit tests that pick shots by target.
 
+### F2 built defaults
+
+- **Bump:** every hero gets Hit (20 ticks, 2 damage, range 1, `ACTIONS.hit`). Tapping a seen creature next to the leader hits it at once. A creature farther off is still aimed at with a tap.
+- **The bar** is Wait, Shot, Special, Flask and Swap, keys 1 to 5, and each button acts at once. Shot is the leader's hardest-hitting shot that reaches the aim or, with no aim, the nearest creature the squad sees (not one hidden in moss or vines). Special is a mark or a bomb when the kit has one (Hunter: Mark, Brewer: Bomb thrown on the creature), else the quickest other shot (Spotter). Flask is the leader's salve on the most hurt hero in reach, or, for a leader with no salve, a healing find it carries (drinking takes no time). Swap passes the lead to the next living hero in squad order. Each button names its target under it, or why it is dark.
+- **No preview and no Go.** Bombs, cuts and salves no longer ask for a hex or a hero: the bar picks. Cutting vines by hand is gone from the leader's bar; follow companions still cut vines next to the leader.
+- **Turn strip:** only in the Lab, while something hunts the squad.
+- **Companions:** a tap on a companion still opens its stances, Lead and orders (**Default**: kept until playtesting says otherwise).
+
 ### F3: quick, normal and slow
 
 Uses F2. Done when every action costs quick, normal or slow time, fast creatures take two moves with a cue, and wind-ups still show a turn ahead.
