@@ -1,6 +1,8 @@
 # Camp economy and party
 
-Status: draft (not built)
+Status: accepted (Dec 17, 2026)
+
+Folded into [mvp-prd.md](../mvp-prd.md), section "Camp economy and Party" under "Speed, loot, camp, party, stats and sight". Not built yet.
 
 ## Camp economy
 - After clearing the garden and the Mossback, each becomes an ongoing farming or mining operation that feeds resources to camp each trip. Bigger amounts let you craft useful things.

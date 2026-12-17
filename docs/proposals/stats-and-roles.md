@@ -1,6 +1,8 @@
 # Stats, traits and roles
 
-Status: draft (not built)
+Status: accepted (Dec 17, 2026)
+
+Folded into [mvp-prd.md](../mvp-prd.md), section "Stats, traits and roles" under "Speed, loot, camp, party, stats and sight". Not built yet.
 
 ## Camp stats
 - **Knack:** practical work. Farm yield, how much you craft per trip.
@@ -31,4 +33,4 @@ We always want a melee fighter, a ranged fighter and a dungeon expert (makes pot
 Build the Mossback so you are expected to need all three, though it is not a hard requirement. The garden is where one or two can scrape by. Give each a moment: a tight corridor for the Hunter, a wide chamber for ranged, a poison or mystery item only the Brewer handles.
 
 ## Starting character
-Pick, do not build. Later, three starters to choose from, maybe with the Trait picked from two. First version: just the Hunter, as now.
+Pick, do not build (decided by Phil, Dec 17). For now the game starts with the Hunter. Later you choose from three options, one per fighting role (Hunter, Spotter, Brewer), and each option rolls random camp stats and random special skills (Traits).
