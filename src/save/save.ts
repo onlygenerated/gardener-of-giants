@@ -236,7 +236,9 @@ function readDungeon(x: unknown): DungeonState | undefined {
   // Stances and posts (milestone 18) are dropped when damaged: the companions just follow.
   const stances = d.stances && typeof d.stances === 'object' && Object.values(d.stances).every((v) => COMPANION_STANCES.some((x) => x.id === v)) ? d.stances : undefined;
   const posts = d.posts && typeof d.posts === 'object' && Object.values(d.posts).every(isHex) ? d.posts : undefined;
-  return { ...(d as DungeonState), lastSeen: d.lastSeen && typeof d.lastSeen === 'object' ? d.lastSeen : {}, battles: d.battles && typeof d.battles === 'object' ? d.battles : {}, aims, spots, stances, posts };
+  // Who hunts (step F1): when missing or damaged, every creature of a fight under way hunts, as before F1.
+  const hunting = isStrings(d.hunting) ? d.hunting : undefined;
+  return { ...(d as DungeonState), lastSeen: d.lastSeen && typeof d.lastSeen === 'object' ? d.lastSeen : {}, battles: d.battles && typeof d.battles === 'object' ? d.battles : {}, aims, spots, stances, posts, hunting };
 }
 
 export function saveGame(store: Store, snap: Snapshot): void {

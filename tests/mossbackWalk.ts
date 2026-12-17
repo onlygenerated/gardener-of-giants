@@ -1,7 +1,11 @@
 import { expect } from 'vitest';
 import { heroGear, newCamp, recruit } from '../src/camp/camp';
 import { chamberAt, chamberById, corpsePath, enterCorpse, isSeen, newCorpse, walkable, type Inside } from '../src/corpse/corpse';
-import { autoLeaderChoice, ensureDungeon, fightOf, homeOf, inFight, leaderTurn, playOthers, playTurn, stepInside, type DungeonEvent } from '../src/corpse/dungeon';
+import { autoLeaderChoice, dungeonVision, ensureDungeon, fightOf, homeOf, inFight, leaderTurn, playOthers, playTurn, stepInside, type DungeonEvent } from '../src/corpse/dungeon';
+import { ACTIONS } from '../src/fight/rules';
+import { unitSpotted } from '../src/fight/sight';
+import { heroChoice } from '../src/fight/turns';
+import type { Unit } from '../src/fight/state';
 import { MOSSBACK_MAP } from '../src/corpse/mossback';
 import type { KindId } from '../src/fight/rules';
 import type { FightState } from '../src/fight/state';
@@ -64,11 +68,43 @@ export function goalToward(i: Inside, to: Hex): Hex {
   return inChamber[0] ?? edge[0] ?? to;
 }
 
-/** Plays the leader's turns by the automatic planner, and everyone else's by their AI, until no fight is under way. */
+/**
+ * Plays the leader's turns by the automatic planner, and everyone else's by their AI, until no fight is under way. Since
+ * step F1 creatures notice the squad one by one, so once nothing hunts it the leader goes after the creatures still asleep
+ * in the chambers that fought: it shoots one in view, or walks toward the nearest. Stops when those chambers are cleared.
+ */
 export function fightOut(i: Inside, limit = 600): { inside: Inside; events: DungeonEvent[] } {
   const events: DungeonEvent[] = [];
-  for (let n = 0; n < limit && inFight(i.corpse) && i.world.squad.length; n++) {
-    const r = playTurn(i, leaderTurn(i) ? autoLeaderChoice(i) : undefined);
+  const chambers = new Set(i.corpse.dungeon!.awake);
+  for (let n = 0; n < limit && i.world.squad.length; n++) {
+    for (const id of i.corpse.dungeon!.awake) chambers.add(id);
+    if (inFight(i.corpse)) {
+      const r = playTurn(i, leaderTurn(i) ? autoLeaderChoice(i) : undefined);
+      i = r.inside;
+      events.push(...r.events);
+      continue;
+    }
+    const left = [...chambers].filter((id) => !i.corpse.cleared.includes(id));
+    if (!left.length) break;
+    if (!leaderTurn(i)) {
+      const o = playOthers(i);
+      i = o.inside;
+      events.push(...o.events);
+      continue;
+    }
+    const opened = left.map((id) => openOn(i, id)).find((x) => x);
+    if (opened) {
+      i = opened.inside;
+      events.push(...opened.events);
+      continue;
+    }
+    const lead = heroAt(i, i.world.leader)!;
+    const sleeper = fightOf(i.corpse).units.filter((u) => u.side === 'foe' && u.alive && left.includes(homeOf(u.id) ?? '')).sort((a, b) => hexDistance(a.hex, lead) - hexDistance(b.hex, lead))[0];
+    if (!sleeper) break;
+    const goal = goalToward(i, sleeper.hex);
+    const path = corpsePath(i.corpse, hexEquals(goal, sleeper.hex) ? neighbors(sleeper.hex).filter((h) => walkable(h)).sort((a, b) => hexDistance(a, lead) - hexDistance(b, lead))[0] : goal);
+    if (!path?.length) break;
+    const r = stepInside(i, path[0]);
     i = r.inside;
     events.push(...r.events);
   }
@@ -122,6 +158,28 @@ function walkToFight(id: string, kinds?: KindId[], leader?: KindId, hp: Partial<
   throw new Error(`never reached the fight in ${chamberById(id)?.name ?? id}`);
 }
 
+/** The creatures of chamber `id` the squad can see now. */
+export function seenOf(i: Inside, id: string): Unit[] {
+  const s = fightOf(i.corpse);
+  const vision = dungeonVision(i);
+  return s.units.filter((u) => u.side === 'foe' && u.alive && homeOf(u.id) === id && vision.has(hexKey(u.hex)) && unitSpotted(s, u, vision));
+}
+
+/** When a creature of chamber `id` is in view, the leader shoots it with its hardest shot in reach, which starts it hunting. */
+function openOn(i: Inside, id: string): { inside: Inside; events: DungeonEvent[] } | null {
+  if (!leaderTurn(i)) return null;
+  const s = fightOf(i.corpse);
+  const me = s.units.find((u) => u.id === i.world.leader)!;
+  const shots = me.kit.filter((t) => ACTIONS[t].effect === 'shot').sort((a, b) => (ACTIONS[b].damage ?? 0) - (ACTIONS[a].damage ?? 0));
+  for (const v of seenOf(i, id)) {
+    for (const t of shots) {
+      const c = heroChoice(s, { type: t, target: v.id });
+      if ('choice' in c) return playTurn(i, c.choice);
+    }
+  }
+  return null;
+}
+
 /**
  * One chamber's fight on its own, for the tests of how a fight plays: the heroes and that chamber's creatures where they
  * stand, on the dungeon's ground, with the clock started again at 0 and the fight ending when a side is down (the open
@@ -131,7 +189,10 @@ function walkToFight(id: string, kinds?: KindId[], leader?: KindId, hp: Partial<
 export function battleOf(i: Inside, id: string, seed?: number): FightState {
   const s = fightOf(i.corpse);
   const units = s.units.filter((u) => u.side === 'hero' || homeOf(u.id) === id);
-  const t = s.turns!;
+  // Every creature of the chamber is in this fight, the ones still asleep too (step F1 wakes them one by one): like a
+  // creature that notices the squad, none acts before the leader.
+  const lead = s.turns!.clocks[i.world.leader] ?? 0;
+  const t = { ...s.turns!, clocks: Object.fromEntries(Object.entries(s.turns!.clocks).map(([k, v]) => [k, homeOf(k) === id ? Math.max(v, lead) : v])) };
   const zero = Math.min(...units.filter((u) => u.alive).map((u) => t.clocks[u.id] ?? 0));
   const shift = (r: Record<string, number>) => Object.fromEntries(Object.entries(r).filter(([k]) => units.some((u) => u.id === k)).map(([k, v]) => [k, Math.max(0, v - zero)]));
   const bare = (x: string) => (homeOf(x) ? x.slice(x.indexOf(':') + 1) : x);

@@ -27,7 +27,7 @@ import {
   type CorpseState,
   type Inside,
 } from '../src/corpse/corpse';
-import { awakeFoes, ensureDungeon, fightOf, homeOf, inFight, leaderTurn, playOthers, playTurn, stepChoiceTo, stepInside, turnStrip, type DungeonEvent } from '../src/corpse/dungeon';
+import { awakeFoes, dungeonVision, ensureDungeon, fightOf, homeOf, inFight, leaderTurn, playOthers, playTurn, stepChoiceTo, stepInside, turnStrip, type DungeonEvent } from '../src/corpse/dungeon';
 import { MOSSBACK, ROOM_TYPES, ZONES, herbId } from '../src/corpse/mossback';
 import { ARENA, FIGHT, UNIT_KINDS } from '../src/fight/rules';
 import { newArena } from '../src/fight/testFight';
@@ -165,8 +165,9 @@ describe('the reshaped Mossback (milestone 14)', () => {
         expect(path?.length, ch.name).toBeGreaterThan(0);
         const r = stepInside(i, path[0]);
         woke = r.events.some((e) => e.kind === 'wake' && e.chamber.id === id);
-        // Until they wake, the creatures' corner stays in fog.
-        if (!woke) expect(isSeen(r.inside.corpse, ch.at!), ch.name).toBe(false);
+        // Until the leader steps through the doorway, the creatures' corner stays in fog (since step F1 a sleeper may
+        // notice the squad only later, so the doorway is what counts).
+        if (!r.inside.corpse.entered.includes(id)) expect(isSeen(r.inside.corpse, ch.at!), ch.name).toBe(false);
         i = r.inside;
       }
       expect(woke, ch.name).toBe(true);
@@ -212,13 +213,25 @@ describe('fog', () => {
     }
   });
 
-  it('reveals a whole chamber when the leader walks into it, and stays lifted', () => {
+  it('lifts the fog only by sight when the leader walks into a chamber, and what was seen stays lifted (step F1)', () => {
     let i = goIn();
     const grove = chamberById('c')!;
+    const before = new Set(i.corpse.explored);
     i = walk(i, grove.hexes.find((h) => isSeen(i.corpse, h))!).inside;
-    expect(grove.hexes.every((h) => isSeen(i.corpse, h))).toBe(true);
+    expect(i.corpse.entered).toContain('c');
+    // Every hex newly seen is one some hero saw on the way: the chamber is not revealed whole.
+    const seenOnWay = new Set<string>();
+    let j = goIn();
+    for (let guard = 0; guard < 40 && !hexEquals(j.corpse.at, i.corpse.at); guard++) {
+      for (const k of dungeonVision(j)) seenOnWay.add(k);
+      const path = corpsePath(j.corpse, i.corpse.at)!;
+      j = stepInside(j, path[0]).inside;
+    }
+    for (const k of dungeonVision(j)) seenOnWay.add(k);
+    for (const k of i.corpse.explored) if (!before.has(k)) expect(seenOnWay.has(k), k).toBe(true);
+    const seen = grove.hexes.filter((h) => isSeen(i.corpse, h)).map(hexKey);
     i = walk(i, map.mouth).inside;
-    expect(grove.hexes.every((h) => isSeen(i.corpse, h))).toBe(true);
+    for (const k of seen) expect(i.corpse.explored).toContain(k);
   });
 
   it('sees farther with a Spotter leading, or a glowing fungus in a slot', () => {
@@ -324,9 +337,9 @@ describe('the open dungeon (milestone 16)', () => {
     for (const u of awakeFoes(i.corpse)) expect(t.clocks[u.id]).toBeGreaterThanOrEqual(t.clocks.hunter);
     expect(unit(i, 'hunter').firstStrike).toBe(FIGHT.leaderFirstStrike);
     expect(unit(i, 'brewer').firstStrike).toBeFalsy();
-    // The fight is on the corpse map itself: its board is the corpse's ground, with the fog over the hollow lifted.
+    // The fight is on the corpse map itself: its board is the corpse's ground. Since step F1 the fog lifts only by sight.
     for (const c of fightOf(i.corpse).board.cells) expect(cellAt(map.board, c.hex)?.terrain, hexKey(c.hex)).toBe(c.terrain);
-    expect(hollow().hexes.every((h) => isSeen(i.corpse, h))).toBe(true);
+    expect(d.hunting).toEqual(['b:mossBoar']);
     // The creatures of the other chambers sleep on, and the strip shows only the heroes and the boar.
     expect(awakeFoes(i.corpse).map((u) => u.id)).toEqual(['b:mossBoar']);
     expect(new Set(turnStrip(i).map((e) => e.id))).toEqual(new Set(['hunter', 'brewer', 'b:mossBoar']));
@@ -364,10 +377,13 @@ describe('the open dungeon (milestone 16)', () => {
     }
     expect(left && left.kind === 'left' && left.chamber.id).toBe('b');
     expect(i.corpse.dungeon!.awake).toEqual([]);
+    expect(i.corpse.dungeon!.hunting).toEqual([]);
     expect(i.corpse.cleared).not.toContain('b');
     const boar = unit(i, 'b:mossBoar');
     expect(boar.hp).toBe(boar.maxHp);
-    expect(inB(boar.hex)).toBe(true);
+    // Since step F1 it walks back to its hollow rather than appearing there.
+    for (let n = 0; n < 40 && !inB(unit(i, 'b:mossBoar').hex); n++) i = waitTurn(i).inside;
+    expect(inB(unit(i, 'b:mossBoar').hex)).toBe(true);
     // Coming back wakes it again.
     const back = walk(i, hollow().at!);
     expect(back.events.some((e) => e.kind === 'wake' && e.chamber.id === 'b')).toBe(true);
@@ -448,16 +464,22 @@ describe('finds, slots and the run pack', () => {
 
   it('picks a find up by walking onto it, and a Brewer leader finds extra herbs in a Grove', () => {
     const resin = map.finds.find((f) => f.id === 'c-resin')!;
+    // Walks until it stands on the resin (since step F1 the fog lifts by sight only, so it may take a few walks).
     const twice = (i: Inside) => {
-      const first = walk(i, resin.hex);
-      const second = walk(first.inside, resin.hex);
-      return { inside: second.inside, events: [...first.events, ...second.events] };
+      const events: DungeonEvent[] = [];
+      for (let n = 0; n < 6 && !hexEquals(i.corpse.at, resin.hex); n++) {
+        const r = walk(i, resin.hex);
+        i = r.inside;
+        events.push(...r.events);
+      }
+      return { inside: i, events };
     };
+    const found = (r: { events: DungeonEvent[] }) => r.events.filter((e) => e.kind === 'find').map((e) => e.kind === 'find' && e.item).filter((x) => x !== 'c-sap');
     const hunter = twice(goIn());
-    expect(hunter.events.filter((e) => e.kind === 'find').map((e) => e.kind === 'find' && e.item)).toEqual(['c-resin']);
+    expect(found(hunter)).toEqual(['c-resin']);
     const brewer = twice(goIn(['hunter', 'brewer'], 'brewer'));
-    expect(brewer.events.filter((e) => e.kind === 'find').map((e) => e.kind === 'find' && e.item)).toEqual(['c-resin', herbId('c-resin')]);
-    expect(slotsOf(brewer.inside.corpse, 'brewer')).toEqual(['c-resin', herbId('c-resin')]);
+    expect(found(brewer)).toEqual(['c-resin', herbId('c-resin')]);
+    expect(slotsOf(brewer.inside.corpse, 'brewer').filter((x) => x !== 'c-sap')).toEqual(['c-resin', herbId('c-resin')]);
   });
 
   it('banks resources and story items in the stockpile on the way out', () => {

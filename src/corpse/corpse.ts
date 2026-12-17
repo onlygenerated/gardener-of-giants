@@ -144,14 +144,12 @@ export function bank(camp: CampState, items: string[]): CampState {
 
 // ---- fog and sight ----
 
-/** Lifts fog: everything the leader sees, and the whole chamber it stands in. */
+/** Lifts fog: everything the leader sees from where it stands. */
 export function reveal(inside: Inside, map: Corpse): CorpseState {
   const { world, corpse: c } = inside;
   const seen = new Set(c.explored);
+  // Sight only (step F1): walking into a chamber no longer shows its whole floor, only what the leader can see.
   for (const h of visibleFrom(map.board, c.at, corpseSight(world, c))) seen.add(hexKey(h));
-  const here = chamberAt(c.at, map);
-  // The whole chamber, and the walls round it; not the floor of the next chamber, which needs a sight line.
-  if (here) for (const h of here.hexes) for (const n of [h, ...neighbors(h)]) if (cellAt(map.board, n) && (hexEquals(n, h) || !map.chamberOf.has(hexKey(n)))) seen.add(hexKey(n));
   return seen.size === c.explored.length ? c : { ...c, explored: [...seen] };
 }
 

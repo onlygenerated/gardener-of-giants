@@ -4,6 +4,7 @@ import {
   autoLeaderChoice,
   fightOf,
   homeOf,
+  huntingIds,
   inFight,
   leaderTurn,
   makeLeader,
@@ -38,10 +39,11 @@ function unit(i: Inside, id: string): Unit | undefined {
   return i.corpse.dungeon!.units.find((u) => u.id === id && u.alive);
 }
 
-/** The awake creatures' distance to a hex: the nearest one. */
+/** The hunting creatures' distance to a hex: the nearest one. */
 function foeDistance(i: Inside, h: Hex): number {
   const d = i.corpse.dungeon!;
-  const foes = d.units.filter((u) => u.side === 'foe' && u.alive && d.awake.includes(homeOf(u.id) ?? ''));
+  const hunting = huntingIds(d);
+  const foes = d.units.filter((u) => u.side === 'foe' && u.alive && hunting.includes(u.id));
   return Math.min(...foes.map((f) => hexDistance(f.hex, h)));
 }
 
@@ -144,6 +146,10 @@ describe('companion stances', () => {
     let other = 0;
     for (const id of ['b', 'd', 'f']) {
       let i = ok(setStance(reachFight(id, ['hunter', 'brewer']), 'brewer', 'guard'));
+      // No bombs, so every attack the guard makes is a shot at one creature (since step F1 fewer creatures hunt at once,
+      // and the fights are over before the bombs run out).
+      const d = i.corpse.dungeon!;
+      i = { ...i, corpse: { ...i.corpse, dungeon: { ...d, units: d.units.map((u) => (u.id === 'brewer' ? { ...u, stock: { ...u.stock, bomb: 0 } } : u)) } } };
       for (let n = 0; n < 600 && inFight(i.corpse); n++) {
         const before = i;
         const r = playTurn(i, leaderTurn(i) ? autoLeaderChoice(i) : undefined);

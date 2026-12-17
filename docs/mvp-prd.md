@@ -593,6 +593,18 @@ Uses 16 to 19. Done when nothing on screen switches when creatures start or stop
 - Stances and orders (milestones 17 and 18) stay as they are. "Follow" becomes the simple companion of rule 4. Whether the fixed bar keeps stances and orders is decided in F2.
 - **Tests that will need rewriting:** tests that expect a chamber to wake as one or a chamber's whole floor to show on entry (`corpse.test.ts`, `story.test.ts`, `save.test.ts`, `orders.test.ts`, `stances.test.ts`).
 
+### F1 built defaults
+
+The calls step F1 made where the plan left them open. The rules are in `src/corpse/dungeon.ts` (`huntingIds`, `keepUpChoice`, `DUNGEON.keepUp`), the screen in `src/ui/CorpseScreen.tsx`.
+
+- **Who hunts is saved with the dungeon** (`DungeonState.hunting`, creature ids). A save from before F1 has none: every creature of a fight under way counts as hunting. `awake` stays, as the chambers with any creature hunting, only so the balance log and experience still get one report per chamber fight.
+- **Noticing:** a sleeper notices a hero only within 2 hexes with a clear line (`DUNGEON.noticeNear`), a wanderer or a hunter by its sight; standing in its chamber is no longer enough. A creature that is hurt hunts. The orchid and its feeding roots notice together; creatures of one kind do not. A creature that notices the squad never acts before the leader, and the leader strikes first when nothing hunted before.
+- **Giving up:** a creature that has not seen a hero for 120 ticks gives up alone, heals to full and walks back to its place (a wanderer only to its chamber) before it sleeps again. The orchid's pollen goes back when the orchid gives up. A chamber's "got away" report comes when the last of its creatures stops hunting.
+- **Companions on "follow":** no planner. A companion salves a hero at half health or less in reach, else shoots a hunting creature it can see and reach (the leader's aim first, then the nearest) with the shot that does the most damage for its time. With no shot it steps to a hex at most 2 from the leader that gives it one (`DUNGEON.keepUp`), and failing that cuts a vine hex next to the leader, so it can shoot past a leader holding a doorway. Otherwise it keeps close: the first companion next to the leader. Guard, hang back and hold still use the planner.
+- **The stuck companion** was the doorway: the leader stopped on a doorway's vine curtain when the fight began, the only way in, and the companion behind it could neither see nor reach the fight. The cut above fixes it.
+- **The screen:** one set of buttons always (Stop, Walk out, Items, Find squad, then the leader's kit, Wait and Go). Tapping a hex always walks. A walk stops when a creature comes into view that was not in view when it began, or when one notices the squad. Others' turns pass at once unless they are worth watching (a hero acting, a hero hit, or a creature the squad can see that hunts it acting or moving). Walk out waits until nothing hunts the squad.
+- **Automatic fights** no longer start in the Mossback. The planner and the arena's automatic fights stay, and the tests still use the planner.
+
 ### F2: bump, a fixed bar, and no Go button
 
 Uses F1. Done when the leader fights by walking into creatures and by the fixed bar alone, every tap acts at once, and the turn strip shows only in the Lab.
