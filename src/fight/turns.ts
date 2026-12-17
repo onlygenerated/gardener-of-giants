@@ -1,9 +1,9 @@
 import { planOneFoe } from './ai';
 import { autoPlanHeroes, type AutoOptions } from './autoplay';
 import { nextRand } from './rng';
-import { actionCost, addAction, whyNot } from './plan';
+import { addAction, whyNot } from './plan';
 import { driftPollen, noteExposure, playTick, roundEnd, type Frame } from './resolve';
-import { ACTIONS, FIGHT, TURNS, UNIT_KINDS, type ActionId } from './rules';
+import { ACTIONS, FIGHT, SPEED, SPEEDS, TURNS, UNIT_KINDS, type ActionId, type Speed } from './rules';
 import { updateExplored } from './sight';
 import { cloneFight, living, unitById, type Action, type FightState, type Unit } from './state';
 
@@ -12,8 +12,8 @@ import { cloneFight, living, unitById, type Action, type FightState, type Unit }
 // - Every unit, hero or creature, has its own clock, starting at 0. The lowest clock acts next. Ties go to heroes, then to
 //   the order the units are listed in.
 // - The acting unit takes ONE action from its kit. It happens at once (the same rules as a tick of a round: playTick), and
-//   its usual cost, root drag included, goes on its clock. So a quick Step lets a hero act again before a creature that just
-//   did something heavy. One unit moves at a time, so there are no clashes.
+//   its cost goes on its clock: quick, normal or slow (step F3, SPEEDS in rules.ts; a move into roots is slow, and a fast
+//   creature's moves are one speed quicker, so it takes two steps to a hero's one). One unit moves at a time, so there are no clashes.
 // - A wind-up takes at least TURNS.windupTicks on the clock with its hexes marked. Its strike lands the moment that unit's
 //   clock comes up again (it can do nothing else), so whoever acts in between can step off the marked hexes.
 // - After a strike a creature rests TURNS.windupRest ticks before it winds up again.
@@ -80,12 +80,23 @@ export function actorOf(s: FightState): Unit | undefined {
   return best;
 }
 
-/** What a choice costs on the clock in turn order. */
-export function turnCost(c: TurnChoice): number {
-  if (c.type === 'wait') return TURNS.waitCost;
+/** How fast a choice is in turn order (step F3): a move into roots is slow, and a fast unit's moves are one speed quicker. */
+export function turnSpeed(c: TurnChoice, u?: Unit): Speed {
+  if (c.type === 'wait') return 'quick';
   const a = c as Action;
-  const base = actionCost(a);
-  return ACTIONS[a.type].effect === 'windup' ? Math.max(base, TURNS.windupTicks) : base;
+  let speed = SPEED[a.type];
+  if (ACTIONS[a.type].effect === 'move') {
+    if (a.drag) speed = 'slow';
+    if (u && UNIT_KINDS[u.kind]?.fast) speed = speed === 'slow' ? 'normal' : 'quick';
+  }
+  return speed;
+}
+
+/** What a choice costs on the clock in turn order: quick, normal or slow (step F3). A wind-up is never shorter than TURNS.windupTicks. */
+export function turnCost(c: TurnChoice, u?: Unit): number {
+  if (c.type === 'wait') return TURNS.waitCost;
+  const base = SPEEDS[turnSpeed(c, u)];
+  return ACTIONS[c.type].effect === 'windup' ? Math.max(base, TURNS.windupTicks) : base;
 }
 
 export interface OrderEntry {
@@ -106,8 +117,8 @@ export function turnOrder(s: FightState, n: number = TURNS.orderShown): OrderEnt
   const sim = s.units.filter((u) => takesTurns(u, s)).map((u) => ({
     u,
     clock: t.clocks[u.id] ?? 0,
-    avg: t.acts[u.id] ? t.spent[u.id] / t.acts[u.id] : ACTIONS.step.cost,
-    strike: u.pending ? ACTIONS[u.pending.strike].cost : 0,
+    avg: t.acts[u.id] ? t.spent[u.id] / t.acts[u.id] : turnCost({ type: 'step', by: { q: 0, r: 0 } } as TurnChoice, u),
+    strike: u.pending ? turnCost({ type: u.pending.strike } as TurnChoice, u) : 0,
   }));
   const out: OrderEntry[] = [];
   for (let i = 0; i < n && sim.length; i++) {
@@ -153,7 +164,7 @@ export function takeTurn(s: FightState, choice: TurnChoice): TurnResult {
   }
   const c: TurnChoice = u.pending ? { type: u.pending.strike } : choice;
   if (u.pending) t.struckAt[u.id] = at;
-  const cost = turnCost(c);
+  const cost = turnCost(c, u);
   const frames: Frame[] = [];
   let out = false;
   if (c.type !== 'wait') {

@@ -26,6 +26,8 @@ export interface UnitView {
   burning?: boolean;
   /** A creature hiding in vines: not drawn, as if it were in the fog. */
   hidden?: boolean;
+  /** Fast (step F3): two moves to a hero's one. Drawn with a small double chevron. */
+  fast?: boolean;
 }
 
 export interface PlanView {
@@ -441,6 +443,13 @@ export function FightOverlay(p: Props) {
               {tokenShape(u.side, r)}
             </g>
             <Sprite id={u.kind} at={{ x: 0, y: -1 }} scale={r * 0.72} color={colors.ink} />
+            {u.fast && (
+              <g aria-label="Fast: two moves to your one" transform={`translate(${fmt(r * 0.62)} ${fmt(-r * 0.95)})`}>
+                <title>Fast: two moves to your one</title>
+                <rect x={-7} y={-6} width={16} height={12} rx={4} fill={colors.paper} stroke={colors.ink} strokeWidth={1.2} />
+                <path d="M -3 -3 L 0 0 L -3 3 M 2 -3 L 5 0 L 2 3" fill="none" stroke={colors.danger} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+              </g>
+            )}
             <g transform={`translate(${fmt(-hpw / 2)} ${fmt(r + 2)})`}>
               <rect width={hpw} height={5} rx={2} fill={colors.paper} stroke={colors.ink} strokeWidth={1} />
               <rect width={(hpw * Math.max(0, u.hp)) / u.maxHp} height={5} rx={2} fill={u.side === 'hero' ? colors.mossDeep : colors.danger} />
