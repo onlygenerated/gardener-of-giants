@@ -65,3 +65,8 @@ The catalog uses 14 tags, more than a new player can hold. A small first set cou
 ## Open questions
 - Which speed each current creature and hero gets (e.g. is the Brewer a 2?).
 - How the current quick/normal/slow action costs map onto this scale (aimed shot, stepping into roots).
+
+## Related
+- Agility as a speed modifier, clamped 1 to 5: [stats-and-roles.md](stats-and-roles.md).
+- Strength lets a hero swing heavy weapons like the root club without slowing: [stats-and-roles.md](stats-and-roles.md).
+- Weapons that hurt living giants, and loot sources: [loot-and-items.md](loot-and-items.md).
