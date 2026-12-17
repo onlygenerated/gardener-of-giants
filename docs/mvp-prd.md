@@ -2,6 +2,8 @@
 
 Dec 13, 2026 · @Phil
 
+> **This is the game's design doc.** It describes the game as it should be now. Build PRs name the section they build and update it when a build changes how something works. What is built today is listed in [status.md](status.md). Ideas not yet agreed live in [proposals/](proposals/README.md); the wider world is in [concept.md](concept.md).
+
 ## Goal and player experience
 
 The MVP plays the whole loop once in about 30 minutes: leave camp, find the first corpse, clear it, come home, and spend what you found on the first garden upgrade. It ends when the guest hut, a camp building paid for with garden resin, brings in the Spotter. Its job is to show whether exploring inside a giant, fighting in simultaneous turns, and growing camp from loot are fun together on a phone.

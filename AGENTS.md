@@ -3,6 +3,7 @@
 - Planning docs in `docs/` are the source of truth. Read the relevant docs before starting work. When a change alters a decision, update the affected docs in the same PR.
 - Build from the [MVP PRD](docs/mvp-prd.md). Complete one milestone per task, in the order the PRD gives.
 - One agent per milestone. Before starting, check open PRs that touch the same files.
+- Every build PR names the design doc section it builds (in [docs/mvp-prd.md](docs/mvp-prd.md)). If the build changes how something works, the same PR updates the design doc and the row in [docs/status.md](docs/status.md). Never build from a draft in `docs/proposals/`; an accepted proposal is folded into the design doc by its own docs PR first.
 - Never use em dashes in docs, code comments, commit messages or UI text.
 - Build mobile-first, and make it work in desktop browsers too.
 - Keep changes small. Run `npm test` before opening a PR, and state in the PR what you could not check in a browser.
