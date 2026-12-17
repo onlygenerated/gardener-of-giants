@@ -1,4 +1,5 @@
 import { cellAt, makeBoard, type Board } from '../board/board';
+import { meleeAction, startWeapons, weaponById } from '../camp/items';
 import { TERRAIN, type TerrainId } from '../board/terrain';
 import { autoPlanHeroes, type AutoOptions, type Stance } from '../fight/autoplay';
 import { cutHexes, pickTarget, stockLeft, visibleFoes } from '../fight/plan';
@@ -152,9 +153,15 @@ export function huntingIds(d: DungeonState): string[] {
   return d.hunting ?? d.units.filter((u) => u.side === 'foe' && u.alive && d.awake.includes(homeOf(u.id) ?? '')).map((u) => u.id);
 }
 
-/** A hero's kit with the blow it strikes by walking into a creature (step F2). */
-function withMelee(kit: ActionId[]): ActionId[] {
-  return kit.includes('hit') ? kit : [...kit, 'hit'];
+/**
+ * A hero's kit with a blow it strikes by walking into a creature (step F2). Camp's gear always brings one (its melee weapon
+ * or bare hands); a hero with no gear (tests, the Lab) gets its starting melee weapon's.
+ */
+function withMelee(kit: ActionId[], kind: KindId): ActionId[] {
+  if (kit.some((a) => ACTIONS[a].melee)) return kit;
+  const start = startWeapons(kind).melee;
+  const blows = start ? weaponById(start).actions.filter((a) => ACTIONS[a].melee) : [];
+  return [...kit, ...(blows.length ? blows : ['hit' as ActionId])];
 }
 
 /** Hero units for the squad, with camp's gear and wounds. The open dungeon has no Retreat: the squad walks away. */
@@ -169,7 +176,7 @@ function heroUnits(world: OverworldState, places: Map<KindId, Hex>): Unit[] {
   const roster = arenaRoster(config).filter((r) => places.has(r.kind));
   const units = roster.map((r) => makeUnit(r.id, r.kind, places.get(r.kind)!, r.name));
   outfit(units, config);
-  for (const u of units) u.kit = withMelee(u.kit.filter((a) => ACTIONS[a].effect !== 'retreat'));
+  for (const u of units) u.kit = withMelee(u.kit.filter((a) => ACTIONS[a].effect !== 'retreat'), u.kind);
   return units;
 }
 
@@ -274,7 +281,7 @@ export function fightOf(c: CorpseState, map: Corpse = MOSSBACK_MAP): FightState 
   return {
     board: dungeonBoard(c, d, map),
     // A save from before step F2 has heroes without their blow.
-    units: d.units.map((u) => (isHero(u) && !u.kit.includes('hit') ? { ...u, kit: withMelee(u.kit) } : u)),
+    units: d.units.map((u) => (isHero(u) && !u.kit.some((a) => ACTIONS[a].melee) ? { ...u, kit: withMelee(u.kit, u.kind) } : u)),
     round: d.round,
     phase: 'plan',
     rng: d.rng,
@@ -1115,32 +1122,52 @@ export function turnsBeforeLeader(strip: StripEntry[]): number {
   return i < 0 ? strip.length : i;
 }
 
-// ---- the fixed bar and bumping (step F2) ----
-//
-// The leader's actions come from a fixed bar and from walking into creatures, and every tap acts at once: no preview and no
-// Go. The bar holds Wait, the leader's shot, its special, a flask and Swap. Shots and the special go at the leader's aim
-// while it is seen and in reach, else at the nearest creature in reach.
+// The leader's actions come from walking into creatures and from the dock (two weapon slots, Dec 17):
+// - Walking into a creature next to the leader strikes it with the melee weapon (or bare hands). Melee is only ever a bump,
+//   except a weapon with reach (a spear): its Reach button strikes a creature two hexes off.
+// - Fire shoots the ranged weapon. Ranged attacks happen only through it, never by bumping.
+// - The special (a mark, a bomb, or a second shot) and the flask (a salve) go at a target too.
+// Each targeted button lists what it can go at (barTargets); the screen highlights those and the player taps one. The
+// first option is the default: the leader's aim while it is seen and in reach, else the nearest.
 
-/** What a bar button would do now: the choice and a label, or why it cannot. */
+/** What a dock button would do now: the choice and a label, or why it cannot. */
 export type BarPick = { choice: TurnChoice; label: string } | { why: string };
 
-/** Walking into a creature next to the leader strikes it. Null when no living creature stands on that neighboring hex. */
+/** The dock's targeted buttons. */
+export type BarKey = 'shot' | 'reach' | 'special' | 'flask';
+
+/** One thing a targeted button can go at: the unit, what the leader would do, and a label. */
+export interface BarOption {
+  target: string;
+  choice: TurnChoice;
+  label: string;
+}
+
+export type BarTargets = { options: BarOption[] } | { why: string };
+
+/** Walking into a creature next to the leader strikes it with the melee weapon. Null when no living creature stands there. */
 export function bumpChoice(inside: Inside, h: Hex, map: Corpse = MOSSBACK_MAP): BarPick | null {
   const lead = leaderUnit(inside);
   if (!lead || hexDistance(lead.hex, h) !== 1) return null;
   const s = fightOf(inside.corpse, map);
   const foe = s.units.find((u) => u.side === 'foe' && u.alive && hexEquals(u.hex, h));
   if (!foe) return null;
-  const c = heroChoice(s, { type: 'hit', target: foe.id });
-  return 'choice' in c ? { choice: c.choice, label: `Hit the ${foe.name}` } : { why: c.why };
+  const blow = meleeAction(lead.kit);
+  const c = heroChoice(s, { type: blow, target: foe.id });
+  return 'choice' in c ? { choice: c.choice, label: `${ACTIONS[blow].name}: the ${foe.name}` } : { why: c.why };
 }
 
-/** The leader's shots other than the bump, best damage first, then quickest. */
+/** The leader's ranged shots (never its melee blow), best damage first, then quickest. */
 export function leaderShots(u: Unit): ActionId[] {
-  return u.kit.filter((t) => ACTIONS[t].effect === 'shot' && t !== 'hit').sort((a, b) => (ACTIONS[b].damage ?? 0) - (ACTIONS[a].damage ?? 0) || ACTIONS[a].cost - ACTIONS[b].cost);
+  return u.kit.filter((t) => ACTIONS[t].effect === 'shot' && !ACTIONS[t].melee).sort((a, b) => (ACTIONS[b].damage ?? 0) - (ACTIONS[a].damage ?? 0) || ACTIONS[a].cost - ACTIONS[b].cost);
 }
 
-/** The leader's special: a mark or a bomb when its kit has one, else its quickest shot that is not its main one. */
+/** The leader's melee blow with reach (a spear): one whose range is more than a hex. */
+export function reachOf(u: Unit): ActionId | undefined {
+  return u.kit.find((t) => ACTIONS[t].melee && (ACTIONS[t].range ?? 1) > 1);
+}
+
+/** The leader's special: a mark or a bomb when its kit has one, else its quickest ranged shot that is not its main one. */
 export function specialOf(u: Unit): ActionId | undefined {
   const own = u.kit.find((t) => ACTIONS[t].effect === 'mark' || ACTIONS[t].effect === 'lob');
   if (own) return own;
@@ -1148,71 +1175,90 @@ export function specialOf(u: Unit): ActionId | undefined {
   return shots.slice(1).sort((a, b) => ACTIONS[a].cost - ACTIONS[b].cost)[0];
 }
 
-/** The creatures the leader's shots can go at, its aim first, then nearest: those the squad sees, not hidden in moss or vines. */
-function barTargets(s: FightState, inside: Inside, lead: Unit): Unit[] {
+/** The creatures the leader can go at, its aim first, then nearest: those the squad sees, not hidden in moss or vines. */
+function foesInSight(s: FightState, inside: Inside, lead: Unit): Unit[] {
   const aim = inside.corpse.dungeon?.aims?.[lead.id];
   return visibleFoes(s, lead)
     .sort((a, b) => (b.id === aim ? 1 : 0) - (a.id === aim ? 1 : 0) || hexDistance(a.hex, lead.hex) - hexDistance(b.hex, lead.hex));
 }
 
-/** The leader's shot: its hardest-hitting shot that reaches the target, at the aim first. */
-export function barShot(inside: Inside, map: Corpse = MOSSBACK_MAP): BarPick {
+/** What a targeted dock button can go at now, the default first, or why it cannot be used. */
+export function barTargets(inside: Inside, key: BarKey, map: Corpse = MOSSBACK_MAP): BarTargets {
   const s = fightOf(inside.corpse, map);
   const lead = s.units.find((u) => u.id === inside.world.leader && u.alive);
   if (!lead) return { why: 'Nobody leads.' };
-  const shots = leaderShots(lead);
-  if (!shots.length) return { why: 'No shot in this kit.' };
-  const targets = barTargets(s, inside, lead);
-  if (!targets.length) return { why: 'None in sight' };
-  for (const v of targets) {
-    for (const t of shots) {
-      if (hexDistance(lead.hex, v.hex) > (ACTIONS[t].range ?? Infinity)) continue;
-      const c = heroChoice(s, { type: t, target: v.id });
-      if ('choice' in c) return { choice: c.choice, label: `${ACTIONS[t].name} at the ${v.name}` };
+  if (key === 'flask') {
+    const salve = lead.kit.find((t) => ACTIONS[t].effect === 'heal');
+    if (!salve) return { why: 'No salve in this kit.' };
+    if (stockLeft(lead, salve) <= 0) return { why: 'None left' };
+    const range = ACTIONS[salve].range ?? 0;
+    const hurt = s.units.filter((v) => isHero(v) && v.alive && v.hp < v.maxHp && hexDistance(v.hex, lead.hex) <= range).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
+    const options = hurt.flatMap((v): BarOption[] => {
+      const c = heroChoice(s, { type: salve, target: v.id });
+      return 'choice' in c ? [{ target: v.id, choice: c.choice, label: `${ACTIONS[salve].name} on the ${v.id === lead.id ? `${v.name} (you)` : v.name}` }] : [];
+    });
+    return options.length ? { options } : { why: 'Nobody hurt near' };
+  }
+  // The actions this button can use, tried in order for each creature.
+  let types: ActionId[];
+  if (key === 'shot') {
+    types = leaderShots(lead);
+    if (!types.length) return { why: 'No ranged weapon in hand.' };
+  } else if (key === 'reach') {
+    const r = reachOf(lead);
+    if (!r) return { why: 'No reach weapon in hand.' };
+    types = [r];
+  } else {
+    const t = specialOf(lead);
+    if (!t) return { why: 'No special' };
+    if (stockLeft(lead, t) <= 0) return { why: 'None left' };
+    types = [t];
+  }
+  const foes = foesInSight(s, inside, lead);
+  if (!foes.length) return { why: 'None in sight' };
+  const options: BarOption[] = [];
+  for (const v of foes) {
+    const d = hexDistance(lead.hex, v.hex);
+    // Reach is for a creature more than a hex off: one next to the leader is struck by walking into it.
+    if (key === 'reach' && d < 2) continue;
+    for (const t of types) {
+      const def = ACTIONS[t];
+      if (d > (def.range ?? Infinity) || stockLeft(lead, t) <= 0) continue;
+      // A bomb would hurt nobody on the squad (no friendly fire), so it is thrown right on the creature.
+      const wish: TurnChoice = def.effect === 'lob' ? { type: t, at: { ...v.hex } } : { type: t, target: v.id };
+      const c = heroChoice(s, wish);
+      if ('choice' in c) {
+        options.push({ target: v.id, choice: c.choice, label: `${def.name} ${def.effect === 'lob' ? 'on' : 'at'} the ${v.name}` });
+        break;
+      }
     }
   }
-  return { why: 'Out of range' };
+  return options.length ? { options } : { why: 'Out of range' };
+}
+
+/** A targeted button's default: the first option, or why it cannot be used. */
+function firstPick(t: BarTargets): BarPick {
+  return 'why' in t ? t : { choice: t.options[0].choice, label: t.options[0].label };
+}
+
+/** Fire: the leader's hardest-hitting ranged shot that reaches the target, at the aim first. */
+export function barShot(inside: Inside, map: Corpse = MOSSBACK_MAP): BarPick {
+  return firstPick(barTargets(inside, 'shot', map));
+}
+
+/** Reach: the leader's spear at a creature two hexes off. */
+export function barReach(inside: Inside, map: Corpse = MOSSBACK_MAP): BarPick {
+  return firstPick(barTargets(inside, 'reach', map));
 }
 
 /** The leader's special: a mark or another shot at the target, or a bomb thrown on it. */
 export function barSpecial(inside: Inside, map: Corpse = MOSSBACK_MAP): BarPick {
-  const s = fightOf(inside.corpse, map);
-  const lead = s.units.find((u) => u.id === inside.world.leader && u.alive);
-  if (!lead) return { why: 'Nobody leads.' };
-  const t = specialOf(lead);
-  if (!t) return { why: 'No special' };
-  if (stockLeft(lead, t) <= 0) return { why: 'None left' };
-  const targets = barTargets(s, inside, lead);
-  if (!targets.length) return { why: 'None in sight' };
-  const def = ACTIONS[t];
-  for (const v of targets) {
-    if (hexDistance(lead.hex, v.hex) > (def.range ?? Infinity)) continue;
-    // A bomb would hurt nobody on the squad (no friendly fire), so it is thrown right on the creature.
-    const wish: TurnChoice = def.effect === 'lob' ? { type: t, at: { ...v.hex } } : { type: t, target: v.id };
-    const c = heroChoice(s, wish);
-    if ('choice' in c) return { choice: c.choice, label: `${def.name} ${def.effect === 'lob' ? 'on' : 'at'} the ${v.name}` };
-  }
-  return { why: 'Out of range' };
+  return firstPick(barTargets(inside, 'special', map));
 }
 
 /** The flask: the leader's salve on the most hurt hero in reach (itself included). Null when its kit has none. */
 export function barFlask(inside: Inside, map: Corpse = MOSSBACK_MAP): BarPick | null {
-  const s = fightOf(inside.corpse, map);
-  const lead = s.units.find((u) => u.id === inside.world.leader && u.alive);
-  const salve = lead?.kit.find((t) => ACTIONS[t].effect === 'heal');
-  if (!lead || !salve) return null;
-  if (stockLeft(lead, salve) <= 0) return { why: 'None left' };
-  const range = ACTIONS[salve].range ?? 0;
-  const hurt = s.units.filter((v) => isHero(v) && v.alive && v.hp < v.maxHp && hexDistance(v.hex, lead.hex) <= range).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
-  if (!hurt) return { why: 'Nobody hurt near' };
-  const c = heroChoice(s, { type: salve, target: hurt.id });
-  return 'choice' in c ? { choice: c.choice, label: `${ACTIONS[salve].name} on the ${hurt.id === lead.id ? `${hurt.name} (you)` : hurt.name}` } : { why: c.why };
-}
-
-/** Who Swap hands the lead to: the next living hero after the leader, in squad order. */
-export function nextLeader(inside: Inside): KindId | null {
-  const order = inside.world.squad.map((m) => m.kind).filter((k) => aliveHero(inside, k));
-  if (order.length < 2) return null;
-  const i = order.indexOf(inside.world.leader);
-  return order[(i + 1) % order.length];
+  const lead = leaderUnit(inside);
+  if (!lead?.kit.some((t) => ACTIONS[t].effect === 'heal')) return null;
+  return firstPick(barTargets(inside, 'flask', map));
 }

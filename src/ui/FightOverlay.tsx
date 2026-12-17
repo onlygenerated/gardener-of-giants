@@ -67,10 +67,10 @@ export interface BlastView {
   damage: number;
 }
 
-/** A hex or hero the armed Bomb, Salve or Cut can be aimed at. */
+/** A hex or hero the armed Bomb, Salve or Cut can be aimed at, or a creature a pressed attack button can go at. */
 export interface PickView {
   hex: Hex;
-  kind: 'bomb' | 'heal' | 'cut';
+  kind: 'bomb' | 'heal' | 'cut' | 'target';
 }
 
 /** A hero that will end the round in a spore patch, and what that costs it. */
@@ -304,10 +304,11 @@ export function FightOverlay(p: Props) {
         <polygon
           key={`pick${k.kind}${hexKey(k.hex)}`}
           points={polygonPoints(k.hex, size, size * 0.8)}
-          fill={k.kind === 'bomb' ? colors.amberSoft : colors.fern}
+          className={k.kind === 'target' ? 'pick-target' : undefined}
+          fill={k.kind === 'bomb' ? colors.amberSoft : k.kind === 'target' ? colors.dangerSoft : colors.fern}
           fillOpacity={0.55}
-          stroke={k.kind === 'bomb' ? colors.amber : k.kind === 'cut' ? colors.vine : colors.mossDeep}
-          strokeWidth={2}
+          stroke={k.kind === 'bomb' ? colors.amber : k.kind === 'cut' ? colors.vine : k.kind === 'target' ? colors.danger : colors.mossDeep}
+          strokeWidth={k.kind === 'target' ? 3 : 2}
           strokeDasharray="4 3"
         />
       ))}
@@ -420,7 +421,7 @@ export function FightOverlay(p: Props) {
         const targeted = u.id === p.targetId;
         const hpw = r * 1.6;
         return (
-          <g key={u.id} className="unit" data-lead={leader || undefined} style={{ transform: `translate(${fmt(c.x)}px, ${fmt(c.y)}px)`, transition: `transform ${p.slide ? `${p.slide.ms}ms ${p.slide.ease}` : `${fightTheme.slideMs}ms ease-out`}` }}>
+          <g key={u.id} className="unit" data-unit={u.id} data-lead={leader || undefined} style={{ transform: `translate(${fmt(c.x)}px, ${fmt(c.y)}px)`, transition: `transform ${p.slide ? `${p.slide.ms}ms ${p.slide.ease}` : `${fightTheme.slideMs}ms ease-out`}` }}>
             {leader && <circle r={r + 4} fill="none" stroke={colors.amber} strokeWidth={3.5} />}
             {active && <circle r={r + 5} fill="none" stroke={colors.focus} strokeWidth={3} />}
             {u.id === p.orderingId && <circle r={r + 8} fill="none" stroke={colors.aim} strokeWidth={3} strokeDasharray="5 4" />}

@@ -16,11 +16,13 @@ import {
   setKit,
   setLeader,
   setWeapon,
+  clearWeapon,
+  readLoadout,
   toggleGoing,
   weaponOptions,
   type CampState,
 } from '../src/camp/camp';
-import { ARMORS, CAMP, WEAPONS, kitWithWeapon, weaponById } from '../src/camp/items';
+import { ARMORS, CAMP, WEAPONS, fitsHand, kitWith, weaponById } from '../src/camp/items';
 import { addAction, stockLeft, whyNot } from '../src/fight/plan';
 import { resolveRound } from '../src/fight/resolve';
 import { ACTIONS, UNIT_KINDS } from '../src/fight/rules';
@@ -59,7 +61,7 @@ describe('a new camp', () => {
     expect(c.leader).toBe('hunter');
     expect(c.artifacts).toEqual([]);
     for (const r of Object.values(c.resources)) expect(r).toBeGreaterThan(0);
-    expect(loadoutOf(c, 'hunter')).toEqual({ weapon: 'huntingBow', armor: null });
+    expect(loadoutOf(c, 'hunter')).toEqual({ melee: 'boneSpear', ranged: 'huntingBow', armor: null });
     expect(isGameOver(c)).toBe(false);
   });
 
@@ -68,24 +70,69 @@ describe('a new camp', () => {
       expect(['hunter', 'brewer', 'spotter']).toContain(w.hero);
       expect(w.actions.length).toBeGreaterThan(0);
       for (const a of w.actions) expect(ACTIONS[a].effect).toBe('shot');
+      // A melee weapon gives only melee blows, a ranged one only shots, and a two-handed one may give both.
+      if (w.hand === 'melee') for (const a of w.actions) expect(ACTIONS[a].melee).toBe(true);
+      if (w.hand === 'ranged') for (const a of w.actions) expect(ACTIONS[a].melee).toBeFalsy();
     }
-    for (const h of ['hunter', 'brewer', 'spotter'] as const) expect(WEAPONS.filter((w) => w.hero === h).length).toBeGreaterThanOrEqual(2);
+    for (const h of ['hunter', 'brewer', 'spotter'] as const) {
+      expect(WEAPONS.filter((w) => w.hero === h && fitsHand(w, 'melee')).length).toBeGreaterThanOrEqual(2);
+      expect(WEAPONS.filter((w) => w.hero === h && fitsHand(w, 'ranged')).length).toBeGreaterThanOrEqual(2);
+    }
   });
 
-  it('puts a weapon\'s shots where the old shots were and leaves the rest of the kit alone', () => {
-    const kit = kitWithWeapon('hunter', weaponById('shortBow'));
-    expect(kit).toEqual(['step', 'dash', 'snap', 'steady', 'mark', 'cut', 'retreat']);
-    expect(kitWithWeapon('hunter', weaponById('huntingBow'))).toEqual(UNIT_KINDS.hunter.actions);
+  it('puts a ranged weapon\'s shots where the old shots were, the melee blow after, and leaves the rest of the kit alone', () => {
+    expect(kitWith('hunter', weaponById('huntingKnife'), weaponById('shortBow'))).toEqual(['step', 'dash', 'snap', 'steady', 'knife', 'mark', 'cut', 'retreat']);
+    expect(kitWith('hunter', null, weaponById('huntingBow'))).toEqual([...UNIT_KINDS.hunter.actions, 'hit']);
+    expect(kitWith('spotter', null, null)).toEqual(['step', 'dash', 'cut', 'retreat', 'hit']);
+    const ember = weaponById('emberSpear');
+    expect(kitWith('hunter', ember, ember)).toEqual(['step', 'dash', 'emberJab', 'emberThrow', 'mark', 'cut', 'retreat']);
+  });
+
+  it('gives each starting hero a melee weapon and a ranged weapon, or one that needs both hands', () => {
+    const c = newCamp();
+    for (const h of ['hunter', 'brewer', 'spotter'] as const) {
+      const lo = loadoutOf(c, h);
+      expect(lo.melee).not.toBeNull();
+      expect(lo.ranged).not.toBeNull();
+      if (lo.melee === lo.ranged) expect(weaponById(lo.melee!).hand).toBe('two');
+      expect(c.gear).toContain(lo.melee);
+      expect(c.gear).toContain(lo.ranged);
+    }
+    // The Bone spear reaches two hexes.
+    expect(ACTIONS.spearThrust).toMatchObject({ melee: true, range: 2 });
+  });
+
+  it('reads a loadout from before two weapon slots', () => {
+    expect(readLoadout('hunter', { weapon: 'shortBow', armor: 'barkPlate' })).toEqual({ melee: 'boneSpear', ranged: 'shortBow', armor: 'barkPlate' });
+    expect(readLoadout('spotter', { weapon: 'heavyJavelins', armor: null })).toEqual({ melee: 'heavyJavelins', ranged: 'heavyJavelins', armor: null });
+    expect(readLoadout('brewer', { weapon: 'blowgun', armor: null })).toEqual({ melee: null, ranged: 'blowgun', armor: null });
   });
 });
 
 describe('choosing gear', () => {
-  it('swaps a hero\'s weapon, and only to one of its own', () => {
+  it('swaps a hero\'s weapon in its own hand, and only to one of its own', () => {
     let c = newCamp();
     c = setWeapon(c, 'hunter', 'shortBow');
-    expect(loadoutOf(c, 'hunter').weapon).toBe('shortBow');
+    expect(loadoutOf(c, 'hunter')).toMatchObject({ melee: 'boneSpear', ranged: 'shortBow' });
+    c = setWeapon(c, 'hunter', 'huntingKnife');
+    expect(loadoutOf(c, 'hunter')).toMatchObject({ melee: 'huntingKnife', ranged: 'shortBow' });
     expect(setWeapon(c, 'hunter', 'blowgun')).toBe(c);
-    expect(weaponOptions(c, 'hunter').map((w) => w.id)).toEqual(['huntingBow', 'shortBow']);
+    expect(weaponOptions(c, 'hunter', 'ranged').map((w) => w.id)).toEqual(['huntingBow', 'shortBow']);
+    expect(weaponOptions(c, 'hunter', 'melee').map((w) => w.id)).toEqual(['boneSpear', 'huntingKnife']);
+  });
+
+  it('fills both hands with a two-handed weapon, and a one-handed weapon frees the other hand', () => {
+    let c = newCamp();
+    expect(loadoutOf(c, 'brewer')).toMatchObject({ melee: 'gnarledStaff', ranged: 'gnarledStaff' });
+    c = setWeapon(c, 'brewer', 'blowgun');
+    expect(loadoutOf(c, 'brewer')).toMatchObject({ melee: null, ranged: 'blowgun' });
+    c = setWeapon(c, 'brewer', 'herbSickle');
+    expect(loadoutOf(c, 'brewer')).toMatchObject({ melee: 'herbSickle', ranged: 'blowgun' });
+    c = setWeapon(c, 'brewer', 'gnarledStaff');
+    expect(loadoutOf(c, 'brewer')).toMatchObject({ melee: 'gnarledStaff', ranged: 'gnarledStaff' });
+    c = clearWeapon(c, 'brewer', 'ranged');
+    expect(loadoutOf(c, 'brewer')).toMatchObject({ melee: null, ranged: null });
+    expect(heroGear(c, 'brewer').kit).toContain('hit');
   });
 
   it('lets one piece of armor be worn by one hero: putting it on takes it from the other', () => {
@@ -260,15 +307,15 @@ describe('who goes and who leads', () => {
 });
 
 describe('gear numbers stay sane', () => {
-  it('derives the same fight from a default loadout as from the kind alone', () => {
+  it('derives the same fight from a default loadout as from the kind alone, plus the melee weapon', () => {
     const c = newCamp();
     const g = heroGear(c, 'hunter');
-    expect(g.kit).toEqual(UNIT_KINDS.hunter.actions);
+    expect(g.kit).toEqual(['step', 'dash', 'quick', 'aimed', 'spearThrust', 'mark', 'cut', 'retreat']);
     expect(g.armor).toBe(0);
     expect(g.hpBonus).toBe(0);
     const plain = newArena({ heroes: ['hunter'], foes: ['boar'] }, 3);
     const geared = newArena({ heroes: ['hunter'], foes: ['boar'], gear: { hunter: g } }, 3);
-    expect(unitById(geared, 'hunter')!.kit).toEqual(unitById(plain, 'hunter')!.kit);
+    expect(unitById(geared, 'hunter')!.kit.filter((a) => a !== 'spearThrust')).toEqual(unitById(plain, 'hunter')!.kit);
     expect(unitById(geared, 'hunter')!.maxHp).toBe(unitById(plain, 'hunter')!.maxHp);
   });
 });

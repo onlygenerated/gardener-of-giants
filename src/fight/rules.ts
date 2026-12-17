@@ -52,8 +52,14 @@ export type ActionId =
   | 'lash'
   | 'nip'
   | 'bite'
-  // Bump to melee (step F2): every hero's blow at a creature next to it, inside a corpse.
+  // Bump to melee (step F2): a hero's blow at a creature next to it with no melee weapon in hand, inside a corpse.
   | 'hit'
+  // Melee weapons (two weapon slots): used by walking into a creature, and a spear's Reach from two hexes.
+  | 'knife'
+  | 'spearThrust'
+  | 'staffBlow'
+  | 'sickle'
+  | 'hatchet'
   | 'sporeBurst'
   // The moss lynx and the strangler orchid (milestone 10).
   | 'claw'
@@ -83,6 +89,11 @@ export interface ActionDef {
   heal?: number;
   /** One line for the details view. */
   note?: string;
+  /**
+   * A melee blow (two weapon slots). The player uses it only by walking into a creature next to the hero, or, when its
+   * range is longer than 1 (a spear), with the Reach button. Shots that are not melee are fired only with Fire.
+   */
+  melee?: boolean;
 }
 
 export const ACTIONS: Record<ActionId, ActionDef> = {
@@ -131,7 +142,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   dart: { name: 'Blowgun dart', short: 'Dart', cost: 10, effect: 'shot', damage: 1, range: 5 },
   heavyJavelin: { name: 'Heavy javelin', short: 'Heavy', cost: 50, effect: 'shot', damage: 5, range: 7 },
   // The Ember spear (milestone 12): a fire-sap tip that sets fungus and moss creatures burning (see BURN).
-  emberJab: { name: 'Ember jab', short: 'Jab', cost: 20, effect: 'shot', damage: 3, range: 2, note: 'A short, hot thrust. Sets fungus and moss creatures burning.' },
+  emberJab: { name: 'Ember jab', short: 'Jab', cost: 20, effect: 'shot', damage: 3, range: 2, melee: true, note: 'A short, hot thrust with reach. Sets fungus and moss creatures burning.' },
   emberThrow: { name: 'Ember throw', short: 'Throw', cost: 40, effect: 'shot', damage: 5, range: 4, note: 'The spear thrown whole. Sets fungus and moss creatures burning.' },
   gore: { name: 'Gore', short: 'Gore', cost: 20, effect: 'shot', damage: 2, range: 1 },
   pawGround: { name: 'Paw the ground', short: 'Paw', cost: 20, effect: 'windup', strike: 'trample', shape: 'line' },
@@ -140,7 +151,13 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   lash: { name: 'Lash', short: 'Lash', cost: 30, effect: 'shot', damage: 2, range: 2 },
   nip: { name: 'Nip', short: 'Nip', cost: 20, effect: 'shot', damage: 1, range: 1 },
   bite: { name: 'Bite', short: 'Bite', cost: 25, effect: 'shot', damage: 1, range: 1 },
-  hit: { name: 'Hit', short: 'Hit', cost: 20, effect: 'shot', damage: 2, range: 1, note: 'A blow at a creature next to you. Walk into one to strike it.' },
+  hit: { name: 'Bare hands', short: 'Fists', cost: 20, effect: 'shot', damage: 1, range: 1, melee: true, note: 'A punch with no melee weapon in hand. Walk into a creature to strike it.' },
+  // Melee weapons (two weapon slots). Walk into a creature to strike; a spear also reaches two hexes with the Reach button.
+  knife: { name: 'Knife', short: 'Knife', cost: 15, effect: 'shot', damage: 2, range: 1, melee: true, note: 'A quick cut at a creature next to you.' },
+  spearThrust: { name: 'Spear thrust', short: 'Thrust', cost: 20, effect: 'shot', damage: 2, range: 2, melee: true, note: 'Reaches two hexes: walk into a creature, or use Reach on one two hexes off.' },
+  staffBlow: { name: 'Staff blow', short: 'Staff', cost: 20, effect: 'shot', damage: 2, range: 1, melee: true, note: 'A crack with the walking staff.' },
+  sickle: { name: 'Sickle', short: 'Sickle', cost: 20, effect: 'shot', damage: 2, range: 1, melee: true, note: 'The herb sickle, sharp enough for more than herbs.' },
+  hatchet: { name: 'Hatchet', short: 'Hatchet', cost: 35, effect: 'shot', damage: 3, range: 1, melee: true, note: 'A slow, heavy chop.' },
   // The moss lynx: it crouches where the squad can read it, then pounces on the hexes round its target.
   claw: { name: 'Claw', short: 'Claw', cost: 20, effect: 'shot', damage: 2, range: 1 },
   crouch: { name: 'Crouch', short: 'Crouch', cost: 20, effect: 'windup', strike: 'pounce', shape: 'burst' },
@@ -401,6 +418,11 @@ export const SPEED: Record<ActionId, Speed> = {
   nip: 'normal',
   bite: 'normal',
   hit: 'normal',
+  knife: 'quick',
+  spearThrust: 'normal',
+  staffBlow: 'normal',
+  sickle: 'normal',
+  hatchet: 'slow',
   claw: 'normal',
   crouch: 'normal',
   pounce: 'quick',

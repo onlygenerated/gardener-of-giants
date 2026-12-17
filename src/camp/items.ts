@@ -1,9 +1,11 @@
-import { ACTIONS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
+import { ACTIONS, SPEED, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
 
 // Camp's data (milestone 6): resources, gear, the Brewer's kit and the two things you can plan for. Every number
 // camp uses lives in CAMP, so balance is an edit and not a search. Gear changes what a hero brings into a fight:
-// a weapon swaps the hero's shots, armor takes damage off every hit (at a price), and the Brewer's flasks are
+// weapons give the hero its blows and shots, armor takes damage off every hit (at a price), and the Brewer's flasks are
 // the bombs and salves made from what the squad gathered.
+//
+// Two weapon slots (Phil, Dec 17): each hero holds a melee weapon and a ranged weapon. A two-handed weapon fills both.
 
 export type ResourceId = 'resin' | 'sporeSacs' | 'sinew' | 'bone' | 'moss';
 
@@ -17,12 +19,16 @@ export const RESOURCES: { id: ResourceId; name: string; /** For a count of one. 
 
 export type Cost = Partial<Record<ResourceId, number>>;
 
+/** Which slot a weapon fills: the melee hand, the ranged hand, or both (two-handed). */
+export type Hand = 'melee' | 'ranged' | 'two';
+
 export interface WeaponDef {
   id: string;
   name: string;
   /** The one hero kind who can carry it. */
   hero: KindId;
-  /** The shots it gives, in place of the hero kind's own shots. */
+  hand: Hand;
+  /** The blows and shots it gives. A melee action (ACTIONS.melee) is used by bumping; the rest are fired. */
   actions: ActionId[];
   note: string;
   /** Not in the stockpile at the start: it has to be crafted (milestone 12). */
@@ -32,14 +38,25 @@ export interface WeaponDef {
 }
 
 export const WEAPONS: WeaponDef[] = [
-  { id: 'huntingBow', name: 'Hunting bow', hero: 'hunter', actions: ['quick', 'aimed'], note: 'The Hunter\'s own bow. Quick and Aimed shots, a fair reach.' },
-  { id: 'shortBow', name: 'Short bow', hero: 'hunter', actions: ['snap', 'steady'], note: 'Faster to draw and softer to hit with. Shorter reach, so the Hunter has to be closer.' },
-  { id: 'gnarledStaff', name: 'Gnarled staff', hero: 'brewer', actions: ['quick'], note: 'The Brewer\'s walking staff, with a Quick shot of thrown stones.' },
-  { id: 'blowgun', name: 'Blowgun', hero: 'brewer', actions: ['dart'], note: 'A dart takes almost no time and reaches far, but barely hurts.' },
-  { id: 'slingJavelins', name: 'Sling and javelins', hero: 'spotter', actions: ['sling', 'javelin'], note: 'A sling for quick work and javelins for the big throws.' },
-  { id: 'emberSpear', name: 'Ember spear', hero: 'hunter', actions: ['emberJab', 'emberThrow'], craft: true, ignites: true, note: 'A fire-sap tip. Its hits set moss and fungus creatures burning: 2 a round for 3 rounds. Shorter reach than the bow.' },
-  { id: 'heavyJavelins', name: 'Heavy javelins', hero: 'spotter', actions: ['heavyJavelin'], note: 'One slow, hard throw that reaches as far as a javelin and hits harder. No sling.' },
+  { id: 'huntingBow', name: 'Hunting bow', hero: 'hunter', hand: 'ranged', actions: ['quick', 'aimed'], note: 'The Hunter\'s own bow. Quick and Aimed shots, a fair reach.' },
+  { id: 'shortBow', name: 'Short bow', hero: 'hunter', hand: 'ranged', actions: ['snap', 'steady'], note: 'Faster to draw and softer to hit with. Shorter reach, so the Hunter has to be closer.' },
+  { id: 'boneSpear', name: 'Bone spear', hero: 'hunter', hand: 'melee', actions: ['spearThrust'], note: 'A long shaft with a bone point. Reaches two hexes, so it can strike past a companion or before a creature closes in.' },
+  { id: 'huntingKnife', name: 'Hunting knife', hero: 'hunter', hand: 'melee', actions: ['knife'], note: 'Short and quick. Only for a creature right next to the Hunter.' },
+  { id: 'gnarledStaff', name: 'Gnarled staff', hero: 'brewer', hand: 'two', actions: ['staffBlow', 'quick'], note: 'The Brewer\'s walking staff, two-handed: a blow up close and a Quick shot of thrown stones.' },
+  { id: 'herbSickle', name: 'Herb sickle', hero: 'brewer', hand: 'melee', actions: ['sickle'], note: 'One-handed, so the Brewer can carry the blowgun too.' },
+  { id: 'blowgun', name: 'Blowgun', hero: 'brewer', hand: 'ranged', actions: ['dart'], note: 'A dart takes almost no time and reaches far, but barely hurts.' },
+  { id: 'slingJavelins', name: 'Sling and javelins', hero: 'spotter', hand: 'ranged', actions: ['sling', 'javelin'], note: 'A sling for quick work and javelins for the big throws.' },
+  { id: 'hatchet', name: 'Hatchet', hero: 'spotter', hand: 'melee', actions: ['hatchet'], note: 'A slow, heavy chop for a creature that gets too close.' },
+  { id: 'emberSpear', name: 'Ember spear', hero: 'hunter', hand: 'two', actions: ['emberJab', 'emberThrow'], craft: true, ignites: true, note: 'Two-handed, with a fire-sap tip. Its hits set moss and fungus creatures burning: 2 a round for 3 rounds. The jab reaches two hexes; the throw is its ranged attack.' },
+  { id: 'heavyJavelins', name: 'Heavy javelins', hero: 'spotter', hand: 'two', actions: ['heavyJavelin'], note: 'Two-handed: one slow, hard throw that reaches as far as a javelin and hits harder. No sling, and only bare hands up close.' },
 ];
+
+/** What each hero holds when nobody has chosen otherwise (two weapon slots). A two-handed weapon is named in both. */
+export const START_WEAPONS: Record<'hunter' | 'brewer' | 'spotter', { melee: string; ranged: string }> = {
+  hunter: { melee: 'boneSpear', ranged: 'huntingBow' },
+  brewer: { melee: 'gnarledStaff', ranged: 'gnarledStaff' },
+  spotter: { melee: 'hatchet', ranged: 'slingJavelins' },
+};
 
 export interface ArmorDef {
   id: string;
@@ -115,24 +132,45 @@ export function weaponsFor(hero: KindId): WeaponDef[] {
   return WEAPONS.filter((w) => w.hero === hero);
 }
 
-/** The weapon a hero carries when nobody has chosen another: the first of its own. */
-export function defaultWeapon(hero: KindId): WeaponDef {
-  return weaponsFor(hero)[0];
+/** Weapons that can go in a slot: that hand's own, and two-handed ones. */
+export function fitsHand(w: WeaponDef, slot: 'melee' | 'ranged'): boolean {
+  return w.hand === slot || w.hand === 'two';
 }
 
-/** A hero kind's kit with its shots swapped for the weapon's, in the same place in the list. */
-export function kitWithWeapon(hero: KindId, weapon: WeaponDef): ActionId[] {
+/** A hero's starting weapons: its melee and ranged ids, the same id twice for a two-handed weapon. */
+export function startWeapons(hero: KindId): { melee: string | null; ranged: string | null } {
+  return START_WEAPONS[hero as keyof typeof START_WEAPONS] ?? { melee: null, ranged: null };
+}
+
+/** The melee blow a hero strikes with when it walks into a creature: its melee weapon's, or bare hands. */
+export function meleeAction(kit: ActionId[]): ActionId {
+  return kit.find((a) => ACTIONS[a].melee) ?? 'hit';
+}
+
+/**
+ * A hero kind's kit with what its two hands hold: the kind's own shots are replaced by the ranged weapon's, in the same
+ * place in the list, then the melee weapon's blow, or bare hands with no melee weapon. A two-handed weapon gives both.
+ */
+export function kitWith(hero: KindId, melee: WeaponDef | null, ranged: WeaponDef | null): ActionId[] {
   const base = UNIT_KINDS[hero].actions;
   const first = base.findIndex((a) => ACTIONS[a].effect === 'shot');
   const rest = base.filter((a) => ACTIONS[a].effect !== 'shot');
   const at = first < 0 ? rest.length : Math.min(first, rest.length);
-  return [...rest.slice(0, at), ...weapon.actions, ...rest.slice(at)];
+  const held = [...new Set([...(ranged?.actions ?? []), ...(melee?.actions ?? [])])];
+  const kit = [...rest.slice(0, at), ...held, ...rest.slice(at)];
+  return kit.some((a) => ACTIONS[a].melee) ? kit : [...kit, 'hit'];
 }
 
-/** One line on what an action does, for gear cards: "Quick shot: 2 damage, range 4, 20 ticks". */
+/** A hero's kit with one weapon in hand: a ranged one alone, or a two-handed one. Kept for the arena and old tests. */
+export function kitWithWeapon(hero: KindId, weapon: WeaponDef): ActionId[] {
+  return weapon.hand === 'melee' ? kitWith(hero, weapon, null) : kitWith(hero, weapon.hand === 'two' ? weapon : null, weapon);
+}
+
+/** One line on what an action does, for gear cards: "Quick shot: 2 damage, range 4, normal" or "Spear thrust: 2 damage, reach 2, normal". */
 export function describeShot(id: ActionId): string {
   const a = ACTIONS[id];
-  return `${a.name}: ${a.damage} damage, range ${a.range}, ${a.cost} ticks`;
+  const range = a.melee ? ((a.range ?? 1) > 1 ? `melee, reach ${a.range}` : 'melee') : `range ${a.range}`;
+  return `${a.name}: ${a.damage} damage, ${range}, ${SPEED[id]}`;
 }
 
 export function costText(cost: Cost): string {
