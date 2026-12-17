@@ -82,7 +82,7 @@ The Mossback is one top-down hex map of about 10 chambers, grouped into five zon
 
 ### Fights
 
-Fights use Sightline's classic simultaneous rounds. Each hero queues actions in an independent 60-tick lane. The Go button plays all lanes together. Unused time counts as waiting.
+Inside corpses this section is superseded by the fight redesign below (milestone 16 on, and steps F1 to F3 from Dec 17). Fights use Sightline's classic simultaneous rounds. Each hero queues actions in an independent 60-tick lane. The Go button plays all lanes together. Unused time counts as waiting.
 
 - [ ] Everyone plans, then all moves resolve at once.
 - [ ] Each planned move shows a ghost where the hero will end up. Later heroes plan around ghosts: a hex being left is open, a claimed hex is blocked, and allies can swap or step forward in a line.
@@ -186,7 +186,7 @@ To check these, the build keeps a simple local log of each fight's result and ea
 
 ## Build order
 
-Twelve MVP milestones (a fight redesign adds 13 to 23 after the list), each small enough to be one coding prompt and each playable on a phone when done. Each one names what it needs from earlier milestones, so it can be handed over on its own.
+Twelve MVP milestones (a fight redesign adds 13 to 23 after the list, and steps F1 to F3 before milestone 20), each small enough to be one coding prompt and each playable on a phone when done. Each one names what it needs from earlier milestones, so it can be handed over on its own.
 
 1. **Shell and hex board:** an empty web page with the adaptive phone and desktop layout, a hex board that draws and scrolls, tap and mouse input, and the theme file with placeholder colors. Done when a hex can be tapped on a phone and on a desktop.
 2. **Fight engine:** bring over Sightline's classic simultaneous turns, with ghost planning, ally swaps and chains, clashes that stop one hex short, sight lines, cover, fog by sight range, wind-ups and no friendly fire. Uses 1. Done when a test fight of two heroes against two enemies plays start to finish.
@@ -392,7 +392,7 @@ Phil asked for Sightline's tick clock as an alternate battle system (Dec 15). It
 
 ## Fight redesign
 
-Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in milestones 13 to 23 that follow the original twelve. Milestones 13 to 17 are built (their defaults are below). On Dec 16 Phil changed the plan again: fights become an open dungeon with one leader and a turn strip. The old milestone 16 is replaced by milestones 16 to 23 below, which are still the plan.
+Phil asked for this on Dec 15, after turn order was built. It changes where and how fights are played, in milestones 13 to 23 that follow the original twelve. Milestones 13 to 17 are built (their defaults are below). On Dec 16 Phil changed the plan again: fights become an open dungeon with one leader and a turn strip. The old milestone 16 is replaced by milestones 16 to 23 below, which are still the plan. On Dec 17, after playing milestones 16 to 18, Phil asked for one fight mode with simpler controls: steps F1 to F3 below come before milestone 20.
 
 ### Rules as built in milestones 13 to 15
 
@@ -564,9 +564,53 @@ The calls milestone 19 made where the plan left them open. The map is in `src/ov
 - **The journal** can no longer show the boar or the hollow deer, since nothing outside fights. Milestone 20's garden is where easy creatures come back.
 - **Tests:** `room.test.ts` is gone; `overworld.test.ts` now checks the map, its places, walking and the hill rule. The camp loadout tests build their fight in the test arena, and the save tests check older saves.
 
+### One fight mode: steps F1 to F3 (Phil, Dec 17)
+
+Phil played milestones 16 to 18 and found fights close to unplayable. His companion stayed outside the room and never attacked. The screen switched between a walking mode and a fight mode, and walking into a chamber revealed its whole floor at once. He asked for one consistent interface in the spirit of Shattered Pixel Dungeon: bump to attack, buttons that are always there, no Go button, simple and fast first. Ticks stay, but as a mechanic behind the scenes rather than something the player manages.
+
+Steps F1 to F3 come next, in order, before the garden (milestone 20). Each is its own PR and leaves the game playable. They replace parts of "Rules from milestone 16" and the milestone 16 to 18 defaults where those say otherwise.
+
+**The rules after F3:**
+
+1. **One mode.** There is no wake or fight switch. The screen, the taps and the buttons are the same whether or not something hunts the squad.
+2. **Each creature on its own.** Every creature is asleep, wandering or hunting. It starts hunting when it sees a hero (a sleeper only up close) or is hurt, and it gives up on its own once it has not seen a hero for a while. A chamber no longer wakes as one.
+3. **Sight only.** The fog lifts only where a hero can see. Walking into a chamber does not reveal its whole floor.
+4. **Companions keep up.** They stay close to the leader, swap places when the leader walks into them, and attack any hunting creature in reach.
+5. **Tap to walk, everywhere.** Tapping a seen hex walks there. Walking stops when a creature comes into view.
+6. **Bump to melee.** Stepping into a creature attacks it.
+7. **A fixed bar:** Wait, the leader's shot or special (lit when a target is in range), flask, and Swap (the lead passes to the next hero, **Default**). Nothing else comes and goes.
+8. **Every tap acts at once.** No preview and no Go button.
+9. **Time costs are quick, normal or slow.** Fast creatures get two moves, with a small cue on the map.
+10. **The turn strip lives only in the Lab**, as a test tool.
+11. **Wind-ups stay** as visible warnings on the map.
+
+### F1: one mode, creatures that notice you, sight-only fog, companions that keep up
+
+Uses 16 to 19. Done when nothing on screen switches when creatures start or stop hunting, each creature notices the squad and gives up on its own, the fog lifts only by sight, and a companion walks into a chamber behind the leader and attacks what hunts the squad.
+
+- Rules 1 to 5 above. The leader's shots, specials, flask and Wait keep their current pick-then-confirm buttons until F2.
+- Automatic fights go: with no fight to start or end there is nothing to hand over, so the Log slope is played like the rest (**Default**). The engine's automatic planner stays for tests and the Lab.
+- Stances and orders (milestones 17 and 18) stay as they are. "Follow" becomes the simple companion of rule 4. Whether the fixed bar keeps stances and orders is decided in F2.
+- **Tests that will need rewriting:** tests that expect a chamber to wake as one or a chamber's whole floor to show on entry (`corpse.test.ts`, `story.test.ts`, `save.test.ts`, `orders.test.ts`, `stances.test.ts`).
+
+### F2: bump, a fixed bar, and no Go button
+
+Uses F1. Done when the leader fights by walking into creatures and by the fixed bar alone, every tap acts at once, and the turn strip shows only in the Lab.
+
+- Rules 6 to 8 and 10 above. Heroes get a melee attack for bumping.
+- Decide here whether a tap on a companion still opens stances and orders.
+- **Tests that will need rewriting:** `turnStrip.test.ts` (preview goes), the kit tests that pick shots by target.
+
+### F3: quick, normal and slow
+
+Uses F2. Done when every action costs quick, normal or slow time, fast creatures take two moves with a cue, and wind-ups still show a turn ahead.
+
+- Rules 9 and 11 above. The tick numbers stay in `rules.ts` and the turn-order clock stays underneath.
+- **Tests that will need rewriting:** tests that pin tick costs (`turns.test.ts`, `kits.test.ts`) and the balance checks in `growth.test.ts`.
+
 ### Milestone 20: the wilting garden as the first place to explore
 
-Phil's idea, Dec 16. Uses 19, and the generator from G1 (G1 is merged). Done when a new game starts at camp, the first place you explore is the wilting garden, and clearing it adds new party members to the roster.
+Phil's idea, Dec 16. Uses 19, F1 to F3, and the generator from G1 (G1 is merged). Done when a new game starts at camp, the first place you explore is the wilting garden, and clearing it adds new party members to the roster.
 
 - The wilting garden (the one by camp) becomes an explorable place like the Mossback: one fogged map, open dungeon rules, the same leader, companions, stances and turn strip. It is smaller than the Mossback and holds the easiest, learning-to-play monsters. It is built with the map generator, with its own short list of recipes.
 - It comes first. The Mossback comes after it.
