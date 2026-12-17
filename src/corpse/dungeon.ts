@@ -1,10 +1,10 @@
 import { cellAt, makeBoard, type Board } from '../board/board';
 import { TERRAIN, type TerrainId } from '../board/terrain';
 import { autoPlanHeroes, type AutoOptions, type Stance } from '../fight/autoplay';
-import { pickTarget } from '../fight/plan';
+import { cutHexes, pickTarget, stockLeft } from '../fight/plan';
 import { autoHeroChoice, foeChoice, heroChoice, actorOf, startTurns, takeTurn, turnOrder, type OrderEntry, type TurnChoice, type TurnResult } from '../fight/turns';
 import { nextRand } from '../fight/rng';
-import { ACTIONS, FIGHT, TURNS, UNIT_KINDS, type KindId } from '../fight/rules';
+import { ACTIONS, FIGHT, TURNS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
 import { lineOfSight, squadVision, visibleFrom } from '../fight/sight';
 import { cloneFight, makeUnit, unitById, walkable as fightWalkable, type FightState, type TurnClock, type Unit } from '../fight/state';
 import { arenaRoster, outfit } from '../fight/testFight';
@@ -25,12 +25,14 @@ import { MOSSBACK, MOSSBACK_MAP, type Chamber, type Corpse } from './mossback';
 //   it. The player can aim the leader, give a companion an order (milestone 17, "aiming and orders" below) and make any
 //   living hero the leader at any time.
 // - Creatures start in their chambers. The moss boar and the glow beetles wander their chamber; the rest lie still (the
-//   lynx in its moss, the puffcaps in their log, the rooted orchid) and take no turns until the squad comes near. A
-//   chamber's creatures wake together, which is a fight starting: when a hero walks into their chamber, when one of them
-//   sees a hero (a wanderer by its sight, a sleeper only DUNGEON.noticeNear hexes off), or when one is hurt.
-// - Awake creatures hunt the squad by their usual AI, up to DUNGEON.chase hexes out of their chamber. When none of them
-//   has seen a hero for DUNGEON.loseTicks they give up, go back to their places in the chamber and lick their wounds (full
-//   health again), which is how a squad gets away. When the last of them falls the chamber is cleared.
+//   lynx in its moss, the puffcaps in their log, the rooted orchid) and take no turns until the squad comes near.
+// - Step F1 (one mode): each creature is asleep, wandering or hunting on its own. It starts hunting when it sees a hero (a
+//   wanderer by its sight, a sleeper only DUNGEON.noticeNear hexes off, both with a clear line) or when it is hurt. A
+//   chamber no longer wakes as one, and the screen does not switch into a fight mode.
+// - Hunting creatures go after the squad by their usual AI, up to DUNGEON.chase hexes out of their chamber. One that has
+//   not seen a hero for DUNGEON.loseTicks gives up on its own: it licks its wounds (full health again) and walks back to
+//   its place, which is how a squad gets away. When the last creature of a chamber falls the chamber is cleared.
+// - A chamber with any creature hunting counts as a fight under way, but only for the balance log and experience.
 // - The dungeon is kept in the corpse's save (CorpseState.dungeon) as plain data, so a reload carries on from the last save
 //   point: walking into a chamber, a fight starting, a hero falling, a fight ending.
 
@@ -49,6 +51,8 @@ export const DUNGEON = {
   leash: 4,
   /** A companion guarding the leader walks back to it once it is farther away than this, in a fight or out of one. */
   guardLeash: 1,
+  /** A companion on "follow" with no shot steps to get one, but only onto a hex at most this far from the leader (step F1). */
+  keepUp: 2,
 };
 
 /**
@@ -73,9 +77,14 @@ export interface DungeonState {
   wind?: Hex;
   /** Ground that is not as the map draws it: vines cut, pollen drifted. Hex key to ground. */
   ground: Record<string, TerrainId>;
-  /** Chamber ids whose creatures are awake and hunting the squad: the fights under way. */
+  /** Chamber ids with any creature hunting the squad: the fights under way, for the balance log. */
   awake: string[];
-  /** Chamber id to the tick its creatures last saw a hero. */
+  /**
+   * Creature ids hunting the squad (step F1). Missing in a save from before F1: then every creature of an awake chamber
+   * hunts.
+   */
+  hunting?: string[];
+  /** Creature id to the tick it last saw a hero, while it hunts. */
   lastSeen: Record<string, number>;
   /** Fights under way, for the balance log: chamber id to the tick it began and the heroes in it. */
   battles: Record<string, { since: number; heroes: string[] }>;
@@ -95,11 +104,14 @@ export interface DungeonState {
 /** Everything that can happen on a turn in the open dungeon, for the screen to show. */
 export type DungeonEvent =
   | StepEvent
-  /** A chamber's creatures noticed the squad: a fight starts. */
-  | { kind: 'wake'; chamber: Chamber }
+  /**
+   * Creatures of a chamber noticed the squad and hunt it. `opens` when none of that chamber hunted before: a fight under
+   * way starts, for the log and a save.
+   */
+  | { kind: 'wake'; chamber: Chamber; creatures: string[]; opens: boolean }
   /** The last creature of a chamber fell. */
   | { kind: 'won'; chamber: Chamber; loot: { item: string; to: KindId | 'pack' }[]; moments: MomentId[]; report: FightState }
-  /** A chamber's creatures lost the squad and went back. */
+  /** The last creature of a chamber still hunting lost the squad and went back. */
   | { kind: 'left'; chamber: Chamber; report: FightState }
   | { kind: 'fell'; heroes: KindId[] }
   /** Every hero is down. Reports for the fights under way go with it. */
@@ -120,6 +132,24 @@ function chamberCreatures(ch: Chamber, map: Corpse): Unit[] {
   const roster = arenaRoster({ heroes: [], foes: ch.fight!.foes });
   const at = foePlaces(ch, roster, [], undefined, map);
   return roster.map((r, i) => makeUnit(`${ch.id}:${r.id}`, r.kind, at[i], r.name));
+}
+
+const homes = new WeakMap<Corpse, Map<string, Hex>>();
+
+/** Where a creature starts and goes back to when it gives up: its place in its chamber. */
+function homeHex(id: string, map: Corpse): Hex | undefined {
+  let m = homes.get(map);
+  if (!m) {
+    m = new Map();
+    for (const ch of map.chambers) if (ch.fight) for (const u of chamberCreatures(ch, map)) m.set(u.id, u.hex);
+    homes.set(map, m);
+  }
+  return m.get(id);
+}
+
+/** Creatures hunting the squad. A save from before step F1 has no list: every living creature of an awake chamber. */
+export function huntingIds(d: DungeonState): string[] {
+  return d.hunting ?? d.units.filter((u) => u.side === 'foe' && u.alive && d.awake.includes(homeOf(u.id) ?? '')).map((u) => u.id);
 }
 
 /** Hero units for the squad, with camp's gear and wounds. The open dungeon has no Retreat: the squad walks away. */
@@ -182,7 +212,7 @@ export function openDungeon(world: OverworldState, c: CorpseState, map: Corpse =
   const foes = map.chambers.filter((ch) => fightWaits(c, ch)).flatMap((ch) => chamberCreatures(ch, map));
   const heroes = heroUnits(world, heroPlaces(world, c, foes.map((u) => u.hex), map));
   const s = startTurns({ board: map.board, units: [...heroes, ...foes], round: 1, phase: 'plan', rng: (c.seed * 7919 + 13) >>> 0, explored: [] });
-  return { units: s.units, turns: s.turns!, round: 1, rng: s.rng, ground: {}, awake: [], lastSeen: {}, battles: {} };
+  return { units: s.units, turns: s.turns!, round: 1, rng: s.rng, ground: {}, awake: [], hunting: [], lastSeen: {}, battles: {} };
 }
 
 /** The dungeon of a corpse, made fresh when it has none (a save from before milestone 16), with the squad reconciled. */
@@ -221,9 +251,16 @@ function dungeonBoard(c: CorpseState, d: DungeonState, map: Corpse): Board {
   }));
 }
 
-/** Creatures asleep that lie still: they take no turns. */
-function idleIds(d: DungeonState): string[] {
-  return d.units.filter((u) => u.side === 'foe' && u.alive && !d.awake.includes(homeOf(u.id) ?? '') && !DUNGEON.roams.includes(u.kind)).map((u) => u.id);
+/** Creatures asleep in their place that lie still: they take no turns. One walking back after giving up is not asleep yet. */
+function idleIds(d: DungeonState, map: Corpse): string[] {
+  const hunting = huntingIds(d);
+  return d.units
+    .filter((u) => {
+      if (u.side !== 'foe' || !u.alive || hunting.includes(u.id) || DUNGEON.roams.includes(u.kind)) return false;
+      const home = homeHex(u.id, map);
+      return !home || hexEquals(home, u.hex) || !UNIT_KINDS[u.kind].actions.some((a) => ACTIONS[a].effect === 'move');
+    })
+    .map((u) => u.id);
 }
 
 /** The dungeon as a fight state the turn-order rules can play. */
@@ -239,7 +276,7 @@ export function fightOf(c: CorpseState, map: Corpse = MOSSBACK_MAP): FightState 
     ...(d.wind ? { wind: d.wind } : {}),
     turns: d.turns,
     open: true,
-    idle: idleIds(d),
+    idle: idleIds(d, map),
   };
 }
 
@@ -267,15 +304,17 @@ export function leaderTurn(inside: Inside, map: Corpse = MOSSBACK_MAP): boolean 
   return whoActs(inside, map)?.id === inside.world.leader;
 }
 
-/** A fight is under way: some chamber's creatures are awake and hunting the squad. */
+/** Some creature is hunting the squad. The screen no longer changes for it (step F1); walking out waits until none does. */
 export function inFight(c: CorpseState): boolean {
-  return !!c.dungeon?.awake.length;
+  return !!c.dungeon && huntingIds(c.dungeon).length > 0;
 }
 
-/** The chamber of every creature that is awake, alive and part of a fight. */
+/** Every living creature hunting the squad. */
 export function awakeFoes(c: CorpseState): Unit[] {
   const d = c.dungeon;
-  return d ? d.units.filter((u) => u.side === 'foe' && u.alive && d.awake.includes(homeOf(u.id) ?? '')) : [];
+  if (!d) return [];
+  const hunting = huntingIds(d);
+  return d.units.filter((u) => u.side === 'foe' && u.alive && hunting.includes(u.id));
 }
 
 // ---- the AI for everyone but the leader ----
@@ -321,9 +360,9 @@ function followChoice(s: FightState, u: Unit, lead: Unit, rank: number): TurnCho
   return 'choice' in c ? c.choice : { type: 'wait' };
 }
 
-/** The creatures a hero's planner looks at: the awake ones, and the one it was told to go for (which may be asleep). */
-function plannerView(s: FightState, awake: string[], extra?: string): FightState {
-  return { ...s, units: s.units.filter((v) => isHero(v) || awake.includes(homeOf(v.id) ?? '') || v.id === extra) };
+/** The creatures a hero's planner looks at: the hunting ones, and the one it was told to go for (which may be asleep). */
+function plannerView(s: FightState, hunting: string[], extra?: string): FightState {
+  return { ...s, units: s.units.filter((v) => isHero(v) || hunting.includes(v.id) || v.id === extra) };
 }
 
 /** The creature a hero aims at, while it lives. */
@@ -337,11 +376,11 @@ export function stanceOf(d: DungeonState | undefined, heroId: string): Companion
   return d?.stances?.[heroId] ?? 'follow';
 }
 
-/** The awake creature the squad sees that stands nearest to the leader: the one a guard shoots first. */
-function nearestToLeader(s: FightState, lead: Unit, awake: string[]): Unit | undefined {
+/** The hunting creature the squad sees that stands nearest to the leader: the one a guard shoots first. */
+function nearestToLeader(s: FightState, lead: Unit, hunting: string[]): Unit | undefined {
   const seen = squadVision(s);
   return s.units
-    .filter((v) => v.side === 'foe' && v.alive && awake.includes(homeOf(v.id) ?? '') && seen.has(hexKey(v.hex)) && !UNIT_KINDS[v.kind].partOf)
+    .filter((v) => v.side === 'foe' && v.alive && hunting.includes(v.id) && seen.has(hexKey(v.hex)) && !UNIT_KINDS[v.kind].partOf)
     .sort((a, b) => hexDistance(a.hex, lead.hex) - hexDistance(b.hex, lead.hex))[0];
 }
 
@@ -355,9 +394,9 @@ function stanceOptions(stance: CompanionStance, id: string): AutoOptions {
 function companionChoice(s: FightState, u: Unit, leaderId: string, d: DungeonState): TurnChoice {
   const lead = unitById(s, leaderId);
   if (!lead?.alive) return { type: 'wait' };
-  const awake = d.awake;
+  const awake = huntingIds(d);
   const rank = s.units.filter((v) => isHero(v) && v.alive && v.id !== leaderId).indexOf(u);
-  const hunting = s.units.some((v) => v.side === 'foe' && v.alive && awake.includes(homeOf(v.id) ?? ''));
+  const hunting = s.units.some((v) => v.side === 'foe' && v.alive && awake.includes(v.id));
   const spot = d.spots?.[u.id];
   const aim = aimOf(s, d, u.id);
   const stance = stanceOf(d, u.id);
@@ -397,13 +436,75 @@ function companionChoice(s: FightState, u: Unit, leaderId: string, d: DungeonSta
     const c = first.type !== 'wait' ? first : autoHeroChoice(view, opts);
     return c.type === 'wait' ? followChoice(s, u, lead, 0) : c;
   }
-  // "follow" and "hang back": a hanger-back trails a hex farther and fights carefully.
-  const trail = stance === 'back' ? rank + 1 : rank;
+  // "follow" (step F1): stay close, and hit any hunting creature in reach from where it stands.
+  if (stance === 'follow') return (hunting && keepUpChoice(s, u, lead, awake, aim)) || followChoice(s, u, lead, rank);
+  // "hang back": trails a hex farther and fights carefully.
+  const trail = rank + 1;
   if (!hunting || hexDistance(u.hex, lead.hex) > DUNGEON.leash) return followChoice(s, u, lead, trail);
-  // In a fight: the automatic planner, looking only at the creatures that are awake.
+  // In a fight: the automatic planner, looking only at the creatures that hunt.
   const c = autoHeroChoice(view, opts);
   return c.type === 'wait' ? followChoice(s, u, lead, trail) : c;
 }
+
+/** Damage a shot does for each tick it costs: how a companion picks between its shots. */
+function shotWorth(type: ActionId): number {
+  const def = ACTIONS[type];
+  return (def.damage ?? 0) / def.cost;
+}
+
+/**
+ * A companion on "follow" in step F1: no planner. It salves a hero at half health or less in reach, else shoots a hunting
+ * creature it can see and reach from where it stands (the one it was told to go for first, then the nearest), with the
+ * shot that does the most damage for its time. Null when there is nothing to do, so it keeps close to the leader instead.
+ */
+function keepUpChoice(s: FightState, u: Unit, lead: Unit, hunting: string[], aim?: string): TurnChoice | null {
+  const salve = u.kit.find((t) => ACTIONS[t].effect === 'heal' && stockLeft(u, t) > 0);
+  if (salve) {
+    const range = ACTIONS[salve].range ?? 0;
+    const hurt = s.units
+      .filter((v) => isHero(v) && v.alive && v.hp * 2 <= v.maxHp && hexDistance(u.hex, v.hex) <= range)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+    if (hurt) {
+      const c = heroChoice(s, { type: salve, target: hurt.id });
+      if ('choice' in c) return c.choice;
+    }
+  }
+  const shots = u.kit.filter((t) => ACTIONS[t].effect === 'shot' && stockLeft(u, t) > 0).sort((a, b) => shotWorth(b) - shotWorth(a) || (ACTIONS[b].damage ?? 0) - (ACTIONS[a].damage ?? 0));
+  const foes = s.units
+    .filter((v) => v.side === 'foe' && v.alive && hunting.includes(v.id) && lineOfSight(s.board, u.hex, v.hex))
+    .sort((a, b) => (b.id === aim ? 1 : 0) - (a.id === aim ? 1 : 0) || hexDistance(u.hex, a.hex) - hexDistance(u.hex, b.hex));
+  for (const v of foes) {
+    for (const t of shots) {
+      if (hexDistance(u.hex, v.hex) > (ACTIONS[t].range ?? Infinity)) continue;
+      const c = heroChoice(s, { type: t, target: v.id });
+      if ('choice' in c) return c.choice;
+    }
+  }
+  // Nothing in reach from here (a doorway's vines or the leader in the way): a step that stays close to the leader and
+  // gives it a shot, keeping off the hexes next to a creature when it can.
+  const reach = Math.max(0, ...shots.map((t) => ACTIONS[t].range ?? 0));
+  if (!shots.length) return null;
+  const hunters = s.units.filter((v) => v.side === 'foe' && v.alive && hunting.includes(v.id));
+  const options = neighbors(u.hex)
+    .filter((h) => fightWalkable(s.board, h) && !s.units.some((v) => v.alive && hexEquals(v.hex, h)) && hexDistance(h, lead.hex) <= DUNGEON.keepUp)
+    .filter((h) => hunters.some((v) => hexDistance(h, v.hex) <= reach && lineOfSight(s.board, h, v.hex)))
+    .sort((a, b) => hunters.filter((v) => hexDistance(v.hex, a) <= 1).length - hunters.filter((v) => hexDistance(v.hex, b) <= 1).length || hexDistance(a, lead.hex) - hexDistance(b, lead.hex));
+  for (const h of options) {
+    const c = heroChoice(s, stepChoice(u.hex, h));
+    if ('choice' in c) return c.choice;
+  }
+  // Still nothing: the leader holds a doorway and its vine curtain hides the fight. Cut the vines next to the leader, so the
+  // companion can shoot past it (shots pass allies).
+  const cut = u.kit.find((t) => ACTIONS[t].effect === 'cut');
+  if (cut) {
+    for (const h of cutHexes(s, u, cut).filter((x) => hexDistance(x, lead.hex) <= 1)) {
+      const c = heroChoice(s, { type: cut, at: h });
+      if ('choice' in c) return c.choice;
+    }
+  }
+  return null;
+}
+
 
 /** A step toward a hex by walking, or a wait when there is no way. */
 function walkChoice(s: FightState, u: Unit, to: Hex): TurnChoice {
@@ -418,12 +519,16 @@ function territory(ch: Chamber): (h: Hex) => boolean {
   return (h) => ch.hexes.some((x) => hexDistance(x, h) <= DUNGEON.chase);
 }
 
-function creatureChoice(s: FightState, u: Unit, awake: string[], map: Corpse): TurnChoice {
+function creatureChoice(s: FightState, u: Unit, hunting: string[], map: Corpse): TurnChoice {
   const home = homeOf(u.id) ?? '';
   const ch = chamberById(home, map);
-  if (!awake.includes(home)) {
-    // Asleep and wandering its chamber.
-    if (nextRand(s) >= DUNGEON.roamChance || !ch) return { type: 'wait' };
+  if (!hunting.includes(u.id)) {
+    // Gave up and away from its place: walks back. A wanderer only needs to be in its chamber again.
+    const place = homeHex(u.id, map);
+    const wanders = DUNGEON.roams.includes(u.kind);
+    if (place && (wanders ? chamberAt(u.hex, map)?.id !== home : !hexEquals(u.hex, place))) return walkChoiceFoe(s, u, place);
+    // Asleep, or wandering its chamber.
+    if (!wanders || nextRand(s) >= DUNGEON.roamChance || !ch) return { type: 'wait' };
     const options = DIRECTIONS.map((d) => hexAdd(u.hex, d)).filter((h) => fightWalkable(s.board, h) && chamberAt(h, map)?.id === home && !s.units.some((v) => v.alive && hexEquals(v.hex, h)));
     if (!options.length) return { type: 'wait' };
     return stepChoice(u.hex, options[Math.floor(nextRand(s) * options.length)]);
@@ -436,10 +541,16 @@ function creatureChoice(s: FightState, u: Unit, awake: string[], map: Corpse): T
   return c;
 }
 
+/** A creature's step toward a hex, or a wait when the way is blocked. */
+function walkChoiceFoe(s: FightState, u: Unit, to: Hex): TurnChoice {
+  const next = stepToward(s, u.hex, to, u);
+  return next ? stepChoice(u.hex, next) : { type: 'wait' };
+}
+
 /** What the acting unit does, if it is not the leader. Changes `s` (its random state). */
 function otherChoice(s: FightState, leaderId: string, d: DungeonState, map: Corpse): TurnChoice {
   const u = actorOf(s)!;
-  return isHero(u) ? companionChoice(s, u, leaderId, d) : creatureChoice(s, u, d.awake, map);
+  return isHero(u) ? companionChoice(s, u, leaderId, d) : creatureChoice(s, u, huntingIds(d), map);
 }
 
 /** What the leader does when the squad plays itself (an automatic fight, or a test): the automatic planner, else wait. */
@@ -448,7 +559,7 @@ export function autoLeaderChoice(inside: Inside, map: Corpse = MOSSBACK_MAP): Tu
   const d = inside.corpse.dungeon!;
   const lead = inside.world.leader;
   const aim = aimOf(s, d, lead);
-  return autoHeroChoice(plannerView(s, d.awake, aim), aim ? { focus: { [lead]: aim } } : {});
+  return autoHeroChoice(plannerView(s, huntingIds(d), aim), aim ? { focus: { [lead]: aim } } : {});
 }
 
 // ---- seeing and waking ----
@@ -462,11 +573,21 @@ export function dungeonVision(inside: Inside, map: Corpse = MOSSBACK_MAP): Set<s
   return out;
 }
 
-/** True when a creature notices a hero: in its own chamber, or in sight (a wanderer) or close (a sleeper) with a clear line. */
-function notices(s: FightState, u: Unit, heroes: Unit[], awake: boolean, map: Corpse): boolean {
+/**
+ * True when a creature notices a hero, with a clear line: by its sight while it hunts or wanders, only up close while it
+ * sleeps (step F1: a hero in its chamber is no longer enough).
+ */
+function notices(s: FightState, u: Unit, heroes: Unit[], hunting: boolean): boolean {
+  const range = hunting || DUNGEON.roams.includes(u.kind) ? UNIT_KINDS[u.kind].sight : DUNGEON.noticeNear;
+  return heroes.some((h) => hexDistance(h.hex, u.hex) <= range && lineOfSight(s.board, u.hex, h.hex));
+}
+
+/** A creature and the parts of it, or the whole a part belongs to (the orchid and its feeding roots): they hunt together. */
+function linked(s: FightState, u: Unit): Unit[] {
   const home = homeOf(u.id);
-  const range = awake || DUNGEON.roams.includes(u.kind) ? UNIT_KINDS[u.kind].sight : DUNGEON.noticeNear;
-  return heroes.some((h) => (!awake && chamberAt(h.hex, map)?.id === home) || (hexDistance(h.hex, u.hex) <= range && lineOfSight(s.board, u.hex, h.hex)));
+  const part = UNIT_KINDS[u.kind].partOf;
+  const whole = part ?? u.kind;
+  return s.units.filter((v) => v.alive && homeOf(v.id) === home && (v === u || (part && v.kind === whole) || UNIT_KINDS[v.kind].partOf === whole));
 }
 
 /** A report of a fight for the balance log and experience: its heroes, its creatures, how it ended and how long it ran. */
@@ -478,20 +599,16 @@ function battleReport(s: FightState, d: DungeonState, home: string, phase: Fight
   return { ...s, units: [...heroes, ...foes], phase, round: Math.max(1, Math.ceil(((s.turns?.time ?? 0) - since) / FIGHT.roundTicks)) };
 }
 
-/** The creatures of a chamber go back to their places at full health and sleep. Its pollen goes back to where the map has it. */
-function sendHome(s: FightState, ch: Chamber, c: CorpseState, map: Corpse): void {
-  const fresh = chamberCreatures(ch, map);
-  const taken = s.units.filter((u) => u.alive && homeOf(u.id) !== ch.id).map((u) => u.hex);
-  for (const u of s.units) {
-    if (homeOf(u.id) !== ch.id || !u.alive) continue;
-    const f = fresh.find((x) => x.id === u.id)!;
-    const free = !taken.some((h) => hexEquals(h, f.hex));
-    Object.assign(u, { hex: free ? f.hex : u.hex, hp: u.maxHp, pending: null, marked: false, exposed: false, burning: 0, plan: [] });
-    taken.push(u.hex);
-  }
-  if (ch.fight?.foes.includes('orchid')) {
+/**
+ * A creature gives up the hunt: it licks its wounds (full health again) and, on its next turns, walks back to its place.
+ * The orchid's pollen goes back to where the map has it.
+ */
+function giveUp(s: FightState, u: Unit, c: CorpseState, map: Corpse): void {
+  Object.assign(u, { hp: u.maxHp, pending: null, marked: false, exposed: false, burning: 0, plan: [] });
+  if (u.kind === 'orchid') {
+    const home = homeOf(u.id);
     const base = corpseBoard(c, map);
-    s.board = makeBoard(s.board.cells.map((cell) => (chamberAt(cell.hex, map)?.id === ch.id ? cellAt(base, cell.hex)! : cell)));
+    s.board = makeBoard(s.board.cells.map((cell) => (chamberAt(cell.hex, map)?.id === home ? cellAt(base, cell.hex)! : cell)));
     delete s.wind;
   }
 }
@@ -555,7 +672,7 @@ export function playTurn(inside: Inside, choice?: TurnChoice, map: Corpse = MOSS
     events.push({ kind: 'fell', heroes: fell });
     c = dropFallen(c, squad.map((m) => m.kind));
   }
-  let dn: DungeonState = { ...d, awake: [...d.awake], lastSeen: { ...d.lastSeen }, battles: { ...d.battles } };
+  let dn: DungeonState = { ...d, awake: [...d.awake], hunting: [...huntingIds(d)], lastSeen: { ...d.lastSeen }, battles: { ...d.battles } };
   if (!squad.length) {
     const reports = dn.awake.map((id) => ({ chamber: chamberById(id, map)!, report: battleReport(s, dn, id, 'lost') }));
     events.push({ kind: 'lost', reports });
@@ -579,12 +696,51 @@ export function playTurn(inside: Inside, choice?: TurnChoice, map: Corpse = MOSS
   for (const k of squadVision(s)) seen.add(k);
   c = reveal({ world, corpse: { ...c, explored: [...seen] } }, map);
 
-  // Fights end and start.
+  // Each creature on its own (step F1): hunters that lost the squad give up, others that notice it or are hurt hunt.
   const heroes = s.units.filter((u) => isHero(u) && u.alive);
   const now = s.turns!.time;
-  for (const id of [...dn.awake]) {
-    const ch = chamberById(id, map)!;
+  const wasHunted = dn.hunting!.length > 0;
+  let hunting = dn.hunting!.filter((id) => unitById(s, id)?.alive);
+  const gaveUp: string[] = [];
+  for (const id of [...hunting]) {
+    const u = unitById(s, id)!;
+    if (notices(s, u, heroes, true)) dn.lastSeen[id] = now;
+    else if (now - (dn.lastSeen[id] ?? now) >= DUNGEON.loseTicks && !UNIT_KINDS[u.kind].partOf) {
+      // A whole gives up with its parts.
+      for (const v of linked(s, u)) {
+        hunting = hunting.filter((x) => x !== v.id);
+        delete dn.lastSeen[v.id];
+        gaveUp.push(v.id);
+        giveUp(s, v, c, map);
+      }
+    }
+  }
+  const noticed = new Map<string, string[]>();
+  for (const u of s.units) {
+    if (u.side !== 'foe' || !u.alive || hunting.includes(u.id) || gaveUp.includes(u.id)) continue;
+    const home = homeOf(u.id) ?? '';
+    if (!fightWaits(c, chamberById(home, map))) continue;
+    if (u.hp >= u.maxHp && !notices(s, u, heroes, false)) continue;
+    for (const v of linked(s, u)) {
+      if (hunting.includes(v.id)) continue;
+      hunting.push(v.id);
+      dn.lastSeen[v.id] = now;
+      noticed.set(home, [...(noticed.get(home) ?? []), v.id]);
+    }
+  }
+  dn.hunting = hunting;
+  const t = s.turns!;
+  const leadClock = t.clocks[leader] ?? now;
+  // Nobody that just noticed the squad acts before the leader, and the leader strikes first when nothing hunted before.
+  for (const ids of noticed.values()) for (const id of ids) t.clocks[id] = Math.max(t.clocks[id] ?? 0, leadClock);
+  if (noticed.size && !wasHunted) lead.firstStrike = FIGHT.leaderFirstStrike;
+
+  // Fights under way, chamber by chamber, for the log: won when the last creature falls, left when none hunts any more.
+  for (const ch of map.chambers) {
+    if (!fightWaits(c, ch)) continue;
+    const id = ch.id;
     const group = s.units.filter((u) => homeOf(u.id) === id);
+    if (!group.length) continue;
     if (group.every((u) => !u.alive)) {
       dn.awake = dn.awake.filter((x) => x !== id);
       c = { ...c, cleared: [...c.cleared, id] };
@@ -608,35 +764,24 @@ export function playTurn(inside: Inside, choice?: TurnChoice, map: Corpse = MOSS
       delete dn.battles[id];
       continue;
     }
-    if (group.some((u) => u.alive && notices(s, u, heroes, true, map))) dn.lastSeen[id] = now;
-    else if (now - (dn.lastSeen[id] ?? now) >= DUNGEON.loseTicks) {
-      const report = battleReport(s, dn, id, 'retreated');
+    const hunts = group.some((u) => u.alive && hunting.includes(u.id));
+    const was = dn.awake.includes(id);
+    if (was && !hunts) {
+      events.push({ kind: 'left', chamber: ch, report: battleReport(s, dn, id, 'retreated') });
       dn.awake = dn.awake.filter((x) => x !== id);
-      sendHome(s, ch, c, map);
-      events.push({ kind: 'left', chamber: ch, report });
       delete dn.battles[id];
     }
+    const fresh = noticed.get(id);
+    if (fresh) {
+      if (!was) {
+        dn.awake = [...dn.awake, id];
+        dn.battles[id] = { since: now, heroes: heroes.map((u) => u.id) };
+      }
+      if (fresh.some((x) => unitById(s, x)?.kind === 'orchid')) s.wind = { ...POLLEN_WIND };
+      events.push({ kind: 'wake', chamber: ch, creatures: fresh, opens: !was });
+    }
   }
-  for (const ch of map.chambers) {
-    if (!fightWaits(c, ch) || dn.awake.includes(ch.id)) continue;
-    const group = s.units.filter((u) => homeOf(u.id) === ch.id && u.alive);
-    if (!group.length) continue;
-    const hurt = group.some((u) => u.hp < u.maxHp);
-    if (!hurt && !group.some((u) => notices(s, u, heroes, false, map))) continue;
-    // A fight starts. Nobody acts before the leader: the creatures' clocks come up no sooner than the leader's.
-    const fresh = !dn.awake.length;
-    dn.awake = [...dn.awake, ch.id];
-    dn.lastSeen[ch.id] = now;
-    dn.battles[ch.id] = { since: now, heroes: heroes.map((u) => u.id) };
-    const t = s.turns!;
-    const leadClock = t.clocks[leader] ?? now;
-    for (const u of group) t.clocks[u.id] = Math.max(t.clocks[u.id] ?? 0, leadClock);
-    // The leader strikes first in every fight that starts while no other is under way.
-    if (fresh) lead.firstStrike = FIGHT.leaderFirstStrike;
-    if (ch.fight?.foes.includes('orchid')) s.wind = { ...POLLEN_WIND };
-    events.push({ kind: 'wake', chamber: ch });
-  }
-  dn = tidyOrders(dn, s, d.awake.length > 0, events.flatMap((e) => (e.kind === 'left' ? [e.chamber.id] : [])));
+  dn = tidyOrders(dn, s, d.awake.length > 0, gaveUp);
   dn = store(c, s, dn, map);
   return { inside: { world, corpse: { ...c, dungeon: dn } }, turn, events };
 }
@@ -650,8 +795,8 @@ function tidyOrders(d: DungeonState, s: FightState, wasFighting: boolean, wentHo
   const heroUp = (id: string) => s.units.some((u) => u.id === id && isHero(u) && u.alive);
   const aims: Record<string, string> = {};
   for (const [hero, target] of Object.entries(d.aims ?? {})) {
-    // An aim at a sleeping creature stands (that is how a fight is opened), but not once its chamber gave up and went home.
-    if (heroUp(hero) && unitById(s, target)?.alive && !wentHome.includes(homeOf(target) ?? '')) aims[hero] = target;
+    // An aim at a sleeping creature stands (that is how a fight is opened), but not once it gave up and went home.
+    if (heroUp(hero) && unitById(s, target)?.alive && !wentHome.includes(target)) aims[hero] = target;
   }
   const spots: Record<string, Hex> = {};
   const fightEnded = wasFighting && !d.awake.length;
@@ -831,6 +976,7 @@ export function heroTargets(inside: Inside, map: Corpse = MOSSBACK_MAP): HeroTar
   const d = inside.corpse.dungeon;
   if (!d) return [];
   const s = fightOf(inside.corpse, map);
+  const hunting = huntingIds(d);
   const out: HeroTarget[] = [];
   let planned: FightState | null = null;
   for (const u of s.units) {
@@ -839,11 +985,11 @@ export function heroTargets(inside: Inside, map: Corpse = MOSSBACK_MAP): HeroTar
     const aim = aimOf(s, d, u.id);
     if (spot) out.push({ hero: u.id, spot, ordered: true });
     else if (aim) out.push({ hero: u.id, target: aim, ordered: true });
-    if (aim || !d.awake.length) continue;
+    if (aim || !hunting.length) continue;
     // In a fight, without an aim: the hero's own pick.
     if (u.id === inside.world.leader) {
       const shot = u.kit.find((t) => ACTIONS[t].effect === 'shot');
-      const view = plannerView(s, d.awake);
+      const view = plannerView(s, hunting);
       const t = shot ? pickTarget(view, unitById(view, u.id)!, shot) : undefined;
       if (t) out.push({ hero: u.id, target: t.id, ordered: false });
       continue;
@@ -851,7 +997,7 @@ export function heroTargets(inside: Inside, map: Corpse = MOSSBACK_MAP): HeroTar
     if (!planned) {
       // Every companion as its stance plays it: guards and holders stand their ground, a guard goes for the creature
       // nearest to the leader, and a hanger-back is careful.
-      planned = cloneFight(plannerView(s, d.awake));
+      planned = cloneFight(plannerView(s, hunting));
       const focus = Object.fromEntries(Object.entries(d.aims ?? {}).filter(([h]) => aimOf(s, d, h)));
       const hold = Object.keys(d.spots ?? {});
       const stances: Record<string, Stance> = {};
@@ -861,7 +1007,7 @@ export function heroTargets(inside: Inside, map: Corpse = MOSSBACK_MAP): HeroTar
         const st = stanceOf(d, v.id);
         if (st === 'back') stances[v.id] = 'careful';
         if (st === 'guard' || st === 'hold') hold.push(v.id);
-        const threat = st === 'guard' && lead ? nearestToLeader(s, lead, d.awake) : undefined;
+        const threat = st === 'guard' && lead ? nearestToLeader(s, lead, hunting) : undefined;
         if (threat && !focus[v.id]) focus[v.id] = threat.id;
       }
       autoPlanHeroes(planned, { focus, hold, stances });
@@ -926,13 +1072,13 @@ export interface StripEntry extends OrderEntry {
   landing?: boolean;
 }
 
-/** Who takes the next turns that matter to the squad: the heroes and the creatures that are awake. */
+/** Who takes the next turns that matter to the squad: the heroes and the creatures that hunt it. */
 export function turnStrip(inside: Inside, n: number = TURNS.orderShown, map: Corpse = MOSSBACK_MAP): StripEntry[] {
-  return stripOf(fightOf(inside.corpse, map), inside.corpse.dungeon!.awake, n);
+  return stripOf(fightOf(inside.corpse, map), huntingIds(inside.corpse.dungeon!), n);
 }
 
-function stripOf(s: FightState, awake: string[], n: number): StripEntry[] {
-  const counts = (id: string) => !homeOf(id) || awake.includes(homeOf(id)!);
+function stripOf(s: FightState, hunting: string[], n: number): StripEntry[] {
+  const counts = (id: string) => !homeOf(id) || hunting.includes(id);
   return turnOrder(s, n * 4)
     .filter((e) => counts(e.id))
     .slice(0, n);
@@ -952,7 +1098,7 @@ export function previewStrip(inside: Inside, choice: TurnChoice, n: number = TUR
     return null;
   }
   // At least n turns, and on to the leader's next one when that comes later, so the landing is always shown.
-  const long = stripOf(after, inside.corpse.dungeon!.awake, n * 4);
+  const long = stripOf(after, huntingIds(inside.corpse.dungeon!), n * 4);
   const i = long.findIndex((e) => e.id === inside.world.leader);
   return long.slice(0, Math.max(n, i + 1)).map((e, k) => (k === i ? { ...e, landing: true } : e));
 }

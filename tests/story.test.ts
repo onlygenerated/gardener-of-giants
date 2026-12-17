@@ -109,7 +109,8 @@ describe('the pauses in the Mossback', () => {
     const at = ensureDungeon({ ...i, corpse: { ...i.corpse, at: door, trail: [door], chamber: chamberAt(door)!.id, entered: ['a', 'b', 'd', 'e'], cleared: ['b', 'd'], explored: MOSSBACK_MAP.board.cells.map((c) => hexKey(c.hex)), dungeon: undefined } });
     const kinds = stepInside(at, step).events.map((e) => e.kind);
     expect(kinds.indexOf('moment')).toBeGreaterThan(-1);
-    expect(kinds.indexOf('moment')).toBeLessThan(kinds.indexOf('wake'));
+    // Since step F1 the lynx notices the squad only up close, so it may not wake on this step at all.
+    if (kinds.includes('wake')) expect(kinds.indexOf('moment')).toBeLessThan(kinds.indexOf('wake'));
   });
 
   it('winning the heart hollow pauses once for the seed, and getting away from it does not', () => {

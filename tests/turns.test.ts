@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TerrainId } from '../src/board/terrain';
-import { fightOf, homeOf } from '../src/corpse/dungeon';
+import { fightOf, homeOf, huntingIds } from '../src/corpse/dungeon';
 import { planFoes } from '../src/fight/ai';
 import { autoPlanHeroes } from '../src/fight/autoplay';
 import { legalMoves } from '../src/fight/plan';
@@ -234,7 +234,10 @@ describe('automatic fights in turn order', () => {
       expect(s.turns, chamber).toBeDefined();
       expect(s.open).toBe(true);
       const t = s.turns!;
-      for (const u of s.units) if (homeOf(u.id) === chamber) expect(t.clocks[u.id], u.id).toBeGreaterThanOrEqual(t.clocks.hunter);
+      // Since step F1 only the creatures that noticed the squad hunt; none of them acts before the leader.
+      const hunting = huntingIds(i.corpse.dungeon!);
+      expect(hunting.some((id) => homeOf(id) === chamber), chamber).toBe(true);
+      for (const u of s.units) if (hunting.includes(u.id)) expect(t.clocks[u.id], u.id).toBeGreaterThanOrEqual(t.clocks.hunter);
       expect(s.units.every((u) => !u.plan.length)).toBe(true);
     }
   });
