@@ -1,6 +1,8 @@
 # Gardener of Giants: speed and weapon plan
 
-Status: draft (not built)
+Status: accepted (Dec 17, 2026)
+
+Folded into [mvp-prd.md](../mvp-prd.md), section "Speed scale and weapons" under "Speed, loot, camp, party, stats and sight". Not built yet.
 
 ## Speed scale
 Every creature and every action gets one speed from 1 to 5. 3 is normal, the pace of a hero taking a step.

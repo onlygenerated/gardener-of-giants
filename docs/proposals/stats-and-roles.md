@@ -1,6 +1,8 @@
 # Stats, traits and roles
 
-Status: draft (not built)
+Status: accepted (Dec 17, 2026)
+
+Folded into [mvp-prd.md](../mvp-prd.md), section "Stats, traits and roles" under "Speed, loot, camp, party, stats and sight". Not built yet.
 
 ## Camp stats
 - **Knack:** practical work. Farm yield, how much you craft per trip.

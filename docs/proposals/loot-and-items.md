@@ -1,6 +1,8 @@
 # Loot and items
 
-Status: draft (not built)
+Status: accepted (Dec 17, 2026)
+
+Folded into [mvp-prd.md](../mvp-prd.md), section "Loot and items" under "Speed, loot, camp, party, stats and sight". Not built yet.
 
 ## Where loot comes from
 - A fresh giant's loot comes only from its own body. An old corpse can also hold leftovers from earlier diggers.

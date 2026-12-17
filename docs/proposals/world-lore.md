@@ -1,6 +1,8 @@
 # World lore: the Unweaving
 
-Status: draft (not built)
+Status: accepted (Dec 17, 2026)
+
+Folded into [mvp-prd.md](../mvp-prd.md), section "The Unweaving (world lore)" under "Speed, loot, camp, party, stats and sight". Not built yet.
 
 From the Dec 13 talk. The collapse is called the Unweaving.
 

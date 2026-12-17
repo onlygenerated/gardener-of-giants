@@ -683,7 +683,7 @@ Phil's idea, Dec 16. Uses 19, F1 to F3, and the generator from G1 (G1 is merged)
 - The wilting garden (the one by camp) becomes an explorable place like the Mossback: one fogged map, open dungeon rules, the same leader, companions, stances and turn strip. It is smaller than the Mossback and holds the easiest, learning-to-play monsters. It is built with the map generator, with its own short list of recipes.
 - It comes first. The Mossback comes after it.
 - **Reward:** clearing the garden recruits new party members, and the garden win replaces the first overland win as the story hook (Phil, Dec 16). The Brewer is the first recruit, and his joining scene moves into the garden. The Spotter does not come from the garden: he is still recruited from the guest hut, as before. Where the story moments of the old hook go (the three garden lines, the walk to the hill) is worked out in this milestone.
-- The garden does not turn into a resource garden the way the cleared Mossback does, unless a later decision says so.
+- The cleared garden also becomes a farm, the same way a cleared giant does (Phil, Dec 17; see [Camp economy](#camp-economy)). This replaces the old line that it does not.
 - **Tests that will need rewriting:** the hook and story tests, and any test that starts a new game with the Hunter alone and expects an overland fight first.
 
 ### Milestone 21: test presets rewritten for the new rules
@@ -712,6 +712,71 @@ Uses 16 to 21. Done when the balance targets hold again: 80 to 90% wins, early r
 Uses 16 to 22. Done when the rounds and turn-order modes, their toggle and their code are gone and the game has one fight style. Not started until Phil says so, and after the rebalance in milestone 22 settles on the new rules.
 
 - **Tests that will need rewriting:** tests that still exercise rounds or turn order directly (`fight.test.ts`, `turns.test.ts`, `kits.test.ts`, `living.test.ts`, `auto.test.ts`) and the settings tests.
+
+## Speed, loot, camp, party, stats and sight (accepted Dec 17)
+
+Phil accepted these six proposals on Dec 17. All of it is on paper: none is built. The order to build it is in [status.md](status.md). Each build PR names the subsection it builds. Open questions stay marked **Open**.
+
+### Speed scale and weapons
+
+Replaces the three speeds of F3 (quick, normal, slow) when it is built. Source: [speed-and-weapons](proposals/speed-and-weapons.md).
+
+- Every creature and every action has one speed from 1 to 5. 3 is normal, the pace of a hero taking a step. Against a speed 3 hero: 5 gets two actions for each of the hero's; 4 gets one extra action every other turn on the same beat; 2 gives the hero one extra action every other turn; 1 is half speed.
+- No randomness. Every pattern is fixed, so a 4 always takes its extra move on the same beat. The red double arrow lights up the turn before a speed 4 creature's extra move. Wind-ups stay: every hero gets a turn to step off a warning before a strike lands.
+- A hero's own speed sets how fast they walk. A weapon nudges the holder's speed for attacks only: fast +1, normal 0, slow -1. Walking speed never changes with the weapon held. Agility also nudges speed (see Stats). Total speed is clamped 1 to 5.
+- A weapon has four dials: speed, reach, damage and one optional tag. The weapon catalog (twenty candidates) is in the proposal and is the starting list.
+- First step: the scale and the weapon modifiers with fixed hero speeds. The garden has mostly speed 3, 2 and 1 creatures, one moss boar near the end as the first speed 4, and no lynx.
+
+### Loot and items
+
+Source: [loot-and-items](proposals/loot-and-items.md).
+
+- A fresh giant's loot comes only from its own body. An old corpse can also hold leftovers from earlier diggers. Giants are huge, so usable loot is small parts: quills, hairs, bristles. Mossback is an old boar giant: bristles, thick hide, a mossy back and bark plates. Moss is a crafting material.
+- Four kinds: practical parts, fungible stuff (liquids, split into amounts), mystery items (use unknown until the story reveals it) and rare uniques (some from one monster only). Every giant also holds old Spindling silk, frayed in old giants and maybe fresher deeper down.
+- Usable items: salves and poultices from moss (heal, cure poison); throwables (burr bomb slows, spore puff blinds); corpse tools (resin torch burns vine curtains, bristle rope climbs a rib wall). Spindling silk patches a frayed web in a garden and helps win on the overland.
+- First run: one each of moss salve, burr bomb and resin torch. Torch parts (resin and dry bristle) are found in the garden and the torch burns through vines in the Mossback when no tool can cut them. Vines never block the only way through (a shortcut or a treasure room). If one could, the Brewer can make one torch at camp from brought-back resin, so nobody gets stuck.
+- Later: weapons big enough to hurt a living giant, found, stolen from beasts, crafted at home, bought or pillaged. Dungeon scale comes first.
+
+### The Unweaving (world lore)
+
+Source: [world-lore](proposals/world-lore.md).
+
+- The collapse is the Unweaving. Spindlings, small worm-like silk spinners, kept the web between each giant and its garden in repair, like fungal networks linking tree roots. They vanished, the webs frayed and the giants came apart.
+- Mystery items and the silk are the same thread as the story.
+- **Open:** why the Spindlings vanished, and whether a living colony exists as hope of a cure.
+
+### Camp economy
+
+Source: [camp-and-party](proposals/camp-and-party.md).
+
+- After clearing, the garden and the Mossback both become ongoing farming or mining operations that feed resources to camp each trip. Bigger amounts let you craft useful things.
+- Visitors buy your goods (credits). More visitors means new recipes and new uses for materials (a trader recognises old silk). Later, exploring finds other camps to learn from, buy from and trade with.
+- First version: a cleared Mossback gives a trickle of moss and bristle each trip, and one visitor trades.
+- Visitors are somewhat random. Examples: Silk Picker (buys silk, tells what strange items do, high Wits), Tusk Peddler (sells odd weapons, high Charm), Lost Gardener (trades seeds, teaches a farming recipe, may stay, high Knack).
+
+### Party
+
+- The party cap is three for now. Camp holds more (for example five beds); extra people work camp (farm, craft, trade stall). A great fighter or someone who keeps the farm running is a real choice. Turned-away visitors may wander to another camp and be met again later.
+- Party members can be swapped any time the squad is back at camp. A retreat is a real choice: the cost is the trip, and the dungeon may shift or refill a bit.
+- Ways to join: the Spotter at the guest hut, a garden win, visitors who stay, and rescues (someone trapped inside a corpse). Companions have permadeath.
+
+### Stats, traits and roles
+
+Source: [stats-and-roles](proposals/stats-and-roles.md).
+
+- Camp stats: Knack (farm yield, how much you craft per trip), Wits (recipes, figuring out mystery items), Charm (prices, nicer visitors, whether someone stays).
+- Fight stats: Strength (melee damage; swing heavy things like the root club without slowing), Agility (walking speed nudge, ranged aim, maybe slipping a wind-up), Toughness (health, softens hits, heal between rooms). Plus one Trait: Keen Eye, Steady Hands, Thick Hide, Brave or Light Step.
+- Roles: always a melee fighter, a ranged fighter and a dungeon expert. Hunter is melee with the bone spear and high Strength and Toughness. Spotter is ranged, gets the bow moved over from the Hunter plus the sling, with high Agility and Keen Eye. Brewer is the expert with high Wits.
+- The Mossback is built so you are expected to need all three, but it is not a hard requirement. The garden is where one or two can scrape by. Each gets a moment: a tight corridor for the Hunter, a wide chamber for ranged, a poison or mystery item only the Brewer handles.
+- Starting character: pick, do not build. First version: just the Hunter, as now. **Open:** later, three starters to choose from, maybe a Trait picked from two.
+
+### Bigger maps and sight
+
+Source: [maps-and-sight](proposals/maps-and-sight.md).
+
+- Rooms and the map are about twice as big again. No extra stuff inside rooms. **Open:** long tunnels between chambers.
+- Most important: when the party enters a space, all three members can get in before a fight starts.
+- No whole-room light-up on entering a door. A sight range of a few hexes reveals the map as you walk, and a smaller wake range means creatures stir only if you get close or make noise. Keen Eye stretches sight and Light Step stops waking sleepers.
 
 ## Side track: generated maps
 

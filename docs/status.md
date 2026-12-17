@@ -45,7 +45,7 @@ What the design doc ([mvp-prd.md](mvp-prd.md)) has built, as of `main` on Dec 17
 
 The next build steps. Each is its own PR with a test build.
 
-1. Accept the proposals. Phil marks which drafts are accepted, and one docs PR folds them into the design doc.
+1. Accept the proposals. Done Dec 17: all six are accepted and folded into the design doc.
 2. Sight range and a smaller wake range, and maps about twice as big, so the party gets into a room before a fight ([maps-and-sight](proposals/maps-and-sight.md)).
 3. The wilting garden as the first place to explore (milestone 20).
 4. Switch runs to generated maps, garden and Mossback (G4).
@@ -60,6 +60,20 @@ Milestone 23 (remove old fight modes) waits for Phil's say-so after the rebalanc
 
 Later: camp stats, more visitors, choosing a starter, the silk story.
 
+## Accepted Dec 17, on paper
+
+All of these are in the design doc under "Speed, loot, camp, party, stats and sight" and none is built. The order is in Planned order above.
+
+| Design doc section | State |
+|---|---|
+| Speed scale and weapons | On paper |
+| Loot and items | On paper |
+| The Unweaving (world lore) | On paper |
+| Camp economy | On paper |
+| Party | On paper |
+| Stats, traits and roles | On paper |
+| Bigger maps and sight | On paper |
+
 ## Proposals
 
-None built. See [proposals/](proposals/README.md).
+All six are accepted and folded in. None is built. See [proposals/](proposals/README.md).
