@@ -21,11 +21,13 @@ interface Props {
   above?: ReactNode;
   /** The round buttons. */
   dock: ReactNode;
+  /** Buttons in the top line, before the menu, such as the bag. */
+  tools?: ReactNode;
   /** The board, and any card over it. */
   children: ReactNode;
 }
 
-export function MapShell({ className = '', title, menu, hint, above, dock, children }: Props) {
+export function MapShell({ className = '', title, menu, hint, above, dock, tools, children }: Props) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -39,6 +41,7 @@ export function MapShell({ className = '', title, menu, hint, above, dock, child
       <header className="topline">
         <Icon id="leaf" size={20} />
         <span className="topline-title">{title}</span>
+        {tools}
         <button type="button" className="topline-menu" aria-label="Menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <Icon id={open ? 'close' : 'menu'} size={22} />
         </button>

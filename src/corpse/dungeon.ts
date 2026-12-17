@@ -1,11 +1,12 @@
 import { cellAt, makeBoard, type Board } from '../board/board';
-import { meleeAction, startWeapons, weaponById } from '../camp/items';
+import { holdWeapon } from '../camp/camp';
+import { kitWith, meleeAction, startWeapons, weaponById, type WeaponDef } from '../camp/items';
 import { TERRAIN, type TerrainId } from '../board/terrain';
 import { autoPlanHeroes, type AutoOptions, type Stance } from '../fight/autoplay';
 import { cutHexes, pickTarget, stockLeft, visibleFoes } from '../fight/plan';
 import { autoHeroChoice, foeChoice, heroChoice, actorOf, startTurns, takeTurn, turnOrder, type OrderEntry, type TurnChoice, type TurnResult } from '../fight/turns';
 import { nextRand } from '../fight/rng';
-import { ACTIONS, FIGHT, TURNS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
+import { ACTIONS, FIGHT, SPEEDS, TURNS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
 import { lineOfSight, squadVision, visibleFrom } from '../fight/sight';
 import { cloneFight, makeUnit, unitById, walkable as fightWalkable, type FightState, type TurnClock, type Unit } from '../fight/state';
 import { arenaRoster, outfit } from '../fight/testFight';
@@ -1261,4 +1262,70 @@ export function barFlask(inside: Inside, map: Corpse = MOSSBACK_MAP): BarPick | 
   const lead = leaderUnit(inside);
   if (!lead?.kit.some((t) => ACTIONS[t].effect === 'heal')) return null;
   return firstPick(barTargets(inside, 'flask', map));
+}
+
+// ---- the bag (Dec 17) ----
+// Each hero carries its other weapons from the stockpile in the bag and can change what it holds inside a corpse. With no
+// creature hunting the squad that is free; while any hunts it, it takes the leader's turn, as long as a normal action.
+
+/** What a hero holds and carries: its two hands (the same id twice for a two-handed weapon) and its spare weapons. */
+export interface Bag {
+  melee: string | null;
+  ranged: string | null;
+  spares: string[];
+}
+
+export function bagOf(inside: Inside, heroId: KindId): Bag {
+  const gear = inside.world.squad.find((m) => m.kind === heroId)?.gear;
+  const start = startWeapons(heroId);
+  return {
+    melee: gear && 'melee' in gear ? (gear.melee ?? null) : start.melee,
+    ranged: gear && 'ranged' in gear ? (gear.ranged ?? null) : start.ranged,
+    spares: gear?.spares ?? [],
+  };
+}
+
+/** Changing weapons takes the leader's turn while any creature hunts the squad. */
+export function equipCosts(inside: Inside): boolean {
+  return inFight(inside.corpse);
+}
+
+/**
+ * A hero takes a weapon from the bag in hand. What it held there goes into the bag (a two-handed weapon frees both hands).
+ * Free when nothing hunts the squad; while something does, only on the leader's turn, and the leader's turn is spent: the
+ * rest of the dungeon then plays on as after any other action. `played` is that turn, for the screen to show.
+ */
+export function equip(inside: Inside, heroId: KindId, weaponId: string, map: Corpse = MOSSBACK_MAP): { inside: Inside; played?: Played } | Refused {
+  const hero = aliveHero(inside, heroId);
+  if (!hero) return { why: 'That hero is not here.' };
+  const bag = bagOf(inside, heroId);
+  if (!bag.spares.includes(weaponId)) return { why: 'That weapon is not in the bag.' };
+  const w: WeaponDef = weaponById(weaponId);
+  if (w.hero !== hero.kind) return { why: `Only the ${UNIT_KINDS[w.hero].name} can use the ${w.name}.` };
+  const costs = equipCosts(inside);
+  if (costs && !leaderTurn(inside, map)) return { why: 'Wait for the leader\'s turn to change weapons in a fight.' };
+  const held = holdWeapon({ melee: bag.melee, ranged: bag.ranged, armor: null }, w);
+  const dropped = [bag.melee, bag.ranged].filter((id): id is string => !!id && id !== held.melee && id !== held.ranged);
+  const spares = [...new Set([...bag.spares.filter((id) => id !== weaponId), ...dropped])];
+  const meleeDef = held.melee ? weaponById(held.melee) : null;
+  const rangedDef = held.ranged ? weaponById(held.ranged) : null;
+  const ignites = !!(meleeDef?.ignites || rangedDef?.ignites);
+  const kit = kitWith(hero.kind, meleeDef, rangedDef);
+  const world = {
+    ...inside.world,
+    squad: inside.world.squad.map((m) => (m.kind === heroId ? { ...m, gear: { ...m.gear, kit, melee: held.melee, ranged: held.ranged, spares, ignites } } : m)),
+  };
+  const d = inside.corpse.dungeon!;
+  const units = d.units.map((u) => (u.id === hero.id ? { ...u, kit: withMelee(kit.filter((a) => ACTIONS[a].effect !== 'retreat'), u.kind), ignites } : u));
+  const next: Inside = { world, corpse: { ...inside.corpse, dungeon: { ...d, units } } };
+  if (!costs) return { inside: next };
+  // The leader's turn goes on it: a wait, made as long as a normal action.
+  const played = playTurn(next, { type: 'wait' }, map);
+  const pd = played.inside.corpse.dungeon;
+  const lead = inside.world.leader;
+  if (pd && pd.turns.clocks[lead] !== undefined) {
+    const turns = { ...pd.turns, clocks: { ...pd.turns.clocks, [lead]: pd.turns.clocks[lead] + SPEEDS.normal - TURNS.waitCost } };
+    played.inside = { ...played.inside, corpse: { ...played.inside.corpse, dungeon: { ...pd, turns } } };
+  }
+  return { inside: played.inside, played };
 }

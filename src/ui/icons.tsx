@@ -1,6 +1,6 @@
 // Line icons for the round buttons over the map: 24 by 24, drawn in ink with the current text color.
 
-export type IconId = 'wait' | 'aimed' | 'mark' | 'bomb' | 'shot' | 'flask' | 'swap' | 'reach' | 'stop' | 'out' | 'menu' | 'leaf' | 'home' | 'close';
+export type IconId = 'wait' | 'aimed' | 'mark' | 'bomb' | 'shot' | 'flask' | 'swap' | 'reach' | 'bag' | 'stop' | 'out' | 'menu' | 'leaf' | 'home' | 'close';
 
 const PATHS: Record<IconId, string> = {
   // An hourglass.
@@ -19,6 +19,8 @@ const PATHS: Record<IconId, string> = {
   swap: 'M4 8h15 M15 4l4 4-4 4 M20 16H5 M9 12l-4 4 4 4',
   // A spear: a long shaft with a leaf-shaped point.
   reach: 'M4 20L15.5 8.5 M15.5 8.5l1-4.5 4-1-1 4z',
+  // A drawstring bag.
+  bag: 'M8 7h8 M9 4h6l-1 3h-4z M8 7c-3 3-4 6-4 9a5 5 0 0 0 5 5h6a5 5 0 0 0 5-5c0-3-1-6-4-9',
   stop: 'M7 7h10v10H7z',
   // A doorway with an arrow walking out of it.
   out: 'M14 4H6v16h8 M10 12h11 M17 8l4 4-4 4',

@@ -242,7 +242,9 @@ export function heroGear(c: CampState, hero: KindId, kit: Kit = c.kit): HeroGear
   const melee = lo.melee ? weaponById(lo.melee) : null;
   const ranged = lo.ranged ? weaponById(lo.ranged) : null;
   const path = pathGear(hero, progressOf(c, hero).path);
-  const gear: HeroGear = { kit: kitWith(hero, melee, ranged), armor: armor.armor, hpBonus: armor.hpBonus + (path.hpBonus ?? 0), melee: lo.melee, ranged: lo.ranged };
+  // The hero's other weapons from the stockpile go in the bag, to change into on the way (Dec 17).
+  const spares = weaponOptions(c, hero).filter((w) => w.id !== lo.melee && w.id !== lo.ranged).map((w) => w.id);
+  const gear: HeroGear = { kit: kitWith(hero, melee, ranged), armor: armor.armor, hpBonus: armor.hpBonus + (path.hpBonus ?? 0), melee: lo.melee, ranged: lo.ranged, spares };
   if (melee?.ignites || ranged?.ignites) gear.ignites = true;
   if (path.shotBonus) gear.shotBonus = path.shotBonus;
   if (path.markBonus) gear.markBonus = path.markBonus;
