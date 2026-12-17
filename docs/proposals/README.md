@@ -11,3 +11,8 @@ Ideas for changing the game that are not agreed yet. The design doc ([mvp-prd.md
 | Proposal | Status |
 |---|---|
 | [Speed and weapons](speed-and-weapons.md) | draft |
+| [Loot and items](loot-and-items.md) | draft |
+| [World lore: the Unweaving](world-lore.md) | draft |
+| [Camp economy and party](camp-and-party.md) | draft |
+| [Stats, traits and roles](stats-and-roles.md) | draft |
+| [Maps and sight](maps-and-sight.md) | draft |
