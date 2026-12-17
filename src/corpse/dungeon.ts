@@ -1,7 +1,7 @@
 import { cellAt, makeBoard, type Board } from '../board/board';
 import { TERRAIN, type TerrainId } from '../board/terrain';
 import { autoPlanHeroes, type AutoOptions, type Stance } from '../fight/autoplay';
-import { cutHexes, pickTarget, stockLeft } from '../fight/plan';
+import { cutHexes, pickTarget, stockLeft, visibleFoes } from '../fight/plan';
 import { autoHeroChoice, foeChoice, heroChoice, actorOf, startTurns, takeTurn, turnOrder, type OrderEntry, type TurnChoice, type TurnResult } from '../fight/turns';
 import { nextRand } from '../fight/rng';
 import { ACTIONS, FIGHT, TURNS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
@@ -152,6 +152,11 @@ export function huntingIds(d: DungeonState): string[] {
   return d.hunting ?? d.units.filter((u) => u.side === 'foe' && u.alive && d.awake.includes(homeOf(u.id) ?? '')).map((u) => u.id);
 }
 
+/** A hero's kit with the blow it strikes by walking into a creature (step F2). */
+function withMelee(kit: ActionId[]): ActionId[] {
+  return kit.includes('hit') ? kit : [...kit, 'hit'];
+}
+
 /** Hero units for the squad, with camp's gear and wounds. The open dungeon has no Retreat: the squad walks away. */
 function heroUnits(world: OverworldState, places: Map<KindId, Hex>): Unit[] {
   const config = {
@@ -164,7 +169,7 @@ function heroUnits(world: OverworldState, places: Map<KindId, Hex>): Unit[] {
   const roster = arenaRoster(config).filter((r) => places.has(r.kind));
   const units = roster.map((r) => makeUnit(r.id, r.kind, places.get(r.kind)!, r.name));
   outfit(units, config);
-  for (const u of units) u.kit = u.kit.filter((a) => ACTIONS[a].effect !== 'retreat');
+  for (const u of units) u.kit = withMelee(u.kit.filter((a) => ACTIONS[a].effect !== 'retreat'));
   return units;
 }
 
@@ -268,7 +273,8 @@ export function fightOf(c: CorpseState, map: Corpse = MOSSBACK_MAP): FightState 
   const d = c.dungeon!;
   return {
     board: dungeonBoard(c, d, map),
-    units: d.units,
+    // A save from before step F2 has heroes without their blow.
+    units: d.units.map((u) => (isHero(u) && !u.kit.includes('hit') ? { ...u, kit: withMelee(u.kit) } : u)),
     round: d.round,
     phase: 'plan',
     rng: d.rng,
@@ -1107,4 +1113,106 @@ export function previewStrip(inside: Inside, choice: TurnChoice, n: number = TUR
 export function turnsBeforeLeader(strip: StripEntry[]): number {
   const i = strip.findIndex((e) => e.landing);
   return i < 0 ? strip.length : i;
+}
+
+// ---- the fixed bar and bumping (step F2) ----
+//
+// The leader's actions come from a fixed bar and from walking into creatures, and every tap acts at once: no preview and no
+// Go. The bar holds Wait, the leader's shot, its special, a flask and Swap. Shots and the special go at the leader's aim
+// while it is seen and in reach, else at the nearest creature in reach.
+
+/** What a bar button would do now: the choice and a label, or why it cannot. */
+export type BarPick = { choice: TurnChoice; label: string } | { why: string };
+
+/** Walking into a creature next to the leader strikes it. Null when no living creature stands on that neighboring hex. */
+export function bumpChoice(inside: Inside, h: Hex, map: Corpse = MOSSBACK_MAP): BarPick | null {
+  const lead = leaderUnit(inside);
+  if (!lead || hexDistance(lead.hex, h) !== 1) return null;
+  const s = fightOf(inside.corpse, map);
+  const foe = s.units.find((u) => u.side === 'foe' && u.alive && hexEquals(u.hex, h));
+  if (!foe) return null;
+  const c = heroChoice(s, { type: 'hit', target: foe.id });
+  return 'choice' in c ? { choice: c.choice, label: `Hit the ${foe.name}` } : { why: c.why };
+}
+
+/** The leader's shots other than the bump, best damage first, then quickest. */
+export function leaderShots(u: Unit): ActionId[] {
+  return u.kit.filter((t) => ACTIONS[t].effect === 'shot' && t !== 'hit').sort((a, b) => (ACTIONS[b].damage ?? 0) - (ACTIONS[a].damage ?? 0) || ACTIONS[a].cost - ACTIONS[b].cost);
+}
+
+/** The leader's special: a mark or a bomb when its kit has one, else its quickest shot that is not its main one. */
+export function specialOf(u: Unit): ActionId | undefined {
+  const own = u.kit.find((t) => ACTIONS[t].effect === 'mark' || ACTIONS[t].effect === 'lob');
+  if (own) return own;
+  const shots = leaderShots(u);
+  return shots.slice(1).sort((a, b) => ACTIONS[a].cost - ACTIONS[b].cost)[0];
+}
+
+/** The creatures the leader's shots can go at, its aim first, then nearest: those the squad sees, not hidden in moss or vines. */
+function barTargets(s: FightState, inside: Inside, lead: Unit): Unit[] {
+  const aim = inside.corpse.dungeon?.aims?.[lead.id];
+  return visibleFoes(s, lead)
+    .sort((a, b) => (b.id === aim ? 1 : 0) - (a.id === aim ? 1 : 0) || hexDistance(a.hex, lead.hex) - hexDistance(b.hex, lead.hex));
+}
+
+/** The leader's shot: its hardest-hitting shot that reaches the target, at the aim first. */
+export function barShot(inside: Inside, map: Corpse = MOSSBACK_MAP): BarPick {
+  const s = fightOf(inside.corpse, map);
+  const lead = s.units.find((u) => u.id === inside.world.leader && u.alive);
+  if (!lead) return { why: 'Nobody leads.' };
+  const shots = leaderShots(lead);
+  if (!shots.length) return { why: 'No shot in this kit.' };
+  const targets = barTargets(s, inside, lead);
+  if (!targets.length) return { why: 'None in sight' };
+  for (const v of targets) {
+    for (const t of shots) {
+      if (hexDistance(lead.hex, v.hex) > (ACTIONS[t].range ?? Infinity)) continue;
+      const c = heroChoice(s, { type: t, target: v.id });
+      if ('choice' in c) return { choice: c.choice, label: `${ACTIONS[t].name} at the ${v.name}` };
+    }
+  }
+  return { why: 'Out of range' };
+}
+
+/** The leader's special: a mark or another shot at the target, or a bomb thrown on it. */
+export function barSpecial(inside: Inside, map: Corpse = MOSSBACK_MAP): BarPick {
+  const s = fightOf(inside.corpse, map);
+  const lead = s.units.find((u) => u.id === inside.world.leader && u.alive);
+  if (!lead) return { why: 'Nobody leads.' };
+  const t = specialOf(lead);
+  if (!t) return { why: 'No special' };
+  if (stockLeft(lead, t) <= 0) return { why: 'None left' };
+  const targets = barTargets(s, inside, lead);
+  if (!targets.length) return { why: 'None in sight' };
+  const def = ACTIONS[t];
+  for (const v of targets) {
+    if (hexDistance(lead.hex, v.hex) > (def.range ?? Infinity)) continue;
+    // A bomb would hurt nobody on the squad (no friendly fire), so it is thrown right on the creature.
+    const wish: TurnChoice = def.effect === 'lob' ? { type: t, at: { ...v.hex } } : { type: t, target: v.id };
+    const c = heroChoice(s, wish);
+    if ('choice' in c) return { choice: c.choice, label: `${def.name} ${def.effect === 'lob' ? 'on' : 'at'} the ${v.name}` };
+  }
+  return { why: 'Out of range' };
+}
+
+/** The flask: the leader's salve on the most hurt hero in reach (itself included). Null when its kit has none. */
+export function barFlask(inside: Inside, map: Corpse = MOSSBACK_MAP): BarPick | null {
+  const s = fightOf(inside.corpse, map);
+  const lead = s.units.find((u) => u.id === inside.world.leader && u.alive);
+  const salve = lead?.kit.find((t) => ACTIONS[t].effect === 'heal');
+  if (!lead || !salve) return null;
+  if (stockLeft(lead, salve) <= 0) return { why: 'None left' };
+  const range = ACTIONS[salve].range ?? 0;
+  const hurt = s.units.filter((v) => isHero(v) && v.alive && v.hp < v.maxHp && hexDistance(v.hex, lead.hex) <= range).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+  if (!hurt) return { why: 'Nobody hurt near' };
+  const c = heroChoice(s, { type: salve, target: hurt.id });
+  return 'choice' in c ? { choice: c.choice, label: `${ACTIONS[salve].name} on the ${hurt.id === lead.id ? `${hurt.name} (you)` : hurt.name}` } : { why: c.why };
+}
+
+/** Who Swap hands the lead to: the next living hero after the leader, in squad order. */
+export function nextLeader(inside: Inside): KindId | null {
+  const order = inside.world.squad.map((m) => m.kind).filter((k) => aliveHero(inside, k));
+  if (order.length < 2) return null;
+  const i = order.indexOf(inside.world.leader);
+  return order[(i + 1) % order.length];
 }

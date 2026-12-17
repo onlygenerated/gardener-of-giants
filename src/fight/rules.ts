@@ -52,6 +52,8 @@ export type ActionId =
   | 'lash'
   | 'nip'
   | 'bite'
+  // Bump to melee (step F2): every hero's blow at a creature next to it, inside a corpse.
+  | 'hit'
   | 'sporeBurst'
   // The moss lynx and the strangler orchid (milestone 10).
   | 'claw'
@@ -138,6 +140,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   lash: { name: 'Lash', short: 'Lash', cost: 30, effect: 'shot', damage: 2, range: 2 },
   nip: { name: 'Nip', short: 'Nip', cost: 20, effect: 'shot', damage: 1, range: 1 },
   bite: { name: 'Bite', short: 'Bite', cost: 25, effect: 'shot', damage: 1, range: 1 },
+  hit: { name: 'Hit', short: 'Hit', cost: 20, effect: 'shot', damage: 2, range: 1, note: 'A blow at a creature next to you. Walk into one to strike it.' },
   // The moss lynx: it crouches where the squad can read it, then pounces on the hexes round its target.
   claw: { name: 'Claw', short: 'Claw', cost: 20, effect: 'shot', damage: 2, range: 1 },
   crouch: { name: 'Crouch', short: 'Crouch', cost: 20, effect: 'windup', strike: 'pounce', shape: 'burst' },
