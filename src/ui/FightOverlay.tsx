@@ -115,6 +115,10 @@ interface Props {
   explored: Set<string>;
   marks: MarkView[];
   activeId: string | null;
+  /** The leader the player steers, ringed in amber at all times (the Mossback). */
+  leaderId?: string | null;
+  /** How tokens slide from hex to hex: the Mossback glides them at its walking pace, linear, so a walk flows. */
+  slide?: { ms: number; ease: string };
   targetId: string | null;
   moves: MoveOption[];
   plans: PlanView[];
@@ -411,11 +415,13 @@ export function FightOverlay(p: Props) {
         if (!u.alive || u.hidden) return null;
         if (u.side === 'foe' && !p.vision.has(hexKey(u.hex))) return null;
         const c = px(u.hex);
-        const active = u.id === p.activeId;
+        const leader = u.id === p.leaderId;
+        const active = u.id === p.activeId && !leader;
         const targeted = u.id === p.targetId;
         const hpw = r * 1.6;
         return (
-          <g key={u.id} className="unit" style={{ transform: `translate(${fmt(c.x)}px, ${fmt(c.y)}px)`, transition: `transform ${fightTheme.slideMs}ms ease-out` }}>
+          <g key={u.id} className="unit" data-lead={leader || undefined} style={{ transform: `translate(${fmt(c.x)}px, ${fmt(c.y)}px)`, transition: `transform ${p.slide ? `${p.slide.ms}ms ${p.slide.ease}` : `${fightTheme.slideMs}ms ease-out`}` }}>
+            {leader && <circle r={r + 4} fill="none" stroke={colors.amber} strokeWidth={3.5} />}
             {active && <circle r={r + 5} fill="none" stroke={colors.focus} strokeWidth={3} />}
             {u.id === p.orderingId && <circle r={r + 8} fill="none" stroke={colors.aim} strokeWidth={3} strokeDasharray="5 4" />}
             {targeted && (
@@ -450,9 +456,9 @@ export function FightOverlay(p: Props) {
                 <path d="M -3 -3 L 0 0 L -3 3 M 2 -3 L 5 0 L 2 3" fill="none" stroke={colors.danger} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
               </g>
             )}
-            <g transform={`translate(${fmt(-hpw / 2)} ${fmt(r + 2)})`}>
-              <rect width={hpw} height={5} rx={2} fill={colors.paper} stroke={colors.ink} strokeWidth={1} />
-              <rect width={(hpw * Math.max(0, u.hp)) / u.maxHp} height={5} rx={2} fill={u.side === 'hero' ? colors.mossDeep : colors.danger} />
+            <g transform={`translate(${fmt(-hpw / 2)} ${fmt(r + 6)})`}>
+              <rect width={hpw} height={4} rx={2} fill={colors.paper} stroke={colors.ink} strokeWidth={0.8} />
+              <rect width={(hpw * Math.max(0, u.hp)) / u.maxHp} height={4} rx={2} fill={u.side === 'hero' ? colors.mossDeep : colors.danger} />
             </g>
           </g>
         );

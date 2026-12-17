@@ -24,6 +24,11 @@ interface HexBoardProps {
   overlay?: ReactNode;
   /** Hide the hover highlight, for when the overlay draws its own. */
   noHover?: boolean;
+  /**
+   * Keep the overlay element marked `data-lead` in the middle of the view, frame by frame, wherever it is drawn: the camera
+   * moves exactly with the leader's token as it slides (along an axis the whole board fits, the board stays centered). A drag looks around; the next move of the token brings the view back.
+   */
+  followLead?: boolean;
   ref?: Ref<HexBoardHandle>;
 }
 
@@ -39,7 +44,7 @@ export function polygonPoints(h: Hex, size: number, radius: number = size): stri
  * scrolls the board, a long press or right click asks for details. Pan lives in a ref and is written
  * straight to the SVG so scrolling never re-renders the hexes.
  */
-export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay, noHover, ref }: HexBoardProps) {
+export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay, noHover, followLead, ref }: HexBoardProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<SVGGElement>(null);
   const pan = useRef<Point>({ x: 0, y: 0 });
@@ -71,10 +76,64 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
 
   const centerOnPoint = (p: Point) => applyPan(panToCenter(p, view.current));
 
+  // The camera glide: from where the view is now to the target, linear, so a glide started mid-glide carries on smoothly.
+  const glide = useRef(0);
+  const stopGlide = () => cancelAnimationFrame(glide.current);
+  useEffect(() => stopGlide, []);
+  const glideTo = (target: Point, ms: number) => {
+    stopGlide();
+    const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const to = clampPan(target, view.current, bounds);
+    if (ms <= 0 || still) return applyPan(to);
+    const from = { ...pan.current };
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / ms);
+      applyPan({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k });
+      if (k < 1) glide.current = requestAnimationFrame(step);
+    };
+    glide.current = requestAnimationFrame(step);
+  };
+
+  // Following the leader's token where it is drawn now, mid-slide included.
+  useEffect(() => {
+    if (!followLead) return;
+    let raf = 0;
+    let last = '';
+    let gliding = 0;
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const el = layerRef.current?.querySelector('[data-lead]');
+      if (!el || now < gliding) return;
+      const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+      const key = `${m.e.toFixed(1)},${m.f.toFixed(1)}`;
+      if (key === last) return;
+      const first = last === '';
+      last = key;
+      // Per axis: a board that fits stays centered; otherwise the token stays in the middle.
+      const { width, height } = view.current;
+      const axis = (lo: number, hi: number, at: number, size: number) => (hi - lo <= size ? size / 2 - (lo + hi) / 2 : size / 2 - at);
+      const target = { x: axis(bounds.minX, bounds.maxX, m.e, width), y: axis(bounds.minY, bounds.maxY, m.f, height) };
+      const far = Math.hypot(target.x - pan.current.x, target.y - pan.current.y) > hexSize * 4;
+      if (first) applyPan(target);
+      else if (far) {
+        // A new leader, or the token jumped: glide over rather than cut.
+        glideTo(target, 320);
+        gliding = now + 330;
+      } else {
+        stopGlide();
+        applyPan(target);
+      }
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [followLead, hexSize, bounds]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useImperativeHandle(ref, () => ({
-    panBy: (dx, dy) => applyPan({ x: pan.current.x + dx, y: pan.current.y + dy }),
-    centerOn: (h) => centerOnPoint(hexToPixel(h, hexSize)),
+    panBy: (dx, dy) => (stopGlide(), applyPan({ x: pan.current.x + dx, y: pan.current.y + dy })),
+    centerOn: (h) => (stopGlide(), centerOnPoint(hexToPixel(h, hexSize))),
     focus: (h) => {
+      stopGlide();
       // Per axis: center the board if it fits, else center on h without showing empty space past the board's edge.
       const { width, height } = view.current;
       const p = hexToPixel(h, hexSize);
@@ -117,6 +176,7 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
     if (!box) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      stopGlide();
       const scale = e.deltaMode === 1 ? 20 : 1;
       const dx = (e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX) * scale;
       const dy = (e.shiftKey && e.deltaX === 0 ? 0 : e.deltaY) * scale;
@@ -140,6 +200,7 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
     pointerId.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
     tracker.down({ x: e.clientX, y: e.clientY }, performance.now());
+    stopGlide();
     dragFrom.current = { ...pan.current };
     clearHold();
     holdTimer.current = window.setTimeout(() => {

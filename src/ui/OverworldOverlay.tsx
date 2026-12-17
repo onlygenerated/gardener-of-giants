@@ -17,13 +17,15 @@ interface Props {
   at: Hex;
   /** The squad's heroes, the leader first. */
   party: KindId[];
+  /** Each hero's health as a share of its most, in party order: thin bars under the token (no squad list since Dec 17). */
+  health?: number[];
   /** The path the squad is walking, from where it stands. */
   path: Hex[];
 }
 
 const fmt = (n: number) => n.toFixed(2);
 
-export function OverworldOverlay({ hexSize: size, places, calling, at, party, path }: Props) {
+export function OverworldOverlay({ hexSize: size, places, calling, at, party, path, health = [] }: Props) {
   const px = (h: Hex) => hexToPixel(h, size);
   const r = size * fightTheme.tokenScale;
   const here = px(at);
@@ -52,7 +54,7 @@ export function OverworldOverlay({ hexSize: size, places, calling, at, party, pa
       )}
 
       {party.length > 0 && (
-        <g className="unit" style={{ transform: `translate(${fmt(here.x)}px, ${fmt(here.y)}px)`, transition: `transform ${Math.max(0, OVERWORLD.stepMs - 20)}ms linear` }}>
+        <g className="unit" data-lead style={{ transform: `translate(${fmt(here.x)}px, ${fmt(here.y)}px)`, transition: `transform ${OVERWORLD.stepMs + OVERWORLD.slideOverlapMs}ms linear` }}>
           <circle r={r} fill={colors.heroToken} stroke={colors.ink} strokeWidth={1.8} />
           {/* The squad's heroes side by side inside the one token, the leader in front. */}
           {party.map((k, i) => {
@@ -60,6 +62,16 @@ export function OverworldOverlay({ hexSize: size, places, calling, at, party, pa
             const scale = n === 1 ? 0.72 : n === 2 ? 0.5 : 0.42;
             const dx = (i - (n - 1) / 2) * r * (n === 2 ? 0.75 : 0.62);
             return <Sprite key={k} id={k} at={{ x: dx, y: -1 }} scale={r * scale} color={colors.ink} />;
+          })}
+          {health.map((f, i) => {
+            const w = (r * 1.6) / health.length - 2;
+            const x = -r * 0.8 + i * (w + 2) + 1;
+            return (
+              <g key={i} transform={`translate(${fmt(x)} ${fmt(r + 5)})`}>
+                <rect width={w} height={4} rx={2} fill={colors.paper} stroke={colors.ink} strokeWidth={0.8} />
+                <rect width={w * Math.max(0, f)} height={4} rx={2} fill={colors.mossDeep} />
+              </g>
+            );
           })}
           <title>{party.map((k) => UNIT_KINDS[k].name).join(', ')}</title>
         </g>

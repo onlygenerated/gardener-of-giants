@@ -634,7 +634,20 @@ Uses F2. Done when every action costs quick, normal or slow time, fast creatures
 - The `cost` numbers in `ACTIONS` stay: they still size the 60-tick lanes of the round system in the test arena.
 - **Fast creatures:** the moss boar, the moss lynx and the overland boar (**Default**). Their moves are one speed quicker (a step is quick, a dash normal), so they take two steps to a hero's one. A small double chevron on the token marks them. Their attacks are not faster.
 - **Wind-ups:** `TURNS.windupTicks` is now as long as a slow action (40), and ties go to heroes, so every hero gets a turn to see the warning and step off before the strike lands, whatever it did last.
-- The bar's buttons name the speed in their tooltip; Wait shows "quick".
+- The bar's buttons name the speed in their tooltip; Wait shows "quick". (Since the UI cleanup the bar is the dock of round icon buttons.)
+
+### UI cleanup: the map fills the screen (Phil, Dec 17)
+
+Phil asked for this before milestone 20, from a mockup he picked (layout A, a bottom dock): more room for the map, buttons easy to tap in a fight, less repeated information, and walking as smooth as in Unfolding. It changes the overland and the Mossback (the Lab's run too), not camp or the test arena.
+
+- **The map fills the screen** on phones and desktops alike. No side panel and no bottom panel.
+- **A thin top line** over the map: a leaf, the place and how many chambers have been entered ("Fern hollow · 3 of 11"), and one menu button. The menu holds Items, the screens (Game, Fight, Board, Lab, Log), the Journal, what happened lately, a short how-to, and in the Lab the seed.
+- **The dock:** round icon buttons in one row along the bottom edge, with no panel behind them: Wait (hourglass), the leader's shot (target), its special (crosshair for Mark, a bomb for Bomb, an arrow for a second shot), Flask (with how many are left) and Swap (arrows). Icons only; the name, target and speed are in the hover text and read aloud. Keys 1 to 5 still press them. A button that cannot be used now is hidden, not greyed. While the others take their turns the row stays as it was, dimmed, so it does not jump about. Stop shows only while walking, Walk out only when nothing hunts the squad. On the overland the dock holds Stop and Go home.
+- **No turn strip anywhere**, the Lab and the test arena included. The amber ring on the leader and the ring on whoever acts in a shown turn say whose turn it is.
+- **Health only on the tokens:** thin bars under each token, and on the overland one bar per hero under the squad token. The squad list is gone; tap a companion on the map for its stances and the lead (they float above the dock).
+- **Hints** show as a small pill under the top line that fades after a few seconds. Plain walking says nothing.
+- **The camera follows the leader** by itself, frame by frame, so the leader stays in the middle while it walks; Find squad is gone. Drag to look around; the next step brings the view back. Along an axis the whole board fits (the overland), the board stays centered instead. Tapping the map while a turn is shown plays it to the end (the Skip button is gone).
+- **Smooth walking, after Unfolding:** tokens slide from hex to hex at a steady, linear pace (`stepMs` 150, each slide 40 ms longer so a token never stops between steps), steps keep a steady beat, and a tap mid-walk changes course from where the leader is without a pause.
 
 ### Milestone 20: the wilting garden as the first place to explore
 

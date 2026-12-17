@@ -36,6 +36,13 @@ button:hover:not(:disabled) {
   background: var(--c-amberSoft);
 }
 
+/* On touch screens a hover sticks after a tap, so the round buttons over the map skip it. */
+@media (hover: none) {
+  .round:hover:not(:disabled) {
+    background: var(--c-bone);
+  }
+}
+
 button:focus-visible {
   outline: 3px solid var(--c-focus);
   outline-offset: 2px;
@@ -753,68 +760,6 @@ h2 {
   }
 }
 
-.squad {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.squad-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font: 14px var(--f-ui);
-}
-
-.squad-row .setup-icon {
-  flex: none;
-}
-
-.squad-name {
-  flex: 1;
-  min-width: 0;
-  font-weight: 600;
-}
-
-.squad-tag {
-  font-weight: 400;
-  color: var(--c-inkSoft);
-}
-
-.squad-hp {
-  flex: none;
-  width: 72px;
-  height: 8px;
-  border: 1px solid var(--c-ink);
-  border-radius: 4px;
-  background: var(--c-paper);
-  overflow: hidden;
-}
-
-.squad-hp-fill {
-  display: block;
-  height: 100%;
-  background: var(--c-mossDeep);
-}
-
-.squad-hpn {
-  flex: none;
-  width: 40px;
-  text-align: right;
-  color: var(--c-inkSoft);
-}
-
-.overworld-bottom .squad {
-  gap: 2px;
-}
-
-.overworld-bottom .squad-row {
-  font-size: 13px;
-}
-
 .layout-phone .switcher button {
   padding: 0 8px;
 }
@@ -1188,19 +1133,6 @@ h2 {
     animation: none;
   }
 }
-
-.squad-items {
-  flex: none;
-  font-size: 12px;
-  color: var(--c-inkSoft);
-}
-
-.corpse-progress {
-  margin: 0;
-  font: 600 12px/1.3 var(--f-ui);
-  color: var(--c-ink);
-}
-
 .items-view {
   display: flex;
   flex-direction: column;
@@ -1591,78 +1523,7 @@ span.item-chip.is-empty {
 .log-fights .camp-detail {
   display: block;
 }
-
 /* The turn-order battle system: who acts next, and the switch at the start of a fight. */
-.turn-order {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font: 13px var(--f-ui);
-}
-
-.turn-now {
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.turn-order {
-  min-width: 0;
-}
-
-.turn-order ol {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-x: auto;
-}
-
-.turn-chip {
-  display: flex;
-  flex-direction: column;
-  min-width: 64px;
-  padding: 3px 6px;
-  border: 1.5px solid var(--c-ink);
-  border-radius: 6px;
-  background: var(--c-bone);
-  line-height: 1.15;
-  white-space: nowrap;
-}
-
-.turn-chip.turn-foe {
-  background: var(--c-dangerSoft);
-}
-
-.turn-chip.is-now {
-  box-shadow: 0 0 0 2px var(--c-focus);
-}
-
-.turn-chip.is-strike .turn-sub {
-  color: var(--c-danger);
-  font-weight: 700;
-}
-
-.turn-name {
-  font-weight: 600;
-  font-size: 12px;
-}
-
-.turn-sub {
-  color: var(--c-inkSoft);
-  font-size: 11px;
-}
-
-.layout-desktop .turn-order {
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.layout-desktop .turn-order ol {
-  flex-direction: column;
-}
 
 .mode-btn {
   position: absolute;
@@ -1694,40 +1555,11 @@ span.item-chip.is-empty {
 .layout-phone.fight {
   grid-template-columns: minmax(0, 1fr);
 }
-
 /* The turn strip in the open dungeon (milestone 16): portraits, the leader's own turns, and where it lands after the picked action. */
-.turn-chip .setup-icon {
-  width: 14px;
-  height: 14px;
-  margin-right: 3px;
-  vertical-align: -2px;
-}
-
-.turn-chip.is-leader {
-  border-width: 2.5px;
-}
-
-.turn-chip.is-landing {
-  background: var(--c-amberSoft);
-  box-shadow: 0 0 0 2px var(--c-focus);
-}
-
-.turn-order.is-preview .turn-now {
-  color: var(--c-focus);
-}
 
 .fight-actions .act.is-picked {
   background: var(--c-amberSoft);
   box-shadow: inset 0 0 0 2px var(--c-focus);
-}
-
-.corpse .turn-chip {
-  min-width: 0;
-  padding: 2px 5px;
-}
-
-.corpse .turn-chip .turn-name {
-  font-size: 11px;
 }
 
 /* Room lab setup (test tool): each hero row holds the pick and, once picked, lead and level buttons. */
@@ -1806,21 +1638,222 @@ span.item-chip.is-empty {
   box-shadow: inset 0 0 0 2px var(--c-focus);
 }
 
-.squad-pick {
+/* The map screens' frame (UI cleanup, Dec 17): the map fills the screen and everything else floats over it. */
+.app.mapshell {
   display: block;
-  padding: 2px 4px;
-  margin: -2px -4px;
-  border: 1px solid transparent;
-  border-radius: 4px;
+  position: relative;
+}
+
+.mapshell .stage {
+  position: absolute;
+  inset: 0;
+}
+
+.topline {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 10px);
+  left: 10px;
+  right: 10px;
+  max-width: 640px;
+  margin: 0 auto;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 12px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 12px;
+  background: var(--c-panel);
+  font: 600 14px var(--f-ui);
+  box-shadow: 0 2px 0 rgba(43, 38, 32, 0.18);
+  z-index: 20;
+}
+
+.topline .icon {
+  flex: none;
+  color: var(--c-mossDeep);
+}
+
+.topline-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topline-menu {
+  flex: none;
+  min-height: 36px;
+  min-width: 40px;
+  padding: 0;
+  border: none;
   background: none;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hint-pill {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 58px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(440px, calc(100% - 40px));
+  margin: 0;
+  padding: 5px 14px;
+  border: 1px solid var(--c-ink);
+  border-radius: 16px;
+  background: var(--c-panel);
+  font: 13px/1.35 var(--f-ui);
+  text-align: center;
+  pointer-events: none;
+  z-index: 15;
+  animation: hint-fade 6s ease-in forwards;
+}
+
+@keyframes hint-fade {
+  0%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.menu-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+}
+
+.menu-sheet {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 56px);
+  right: 10px;
+  width: min(300px, calc(100% - 20px));
+  max-height: calc(100% - env(safe-area-inset-top) - 76px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 12px;
+  background: var(--c-panel);
+  box-shadow: 0 4px 0 rgba(43, 38, 32, 0.2);
+  z-index: 30;
+}
+
+.menu-sheet .switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.menu-sheet .switcher button,
+.menu-item {
+  flex: 1 1 40%;
+  min-height: 40px;
+}
+
+.menu-sheet .lab-seed {
+  flex-basis: 100%;
+}
+
+.menu-log summary {
+  font: 600 13px var(--f-ui);
   cursor: pointer;
 }
 
-.squad-pick:hover,
-.squad-pick.is-on {
-  border-color: var(--c-ink);
+.menu-log ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font: 12px/1.35 var(--f-ui);
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.menu-help {
+  font: 12px/1.35 var(--f-ui);
+}
+
+/* The dock: round icon buttons over the map, no panel behind them. Taps between them reach the map. */
+.dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom) + 18px);
+  display: flex;
+  justify-content: space-evenly;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 0 6px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.round {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  padding: 0;
+  border: 2px solid var(--c-ink);
+  border-radius: 50%;
+  background: var(--c-bone);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  box-shadow: 0 3px 0 rgba(43, 38, 32, 0.25);
+}
+
+.round:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(43, 38, 32, 0.25);
+}
+
+.round.is-busy {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.round-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--c-ink);
+  color: var(--c-paper);
+  font: 700 11px/20px var(--f-ui);
+}
+
+/* A companion's stances and the lead float just above the dock. */
+.dock-above {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: calc(env(safe-area-inset-bottom) + 86px);
+  max-width: 460px;
+  margin: 0 auto;
+  z-index: 12;
+}
+
+.dock-above .mate-panel {
+  padding: 8px 10px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 12px;
+  background: var(--c-panel);
+}
+
+.mapshell .fight-end {
+  z-index: 18;
+  max-height: calc(100% - 180px);
+  overflow-y: auto;
 }
