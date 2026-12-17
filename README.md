@@ -8,7 +8,9 @@ This game moved here from the `games/gardener-of-giants-claude/` folder of the g
 
 ## Planning docs
 
-- The [MVP PRD](docs/mvp-prd.md) defines the MVP and the order of milestones for the first build.
+- The [MVP PRD](docs/mvp-prd.md) is the game's design doc: the game as it should be now, and the order of milestones for the build.
+- [Build status](docs/status.md) lists which parts of the design doc are built, in progress or on paper only.
+- [Proposals](docs/proposals/README.md) holds ideas not agreed yet, such as the [speed and weapon plan](docs/proposals/speed-and-weapons.md) (draft).
 - The [game world concept](docs/concept.md) holds the wider design.
 
 ## Run it
