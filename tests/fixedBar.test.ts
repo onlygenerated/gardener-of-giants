@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { chamberAt, chamberById, walkable, type Inside } from '../src/corpse/corpse';
-import { barFlask, barShot, barSpecial, bumpChoice, fightOf, leaderTurn, nextLeader, playOthers, playTurn, setAim } from '../src/corpse/dungeon';
+import { barFlask, barReach, barShot, barSpecial, barTargets, bumpChoice, fightOf, leaderShots, leaderTurn, playOthers, playTurn, setAim } from '../src/corpse/dungeon';
 import { ACTIONS } from '../src/fight/rules';
 import { lineOfSight } from '../src/fight/sight';
 import type { Unit } from '../src/fight/state';
 import { hexDistance, type Hex } from '../src/hex/hex';
 import { goIn } from './mossbackWalk';
 
-// Step F2: walking into a creature hits it, and a fixed bar holds Wait, the leader's shot, its special, a flask and Swap.
+// Step F2: walking into a creature hits it, and a fixed bar holds Wait, the leader's shot, its special and a flask.
+// Two weapon slots (Dec 17): the bump uses the melee weapon, Fire only ranged shots, Reach a spear from two hexes, and every
+// targeted button lists what it can go at.
 
 function unit(i: Inside, id: string): Unit {
   return i.corpse.dungeon!.units.find((u) => u.id === id)!;
@@ -41,10 +43,13 @@ function targetOf(p: ReturnType<typeof barShot>): string | undefined {
 const BOAR = 'b:mossBoar';
 
 describe('bump to melee (step F2)', () => {
-  it('gives every hero a blow and no creature one', () => {
-    const s = fightOf(goIn().corpse);
-    for (const u of s.units) expect(u.kit.includes('hit')).toBe(u.side === 'hero');
+  it('gives every hero a melee blow and no creature one', () => {
+    const s = fightOf(goIn(['hunter', 'brewer', 'spotter']).corpse);
+    for (const u of s.units) expect(u.kit.some((a) => ACTIONS[a].melee)).toBe(u.side === 'hero');
     expect(ACTIONS.hit.range).toBe(1);
+    // With no gear from camp, each hero holds its starting melee weapon.
+    expect(s.units.find((u) => u.id === 'hunter')!.kit).toContain('spearThrust');
+    expect(s.units.find((u) => u.id === 'spotter')!.kit).toContain('hatchet');
   });
 
   it('hits a creature the leader walks into, and only a creature next to it', () => {
@@ -53,7 +58,7 @@ describe('bump to melee (step F2)', () => {
     i = place(i, 'hunter', near(i, 'f:mossLynx', 1));
     expect(leaderTurn(i)).toBe(true);
     const bump = bumpChoice(i, lynx.hex);
-    expect(bump && 'choice' in bump && bump.choice).toMatchObject({ type: 'hit', target: 'f:mossLynx' });
+    expect(bump && 'choice' in bump && bump.choice).toMatchObject({ type: 'spearThrust', target: 'f:mossLynx' });
     expect(bumpChoice(i, near(i, 'f:mossLynx', 2))).toBeNull();
     const before = unit(i, 'f:mossLynx').hp;
     const r = playTurn(i, bump && 'choice' in bump ? bump.choice : undefined);
@@ -123,10 +128,65 @@ describe('the fixed bar (step F2)', () => {
     expect(salve && 'choice' in salve && salve.choice).toMatchObject({ type: 'salve', target: 'hunter' });
   });
 
-  it('passes the lead round the squad in order', () => {
-    expect(nextLeader(goIn(['hunter']))).toBeNull();
-    const i = goIn(['hunter', 'brewer', 'spotter']);
-    expect(nextLeader(i)).toBe('brewer');
-    expect(nextLeader({ ...i, world: { ...i.world, leader: 'spotter' } })).toBe('hunter');
+});
+
+describe('two weapon slots (Dec 17)', () => {
+  it('fires only ranged shots, never the melee blow', () => {
+    let i = goIn(['hunter']);
+    const lead = fightOf(i.corpse).units.find((u) => u.id === 'hunter')!;
+    expect(leaderShots(lead)).toEqual(['aimed', 'quick']);
+    i = place(i, 'hunter', near(i, BOAR, 1));
+    const shot = barShot(i);
+    expect('choice' in shot && shot.choice.type).toBe('aimed');
+  });
+
+  it('reaches with the spear only at a creature two hexes off', () => {
+    let i = goIn(['hunter']);
+    i = place(i, 'hunter', near(i, BOAR, 2));
+    const r = barReach(i);
+    expect('choice' in r && r.choice).toMatchObject({ type: 'spearThrust', target: BOAR });
+    const before = unit(i, BOAR).hp;
+    const after = playTurn(i, 'choice' in r ? r.choice : undefined).inside;
+    expect(unit(after, BOAR).hp).toBeLessThan(before);
+    // Next to the boar the spear is a bump, not Reach.
+    let j = goIn(['hunter']);
+    j = place(j, 'hunter', near(j, BOAR, 1));
+    const t = barTargets(j, 'reach');
+    expect('options' in t ? t.options.map((o) => o.target) : []).not.toContain(BOAR);
+    // Three hexes is out of reach.
+    let k = goIn(['hunter']);
+    k = place(k, 'hunter', near(k, BOAR, 3));
+    expect(barTargets(k, 'reach')).toEqual({ why: 'Out of range' });
+  });
+
+  it('has no Reach without a reach weapon', () => {
+    let i = goIn(['spotter']);
+    i = place(i, 'spotter', near(i, BOAR, 2));
+    expect(barTargets(i, 'reach')).toEqual({ why: 'No reach weapon in hand.' });
+  });
+
+  it('lists every creature a button can reach, the aim first, then the nearest', () => {
+    let i = goIn(['hunter']);
+    const far = near(i, BOAR, 3);
+    i = place(i, 'hunter', far);
+    const other = i.corpse.dungeon!.units.find((u) => u.side === 'foe' && u.alive && u.kind === 'mossBoar' && u.id !== BOAR) ?? i.corpse.dungeon!.units.find((u) => u.side === 'foe' && u.alive && u.kind === 'glowBeetle')!;
+    i = place(i, other.id, near(i, BOAR, 1, [far]));
+    const t = barTargets(i, 'shot');
+    const ids = 'options' in t ? t.options.map((o) => o.target) : [];
+    expect(ids).toContain(BOAR);
+    expect(ids).toContain(other.id);
+    const aimed = setAim(i, 'hunter', BOAR);
+    if ('why' in aimed) throw new Error(aimed.why);
+    const a = barTargets(aimed, 'shot');
+    expect('options' in a && a.options[0].target).toBe(BOAR);
+  });
+
+  it('lists the hurt heroes in reach as the flask\'s targets', () => {
+    let i = goIn(['brewer', 'hunter']);
+    i = hurt(i, 'hunter', 3);
+    i = hurt(i, 'brewer', 10);
+    if (!leaderTurn(i)) i = playOthers(i).inside;
+    const t = barTargets(i, 'flask');
+    expect('options' in t && t.options.map((o) => o.target)).toEqual(['hunter', 'brewer']);
   });
 });

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { BATTLE_MODES, loadBattleMode, saveBattleMode, type BattleMode } from '../settings';
 import {
   armorOptions,
@@ -22,6 +22,7 @@ import {
   setKit,
   setLeader,
   setWeapon,
+  clearWeapon,
   toggleGoing,
   upgradeGarden,
   weaponOptions,
@@ -86,7 +87,7 @@ function CostList({ camp, cost }: { camp: CampState; cost: Cost }) {
 
 export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave, onNewGame, onLog, overlay }: Props) {
   const [tab, setTab] = useState<Tab>('squad');
-  const [pick, setPick] = useState<{ hero: KindId; what: 'weapon' | 'armor' } | null>(null);
+  const [pick, setPick] = useState<{ hero: KindId; what: 'melee' | 'ranged' | 'armor' } | null>(null);
   const [askNew, setAskNew] = useState(false);
   const [battle, setBattle] = useState<BattleMode>(() => loadBattleMode());
   const pickBattle = (mode: BattleMode) => {
@@ -102,7 +103,6 @@ export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave, 
   const heroCard = (hero: KindId) => {
     const kind = UNIT_KINDS[hero];
     const lo = loadoutOf(camp, hero);
-    const weapon = weaponById(lo.weapon);
     const armor = armorById(lo.armor);
     const isGoing = going.includes(hero);
     const isLeader = camp.leader === hero;
@@ -142,37 +142,63 @@ export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave, 
           </div>
         )}
 
-        <div className="camp-slot">
-          <div className="camp-slot-text">
-            <span className="camp-label">Weapon</span>
-            <span className="camp-value">{weapon.name}</span>
-            <span className="camp-detail">{weapon.actions.map(describeShot).join(' · ')}</span>
-          </div>
-          <button type="button" aria-expanded={open === 'weapon'} onClick={() => setPick(open === 'weapon' ? null : { hero, what: 'weapon' })}>
-            {open === 'weapon' ? 'Close' : 'Change'}
-          </button>
-        </div>
-        {open === 'weapon' && (
-          <ul className="camp-options" aria-label={`Weapons for the ${kind.name}`}>
-            {weaponOptions(camp, hero).map((w) => (
-              <li key={w.id}>
-                <button
-                  type="button"
-                  className={`camp-option${w.id === lo.weapon ? ' is-on' : ''}`}
-                  aria-pressed={w.id === lo.weapon}
-                  onClick={() => {
-                    setCamp(setWeapon(camp, hero, w.id));
-                    setPick(null);
-                  }}
-                >
-                  <span className="camp-value">{w.name}</span>
-                  <span className="camp-detail">{w.actions.map(describeShot).join(' · ')}</span>
-                  <span className="camp-detail">{w.note}</span>
+        {(['melee', 'ranged'] as const).map((slot) => {
+          const id = lo[slot];
+          const w = id ? weaponById(id) : null;
+          // A two-handed weapon fills both hands: it is described in the melee row, and the ranged row says so.
+          const both = !!w && w.hand === 'two';
+          const value = w ? (both && slot === 'ranged' ? `${w.name} (both hands)` : w.name) : slot === 'melee' ? 'Bare hands' : 'Nothing';
+          const detail = both && slot === 'ranged' ? 'Two-handed, so it fills this hand too.' : w ? w.actions.map(describeShot).join(' · ') : slot === 'melee' ? describeShot('hit') : 'No ranged attack.';
+          return (
+            <Fragment key={slot}>
+              <div className="camp-slot">
+                <div className="camp-slot-text">
+                  <span className="camp-label">{slot === 'melee' ? 'Melee' : 'Ranged'}</span>
+                  <span className="camp-value">{value}</span>
+                  <span className="camp-detail">{detail}</span>
+                </div>
+                <button type="button" aria-expanded={open === slot} onClick={() => setPick(open === slot ? null : { hero, what: slot })}>
+                  {open === slot ? 'Close' : 'Change'}
                 </button>
-              </li>
-            ))}
-          </ul>
-        )}
+              </div>
+              {open === slot && (
+                <ul className="camp-options" aria-label={`${slot === 'melee' ? 'Melee' : 'Ranged'} weapons for the ${kind.name}`}>
+                  {weaponOptions(camp, hero, slot).map((o) => (
+                    <li key={o.id}>
+                      <button
+                        type="button"
+                        className={`camp-option${o.id === id ? ' is-on' : ''}`}
+                        aria-pressed={o.id === id}
+                        onClick={() => {
+                          setCamp(setWeapon(camp, hero, o.id));
+                          setPick(null);
+                        }}
+                      >
+                        <span className="camp-value">{o.name}{o.hand === 'two' ? ' (two-handed)' : ''}</span>
+                        <span className="camp-detail">{o.actions.map(describeShot).join(' · ')}</span>
+                        <span className="camp-detail">{o.note}</span>
+                      </button>
+                    </li>
+                  ))}
+                  <li>
+                    <button
+                      type="button"
+                      className={`camp-option${id === null ? ' is-on' : ''}`}
+                      aria-pressed={id === null}
+                      onClick={() => {
+                        setCamp(clearWeapon(camp, hero, slot));
+                        setPick(null);
+                      }}
+                    >
+                      <span className="camp-value">{slot === 'melee' ? 'Bare hands' : 'Nothing'}</span>
+                      <span className="camp-detail">{slot === 'melee' ? describeShot('hit') : 'No ranged attack.'}</span>
+                    </button>
+                  </li>
+                </ul>
+              )}
+            </Fragment>
+          );
+        })}
 
         <div className="camp-slot">
           <div className="camp-slot-text">
@@ -352,7 +378,7 @@ export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave, 
       <section className="camp-card" aria-label="Gear">
         <h3>Gear</h3>
         <ul className="camp-stock">
-          {[...WEAPONS.filter((w) => camp.gear.includes(w.id)).map((w) => ({ id: w.id, name: w.name, who: camp.roster.find((h) => loadoutOf(camp, h).weapon === w.id), for: UNIT_KINDS[w.hero].name })),
+          {[...WEAPONS.filter((w) => camp.gear.includes(w.id)).map((w) => ({ id: w.id, name: w.name, who: camp.roster.find((h) => [loadoutOf(camp, h).melee, loadoutOf(camp, h).ranged].includes(w.id)), for: UNIT_KINDS[w.hero].name })),
             ...ARMORS.filter((a) => camp.gear.includes(a.id)).map((a) => ({ id: a.id, name: a.name, who: wornBy(camp, a.id), for: 'any hero' }))].map((g) => (
             <li key={g.id}>
               <span className="camp-value">{g.name}</span>
@@ -510,7 +536,7 @@ export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave, 
             <h2>Camp</h2>
             <div className="camp-leave">{leaveBar}</div>
           </section>
-          <p className="keys muted">Pick a weapon and armor for each hero, set the Brewer's kit, choose who goes and who leads, then leave camp. What you pick is what the squad carries into the next fight.</p>
+          <p className="keys muted">Pick a melee weapon, a ranged weapon and armor for each hero, set the Brewer's kit, choose who goes and who leads, then leave camp. What you pick is what the squad carries into the next fight.</p>
         </aside>
       ) : (
         <footer className="bottombar camp-leave">{leaveBar}</footer>

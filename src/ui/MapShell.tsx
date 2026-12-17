@@ -75,11 +75,23 @@ interface RoundProps {
   busy?: boolean;
   /** Keyboard key, for the hover text. */
   keyName?: string;
+  /** Greyed out: nothing in reach. Still pressable, so a press can say why. */
+  off?: boolean;
+  /** Pressed and waiting for a target. */
+  on?: boolean;
 }
 
-export function RoundButton({ icon, label, onClick, badge, busy, keyName }: RoundProps) {
+export function RoundButton({ icon, label, onClick, badge, busy, keyName, off, on }: RoundProps) {
   return (
-    <button type="button" className={`round${busy ? ' is-busy' : ''}`} aria-label={label} title={keyName ? `${label} (key ${keyName})` : label} aria-disabled={busy || undefined} onClick={() => !busy && onClick()}>
+    <button
+      type="button"
+      className={`round${busy ? ' is-busy' : ''}${off ? ' is-off' : ''}${on ? ' is-on' : ''}`}
+      aria-label={label}
+      title={keyName ? `${label} (key ${keyName})` : label}
+      aria-disabled={busy || off || undefined}
+      aria-pressed={on || undefined}
+      onClick={() => !busy && onClick()}
+    >
       <Icon id={icon} />
       {badge !== undefined && badge !== '' && <b className="round-badge">{badge}</b>}
     </button>

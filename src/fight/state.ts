@@ -67,6 +67,9 @@ export interface HeroGear {
   stock?: Partial<Record<ActionId, number>>;
   /** The weapon sets moss and fungus creatures burning (milestone 12). */
   ignites?: boolean;
+  /** The weapons in hand (two weapon slots): ids, the same one twice for a two-handed weapon, null for an empty hand. */
+  melee?: string | null;
+  ranged?: string | null;
   /** From the hero's level-up path (milestone 12). Shots do this much more; the Hunter's mark and the Brewer's salve do more. */
   shotBonus?: number;
   markBonus?: number;

@@ -174,6 +174,9 @@ export function decode(text: string | null): Snapshot | null {
     ...defaults,
     ...(c as CampState),
     loadouts: { ...defaults.loadouts, ...(c.loadouts ?? {}) },
+    // Weapons never leave the stockpile, so every weapon a new game starts with is there: a save from before two weapon
+    // slots (Dec 17) gets the melee weapons added then.
+    gear: [...new Set([...(c.gear as string[]), ...CAMP.startGear])],
     heroes: readHeroes(c.heroes),
     garden: readGarden(c.garden),
     hutBuilt: c.hutBuilt === true,

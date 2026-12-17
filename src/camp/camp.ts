@@ -4,10 +4,12 @@ import type { HeroGear } from '../fight/state';
 import {
   ARMORS,
   CAMP,
+  WEAPONS,
   armorById,
   costText,
-  defaultWeapon,
-  kitWithWeapon,
+  fitsHand,
+  kitWith,
+  startWeapons,
   weaponById,
   weaponsFor,
   type ArmorDef,
@@ -22,10 +24,34 @@ import {
 // Camp holds the heroes you have, what each wears, the shared stockpile, the Brewer's kit, who goes out and who
 // leads, and the crafting goal. The overworld takes a squad out of it and hands the survivors back.
 
+/**
+ * What a hero wears and holds (two weapon slots, Dec 17). A two-handed weapon is named in both hands. null: an empty hand,
+ * or field clothes.
+ */
 export interface Loadout {
-  weapon: WeaponId;
-  /** null: field clothes. */
+  melee: WeaponId | null;
+  ranged: WeaponId | null;
   armor: ArmorId | null;
+}
+
+/** A save from before two weapon slots held one `weapon`. */
+type OldLoadout = { weapon?: WeaponId; armor?: ArmorId | null };
+
+function startLoadout(hero: KindId): Loadout {
+  return { ...startWeapons(hero), armor: null };
+}
+
+/** A loadout as kept in any save: one from before two weapon slots puts its weapon in its hand and the start weapon in the other. */
+export function readLoadout(hero: KindId, lo: Partial<Loadout> & OldLoadout): Loadout {
+  const armor = lo.armor ?? null;
+  if ('melee' in lo || 'ranged' in lo) return { melee: lo.melee ?? null, ranged: lo.ranged ?? null, armor };
+  const start = startLoadout(hero);
+  const old = lo.weapon ? WEAPONS.find((w) => w.id === lo.weapon) : undefined;
+  if (!old) return { ...start, armor };
+  if (old.hand === 'two') return { melee: old.id, ranged: old.id, armor };
+  const other = old.hand === 'melee' ? start.ranged : start.melee;
+  const otherTwo = !!other && weaponById(other).hand === 'two';
+  return old.hand === 'melee' ? { melee: old.id, ranged: otherTwo ? null : other, armor } : { melee: otherTwo ? null : other, ranged: old.id, armor };
 }
 
 export interface Kit {
@@ -59,7 +85,7 @@ export interface CampState {
 
 export function newCamp(): CampState {
   const loadouts: Partial<Record<KindId, Loadout>> = {};
-  for (const k of HERO_KINDS) loadouts[k] = { weapon: defaultWeapon(k).id, armor: null };
+  for (const k of HERO_KINDS) loadouts[k] = startLoadout(k);
   return {
     roster: ['hunter'],
     resources: { ...CAMP.startResources },
@@ -81,7 +107,8 @@ export function progressOf(c: CampState, hero: KindId): Progress {
 }
 
 export function loadoutOf(c: CampState, hero: KindId): Loadout {
-  return c.loadouts[hero] ?? { weapon: defaultWeapon(hero).id, armor: null };
+  const lo = c.loadouts[hero];
+  return lo ? readLoadout(hero, lo) : startLoadout(hero);
 }
 
 // ---- stockpile ----
@@ -114,13 +141,35 @@ export function wornBy(c: CampState, armor: ArmorId): KindId | undefined {
   return c.roster.find((h) => loadoutOf(c, h).armor === armor);
 }
 
-export function weaponOptions(c: CampState, hero: KindId): WeaponDef[] {
-  return weaponsFor(hero).filter((w) => c.gear.includes(w.id));
+/** Weapons in the stockpile this hero can hold, all of them or only those that fit one slot (two-handed ones fit both). */
+export function weaponOptions(c: CampState, hero: KindId, slot?: 'melee' | 'ranged'): WeaponDef[] {
+  return weaponsFor(hero).filter((w) => c.gear.includes(w.id) && (!slot || fitsHand(w, slot)));
+}
+
+/** A loadout with a weapon taken in hand: a two-handed one fills both hands, and a one-handed one frees a two-handed one. */
+export function holdWeapon(lo: Loadout, weapon: WeaponDef): Loadout {
+  if (weapon.hand === 'two') return { ...lo, melee: weapon.id, ranged: weapon.id };
+  const two = (id: WeaponId | null) => !!id && weaponById(id).hand === 'two';
+  if (weapon.hand === 'melee') return { ...lo, melee: weapon.id, ranged: two(lo.ranged) ? null : lo.ranged };
+  return { ...lo, ranged: weapon.id, melee: two(lo.melee) ? null : lo.melee };
+}
+
+/** A loadout with one hand emptied. A two-handed weapon leaves both. */
+export function emptyHand(lo: Loadout, slot: 'melee' | 'ranged'): Loadout {
+  const id = lo[slot];
+  if (id && weaponById(id).hand === 'two') return { ...lo, melee: null, ranged: null };
+  return { ...lo, [slot]: null };
 }
 
 export function setWeapon(c: CampState, hero: KindId, weapon: WeaponId): CampState {
-  if (!weaponOptions(c, hero).some((w) => w.id === weapon)) return c;
-  return { ...c, loadouts: { ...c.loadouts, [hero]: { ...loadoutOf(c, hero), weapon } } };
+  const w = weaponOptions(c, hero).find((x) => x.id === weapon);
+  if (!w) return c;
+  return { ...c, loadouts: { ...c.loadouts, [hero]: holdWeapon(loadoutOf(c, hero), w) } };
+}
+
+/** Empties one of a hero's hands at camp. */
+export function clearWeapon(c: CampState, hero: KindId, slot: 'melee' | 'ranged'): CampState {
+  return { ...c, loadouts: { ...c.loadouts, [hero]: emptyHand(loadoutOf(c, hero), slot) } };
 }
 
 /** Puts armor on a hero (null for field clothes). Armor worn by another hero is taken from them. */
@@ -190,10 +239,11 @@ export function setGoal(c: CampState, goal: CampState['goal']): CampState {
 export function heroGear(c: CampState, hero: KindId, kit: Kit = c.kit): HeroGear {
   const lo = loadoutOf(c, hero);
   const armor = armorById(lo.armor);
-  const weapon = weaponById(lo.weapon);
+  const melee = lo.melee ? weaponById(lo.melee) : null;
+  const ranged = lo.ranged ? weaponById(lo.ranged) : null;
   const path = pathGear(hero, progressOf(c, hero).path);
-  const gear: HeroGear = { kit: kitWithWeapon(hero, weapon), armor: armor.armor, hpBonus: armor.hpBonus + (path.hpBonus ?? 0) };
-  if (weapon.ignites) gear.ignites = true;
+  const gear: HeroGear = { kit: kitWith(hero, melee, ranged), armor: armor.armor, hpBonus: armor.hpBonus + (path.hpBonus ?? 0), melee: lo.melee, ranged: lo.ranged };
+  if (melee?.ignites || ranged?.ignites) gear.ignites = true;
   if (path.shotBonus) gear.shotBonus = path.shotBonus;
   if (path.markBonus) gear.markBonus = path.markBonus;
   if (path.healBonus) gear.healBonus = path.healBonus;
