@@ -16,7 +16,9 @@ export const OVERWORLD = {
   cols: 7,
   rows: 9,
   /** Time between steps while the squad walks, in ms. */
-  stepMs: 170,
+  stepMs: 150,
+  /** A token's slide lasts this much longer than a step, so it never comes to rest between the steps of a walk. */
+  slideOverlapMs: 40,
 };
 
 const LAYOUT = ['ffsMsff', 'fmfmfmf', 'ff.f.fs', 'mfff..m', 'pp...m.', '.p....f', '..m..G.', '.s....m', 'm..C...'];

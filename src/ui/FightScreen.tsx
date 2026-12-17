@@ -11,7 +11,6 @@ import { pollenNext, resolveRound, type Frame } from '../fight/resolve';
 import { ACTIONS, AUTO, FIGHT, TURNS, UNIT_KINDS, type ActionId } from '../fight/rules';
 import { actorOf, autoHeroChoice, foeTurn, heroChoice, notStarted, startTurns, stopTurns, takeTurn, turnOrder, type TurnChoice, type TurnResult } from '../fight/turns';
 import { BATTLE_MODES, loadBattleMode, saveBattleMode, type BattleMode } from '../settings';
-import { TurnOrder, type TurnChip } from './TurnOrder';
 import { allHexes, isConcealed, lineOfSight, squadVision, visionOf } from '../fight/sight';
 import { cloneFight, living, terrainAt, unitAt, unitById, type FightState } from '../fight/state';
 import { DEFAULT_ARENA, newArena, type ArenaConfig } from '../fight/testFight';
@@ -216,7 +215,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
     const u = unitById(fight, id);
     if (!u?.alive || u.side !== 'hero') return;
     if (turnsMode) {
-      if (u !== activeHero) setHint(`The ${u.name} waits for its turn. Watch the turn order.`);
+      if (u !== activeHero) setHint(`The ${u.name} waits for its turn. The ringed token acts next.`);
       return;
     }
     setActiveId(id);
@@ -836,14 +835,8 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
     </p>
   );
 
-  const chips: TurnChip[] = order.map((o, i) => {
-    const u = unitById(fight, o.id)!;
-    const seen = u.side === 'hero' || seenFoe(u.id);
-    return { key: `${i}${o.id}`, name: seen ? u.name : 'Unseen', side: u.side, at: o.at, strike: o.strike && seen, status: seen ? `${u.hp}/${u.maxHp}` : '' };
-  });
-  const lanes = turnsMode ? (
-    <TurnOrder chips={chips} now={replay?.by ? replay.start + 1 : (order[0]?.at ?? fight.turns!.time)} />
-  ) : (
+  // No turn strip since the UI cleanup (Dec 17): the ring on the token shows whose turn it is.
+  const lanes = turnsMode ? null : (
     <Lanes
       rows={laneRows}
       activeId={activeHero?.id ?? null}
@@ -918,10 +911,12 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
       </main>
       {isDesktop ? (
         <aside className="sidepanel">
-          <section>
-            <h2>{turnsMode ? 'Turn order' : 'Lanes'}</h2>
-            {lanes}
-          </section>
+          {lanes && (
+            <section>
+              <h2>Lanes</h2>
+              {lanes}
+            </section>
+          )}
           <section>
             <h2>Plan</h2>
             {hintLine}

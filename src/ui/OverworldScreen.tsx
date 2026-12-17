@@ -2,13 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { cellAt } from '../board/board';
 import { TERRAIN } from '../board/terrain';
 import type { KindId } from '../fight/rules';
-import { UNIT_KINDS } from '../fight/rules';
 import { hexEquals, type Hex } from '../hex/hex';
 import { OVERWORLD, WORLD, type PlaceId } from '../overworld/map';
 import { canEnterHill, findPath, placeAt, returnToCamp, squadOrder, stepTo, type OverworldState } from '../overworld/world';
 import { hasSeen, hookPending, linesFor, markSeen, type Line, type StoryState } from '../story/story';
 import { board as boardTheme } from '../theme';
-import { HeroIcon } from './HeroIcon';
+import { MapShell, RoundButton, type Hint } from './MapShell';
 import { HexBoard, type HexBoardHandle } from './HexBoard';
 import { OverworldOverlay } from './OverworldOverlay';
 import { StoryCard } from './StoryCard';
@@ -50,7 +49,10 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
   const hookDue = hookPending(story, roster);
   const [phase, setPhase] = useState<Phase>('map');
   const [queue, setQueue] = useState<Hex[]>([]);
-  const [hint, setHint] = useState(note || (hookDue ? HOOK_HINT : START_HINT));
+  const [hint, setHintNow] = useState<Hint>(() => ({ text: note || (hookDue ? HOOK_HINT : START_HINT), n: 0 }));
+  const setHint = useCallback((text: string) => setHintNow((h) => ({ text, n: h.n + 1 })), []);
+  /** When the squad last took a step: steps keep a steady beat, also when a tap mid-walk changes course. */
+  const lastStep = useRef(0);
   /** What the heroes say on the hill card, fixed when the card opens. */
   const [hillLines, setHillLines] = useState<Line[]>([]);
   /** The Brewer joined on this walk, so the walk home says so. */
@@ -84,13 +86,15 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
     else if (place?.id === 'mossback') openHill();
     else if (place?.id === 'garden' && hookDue) setPhase('hook');
     else if (place) setHint(`${place.name}. ${place.note}`);
-    else setHint(START_HINT);
+    else setHint('');
   };
 
   // ---- walking: one step at a time along the queued path ----
   useEffect(() => {
     if (phase !== 'map' || !queue.length) return;
+    const wait = Math.max(0, lastStep.current + OVERWORLD.stepMs - performance.now());
     const id = window.setTimeout(() => {
+      lastStep.current = performance.now();
       const next = queue[0];
       const moved = stepTo(world, next);
       setWorld(moved);
@@ -102,14 +106,9 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
         setQueue([]);
         arrive(next, moved);
       }
-    }, OVERWORLD.stepMs);
+    }, wait);
     return () => window.clearTimeout(id);
   }, [phase, queue, world, setWorld, hookDue]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Keep the squad in view as it walks.
-  useEffect(() => {
-    boardRef.current?.focus(world.at);
-  }, [world.at, hexSize, phase]);
 
   const onTap = (h: Hex) => {
     if (phase !== 'map') return;
@@ -126,7 +125,7 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
       return;
     }
     const place = placeAt(h);
-    setHint(place ? `Walking to ${place.id === 'camp' ? 'camp' : place.name.replace(/^The /, 'the ').replace(/^Your /, 'your ')}.` : 'Walking.');
+    setHint(place ? `Walking to ${place.id === 'camp' ? 'camp' : place.name.replace(/^The /, 'the ').replace(/^Your /, 'your ')}.` : '');
     setQueue(path);
   };
 
@@ -148,47 +147,28 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
 
   // ---- the map ----
   const calling: PlaceId[] = hookDue ? ['garden'] : [];
-  const overlay = <OverworldOverlay hexSize={hexSize} places={WORLD.places} calling={calling} at={world.at} party={party} path={queue} />;
+  const health = party.map((k) => {
+    const m = world.squad.find((x) => x.kind === k);
+    return m ? m.hp / m.maxHp : 1;
+  });
+  const overlay = <OverworldOverlay hexSize={hexSize} places={WORLD.places} calling={calling} at={world.at} party={party} path={queue} health={health} />;
   const onCamp = hexEquals(world.at, WORLD.camp);
 
-  // ---- layout ----
-  const squadList = (
-    <ul className="squad">
-      {world.squad.map((m) => (
-        <li key={m.kind} className={`squad-row${m.kind === world.leader ? ' is-leader' : ''}`}>
-          <HeroIcon kind={m.kind} />
-          <span className="squad-name">
-            {UNIT_KINDS[m.kind].name}
-            {m.kind === world.leader && <span className="squad-tag"> leads</span>}
-          </span>
-          <span className="squad-hp" aria-label={`${m.hp} of ${m.maxHp} hit points`}>
-            <span className="squad-hp-fill" style={{ width: `${(100 * m.hp) / m.maxHp}%` }} />
-          </span>
-          <span className="squad-hpn">
-            {m.hp}/{m.maxHp}
-          </span>
-        </li>
-      ))}
-    </ul>
+  // ---- layout: the map fills the screen, the buttons float over it (UI cleanup, Dec 17) ----
+  const dock = (
+    <>
+      {walking && <RoundButton icon="stop" label="Stop walking" onClick={() => setQueue([])} />}
+      {!walking && phase === 'map' && <RoundButton icon="home" label={onCamp ? 'Camp' : 'Go home to camp'} onClick={() => onTap(WORLD.camp)} />}
+    </>
   );
-
-  const hintLine = (
-    <p className="fight-hint" aria-live="polite">
-      {hint}
-    </p>
-  );
-  const mapActions = (
-    <div className="fight-actions">
-      <button type="button" className="act" disabled={!walking} onClick={() => setQueue([])}>
-        <span className="act-name">Stop</span>
-      </button>
-      <button type="button" className="act" disabled={walking || phase !== 'map'} onClick={() => onTap(WORLD.camp)}>
-        <span className="act-name">{onCamp ? 'Camp' : 'Go home'}</span>
-      </button>
-      <button type="button" className="act" onClick={() => boardRef.current?.focus(world.at)}>
-        <span className="act-name">Find squad</span>
-      </button>
-    </div>
+  const here = placeAt(world.at);
+  const menu = (
+    <>
+      {switcher}
+      <p className="muted menu-help">
+        {isDesktop ? 'Click' : 'Tap'} a hex to walk there. Drag to look around, {isDesktop ? 'right click' : 'long press'} for details. The marked hexes are places: {isDesktop ? 'click' : 'tap'} the one the squad stands on to use it.
+      </p>
+    </>
   );
 
   const cards = (
@@ -233,35 +213,9 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
   );
 
   return (
-    <div className={`app ${isDesktop ? 'layout-desktop' : 'layout-phone'} fight`}>
-      <header className="topbar">
-        <h1>Gardener of Giants</h1>
-        {switcher}
-      </header>
-      <main className="stage">
-        <HexBoard ref={boardRef} board={WORLD.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} overlay={overlay} noHover={phase !== 'map'} />
-        {cards}
-      </main>
-      {isDesktop ? (
-        <aside className="sidepanel">
-          <section>
-            <h2>Squad</h2>
-            {squadList}
-          </section>
-          <section>
-            <h2>Walk</h2>
-            {hintLine}
-            {mapActions}
-          </section>
-          <p className="keys muted">Click a hex to walk there. Drag or scroll to look around, right click for details. The marked hexes are places: click the one the squad stands on to use it, to rest at camp or go into the Mossback.</p>
-        </aside>
-      ) : (
-        <footer className="bottombar fight-bottom overworld-bottom">
-          {squadList}
-          {hintLine}
-          {mapActions}
-        </footer>
-      )}
-    </div>
+    <MapShell className="overland" title={here ? here.name : 'The overland'} menu={menu} hint={hint} dock={dock}>
+      <HexBoard ref={boardRef} board={WORLD.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} overlay={overlay} noHover={phase !== 'map'} followLead />
+      {cards}
+    </MapShell>
   );
 }

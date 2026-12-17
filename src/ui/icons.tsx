@@ -1,0 +1,36 @@
+// Line icons for the round buttons over the map: 24 by 24, drawn in ink with the current text color.
+
+export type IconId = 'wait' | 'aimed' | 'mark' | 'bomb' | 'shot' | 'flask' | 'swap' | 'stop' | 'out' | 'menu' | 'leaf' | 'home' | 'close';
+
+const PATHS: Record<IconId, string> = {
+  // An hourglass.
+  wait: 'M7 3h10 M7 21h10 M8 3c0 5 8 6 8 9s-8 4-8 9 M16 3c0 5-8 6-8 9s8 4 8 9',
+  // A target: two rings and a dot.
+  aimed: 'M12 3a9 9 0 1 0 0.01 0 M12 8a4 4 0 1 0 0.01 0 M12 11.5v1',
+  // Crosshairs: a ring and four ticks.
+  mark: 'M12 5.5a6.5 6.5 0 1 0 0.01 0 M12 2v6 M12 16v6 M2 12h6 M16 12h6',
+  // A round bomb with a fuse.
+  bomb: 'M10.5 8a6.5 6.5 0 1 0 0.01 0 M15 9.5l2.5-2.5 M17.5 7c1-1 2.5-1 3.5-3',
+  // An arrow in flight.
+  shot: 'M4 20L19 5 M19 5h-5 M19 5v5 M4 20l2-5 M4 20l5-2',
+  // A round-bottomed flask.
+  flask: 'M9.5 3h5 M10.5 3v6L5.5 18a2 2 0 0 0 1.8 3h9.4a2 2 0 0 0 1.8-3L13.5 9V3 M7.5 15h9',
+  // Two arrows passing each other.
+  swap: 'M4 8h15 M15 4l4 4-4 4 M20 16H5 M9 12l-4 4 4 4',
+  stop: 'M7 7h10v10H7z',
+  // A doorway with an arrow walking out of it.
+  out: 'M14 4H6v16h8 M10 12h11 M17 8l4 4-4 4',
+  menu: 'M4 7h16 M4 12h16 M4 17h16',
+  // A leaf with its midrib.
+  leaf: 'M5 19C5 10 10 5 20 4c-1 10-6 15-15 15z M5 19l8-8',
+  home: 'M4 11l8-7 8 7 M6 9.5V20h12V9.5 M10 20v-6h4v6',
+  close: 'M6 6l12 12 M18 6L6 18',
+};
+
+export function Icon({ id, size = 26 }: { id: IconId; size?: number }) {
+  return (
+    <svg className="icon" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d={PATHS[id]} />
+    </svg>
+  );
+}

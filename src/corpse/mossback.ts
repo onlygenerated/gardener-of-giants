@@ -42,8 +42,10 @@ export const MOSSBACK = {
   herbBonus: 1,
   /** Sweet sap heals the hero carrying it by this much. */
   sapHeal: 4,
-  /** Time between steps while the leader walks, in ms. */
-  stepMs: 170,
+  /** Time between steps while the leader walks, in ms. Tokens and the camera glide at this pace (UI cleanup, Dec 17). */
+  stepMs: 150,
+  /** A token's slide lasts this much longer than a step, so it never comes to rest between the steps of a walk. */
+  slideOverlapMs: 40,
 };
 
 // Chambers, one letter each. '.' is wall.
