@@ -41,6 +41,25 @@ What the design doc ([mvp-prd.md](mvp-prd.md)) has built, as of `main` on Dec 17
 | Side track G1 to G3, generator, lab, fairness check | Built |
 | Side track G4, switch to generated maps | On paper |
 
+## Planned order
+
+The next build steps. Each is its own PR with a test build.
+
+1. Accept the proposals. Phil marks which drafts are accepted, and one docs PR folds them into the design doc.
+2. Sight range and a smaller wake range, and maps about twice as big, so the party gets into a room before a fight ([maps-and-sight](proposals/maps-and-sight.md)).
+3. The wilting garden as the first place to explore (milestone 20).
+4. Switch runs to generated maps, garden and Mossback (G4).
+5. The 1 to 5 speed scale and weapon speed modifiers, with fixed hero speeds for now ([speed-and-weapons](proposals/speed-and-weapons.md)).
+6. Roles and fight stats: the bow moves to the Spotter; Strength, Agility, Toughness plus one Trait ([stats-and-roles](proposals/stats-and-roles.md)).
+7. First items: moss salve, burr bomb, resin torch, and loot from the giant's body. Torch parts come from the garden and the torch burns vines in the Mossback ([loot-and-items](proposals/loot-and-items.md)).
+8. A Mossback built so you need all three heroes.
+9. Test presets (milestone 21), then the rebalance (milestone 22).
+10. Small camp version: party of three, five beds, swap at camp, a trickle of moss and bristle, one trading visitor ([camp-and-party](proposals/camp-and-party.md)).
+
+Milestone 23 (remove old fight modes) waits for Phil's say-so after the rebalance.
+
+Later: camp stats, more visitors, choosing a starter, the silk story.
+
 ## Proposals
 
 None built. See [proposals/](proposals/README.md).

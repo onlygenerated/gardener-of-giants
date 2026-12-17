@@ -4,6 +4,7 @@ Status: draft (not built)
 
 ## Camp economy
 - After clearing the garden and the Mossback, each becomes an ongoing farming or mining operation that feeds resources to camp each trip. Bigger amounts let you craft useful things.
+- The cleared wilting garden also becomes a farm, the same way cleared giants do (Phil's decision, Dec 17). This replaces the line in milestone 20 of [mvp-prd.md](../mvp-prd.md) that says the garden does not turn into a resource garden. The design doc stays as it is until this proposal is accepted.
 - Visitors buy your goods (credits or money). More visitors means learning new recipes and new uses for materials (for example a trader recognises old silk).
 - Later, exploring finds other camps and people to learn from, buy from and trade with.
 - **First version, tiny:** a cleared Mossback gives a trickle of moss and bristle each trip, and one visitor trades.
