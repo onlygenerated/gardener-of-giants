@@ -628,6 +628,14 @@ Uses F2. Done when every action costs quick, normal or slow time, fast creatures
 - Rules 9 and 11 above. The tick numbers stay in `rules.ts` and the turn-order clock stays underneath.
 - **Tests that will need rewriting:** tests that pin tick costs (`turns.test.ts`, `kits.test.ts`) and the balance checks in `growth.test.ts`.
 
+### F3 built defaults
+
+- **Three speeds:** quick 10 ticks, normal 20, slow 40 (`SPEEDS` in `rules.ts`), and each action has one (`SPEED`). Normal: a step, a quick shot, Hit, Mark, Salve, Cut, the Sling and most creature attacks and wind-ups. Slow: Dash, the Aimed shot, Bomb, the Javelin and the heavier camp weapons. Quick: Wait, the Snap shot, the Dart and every strike that lands a wind-up. A step into roots is slow.
+- The `cost` numbers in `ACTIONS` stay: they still size the 60-tick lanes of the round system in the test arena.
+- **Fast creatures:** the moss boar, the moss lynx and the overland boar (**Default**). Their moves are one speed quicker (a step is quick, a dash normal), so they take two steps to a hero's one. A small double chevron on the token marks them. Their attacks are not faster.
+- **Wind-ups:** `TURNS.windupTicks` is now as long as a slow action (40), and ties go to heroes, so every hero gets a turn to see the warning and step off before the strike lands, whatever it did last.
+- The bar's buttons name the speed in their tooltip; Wait shows "quick".
+
 ### Milestone 20: the wilting garden as the first place to explore
 
 Phil's idea, Dec 16. Uses 19, F1 to F3, and the generator from G1 (G1 is merged). Done when a new game starts at camp, the first place you explore is the wilting garden, and clearing it adds new party members to the roster.

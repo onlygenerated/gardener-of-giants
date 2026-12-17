@@ -5,7 +5,7 @@ import { planFoes } from '../src/fight/ai';
 import { autoPlanHeroes } from '../src/fight/autoplay';
 import { legalMoves } from '../src/fight/plan';
 import { resolveRound } from '../src/fight/resolve';
-import { ACTIONS, FIGHT, LIVING, TURNS, type KindId } from '../src/fight/rules';
+import { ACTIONS, FIGHT, LIVING, SPEEDS, TURNS, type KindId } from '../src/fight/rules';
 import { boardFrom, makeUnit, unitById, type FightState } from '../src/fight/state';
 import { newArena } from '../src/fight/testFight';
 import { actorOf, autoTurn, foeChoice, heroChoice, notStarted, startTurns, stopTurns, takeTurn, turnCost, turnOrder, type TurnChoice } from '../src/fight/turns';
@@ -51,23 +51,27 @@ describe('whose turn it is', () => {
     const r = takeTurn(s, { type: 'aimed', target: 'f' });
     expect(JSON.stringify(s)).toBe(before);
     s = r.state;
-    expect(r.cost).toBe(ACTIONS.aimed.cost);
+    // An aimed shot is slow, a step normal (step F3).
+    expect(r.cost).toBe(SPEEDS.slow);
     expect(clock(s, 'h')).toBe(40);
     expect(actorOf(s)!.id).toBe('b');
     s = hero(s, { type: 'step', by: at(0, -1) });
-    expect(clock(s, 'b')).toBe(15);
+    expect(clock(s, 'b')).toBe(SPEEDS.normal);
     // The boar has not acted yet: its clock is still 0, lower than both heroes.
     expect(actorOf(s)!.id).toBe('f');
   });
 
-  it('lets a quick hero act twice before a creature that did something heavy', () => {
-    let s = field([['h', 'hunter', at(0, 3)], ['f', 'boar', at(0, -1)]]);
+  it('lets a hero act twice before a creature that did something slow', () => {
+    let s = field([['h', 'hunter', at(0, 3)], ['f', 'deer', at(0, -1)]]);
     s = hero(s, { type: 'quick', target: 'f' });
     s = takeTurn(s, { type: 'dash', by: at(0, 2) }).state;
-    expect(clock(s, 'f')).toBe(25);
+    expect(clock(s, 'f')).toBe(SPEEDS.slow);
     expect(actorOf(s)!.id).toBe('h');
     s = hero(s, { type: 'quick', target: 'f' });
+    // A tie goes to the hero.
     expect(clock(s, 'h')).toBe(40);
+    expect(actorOf(s)!.id).toBe('h');
+    s = hero(s, { type: 'quick', target: 'f' });
     expect(actorOf(s)!.id).toBe('f');
   });
 
@@ -82,15 +86,17 @@ describe('whose turn it is', () => {
     s = takeTurn(s, { type: 'pawGround', target: 'h' }).state;
     const order = turnOrder(s, 4);
     expect(order[0]).toEqual({ id: 'h', at: 20, strike: false });
-    expect(order[1]).toEqual({ id: 'f', at: TURNS.windupTicks, strike: true });
+    // The wind-up strikes at 40, but a hero acting on the same tick goes first.
+    expect(order[1]).toEqual({ id: 'h', at: 40, strike: false });
+    expect(order[2]).toEqual({ id: 'f', at: TURNS.windupTicks, strike: true });
   });
 });
 
 describe('what a turn does', () => {
-  it('charges a move for the roots it enters', () => {
+  it('makes a move into roots slow', () => {
     let s = field([['h', 'hunter', at(0, 3)], ['f', 'boar', at(0, -3)]], [[at(0, 2), 'roots']]);
     s = hero(s, { type: 'step', by: at(0, -1) });
-    expect(clock(s, 'h')).toBe(ACTIONS.step.cost + LIVING.rootDrag);
+    expect(clock(s, 'h')).toBe(SPEEDS.slow);
   });
 
   it('does not let a hero step onto an ally, since nobody else is moving', () => {
@@ -110,12 +116,14 @@ describe('what a turn does', () => {
     let s = field([['h', 'hunter', at(0, 2)], ['f', 'mossBoar', at(0, 0)]]);
     s = hero(s, { type: 'quick', target: 'f' });
     const wound = takeTurn(s, { type: 'pawGround', target: 'h' });
-    expect(wound.cost).toBe(Math.max(ACTIONS.pawGround.cost, TURNS.windupTicks));
+    expect(wound.cost).toBe(TURNS.windupTicks);
     s = wound.state;
     expect(get(s, 'f').pending!.hexes.some((h) => h.q === 0 && h.r === 2)).toBe(true);
-    // The Hunter (clock 20) acts before the trample (clock 30) and steps off the line.
+    // The Hunter (clock 20) acts before the trample (clock 40) and steps off the line, then acts again on the tie.
     expect(actorOf(s)!.id).toBe('h');
     s = hero(s, { type: 'step', by: at(1, 0) });
+    expect(actorOf(s)!.id).toBe('h');
+    s = takeTurn(s, { type: 'wait' }).state;
     expect(actorOf(s)!.id).toBe('f');
     const strike = takeTurn(s, { type: 'gore', target: 'h' });
     expect(strike.choice).toBe('trample');
@@ -127,7 +135,9 @@ describe('what a turn does', () => {
     let s = field([['h', 'hunter', at(0, 2)], ['f', 'mossBoar', at(0, 0)]]);
     s = hero(s, { type: 'aimed', target: 'f' });
     s = takeTurn(s, { type: 'pawGround', target: 'h' }).state;
-    // The Hunter's clock is 40, the strike comes at 30.
+    // The Hunter's clock is 40 and so is the strike's: the Hunter gets a turn to see it, and stays put.
+    expect(actorOf(s)!.id).toBe('h');
+    s = takeTurn(s, { type: 'wait' }).state;
     expect(actorOf(s)!.id).toBe('f');
     const r = takeTurn(s, { type: 'wait' });
     expect(get(r.state, 'h').hp).toBe(12 - ACTIONS.trample.damage!);
@@ -211,8 +221,8 @@ describe('switching at the start', () => {
   });
 
   it('costs a wind-up at least its minimum on the clock', () => {
-    expect(turnCost({ type: 'crouch', target: 'x' })).toBe(Math.max(ACTIONS.crouch.cost, TURNS.windupTicks));
-    expect(turnCost({ type: 'wait' })).toBe(TURNS.waitCost);
+    expect(turnCost({ type: 'crouch', target: 'x' })).toBe(TURNS.windupTicks);
+    expect(turnCost({ type: 'wait' })).toBe(SPEEDS.quick);
   });
 });
 

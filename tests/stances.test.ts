@@ -129,7 +129,10 @@ describe('companion stances', () => {
     let i = goIn(['hunter', 'brewer', 'spotter']);
     i = ok(setStance(i, 'spotter', 'guard'));
     i = walk(i, FAR).inside;
-    expect(hexDistance(heroAt(i, 'spotter')!, heroAt(i, 'hunter')!)).toBe(1);
+    // The walk ends in a one-hex tunnel at the fog's edge. Since step F3 every step is normal speed and the follower moves
+    // first, so it holds the only hex next to the leader and the guard is right behind it.
+    i = waitTurn(i);
+    expect(hexDistance(heroAt(i, 'spotter')!, heroAt(i, 'hunter')!)).toBeLessThanOrEqual(2);
     for (const id of ['b', 'd', 'f']) {
       let x = reachFight(id, ['hunter', 'brewer']);
       x = ok(setStance(x, 'brewer', 'guard'));

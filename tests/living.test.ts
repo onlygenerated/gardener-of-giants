@@ -9,7 +9,7 @@ import { autoPlanHeroes } from '../src/fight/autoplay';
 import { addAction, cutHexes, legalMoves, schedule, timeLeft, usedTicks, visibleFoes, whyNot } from '../src/fight/plan';
 import { playbackAt, endTickOf } from '../src/fight/playback';
 import { resolveRound } from '../src/fight/resolve';
-import { ACTIONS, FIGHT, LIVING, type KindId } from '../src/fight/rules';
+import { FIGHT, LIVING, SPEEDS, type KindId } from '../src/fight/rules';
 import { castShot, angleBetween, isConcealed, lineOfSight, unitSpotted } from '../src/fight/sight';
 import { boardFrom, makeUnit, unitById, type FightState } from '../src/fight/state';
 import { LIVING_ARENA, newArena } from '../src/fight/testFight';
@@ -463,7 +463,8 @@ describe('living terrain in the Mossback, in place (milestone 14)', () => {
     const c = heroChoice(s, { type: 'step', by: { q: root.q - from.q, r: root.r - from.r } });
     expect('choice' in c).toBe(true);
     const r = takeTurn(s, (c as { choice: TurnChoice }).choice);
-    expect(r.cost).toBe(ACTIONS.step.cost + LIVING.rootDrag);
+    // A move into roots is slow (step F3).
+    expect(r.cost).toBe(SPEEDS.slow);
     expect(get(r.state, 'hunter').hex).toEqual(root);
   });
 

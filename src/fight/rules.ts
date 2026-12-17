@@ -186,6 +186,8 @@ export interface UnitKind {
   partOf?: KindId;
   /** Moss or fungus: a hit from an Ember spear sets it burning (milestone 12). */
   flammable?: boolean;
+  /** Fast (step F3): in turn order its moves are quick, so it takes two steps to a hero's one. Shown with a cue on the map. */
+  fast?: boolean;
 }
 
 export type KindId = 'hunter' | 'brewer' | 'spotter' | 'boar' | 'mossBoar' | 'deer' | 'vineSnake' | 'puffcap' | 'glowBeetle' | 'mossLynx' | 'orchid' | 'feedRoot';
@@ -227,6 +229,7 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
     hp: 10,
     sight: 4,
     actions: ['step', 'dash', 'gore'],
+    fast: true,
     note: 'Rushes up to two hexes in a straight line, then gores whoever stands next to it.',
   },
   deer: {
@@ -244,6 +247,7 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
     hp: 14,
     sight: 4,
     actions: ['step', 'dash', 'gore', 'pawGround', 'trample'],
+    fast: true,
     armor: 1,
     note: 'A mossy, tougher cousin. Armor takes 1 off every hit. It paws the ground, then tramples the three hexes in a line in front of it.',
   },
@@ -283,6 +287,7 @@ export const UNIT_KINDS: Record<KindId, UnitKind> = {
     hp: 16,
     sight: 5,
     actions: ['step', 'dash', 'claw', 'crouch', 'pounce'],
+    fast: true,
     hides: true,
     movesGiveAway: true,
     note: 'Stalks the squad hidden in moss, seen only on a round it moves. It crouches a round before it pounces on the hexes round its target, then closes in to claw. Step clear of the marked hexes.',
@@ -362,15 +367,59 @@ export const AUTO = {
  * The turn-order battle system (the tick clock from Sightline), an alternative to the simultaneous rounds. Every unit has its
  * own clock; the lowest clock acts next and takes one action, whose usual cost goes on its clock. See src/fight/turns.ts.
  */
+/** Step F3: in turn order every action is quick, normal or slow, and costs this many ticks on the clock. */
+export type Speed = 'quick' | 'normal' | 'slow';
+export const SPEEDS: Record<Speed, number> = { quick: 10, normal: 20, slow: 40 };
+
+/**
+ * How long each action takes in turn order (step F3). The `cost` in ACTIONS still sizes the 60-tick lanes of the round
+ * system in the test arena. A Wait is quick. A move into roots is slow, and a fast creature's moves are one speed quicker.
+ */
+export const SPEED: Record<ActionId, Speed> = {
+  step: 'normal',
+  dash: 'slow',
+  quick: 'normal',
+  aimed: 'slow',
+  mark: 'normal',
+  bomb: 'slow',
+  salve: 'normal',
+  cut: 'normal',
+  retreat: 'normal',
+  sling: 'normal',
+  javelin: 'slow',
+  snap: 'quick',
+  steady: 'slow',
+  dart: 'quick',
+  heavyJavelin: 'slow',
+  emberJab: 'normal',
+  emberThrow: 'slow',
+  gore: 'normal',
+  pawGround: 'normal',
+  trample: 'quick',
+  insects: 'normal',
+  lash: 'normal',
+  nip: 'normal',
+  bite: 'normal',
+  hit: 'normal',
+  claw: 'normal',
+  crouch: 'normal',
+  pounce: 'quick',
+  feed: 'normal',
+  thorn: 'normal',
+  drawBack: 'normal',
+  vineLash: 'quick',
+  sporeBurst: 'quick',
+};
+
 export const TURNS = {
-  /** What a Wait costs: for a unit with nothing useful to do. */
-  waitCost: 10,
+  /** What a Wait costs: for a unit with nothing useful to do. Quick (step F3). */
+  waitCost: SPEEDS.quick,
   /**
    * A wind-up takes at least this many ticks on the clock. Its strike lands when that unit's clock comes up again, so the
-   * squad gets the ticks in between to step off the marked hexes. A quick hero gets a turn in that time; a hero who just
-   * did something heavy may not.
+   * squad gets the ticks in between to step off the marked hexes. Since step F3 it is as long as the slowest action and ties
+   * go to heroes, so every hero gets a turn to see the warning before the strike lands.
    */
-  windupTicks: 30,
+  windupTicks: SPEEDS.slow,
   /** After a strike lands, the creature does not wind up again for this many ticks (rounds give a quiet round between lashes). */
   windupRest: 60,
   /** How long the Hunter's mark lasts on the clock, from the tick it lands. */

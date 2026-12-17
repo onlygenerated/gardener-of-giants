@@ -60,7 +60,7 @@ import { playbackAt } from '../fight/playback';
 import { ACTIONS, FIGHT, TURNS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
 import { isConcealed } from '../fight/sight';
 import { living, unitById, type FightState } from '../fight/state';
-import { actorOf, type TurnChoice } from '../fight/turns';
+import { actorOf, turnSpeed, type TurnChoice } from '../fight/turns';
 import { hexEquals, hexKey, type Hex } from '../hex/hex';
 import { linesFor, MOMENTS, type Line } from '../story/story';
 import { board as boardTheme } from '../theme';
@@ -142,6 +142,10 @@ interface Props {
   showStrip?: boolean;
 }
 
+function capital(t: string): string {
+  return t[0].toUpperCase() + t.slice(1);
+}
+
 function itemLine(id: string): string {
   const def = itemDef(id);
   const worth = def.gives ? costText(def.gives) : def.artifact ? 'a story item' : '';
@@ -221,7 +225,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const vision = useMemo(() => dungeonVision(inside, map), [inside, map]);
   const unitsBase: UnitView[] = shownFight.units.map((u) => {
     const r = view?.units[u.id];
-    return { id: u.id, kind: u.kind, side: u.side, name: u.name, maxHp: u.maxHp, hex: r ? r.hex : u.hex, hp: r ? r.hp : u.hp, alive: r ? r.alive : u.alive, marked: view ? view.marked.includes(u.id) : u.marked, burning: r ? !!r.burning : !!u.burning };
+    return { id: u.id, kind: u.kind, side: u.side, name: u.name, maxHp: u.maxHp, hex: r ? r.hex : u.hex, hp: r ? r.hp : u.hp, alive: r ? r.alive : u.alive, marked: view ? view.marked.includes(u.id) : u.marked, burning: r ? !!r.burning : !!u.burning, fast: u.side === 'foe' && !!UNIT_KINDS[u.kind].fast };
   });
   const heroHexes = unitsBase.filter((u) => u.side === 'hero' && u.alive).map((u) => u.hex);
   const exposed = new Set(view ? view.exposed : shownFight.units.filter((u) => u.exposed).map((u) => u.id));
@@ -735,22 +739,24 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   };
   const leaderHurt = me ? me.hp < me.maxHp : false;
   const swapTo = nextLeader(inside);
-  const subOf = (p: BarPick, cost?: number) => ('why' in p ? shortReason(p.why) : cost !== undefined ? `${cost} ticks` : '');
+  const subOf = (p: BarPick) => ('why' in p ? shortReason(p.why) : '');
   const left = (t: ActionId | undefined) => (me && t && Number.isFinite(stockLeft(me, t)) ? `${stockLeft(me, t)} left` : '');
+  // How long a button's action takes (step F3), for its tooltip.
+  const speedOf = (p: BarPick | null) => (p && 'choice' in p ? ` ${capital(turnSpeed(p.choice, me))}.` : '');
   const bar: { name: string; sub: string; lit: boolean; title: string; run: () => void }[] = [
-    { name: 'Wait', sub: `${TURNS.waitCost} ticks`, lit: canAct, title: 'Do nothing for a moment.', run: () => canAct && (setHint(''), playOne({ type: 'wait' })) },
+    { name: 'Wait', sub: 'quick', lit: canAct, title: 'Do nothing for a moment. Quick.', run: () => canAct && (setHint(''), playOne({ type: 'wait' })) },
     {
       name: mainShot ? ACTIONS[mainShot].short : 'Shot',
       sub: 'why' in shotPick ? shortReason(shotPick.why) : shotPick.label.split(' at the ')[1] ?? subOf(shotPick),
       lit: canAct && 'choice' in shotPick,
-      title: mainShot ? `${ACTIONS[mainShot].note ?? `${ACTIONS[mainShot].name}.`} Goes at the target, else the nearest creature in sight.` : 'No shot in this kit.',
+      title: mainShot ? `${ACTIONS[mainShot].note ?? `${ACTIONS[mainShot].name}.`} Goes at the target, else the nearest creature in sight.${speedOf(shotPick)}` : 'No shot in this kit.',
       run: () => canAct && act(shotPick),
     },
     {
       name: special ? ACTIONS[special].short : 'Special',
       sub: 'why' in specialPick ? shortReason(specialPick.why) : left(special) || (specialPick.label.split(/ (?:at|on) the /)[1] ?? ''),
       lit: canAct && 'choice' in specialPick,
-      title: special ? ACTIONS[special].note ?? ACTIONS[special].name : 'No special in this kit.',
+      title: special ? `${ACTIONS[special].note ?? ACTIONS[special].name}${speedOf(specialPick)}` : 'No special in this kit.',
       run: () => canAct && act(specialPick),
     },
     salvePick
