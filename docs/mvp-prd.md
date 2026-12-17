@@ -768,7 +768,7 @@ Source: [stats-and-roles](proposals/stats-and-roles.md).
 - Fight stats: Strength (melee damage; swing heavy things like the root club without slowing), Agility (walking speed nudge, ranged aim, maybe slipping a wind-up), Toughness (health, softens hits, heal between rooms). Plus one Trait: Keen Eye, Steady Hands, Thick Hide, Brave or Light Step.
 - Roles: always a melee fighter, a ranged fighter and a dungeon expert. Hunter is melee with the bone spear and high Strength and Toughness. Spotter is ranged, gets the bow moved over from the Hunter plus the sling, with high Agility and Keen Eye. Brewer is the expert with high Wits.
 - The Mossback is built so you are expected to need all three, but it is not a hard requirement. The garden is where one or two can scrape by. Each gets a moment: a tight corridor for the Hunter, a wide chamber for ranged, a poison or mystery item only the Brewer handles.
-- Starting character: pick, do not build. First version: just the Hunter, as now. **Open:** later, three starters to choose from, maybe a Trait picked from two.
+- Starting character: pick, do not build (Phil, Dec 17). For now the game starts with the Hunter. Later you choose from three options, one per fighting role (Hunter, Spotter, Brewer), and each option rolls random camp stats and random special skills (Traits).
 
 ### Bigger maps and sight
 
