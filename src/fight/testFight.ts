@@ -6,7 +6,8 @@ import { updateExplored } from './sight';
 import { boardFrom, makeUnit, type FightState, type HeroGear, type Unit } from './state';
 
 // The test arena (milestone 3): an open hexagon of meadow, 37 hexes at radius 3, no rocks and no fog. Pick any
-// heroes and any of the six creatures, then fight. Heroes start along the south edge, creatures five hexes off along the north.
+// heroes and any of the six creatures, then fight. Heroes start along the lower left edge (the south edge before flat-top
+// hexes turned the drawing), creatures five hexes off along the upper right.
 
 /** The two test fields: open meadow (milestone 3), and a field laid out with roots, spore patches and vines (milestone 4). */
 export type ArenaBoard = 'open' | 'living' | 'moss' | 'heart';
@@ -54,7 +55,7 @@ export const LYNX_AT: Hex[] = [{ q: 1, r: -2 }];
 
 /**
  * The heart hollow (milestone 10), same 37 hexes: a floor that beats, three clouds of pollen and nothing else. The orchid
- * is rooted at the top and its feeding roots grip the floor round it. The pollen drifts east, one hex a round.
+ * is rooted at the top and its feeding roots grip the floor round it. The pollen drifts south-east, one hex a round.
  */
 export const HEART_FIELD: Record<string, TerrainId> = Object.fromEntries([
   ...hexesInRange({ q: 0, r: 0 }, ARENA.radius).map((h) => [hexKey(h), 'heartFloor' as const]),
@@ -70,7 +71,7 @@ export const HEART_AT: Hex[] = [{ q: 0, r: -2 }, { q: -2, r: -1 }, { q: 2, r: -3
 /** The first playtest the PRD names: the Hunter and the Brewer against a moss-backed boar and a hollow deer. */
 export const DEFAULT_ARENA: ArenaConfig = { heroes: ['hunter', 'brewer'], foes: ['boar', 'deer'] };
 
-/** Where heroes start, by how many there are. Row 3 is the south edge, row 2 the one above. */
+/** Where heroes start, by how many there are. Row 3 is the lower left edge (south before flat-top hexes), row 2 the one inside it. */
 const HERO_SLOTS: Record<number, Hex[]> = {
   1: [{ q: -1, r: 2 }],
   2: [{ q: -2, r: 3 }, { q: -1, r: 3 }],

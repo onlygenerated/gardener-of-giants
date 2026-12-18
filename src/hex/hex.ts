@@ -1,6 +1,7 @@
-// Hex grid math. Axial coordinates (q, r), pointy-top hexes, the same layout Sightline uses,
-// so the fight engine in milestone 2 can share this grid. Directions run clockwise from east:
-// 0 east, 1 south-east, 2 south-west, 3 west, 4 north-west, 5 north-east (screen y points down).
+// Hex grid math. Axial coordinates (q, r), flat-top hexes (since Dec 18; the game was pointy-top before). The axial
+// numbers, neighbors and distances are the same in either layout: flat-top only turns the drawing by 30 degrees, so a
+// column of hexes (q fixed) runs straight up and down the screen. Directions run clockwise from south-east:
+// 0 south-east, 1 south, 2 south-west, 3 north-west, 4 north, 5 north-east (screen y points down).
 // Pure functions only, so rules built on top can be tested without a browser.
 
 export interface Hex {
@@ -50,6 +51,11 @@ export function neighbor(h: Hex, dir: number): Hex {
   return hexAdd(h, DIRECTIONS[((dir % 6) + 6) % 6]);
 }
 
+/** The direction (0 to 5, as in DIRECTIONS) nearest to a screen angle in radians. Direction d points at 30 + 60 d degrees. */
+export function directionAt(angle: number): number {
+  return (((Math.round((angle - Math.PI / 6) / (Math.PI / 3)) % 6) + 6) % 6);
+}
+
 export function neighbors(h: Hex): Hex[] {
   return DIRECTIONS.map((d) => hexAdd(h, d));
 }
@@ -74,7 +80,7 @@ export function hexesInRange(center: Hex, radius: number): Hex[] {
 
 /** Center of a hex in pixels, with `size` the distance from center to a corner. */
 export function hexToPixel(h: Hex, size: number): Point {
-  return { x: size * SQRT3 * (h.q + h.r / 2), y: size * 1.5 * h.r };
+  return { x: size * 1.5 * h.q, y: size * SQRT3 * (h.r + h.q / 2) };
 }
 
 /** Rounds fractional axial coordinates to the hex that contains them. */
@@ -94,24 +100,24 @@ export function hexRound(q: number, r: number): Hex {
 
 /** The hex under a pixel point, the inverse of hexToPixel. */
 export function pixelToHex(p: Point, size: number): Hex {
-  const q = ((SQRT3 / 3) * p.x - (1 / 3) * p.y) / size;
-  const r = ((2 / 3) * p.y) / size;
+  const q = ((2 / 3) * p.x) / size;
+  const r = ((-1 / 3) * p.x + (SQRT3 / 3) * p.y) / size;
   return hexRound(q, r);
 }
 
-/** The six corners of a pointy-top hex, clockwise from the top. */
+/** The six corners of a flat-top hex, clockwise from the right-hand corner. */
 export function hexCorners(center: Point, size: number): Point[] {
   const out: Point[] = [];
   for (let i = 0; i < 6; i++) {
-    const angle = (Math.PI / 180) * (60 * i - 90);
+    const angle = (Math.PI / 180) * (60 * i);
     out.push({ x: center.x + size * Math.cos(angle), y: center.y + size * Math.sin(angle) });
   }
   return out;
 }
 
-/** Width and height of one pointy-top hex. Tap targets on phones need the width to be 44 px or more. */
+/** Width and height of one flat-top hex. Tap targets on phones need the height to be 44 px or more. */
 export function hexFootprint(size: number): { width: number; height: number } {
-  return { width: SQRT3 * size, height: 2 * size };
+  return { width: 2 * size, height: SQRT3 * size };
 }
 
 /** Pixel bounds that contain every hex in the list. */

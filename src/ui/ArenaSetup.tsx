@@ -9,7 +9,7 @@ const BOARDS: { id: ArenaBoard; label: string; note: string }[] = [
   { id: 'open', label: 'Open field', note: 'Plain meadow. No roots, spores or vines.' },
   { id: 'living', label: 'Living terrain', note: 'Roots slow the left way up, a spore patch fills the middle, and a vine thicket on the right hides a creature.' },
   { id: 'moss', label: 'Moss run', note: 'Banks of moss where a lynx can lie unseen, a fern brake and two boulders.' },
-  { id: 'heart', label: 'Heart hollow', note: 'A beating floor with three pollen clouds drifting east, a hex a round. Made for the orchid.' },
+  { id: 'heart', label: 'Heart hollow', note: 'A beating floor with three pollen clouds drifting south-east, a hex a round. Made for the orchid.' },
 ];
 
 const PRESETS: { label: string; config: ArenaConfig }[] = [

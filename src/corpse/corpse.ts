@@ -413,7 +413,7 @@ export function foePlaces(ch: Chamber, roster: { kind: KindId }[], heroes: Hex[]
   return out;
 }
 
-/** The way pollen drifts inside a corpse: east, a hex a round. */
+/** The way pollen drifts inside a corpse: south-east (east before flat-top hexes), a hex a round. */
 export const POLLEN_WIND: Hex = { q: 1, r: 0 };
 
 /** Slots of heroes who are no longer in the squad are emptied: what a fallen hero carried is gone. */
