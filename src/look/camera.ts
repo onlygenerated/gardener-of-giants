@@ -1,7 +1,7 @@
 import { TERRAIN, type TerrainId } from '../board/terrain';
 import { MOSSBACK, MOSSBACK_MAP } from '../corpse/mossback';
 import { rectangleHexes } from '../fight/state';
-import { DIRECTIONS, hexDistance, hexKey, hexToPixel, type Hex } from '../hex/hex';
+import { DIRECTIONS, hexDistance, hexKey, hexToPixel, pixelToHex, type Hex } from '../hex/hex';
 
 // A test page for the draft visual style proposal (docs/proposals/visual-style.md), not part of the game:
 // `npm run dev`, then open /src/look/camera.html. It draws the hand-made Mossback twice, straight down and in a
@@ -157,7 +157,7 @@ function nearFloor(h: Hex, reach: number): boolean {
   return false;
 }
 
-const tiles: Tile[] = rectangleHexes(MOSSBACK.cols + LOOK.margin * 2, MOSSBACK.rows + LOOK.margin * 2).map((h) => {
+const pointyTiles: Tile[] = rectangleHexes(MOSSBACK.cols + LOOK.margin * 2, MOSSBACK.rows + LOOK.margin * 2).map((h) => {
   const cell = corpse.board.byKey.get(hexKey(h));
   const p = hexToPixel(h, 1);
   const seed = hash(h.q, h.r);
@@ -175,38 +175,115 @@ const tiles: Tile[] = rectangleHexes(MOSSBACK.cols + LOOK.margin * 2, MOSSBACK.r
   }
   return { hex: h, key: hexKey(h), x: p.x, y: p.y, terrain, kind, seed, tree: kind === 'outside' && seed < LOOK.trees };
 });
-// Back to front, so the three-quarter view can paint nearer hexes over farther ones.
-tiles.sort((a, b) => a.hex.r - b.hex.r || a.hex.q - b.hex.q);
-const byKey = new Map(tiles.map((t) => [t.key, t]));
+const pointyByKey = new Map(pointyTiles.map((t) => [t.key, t]));
 
-/** For each neighbor direction, the two corners (as indexes into hexCorners order) of the shared edge. */
-const EDGE: Record<number, [number, number]> = { 0: [1, 2], 1: [2, 3], 2: [3, 4], 3: [4, 5], 4: [5, 0], 5: [0, 1] };
-const CORNERS = Array.from({ length: 6 }, (_, i) => {
-  const a = (Math.PI / 180) * (60 * i - 90);
-  return { x: Math.cos(a), y: Math.sin(a) };
-});
+// ---------- Hex orientation: pointy-top (as the game draws today) or flat-top (Phil's pick, Dec 18) ----------
 
-/** Edges between the body and the forest: the giant's outline. */
-const outline: { t: Tile; dir: number }[] = [];
-for (const t of tiles) {
-  if (t.kind === 'outside') continue;
-  DIRECTIONS.forEach((d, dir) => {
-    const n = byKey.get(hexKey({ q: t.hex.q + d.q, r: t.hex.r + d.r }));
-    if (!n || n.kind === 'outside') outline.push({ t, dir });
+type Orientation = 'pointy' | 'flat';
+const SQRT3 = Math.sqrt(3);
+
+interface Geometry {
+  /** The six corners of a unit hex, clockwise. */
+  corners: { x: number; y: number }[];
+  /** For each of the six DIRECTIONS, the two corners of the edge shared with that neighbor. */
+  edge: [number, number][];
+  /** Directions whose shared edge faces the viewer in the three-quarter view. */
+  front: number[];
+  toPixel: (h: Hex) => { x: number; y: number };
+}
+
+const cornersFrom = (startDeg: number) =>
+  Array.from({ length: 6 }, (_, i) => {
+    const a = (Math.PI / 180) * (60 * i + startDeg);
+    return { x: Math.cos(a), y: Math.sin(a) };
   });
+
+const GEOMETRY: Record<Orientation, Geometry> = {
+  pointy: { corners: cornersFrom(-90), edge: [[1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [0, 1]], front: [1, 2], toPixel: (h) => hexToPixel(h, 1) },
+  flat: { corners: cornersFrom(0), edge: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0]], front: [0, 1, 2], toPixel: (h) => ({ x: 1.5 * h.q, y: SQRT3 * (h.r + h.q / 2) }) },
+};
+
+const mapBounds = {
+  minX: Math.min(...pointyTiles.map((t) => t.x)) - 1,
+  maxX: Math.max(...pointyTiles.map((t) => t.x)) + 1,
+  minY: Math.min(...pointyTiles.map((t) => t.y)) - 1,
+  maxY: Math.max(...pointyTiles.map((t) => t.y)) + 1,
+};
+
+/**
+ * Flat-top hexes for the test page only: each one takes the ground of the pointy-top Mossback hex under its center, so the
+ * body keeps its shape. A flat hex that touches walkable ground near its center counts as walkable, so one-hex tunnels
+ * and doorways stay open. A real flat-top Mossback would be redrawn by hand.
+ */
+function flatTiles(): Tile[] {
+  const out: Tile[] = [];
+  const g = GEOMETRY.flat;
+  const under = (x: number, y: number) => pointyByKey.get(hexKey(pixelToHex({ x, y }, 1)));
+  for (let q = Math.floor(mapBounds.minX / 1.5); q <= Math.ceil(mapBounds.maxX / 1.5); q++) {
+    for (let r = Math.floor(mapBounds.minY / SQRT3 - q / 2) - 1; r <= Math.ceil(mapBounds.maxY / SQRT3 - q / 2) + 1; r++) {
+      const h = { q, r };
+      const p = g.toPixel(h);
+      let src = under(p.x, p.y);
+      if (!src) continue;
+      if (src.kind !== 'floor') {
+        for (let i = 0; i < 6; i++) {
+          const near = under(p.x + g.corners[i].x * 0.45, p.y + g.corners[i].y * 0.45);
+          if (near?.kind === 'floor') {
+            src = near;
+            break;
+          }
+        }
+      }
+      const seed = hash(q, r);
+      out.push({ hex: h, key: hexKey(h), x: p.x, y: p.y, terrain: src.terrain, kind: src.kind, seed, tree: src.kind === 'outside' && seed < LOOK.trees });
+    }
+  }
+  return out;
 }
 
 const lynxChamber = corpse.chambers.find((c) => c.id === 'f')!;
-const tileAtGrid = (col: number, row: number): Tile => byKey.get(hexKey(rectangleHexes(MOSSBACK.cols, MOSSBACK.rows)[row * MOSSBACK.cols + col]))!;
-const lynxTile = byKey.get(hexKey(lynxChamber.at!))!;
-const heroTile = tileAtGrid(4, 26);
+const lynxAt = hexToPixel(lynxChamber.at!, 1);
+const heroAt = hexToPixel(rectangleHexes(MOSSBACK.cols, MOSSBACK.rows)[26 * MOSSBACK.cols + 4], 1);
 const runCenter = lynxChamber.hexes.map((h) => hexToPixel(h, 1)).reduce((a, p) => ({ x: a.x + p.x / lynxChamber.hexes.length, y: a.y + p.y / lynxChamber.hexes.length }), { x: 0, y: 0 });
-const mapBounds = {
-  minX: Math.min(...tiles.map((t) => t.x)) - 1,
-  maxX: Math.max(...tiles.map((t) => t.x)) + 1,
-  minY: Math.min(...tiles.map((t) => t.y)) - 1,
-  maxY: Math.max(...tiles.map((t) => t.y)) + 1,
-};
+
+let geom: Geometry = GEOMETRY.pointy;
+let tiles: Tile[] = [];
+let byKey = new Map<string, Tile>();
+/** Edges between the body and the forest: the giant's outline. */
+let outline: { t: Tile; dir: number }[] = [];
+let heroTile: Tile;
+let lynxTile: Tile;
+
+function nearestFloor(at: { x: number; y: number }): Tile {
+  let best = tiles[0];
+  let bestD = Infinity;
+  for (const t of tiles) {
+    const d = (t.x - at.x) ** 2 + (t.y - at.y) ** 2;
+    if (t.kind === 'floor' && d < bestD) {
+      best = t;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+function setOrientation(o: Orientation): void {
+  geom = GEOMETRY[o];
+  tiles = o === 'pointy' ? [...pointyTiles] : flatTiles();
+  // Back to front, so the three-quarter view can paint nearer hexes over farther ones.
+  tiles.sort((a, b) => a.y - b.y || a.x - b.x);
+  byKey = new Map(tiles.map((t) => [t.key, t]));
+  outline = [];
+  for (const t of tiles) {
+    if (t.kind === 'outside') continue;
+    DIRECTIONS.forEach((d, dir) => {
+      const n = byKey.get(hexKey({ q: t.hex.q + d.q, r: t.hex.r + d.r }));
+      if (!n || n.kind === 'outside') outline.push({ t, dir });
+    });
+  }
+  heroTile = nearestFloor(heroAt);
+  lynxTile = nearestFloor(lynxAt);
+}
 
 // ---------- Settings ----------
 
@@ -280,43 +357,90 @@ interface Panel {
 }
 
 document.title = 'Gardener of Giants: camera test';
+const ICONS = {
+  bag: 'M7 9h10l1 11H6z M9 9V7a3 3 0 0 1 6 0v2 M9 13h6',
+  book: 'M5 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H5z M19 5h-6 M19 5v12h-6 M8 9h2',
+  map: 'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2z M9 4v14 M15 6v14',
+  sword: 'M19 5l-9 9 M19 5h-3 M19 5v3 M8 12l4 4 M9 15l-4 4',
+  time: 'M7 4h10 M7 20h10 M8 4c0 5 8 5 8 8s-8 3-8 8 M16 4c0 5-8 5-8 8s8 3 8 8',
+};
+const icon = (d: string) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 document.body.innerHTML = `
 <style>
   html, body { margin: 0; height: 100%; background: #e9dfc8; color: #2b2620; overflow: hidden;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   #app { display: flex; flex-direction: column; height: 100%; }
-  #bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 10px; font-size: 14px;
+  #bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 10px; font-size: 14px;
     background: rgba(246, 240, 226, 0.92); }
   #bar strong { font-family: Georgia, "Iowan Old Style", Palatino, serif; font-size: 16px; font-weight: normal; }
   #bar label { display: flex; align-items: center; gap: 6px; }
-  #bar input[type=range] { width: 120px; }
+  #bar input[type=range] { width: 110px; }
   .seg { display: inline-flex; border: 1px solid #a3977f; border-radius: 999px; overflow: hidden; }
-  .seg button { border: 0; background: transparent; padding: 6px 12px; font: inherit; color: inherit; min-height: 32px; }
+  .seg button { border: 0; background: transparent; padding: 6px 11px; font: inherit; color: inherit; min-height: 32px; }
   .seg button.on { background: #2b2620; color: #f6f0e2; }
   #reset { border: 1px solid #a3977f; border-radius: 999px; background: transparent; padding: 6px 12px; font: inherit; min-height: 32px; }
-  #panels { flex: 1; display: flex; gap: 6px; padding: 6px; min-height: 0; }
-  #panels.tall { flex-direction: column; }
+  body:not(.game) #cam, body.game #link { display: none; }
+  #stage { flex: 1; min-height: 0; display: grid; gap: 8px; padding: 6px; }
+  #stage.compare { grid-template: "map" minmax(0, 1fr) / minmax(0, 1fr); }
+  #stage.compare .hud { display: none; }
+  #stage.game.tall { grid-template-areas: "bars" "map" "msg" "btns"; grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-columns: minmax(0, 1fr); }
+  #stage.game.wide { grid-template-areas: "bars map btns" ". map btns" "msg map btns"; grid-template-columns: minmax(190px, 250px) minmax(0, 1fr) 76px; grid-template-rows: auto minmax(0, 1fr) auto; }
+  #panels { grid-area: map; display: flex; gap: 6px; min-height: 0; min-width: 0; }
+  #stage.tall #panels { flex-direction: column; }
+  #stage.game .panel.off { display: none; }
   .panel { position: relative; flex: 1; min-width: 0; min-height: 0; border-radius: 6px; overflow: hidden; }
   .panel canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
   .tag { position: absolute; left: 8px; top: 8px; padding: 4px 10px; font-size: 13px; letter-spacing: 0.04em;
     background: rgba(246, 240, 226, 0.85); pointer-events: none; }
-  .tag::before, .tag::after { content: ""; position: absolute; width: 6px; height: 6px; border: 1.5px solid #6a604f; }
-  .tag::before { left: -2px; top: -2px; border-right: 0; border-bottom: 0; }
-  .tag::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
+  .tag::before, .tag::after, .plate::before, .plate::after { content: ""; position: absolute; width: 6px; height: 6px; border: 1.5px solid #6a604f; }
+  .tag::before, .plate::before { left: -2px; top: -2px; border-right: 0; border-bottom: 0; }
+  .tag::after, .plate::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
   .hint { position: absolute; right: 8px; bottom: 8px; font-size: 12px; color: #6a604f; background: rgba(246,240,226,0.75);
     padding: 3px 8px; border-radius: 999px; pointer-events: none; }
+  .plate { position: relative; background: #f3ecdc; border: 1px solid #c9bb9b; border-radius: 4px; padding: 8px 12px;
+    display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  #hud-bars { grid-area: bars; display: flex; justify-content: space-between; gap: 8px; }
+  #stage.wide #hud-bars { flex-direction: column; justify-content: flex-start; }
+  .health { flex: 1; height: 8px; min-width: 70px; border-radius: 4px; background: #d8ccb0; overflow: hidden; }
+  .health i { display: block; height: 100%; width: 70%; background: #a8432a; }
+  .time { letter-spacing: 2px; color: #4a4236; }
+  #hud-msg { grid-area: msg; color: #4a4236; font-family: Georgia, "Iowan Old Style", Palatino, serif; }
+  #stage.tall #hud-msg { min-height: 24px; }
+  #stage.wide #hud-msg { align-items: flex-start; min-height: 120px; }
+  #hud-btns { grid-area: btns; display: flex; justify-content: space-around; gap: 6px; }
+  #stage.wide #hud-btns { flex-direction: column; justify-content: center; align-items: center; }
+  .round { position: relative; width: 54px; height: 54px; flex: none; border-radius: 50%; border: 1.5px solid #8a7d64; background: #f3ecdc;
+    color: #3b3328; display: grid; place-items: center; padding: 0; }
+  .round::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; border: 1px dashed #c9bb9b; }
 </style>
 <div id="app">
   <div id="bar">
     <strong>Camera test</strong>
+    <span class="seg" id="shape"><button data-v="1" class="on">Flat-top</button><button data-v="0">Pointy-top</button></span>
+    <span class="seg" id="mode"><button data-v="0" class="on">Side by side</button><button data-v="1">Game screen</button></span>
+    <span class="seg" id="cam"><button data-v="0">Straight down</button><button data-v="1" class="on">Three-quarter</button></span>
     <label>Run depth <input id="depth" type="range" min="0" max="100" value="0"></label>
     <span class="seg" id="age"><button data-v="0" class="on">Old corpse</button><button data-v="1">Recent</button></span>
     <span class="seg" id="link"><button data-v="1" class="on">Linked</button><button data-v="0">Apart</button></span>
     <button id="reset">Reset</button>
   </div>
-  <div id="panels">
-    <div class="panel"><canvas id="top"></canvas><span class="tag">Straight down</span><span class="hint">Pinch or wheel to zoom</span></div>
-    <div class="panel"><canvas id="tq"></canvas><span class="tag">Three-quarter</span></div>
+  <div id="stage" class="compare">
+    <div id="hud-bars" class="hud">
+      <div class="plate"><span aria-hidden="true">&#9829;</span><span class="health"><i></i></span></div>
+      <div class="plate"><span aria-hidden="true">&#9788;</span><span class="time">&#9670;&#9670;&#9670;&#9671;&#9671;</span><span aria-hidden="true">&#9790;</span></div>
+    </div>
+    <div id="panels">
+      <div class="panel"><canvas id="top"></canvas><span class="tag">Straight down</span><span class="hint">Pinch or wheel to zoom</span></div>
+      <div class="panel"><canvas id="tq"></canvas><span class="tag">Three-quarter</span></div>
+    </div>
+    <div id="hud-msg" class="hud plate"><span aria-hidden="true">&#10086;</span><span>A moss lynx watches from the ferns.</span></div>
+    <div id="hud-btns" class="hud">
+      <button class="round" aria-label="Bag">${icon(ICONS.bag)}</button>
+      <button class="round" aria-label="Journal">${icon(ICONS.book)}</button>
+      <button class="round" aria-label="Map">${icon(ICONS.map)}</button>
+      <button class="round" aria-label="Wait">${icon(ICONS.time)}</button>
+      <button class="round" aria-label="Attack">${icon(ICONS.sword)}</button>
+    </div>
   </div>
 </div>`;
 
@@ -328,10 +452,12 @@ function makePanel(id: string, name: string, tilt: number, rise: number): Panel 
 }
 
 const panels = [makePanel('top', 'Straight down', 1, 0), makePanel('tq', 'Three-quarter', LOOK.tilt, 1)];
-const panelsEl = document.getElementById('panels')!;
+const stageEl = document.getElementById('stage')!;
 
 function resize(): void {
-  panelsEl.classList.toggle('tall', window.innerHeight > window.innerWidth);
+  const tall = window.innerHeight > window.innerWidth;
+  stageEl.classList.toggle('tall', tall);
+  stageEl.classList.toggle('wide', !tall);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   for (const p of panels) {
     const r = p.canvas.getBoundingClientRect();
@@ -343,20 +469,22 @@ function resize(): void {
   }
 }
 
+const shown = () => panels.filter((p) => p.w > 0 && p.h > 0);
+
 function minZoom(p: Panel): number {
   const fit = Math.min(p.w / (mapBounds.maxX - mapBounds.minX), p.h / ((mapBounds.maxY - mapBounds.minY) * p.tilt));
   return fit * 0.8;
 }
 
 function clampZoom(v: View): void {
-  const lo = Math.min(...panels.map(minZoom));
+  const lo = Math.min(...shown().map(minZoom));
   v.zoom = Math.max(lo, Math.min(LOOK.maxZoom, v.zoom));
   v.cx = Math.max(mapBounds.minX, Math.min(mapBounds.maxX, v.cx));
   v.cy = Math.max(mapBounds.minY, Math.min(mapBounds.maxY, v.cy));
 }
 
 function resetViews(): void {
-  const small = Math.min(...panels.map((p) => Math.min(p.w, p.h)));
+  const small = Math.min(...shown().map((p) => Math.min(p.w, p.h)));
   const view = { cx: runCenter.x, cy: runCenter.y, zoom: small / (LOOK.startHexesAcross * Math.sqrt(3)) };
   Object.assign(shared, view);
   for (const p of panels) p.view = state.linked ? shared : { ...view };
@@ -451,6 +579,31 @@ segment('link', (v) => {
 });
 document.getElementById('reset')!.addEventListener('click', resetViews);
 
+const settings = { game: false, cam: 1 };
+function applyScreen(): void {
+  document.body.classList.toggle('game', settings.game);
+  stageEl.classList.toggle('game', settings.game);
+  stageEl.classList.toggle('compare', !settings.game);
+  panels.forEach((p, i) => p.canvas.parentElement!.classList.toggle('off', settings.game && i !== settings.cam));
+  if (settings.game) {
+    // One view on the game screen: it keeps the camera of the view picked.
+    Object.assign(shared, panels[settings.cam].view);
+    for (const p of panels) p.view = shared;
+  } else if (!state.linked) {
+    for (const p of panels) p.view = { ...shared };
+  }
+  requestAnimationFrame(resize);
+}
+segment('shape', (v) => setOrientation(v === 1 ? 'flat' : 'pointy'));
+segment('mode', (v) => {
+  settings.game = v === 1;
+  applyScreen();
+});
+segment('cam', (v) => {
+  settings.cam = v;
+  applyScreen();
+});
+
 // ---------- Drawing ----------
 
 function project(p: Panel, x: number, y: number, z: number): { x: number; y: number } {
@@ -461,7 +614,7 @@ function project(p: Panel, x: number, y: number, z: number): { x: number; y: num
 function hexPath(ctx: CanvasRenderingContext2D, p: Panel, t: Tile, z: number, scale = 1): void {
   ctx.beginPath();
   for (let i = 0; i < 6; i++) {
-    const c = project(p, t.x + CORNERS[i].x * scale, t.y + CORNERS[i].y * scale, z);
+    const c = project(p, t.x + geom.corners[i].x * scale, t.y + geom.corners[i].y * scale, z);
     if (i === 0) ctx.moveTo(c.x, c.y);
     else ctx.lineTo(c.x, c.y);
   }
@@ -470,17 +623,19 @@ function hexPath(ctx: CanvasRenderingContext2D, p: Panel, t: Tile, z: number, sc
 
 function drawSides(ctx: CanvasRenderingContext2D, p: Panel, t: Tile, z: number, color: string): void {
   // Only the two lower edges face the viewer. Skip a face hidden behind an equally tall neighbor.
-  for (const dir of [1, 2]) {
+  for (const dir of geom.front) {
     const d = DIRECTIONS[dir];
     const n = byKey.get(hexKey({ q: t.hex.q + d.q, r: t.hex.r + d.r }));
     const nz = n ? wallHeight(n) : 0;
     if (nz >= z) continue;
-    const [i, j] = EDGE[dir];
-    const a = project(p, t.x + CORNERS[i].x, t.y + CORNERS[i].y, z);
-    const b = project(p, t.x + CORNERS[j].x, t.y + CORNERS[j].y, z);
-    const b0 = project(p, t.x + CORNERS[j].x, t.y + CORNERS[j].y, nz);
-    const a0 = project(p, t.x + CORNERS[i].x, t.y + CORNERS[i].y, nz);
-    ctx.fillStyle = shade(color, dir === 1 ? 0.62 : 0.74);
+    const [i, j] = geom.edge[dir];
+    const a = project(p, t.x + geom.corners[i].x, t.y + geom.corners[i].y, z);
+    const b = project(p, t.x + geom.corners[j].x, t.y + geom.corners[j].y, z);
+    const b0 = project(p, t.x + geom.corners[j].x, t.y + geom.corners[j].y, nz);
+    const a0 = project(p, t.x + geom.corners[i].x, t.y + geom.corners[i].y, nz);
+    // Faces turned right sit in shadow, faces turned left catch the light.
+    const mx = (geom.corners[i].x + geom.corners[j].x) / 2;
+    ctx.fillStyle = shade(color, 0.68 - 0.1 * mx);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
@@ -754,6 +909,7 @@ function drawFog(ctx: CanvasRenderingContext2D, p: Panel, time: number): void {
 
 function drawPanel(p: Panel, time: number): void {
   const { ctx, w, h } = p;
+  if (w === 0 || h === 0) return;
   const zoom = p.view.zoom;
   ctx.fillStyle = pal.bg;
   ctx.fillRect(0, 0, w, h);
@@ -813,10 +969,10 @@ function drawPanel(p: Panel, time: number): void {
   ctx.lineCap = 'round';
   ctx.beginPath();
   for (const { t, dir } of outline) {
-    const [i, j] = EDGE[dir];
+    const [i, j] = geom.edge[dir];
     const z = p.rise > 0 ? wallHeight(t) : 0;
-    const a = project(p, t.x + CORNERS[i].x, t.y + CORNERS[i].y, z);
-    const b = project(p, t.x + CORNERS[j].x, t.y + CORNERS[j].y, z);
+    const a = project(p, t.x + geom.corners[i].x, t.y + geom.corners[i].y, z);
+    const b = project(p, t.x + geom.corners[j].x, t.y + geom.corners[j].y, z);
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
   }
@@ -831,10 +987,13 @@ function frame(ms: number): void {
 }
 
 updatePalette();
+setOrientation('flat');
 resize();
 resetViews();
-window.addEventListener('resize', () => {
+const sizeWatch = new ResizeObserver(() => {
   resize();
-  for (const p of panels) clampZoom(p.view);
+  for (const p of shown()) clampZoom(p.view);
 });
+for (const p of panels) sizeWatch.observe(p.canvas);
+window.addEventListener('resize', resize);
 requestAnimationFrame(frame);
