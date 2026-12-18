@@ -1,4 +1,4 @@
-import { cellAt, isEdge, makeBoard, type Board, type Cell } from '../board/board';
+import { isEdge, makeBoard, terrainOf, type Board, type Cell } from '../board/board';
 import { TERRAIN, type TerrainId } from '../board/terrain';
 import { hexDistance, hexEquals, hexKey, type Hex } from '../hex/hex';
 import { UNIT_KINDS, type ActionId, type KindId, type Side, type Trait } from './rules';
@@ -153,8 +153,8 @@ export function unitAt(s: FightState, h: Hex): Unit | undefined {
 }
 
 export function terrainAt(board: Board, h: Hex) {
-  const c = cellAt(board, h);
-  return c ? TERRAIN[c.terrain] : undefined;
+  const id = terrainOf(board, h);
+  return id ? TERRAIN[id] : undefined;
 }
 
 /** On the board and not blocked by terrain. Units are checked separately. */

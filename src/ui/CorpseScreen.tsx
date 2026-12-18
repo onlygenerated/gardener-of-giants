@@ -242,6 +242,11 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   });
   const heroHexes = unitsBase.filter((u) => u.side === 'hero' && u.alive).map((u) => u.hex);
   const exposed = new Set(view ? view.exposed : shownFight.units.filter((u) => u.exposed).map((u) => u.id));
+  const leadHex = unitsBase.find((u) => u.id === world.leader && u.alive)?.hex;
+  const leadFollow = useMemo(
+    () => (leadHex ? { hex: leadHex, ms: MOSSBACK.stepMs + MOSSBACK.slideOverlapMs, ease: 'linear' as const } : null),
+    [leadHex?.q, leadHex?.r], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const units: UnitView[] = unitsBase.map((u) => ({ ...u, hidden: u.side === 'foe' && u.alive && isConcealed(shownFight.board, u.kind, u.hex, exposed.has(u.id), heroHexes) }));
   const seenFoe = (id: string): boolean => {
     const v = units.find((u) => u.id === id);
@@ -1169,7 +1174,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
 
   return (
     <MapShell className={`corpse ${isDesktop ? 'is-wide' : ''}`} title={title} menu={menu} hint={showCaption && show ? { text: showCaption, n: -1 - show.played.turn.at } : hint} above={matePanel || (log.length ? logStrip : undefined)} tools={bagButton} dock={dock}>
-      <HexBoard ref={boardRef} board={fight.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={(h) => setHint(describeHex(h))} overlay={overlay} noHover={!canAct} followLead />
+      <HexBoard ref={boardRef} board={fight.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={(h) => setHint(describeHex(h))} overlay={overlay} noHover={!canAct} follow={leadFollow} />
       <div className="map-toasts" aria-hidden="true">
         {floats.map((f) => (
           <div key={f.id} className={`map-toast tone-${f.tone}`}>

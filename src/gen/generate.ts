@@ -1,4 +1,4 @@
-import { makeBoard, type Cell } from '../board/board';
+import { makeBoard, withGround, type Cell } from '../board/board';
 import { TERRAIN, type TerrainId } from '../board/terrain';
 import type { Chamber, ChamberFight, Corpse, Find } from '../corpse/mossback';
 import { rectangleHexes } from '../fight/state';
@@ -205,7 +205,7 @@ export function rerollRoom(map: GenMap, id: string, n: number, recipes: RoomReci
   for (const d of map.doors) for (const h of neighbors(d)) if (mine.has(hexKey(h))) keep.add(hexKey(h));
   const ground = new Map<string, TerrainId>();
   if (!paint({ recipe, hexes: chamber.hexes, depth: 0 }, chamber.at, keep, ground, rng)) return null;
-  const board = makeBoard(map.board.cells.map((c) => (mine.has(hexKey(c.hex)) ? { hex: c.hex, terrain: ground.get(hexKey(c.hex))! } : c)));
+  const board = withGround(map.board, chamber.hexes.map((h) => [h, ground.get(hexKey(h))!] as const));
   if (!landmarksHold(map.mouth, board, recipes, map.chambers)) return null;
   const chambers = map.chambers.map((c) => (c.id === id && c.fight ? { ...c, fight: { ...c.fight, foes: rollFoes(recipe, rng) } } : c));
   return { ...map, board, chambers };

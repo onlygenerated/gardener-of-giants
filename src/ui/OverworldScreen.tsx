@@ -214,7 +214,7 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
 
   return (
     <MapShell className="overland" title={here ? here.name : 'The overland'} menu={menu} hint={hint} dock={dock}>
-      <HexBoard ref={boardRef} board={WORLD.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} overlay={overlay} noHover={phase !== 'map'} followLead />
+      <HexBoard ref={boardRef} board={WORLD.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} overlay={overlay} noHover={phase !== 'map'} follow={{ hex: world.at, ms: OVERWORLD.stepMs + OVERWORLD.slideOverlapMs, ease: 'linear' }} />
       {cards}
     </MapShell>
   );

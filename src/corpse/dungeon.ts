@@ -1,4 +1,4 @@
-import { cellAt, makeBoard, type Board } from '../board/board';
+import { cellAt, withGround, type Board } from '../board/board';
 import { holdWeapon } from '../camp/camp';
 import { kitWith, meleeAction, startWeapons, weaponById, type WeaponDef } from '../camp/items';
 import { TERRAIN, type TerrainId } from '../board/terrain';
@@ -10,7 +10,7 @@ import { ACTIONS, FIGHT, SPEEDS, TURNS, UNIT_KINDS, type ActionId, type KindId }
 import { lineOfSight, squadVision, visibleFrom } from '../fight/sight';
 import { cloneFight, makeUnit, unitById, walkable as fightWalkable, type FightState, type TurnClock, type Unit } from '../fight/state';
 import { arenaRoster, outfit } from '../fight/testFight';
-import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
+import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, parseHexKey, type Hex } from '../hex/hex';
 import type { OverworldState } from '../overworld/world';
 import type { MomentId } from '../story/story';
 import { chamberAt, chamberById, corpseBoard, corpseSight, dropFallen, fightWaits, foePlaces, momentFlag, POLLEN_WIND, reveal, stow, arrive, type CorpseState, type Inside, type StepEvent } from './corpse';
@@ -271,11 +271,21 @@ function dungeonBoard(c: CorpseState, d: DungeonState, map: Corpse): Board {
   const base = corpseBoard(c, map);
   const keys = Object.keys(d.ground);
   if (!keys.length) return base;
-  return makeBoard(base.cells.map((cell) => {
-    const t = d.ground[hexKey(cell.hex)];
-    return t ? { hex: cell.hex, terrain: t } : cell;
-  }));
+  // The same ground gives the same board object, so what is worked out from it (sight lines, the drawn hexes) is kept
+  // from one turn to the next (engine step 1). Only the terrain list is copied, a byte a hex.
+  let boards = groundBoards.get(base);
+  if (!boards) groundBoards.set(base, (boards = new Map()));
+  const key = keys.sort().map((k) => `${k}=${d.ground[k]}`).join(' ');
+  let board = boards.get(key);
+  if (!board) {
+    if (boards.size >= GROUND_BOARDS_KEEP) boards.delete(boards.keys().next().value!);
+    boards.set(key, (board = withGround(base, keys.map((k) => [parseHexKey(k), d.ground[k]] as const))));
+  }
+  return board;
 }
+
+const GROUND_BOARDS_KEEP = 32;
+const groundBoards = new WeakMap<Board, Map<string, Board>>();
 
 /** Creatures asleep in their place that lie still: they take no turns. One walking back after giving up is not asleep yet. */
 function idleIds(d: DungeonState, map: Corpse): string[] {
@@ -655,7 +665,11 @@ function giveUp(s: FightState, u: Unit, c: CorpseState, map: Corpse): void {
   if (u.kind === 'orchid') {
     const home = homeOf(u.id);
     const base = corpseBoard(c, map);
-    s.board = makeBoard(s.board.cells.map((cell) => (chamberAt(cell.hex, map)?.id === home ? cellAt(base, cell.hex)! : cell)));
+    const hexes = map.chambers.find((ch) => ch.id === home)?.hexes ?? [];
+    s.board = withGround(s.board, hexes.flatMap((h) => {
+      const t = cellAt(base, h)?.terrain;
+      return t ? [[h, t] as const] : [];
+    }));
     delete s.wind;
   }
 }
@@ -808,7 +822,7 @@ export function playTurn(inside: Inside, choice?: TurnChoice, map: Corpse = MOSS
       }
       if (ch.fight?.foes.includes('orchid')) {
         // The orchid is beaten and its pollen settles.
-        s.board = makeBoard(s.board.cells.map((cell) => (cell.terrain === 'pollen' ? { hex: cell.hex, terrain: 'heartFloor' } : cell)));
+        s.board = withGround(s.board, s.board.cells.filter((cell) => cell.terrain === 'pollen').map((cell) => [cell.hex, 'heartFloor'] as const));
         delete s.wind;
       }
       events.push({ kind: 'won', chamber: ch, loot, moments, report: battleReport(s, dn, id, 'won') });
