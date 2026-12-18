@@ -61,6 +61,11 @@ export const board = {
   longPressMs: 450,
   /** Arrow keys scroll the board this many px per press. */
   keyPanStep: 60,
+  /** Zoom limits on the canvas board (engine step 2): pinch, ctrl or cmd and the wheel, or a trackpad pinch. 1 is the hex size above. */
+  zoomMin: 0.6,
+  zoomMax: 2.2,
+  /** How fast the wheel zooms with ctrl or cmd held, per px of wheel. */
+  wheelZoom: 0.01,
 } as const;
 
 export const fight = {

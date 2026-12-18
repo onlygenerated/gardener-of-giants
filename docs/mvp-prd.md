@@ -196,6 +196,16 @@ Steps, each its own PR:
 - The camera follows the leader's hex (`HexBoard` `follow`): a glide on the same timing as the token's slide each time the hex changes, and nothing between steps. It no longer reads the page every frame.
 - Heart hollow, phone-sized Chromium, CPU slowed 4x: a step's JavaScript went from 573 to 247 ms, its longest stall from 161 to 77 ms and its worst frame from 217 to 117 ms; a wait's JavaScript from 405 to 124 ms. Drag and pinch are unchanged (that is drawing, step 2). Found: the heart floor's pulse (a CSS animation on about 90 hexes) costs most of the heart hollow's idle and drag time while it shows.
 
+### Engine step 2 built defaults
+
+- The Mossback board is three canvases with the SVG between them. Bottom: the heart floor's fill. Middle: terrain, then the fog mask. SVG: the overlays not yet moved (marks, paths, ghosts, shots, flashes). Top: the tokens, which slide in the draw loop. The overland and test arena keep the SVG board until step 4.
+- The menu has a switch, "Board: canvas (new)" or "Board: old SVG", kept on the device. Canvas is the default.
+- Terrain is painted once per zoom level into one image per terrain, and again 160 ms after a zoom settles. Only hexes on screen are drawn, and only when the camera, the board, sight or the explored hexes change.
+- Fog is one mask at a quarter of the board's pixels, made again only when sight or the explored hexes change, and drawn smoothed so its edges are soft.
+- The heart floor's pulse: its fill sits on the bottom canvas, and that whole canvas beats by opacity (the same 1.6 s beat as before), so the pulse never redraws anything. It stops with reduced motion.
+- Zoom: pinch, ctrl or cmd plus wheel, and trackpad pinch, from 0.6 to 2.2 (`BOARD.zoomMin`, `zoomMax`, `wheelZoom` in theme.ts). Taps, drag and the camera follow all work at any zoom.
+- Heart hollow, phone-sized Chromium, CPU slowed 4x, drawn at 1x pixels (this container has no graphics chip, so 3x canvas painting can't be judged here): idle work went from about 960 to 560 ms per 2 s with no slow frames, a step's work from about 470 to 175 ms with its worst frame from about 130 to 17 ms, and a wait's from about 1,020 to 490 ms. Style and layout work while dragging fell from about 400 to 80 ms; the drag's remaining cost is painting, which a phone does on its graphics chip.
+
 ## Balance targets
 
 Early fights should be won 80 to 90% of the time, and a Mossback run should take about 15 minutes.
