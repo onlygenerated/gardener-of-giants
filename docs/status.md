@@ -1,6 +1,6 @@
 # Build status
 
-What the design doc ([mvp-prd.md](mvp-prd.md)) has built, as of `main` on Dec 17, 2026 (after PR 17), plus Bigger maps and sight. Update the row in the same PR that changes it.
+What the design doc ([mvp-prd.md](mvp-prd.md)) has built, as of `main` on Dec 17, 2026 (after PR 17), plus Bigger maps and sight and flat-top hexes. Update the row in the same PR that changes it.
 
 - **Built:** playable in the browser as the section describes.
 - **In progress:** partly built, or built but the design doc says it changes.
@@ -13,7 +13,7 @@ What the design doc ([mvp-prd.md](mvp-prd.md)) has built, as of `main` on Dec 17
 | Camp | Built | Heroes, loadouts, stockpile, crafting goal, build menu. |
 | Overworld | Built | Milestone 19: small hex map with marked places, one squad token, no fights. |
 | The hook and the Brewer joining | In progress | Scene plays at the garden hex. Milestone 20 moves it into the garden win. |
-| Corpse map and fog | Built | Hand-made Mossback, redrawn about twice as big (27 by 64), sight-only fog, short wake ranges. The generator (G1 to G3) exists but new runs do not use it yet (G4). |
+| Corpse map and fog | Built | Hand-made Mossback, redrawn about twice as big and then on flat-top hexes (31 by 56), sight-only fog, short wake ranges. The generator (G1 to G3) exists but new runs do not use it yet (G4). |
 | Leader and followers | Built | Milestones 16 to 18: open dungeon, orders, stances, take the lead. |
 | Fights | Built | Open dungeon with F1 to F3, two weapon slots, bump, Fire, Reach, bag and message log. The rounds and turn-order modes and automatic fights are still in the code, test arena only (milestone 23 removes them). |
 | The strangler orchid | Built | |

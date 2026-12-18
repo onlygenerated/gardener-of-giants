@@ -47,7 +47,7 @@ export const fonts = {
 } as const;
 
 export const board = {
-  /** Hex size (center to corner) in CSS px on phones. 27 gives hexes about 47 px wide, above the 44 px tap minimum. */
+  /** Hex size (center to corner) in CSS px on phones. 27 gives flat-top hexes 54 px wide and about 47 px tall, above the 44 px tap minimum. */
   hexSizePhone: 27,
   /** Hex size on the wider desktop layout. */
   hexSizeDesktop: 32,

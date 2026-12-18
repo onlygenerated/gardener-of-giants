@@ -201,6 +201,8 @@ describe('one-tap orders', () => {
 describe('every hero\'s target on the map', () => {
   it('in a fight every living hero has a target, and the player\'s orders are marked as such', () => {
     let i = reachFight('d', ['hunter', 'brewer']);
+    // Since flat-top hexes the Brewer is a step or two short of its range as the fight wakes: play on until it closes in.
+    for (let n = 0; n < 12 && heroTargets(i).length < 2 && inFight(i.corpse); n++) i = step(i).inside;
     const t0 = heroTargets(i);
     expect(t0.map((t) => t.hero).sort()).toEqual(['brewer', 'hunter']);
     expect(t0.every((t) => !t.ordered && t.target)).toBe(true);

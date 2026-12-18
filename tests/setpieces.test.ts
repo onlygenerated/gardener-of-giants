@@ -257,7 +257,7 @@ describe('the strangler orchid', () => {
     expect(roots(won).every((u) => !u.alive)).toBe(true);
   });
 
-  it('lays its pollen where the map draws it, and drifts it one hex east a round, showing where it goes next', () => {
+  it('lays its pollen where the map draws it, and drifts it one hex south-east a round, showing where it goes next', () => {
     const s = fightOf('j');
     const drawn = MOSSBACK_MAP.board.cells.filter((c) => c.terrain === 'pollen').map((c) => hexKey(c.hex)).sort();
     expect(clouds(s).map(hexKey).sort()).toEqual(drawn);

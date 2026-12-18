@@ -11,9 +11,10 @@ export const GEN = {
    * The board the generator lays rooms on. Rooms were twice the size of the first hand-made Mossback's (Phil, Dec 16) and
    * doubled again with Bigger maps and sight (Phil, Dec 17), so about four times the first ones and twice the redrawn
    * hand-made map. The board grew with them, from 25 by 59 to 35 by 83, with room to spare so a layout almost always fits.
+   * With flat-top hexes (Dec 18) the same board is 40 columns of 72: columns sit closer together than pointy rows did.
    */
-  cols: 35,
-  rows: 83,
+  cols: 40,
+  rows: 72,
   /** The mouth room starts on the bottom row, at least this many columns in from either side. */
   mouthInset: 4,
   /** How hard a growing room prefers hexes with many room neighbors: higher gives rounder rooms. */

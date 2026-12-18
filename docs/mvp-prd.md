@@ -260,7 +260,7 @@ These are the calls this PRD made where the concept doc was silent or pulled two
 
 These are the calls milestone 3 made where the PRD left numbers open. All live in `src/fight/rules.ts`.
 
-- Open arena: a hexagon of 37 meadow hexes, no rocks, no fog. Heroes start on the south edge, creatures five hexes off to the north. The setup card picks any heroes and any of the six creatures; glow beetles always come as a swarm of three.
+- Open arena: a hexagon of 37 meadow hexes, no rocks, no fog. Heroes start on the south edge, creatures five hexes off to the north (since flat-top hexes, the lower left and upper right edges). The setup card picks any heroes and any of the six creatures; glow beetles always come as a swarm of three.
 - Heroes: Hunter 12 HP, Brewer 12 HP, Spotter 10 HP with sight 6. The Spotter has a Sling (20 ticks, 2 damage, range 6) and a Javelin (40 ticks, 4 damage, range 7). Mark has range 5. Bomb range is 4 and lands after moves on its tick, like every action, so a foe that moves out of the blast on that tick escapes. Salve reaches 2 hexes, itself included, and a salve on a hero who has moved out of reach by its tick finds nobody.
 - Hits are worked out in this order: cover halves a ranged hit (rounded up), armor takes its share off (to a least of 1), a beetle swarm adds its bonus, and the Hunter's mark adds 2 to any hero hit on the marked foe.
 - Creatures (attack damage eased after playtests; hit points unchanged): moss-backed boar 10 HP (rush and gore for 2), hollow deer 8 HP (insects for 2 from up to 3 hexes), moss boar 14 HP with armor 1 (gore for 2, then paws the ground and tramples a line of three hexes for 3 a round later), vine snake 7 HP (lash for 2 from up to 2 hexes), puffcap 5 HP (nip for 1, bursts for 2 on its hex and the six round it when it dies), glow beetle 3 HP (bite for 1, 2 while another beetle stands next to the victim).
@@ -793,6 +793,18 @@ Built Dec 17 (step 2 of the planned order). The map is in `src/corpse/mossback.t
 - **Traits are hooks only.** Nothing gives a hero a trait yet (that comes with Stats, traits and roles). A unit can carry `traits`: Keen Eye adds 2 to its sight (`TRAITS.keenEyeSight`), and a sleeper never notices a Light Step hero by closeness (noise still wakes it).
 - **Companions keep up through a tunnel:** a companion that cannot reach the leader because another companion fills the tunnel now steps up behind it instead of waiting.
 - **Measured shift for milestone 22:** in the old automatic planner (test only), a lone careful Hunter used to beat the lynx 37 of 40 times and an aggressive one 14; in the bigger lynx run it is 12 and 18.
+
+### Flat-top hexes
+
+Phil, Dec 18: "let's change to flat top hexes everywhere". Every hex grid in the game is flat-top: the overland, the Mossback, generated maps, the room lab and the test arenas. A column of hexes runs straight up and down the screen, so a hero can walk straight up a tunnel.
+
+- **Same rules, turned drawing.** Hexes keep their axial numbers, so neighbors, distance, sight lines, paths, ranges and every fight rule are unchanged. Flat-top turns the drawing by 30 degrees (`src/hex/hex.ts`). Directions now run 0 south-east, 1 south, 2 south-west, 3 north-west, 4 north, 5 north-east. A wind-up's arc and line still point at the direction nearest the target.
+- **Rectangular maps are columns.** A rectangle of hexes is straight columns, odd columns half a hex lower (`rectangleHexes`), still listed row by row so text grids stay easy to edit.
+- **The Mossback is redrawn on 31 columns by 56 rows** (was 27 by 64 pointy-top), the same size on screen, with the same eleven chambers, finds and creatures. Fight rooms: fern hollow 70 hexes, log slope 70, lynx run 72, heart hollow 97. The vein tunnels, the necks into the fern hollow and the sap seep, and the neck between log slope and lynx run are straight columns; the rib ridge runs across as a gentle zigzag. Creatures lie 7 to 12 hexes in from the way in (boar 12, log slope 10, lynx 7, orchid 8). In the heart hollow the feeding roots grip the heart's left and lower right, and two pollen clouds lie straight in front of it, so the squad comes at it slightly from the side. A save inside the old drawing is moved to the mouth (`MOSSBACK.shape` 4).
+- **Generated maps:** the generator's board is 40 columns by 72 rows (was 35 by 83), the same size on screen. Rooms heading up lean north, north-west or north-east; rooms heading sideways lean north-east or north-west, a little south-east or south-west, as there is no straight east or west.
+- **The overland** keeps its 7 by 9 text layout on flat-top columns, so it reads a little taller and narrower. A save standing on a hex that is no longer open ground goes back to camp, as before.
+- **The test arena** keeps its 37 hexes, so its big hexagon now has a point at top and bottom and the squad starts on its lower left edge.
+- **Phones:** hex size 27 gives hexes 54 px wide and about 47 px tall, both above the 44 px tap minimum.
 
 ## Side track: generated maps
 

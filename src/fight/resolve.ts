@@ -1,5 +1,5 @@
 import { cellAt, withTerrain } from '../board/board';
-import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
+import { DIRECTIONS, directionAt, hexAdd, hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { planFoes } from './ai';
 import { schedule } from './plan';
 import { ACTIONS, BURN, FIGHT, LIVING, UNIT_KINDS } from './rules';
@@ -127,7 +127,7 @@ function snapshot(s: FightState): Frame['after'] {
 export function markHexes(s: FightState, from: Hex, at: Hex, shape: 'arc' | 'burst' | 'line'): Hex[] {
   if (shape === 'burst') return [at, ...neighbors(at)].filter((h) => terrainAt(s.board, h));
   const ang = angleBetween(from, at);
-  const d0 = (((Math.round(ang / (Math.PI / 3)) % 6) + 6) % 6);
+  const d0 = directionAt(ang);
   if (shape === 'line') {
     // Three hexes in a straight line toward the target, starting next to the attacker.
     const out: Hex[] = [];

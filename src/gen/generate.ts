@@ -26,10 +26,13 @@ export interface GenMap extends Corpse {
   tries: number;
 }
 
-/** Directions by weight for each heading. 0 east, 1 south-east, 2 south-west, 3 west, 4 north-west, 5 north-east. */
+/**
+ * Directions by weight for each heading. 0 south-east, 1 south, 2 south-west, 3 north-west, 4 north, 5 north-east.
+ * Flat-top hexes have no straight east or west, so a side room leans a little up or down.
+ */
 const HEADING: Record<Heading, number[]> = {
-  up: [1, 0, 0, 1, 4, 4],
-  side: [3, 0, 0, 3, 1, 1],
+  up: [0, 0, 0, 2, 4, 2],
+  side: [1, 0, 1, 3, 0, 3],
 };
 
 const DOOR = '+';
