@@ -23,7 +23,8 @@ async function setup(b) {
   if (!SPIKE) {
     await p.evaluate((s) => localStorage.setItem('gardener-of-giants-claude/save', s), save);
     await p.reload();
-    await p.waitForSelector('svg polygon');
+    await p.waitForSelector('.hexboard');
+    await p.waitForSelector('button[aria-label^="Wait"]');
   }
   await p.waitForTimeout(800);
   const cdp = await ctx.newCDPSession(p);
