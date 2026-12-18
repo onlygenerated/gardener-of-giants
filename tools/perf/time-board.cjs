@@ -1,7 +1,7 @@
 // Times a turn, a scroll and a zoom on the Mossback heart hollow in a phone-sized Chromium, for docs/proposals/engine.md.
 // Needs a built game served (npm run build && npx vite preview --port 4173) and a save from heart-save.ts:
 //   npx vite-node tools/perf/heart-save.ts > /tmp/heart-save.json
-//   node tools/perf/time-board.cjs /tmp/heart-save.json [cpuSlowdown=4] [runs=3]
+//   node tools/perf/time-board.cjs /tmp/heart-save.json [cpuSlowdown=4] [runs=3]   (DPR=1 for 1x pixels, default 3)
 // Uses the Playwright that is installed globally in the build container; it is not a project dependency.
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -17,7 +17,7 @@ const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const pct = (xs, p) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * p))];
 
 async function setup(b) {
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.DPR || 3), hasTouch: true, isMobile: true });
   const p = await ctx.newPage();
   await p.goto(URL);
   if (!SPIKE) {
@@ -43,6 +43,7 @@ async function setup(b) {
     };
     requestAnimationFrame(tick);
     new PerformanceObserver((l) => l.getEntries().forEach((e) => w.__long.push(e.duration))).observe({ type: 'longtask', buffered: false });
+    // On the canvas board this counts only the SVG marks left over the canvas.
     const svg = document.querySelector('.hexboard > svg');
     if (svg) new MutationObserver((ms) => (w.__muts += ms.length)).observe(svg, { subtree: true, childList: true, attributes: true });
   });
@@ -94,7 +95,8 @@ async function turn(p, wait = false) {
   };
   if (wait) await p.getByRole('button', { name: /^Wait/ }).click();
   else {
-    const box = await p.locator('[data-lead]').boundingBox();
+    // The camera keeps the leader in the middle of the board, on the SVG board and the canvas board alike.
+    const box = await p.locator('.hexboard').boundingBox();
     await p.mouse.click(box.x + box.width / 2 + 40, box.y + box.height / 2 - 23);
   }
   // Ready again, and still ready a moment later (not the gap between two shown turns).
@@ -124,8 +126,8 @@ async function scroll(p, cdp) {
   await p.waitForTimeout(200);
 }
 
-// A zoom. The game has no zoom yet, so this is the two ways today's board could do one:
-// "pinch": scale the whole SVG layer every frame for a second (what a pinch gesture would cost);
+// A zoom. On the canvas board (engine step 2) a real two-finger pinch. The SVG board has no zoom, so there "pinch"
+// scales the whole SVG layer every frame for a second, which is what a pinch on it would cost.
 async function pinch(p) {
   if (SPIKE) {
     await p.evaluate(async () => {
@@ -135,6 +137,21 @@ async function pinch(p) {
       }
       window.spike.settle();
     });
+    return p.waitForTimeout(200);
+  }
+  if (await p.locator('.hexboard.is-canvas').count()) {
+    // The canvas board zooms for real: two fingers spread and close again over about a second.
+    const cdp = await p.context().newCDPSession(p);
+    const at = (i) => {
+      const d = 40 + 60 * Math.sin((i / 60) * Math.PI);
+      return [{ x: 195 - d, y: 422 - d, id: 1 }, { x: 195 + d, y: 422 + d, id: 2 }];
+    };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+    for (let i = 1; i <= 60; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i) });
+      await p.waitForTimeout(16);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     return p.waitForTimeout(200);
   }
   await p.evaluate(async () => {

@@ -133,6 +133,14 @@ h2 {
   display: block;
 }
 
+/* The canvas board (engine step 2): hexes and fog on the lower canvas, the SVG marks over them, tokens on top. */
+.hexboard.is-canvas > canvas,
+.hexboard.is-canvas > svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 /* Phone: controls in a bar at the bottom within thumb reach. */
 .bottombar {
   grid-area: bottom;
@@ -1109,6 +1117,35 @@ h2 {
 /* The Mossback (milestone 8). */
 .terrain-heartFloor {
   animation: heartbeat 1.6s ease-in-out infinite;
+}
+
+/* On the canvas board the heart floor's fill is a layer of its own, and the whole layer beats: no redrawing. */
+.board-heart.is-beating {
+  animation: heartbeat-layer 1.6s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-heart.is-beating {
+    animation: none;
+  }
+}
+
+@keyframes heartbeat-layer {
+  0%,
+  40%,
+  100% {
+    opacity: 1;
+  }
+  15% {
+    opacity: 0.65;
+  }
+  25% {
+    opacity: 0.85;
+  }
+  30% {
+    opacity: 0.7;
+  }
 }
 
 @keyframes heartbeat {

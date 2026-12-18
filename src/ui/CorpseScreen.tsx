@@ -1,6 +1,7 @@
 import type { FightInfo } from '../log/report';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { cellAt } from '../board/board';
+import { cellAt, withGround } from '../board/board';
+import { loadBoardDrawing, saveBoardDrawing, type BoardDrawing } from '../settings';
 import { TERRAIN } from '../board/terrain';
 import { costText, describeShot, weaponById } from '../camp/items';
 import {
@@ -65,7 +66,7 @@ import { linesFor, MOMENTS, type Line } from '../story/story';
 import { board as boardTheme } from '../theme';
 import { CorpseOverlay } from './CorpseOverlay';
 import { FightOverlay, type AimView, type PickView, type TargetView, type UnitView } from './FightOverlay';
-import { HexBoard, type HexBoardHandle } from './HexBoard';
+import { HexBoard, type CanvasLayers, type HexBoardHandle } from './HexBoard';
 import { StoryCard } from './StoryCard';
 import { Icon, type IconId } from './icons';
 import { MapShell, RoundButton, type Hint } from './MapShell';
@@ -180,6 +181,9 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const { world, corpse } = inside;
 
   const [phase, setPhase] = useState<Phase>('map');
+  /** Canvas or the old SVG board (engine step 2), kept in this browser apart from the save. */
+  const [drawing, setDrawing] = useState<BoardDrawing>(loadBoardDrawing);
+  const pickDrawing = (d: BoardDrawing) => (saveBoardDrawing(d), setDrawing(d));
   const [queue, setQueue] = useState<Hex[]>([]);
   /** Walking to the mouth to leave: arriving there walks out without asking. */
   const [leaving, setLeaving] = useState(false);
@@ -678,6 +682,15 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
       })
     : [];
 
+  // The canvas board (engine step 2) draws the hexes, the fog and the tokens; vines cut so far in a shown turn are part
+  // of the ground it draws. The old SVG board stays behind the menu switch until step 4.
+  const onCanvas = drawing === 'canvas';
+  const cuts = view?.cuts;
+  const drawnBoard = useMemo(() => (onCanvas && cuts?.length ? withGround(fight.board, cuts.map((h) => [h, 'cutVines'] as const)) : fight.board), [onCanvas, fight.board, cuts]);
+  const layers: CanvasLayers | null = onCanvas
+    ? { explored, vision, deepFog: 0.97, units, leaderId: world.leader, activeId: show?.played.turn.by ?? null, targetId, orderingId: orderFor, slide: { ms: MOSSBACK.stepMs + MOSSBACK.slideOverlapMs, ease: 'linear' } }
+    : null;
+
   const overlay = (
     <>
       <CorpseOverlay
@@ -712,7 +725,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         blasts={[]}
         picks={picks}
         cutting={[]}
-        cutDown={view?.cuts ?? []}
+        cutDown={onCanvas ? [] : (view?.cuts ?? [])}
         hazards={[]}
         drift={[]}
         rim={false}
@@ -720,6 +733,8 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         shots={view?.shots ?? []}
         strikes={view?.strikes ?? []}
         floaters={view?.floaters ?? []}
+        fog={!onCanvas}
+        drawUnits={!onCanvas}
       />
     </>
   );
@@ -1034,6 +1049,9 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         Message log
       </button>
       {switcher}
+      <button type="button" className="menu-item" onClick={() => pickDrawing(onCanvas ? 'svg' : 'canvas')}>
+        {onCanvas ? 'Board: canvas (new). Switch to the old board' : 'Board: old SVG. Switch to the canvas board'}
+      </button>
       <p className="muted menu-help">
         {isDesktop ? 'Click' : 'Tap'} a hex to walk there, a creature next to the leader to strike it with the melee weapon, one farther off to aim at it, a companion to give it orders or take the lead. Fire and the other attack buttons highlight what they can reach: tap one. Drag to look around; {isDesktop ? 'right click' : 'long press'} for details.
         {isDesktop ? ' Keys 1 to 5 press the round buttons (Wait, Fire, special, flask, Reach), B opens the bag, L the message log, Escape puts a button away or drops an order or the target.' : ''}
@@ -1174,7 +1192,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
 
   return (
     <MapShell className={`corpse ${isDesktop ? 'is-wide' : ''}`} title={title} menu={menu} hint={showCaption && show ? { text: showCaption, n: -1 - show.played.turn.at } : hint} above={matePanel || (log.length ? logStrip : undefined)} tools={bagButton} dock={dock}>
-      <HexBoard ref={boardRef} board={fight.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={(h) => setHint(describeHex(h))} overlay={overlay} noHover={!canAct} follow={leadFollow} />
+      <HexBoard ref={boardRef} board={drawnBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={(h) => setHint(describeHex(h))} overlay={overlay} noHover={!canAct} follow={leadFollow} canvas={layers} />
       <div className="map-toasts" aria-hidden="true">
         {floats.map((f) => (
           <div key={f.id} className={`map-toast tone-${f.tone}`}>
