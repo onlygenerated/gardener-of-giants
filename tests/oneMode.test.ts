@@ -39,7 +39,7 @@ describe('each creature on its own (step F1)', () => {
     const puffs = i.corpse.dungeon!.units.filter((u) => u.id.startsWith('d:puffcap') && u.alive);
     expect(puffs.length).toBeGreaterThan(0);
     for (const p of puffs) {
-      const near = i.corpse.dungeon!.units.some((h) => h.side === 'hero' && h.alive && hexDistance(h.hex, p.hex) <= DUNGEON.noticeNear);
+      const near = i.corpse.dungeon!.units.some((h) => h.side === 'hero' && h.alive && hexDistance(h.hex, p.hex) <= DUNGEON.wake);
       if (!near) expect(hunting).not.toContain(p.id);
     }
     expect(fightOf(i.corpse).idle!.some((id) => id.startsWith('d:puffcap'))).toBe(true);
@@ -50,7 +50,7 @@ describe('each creature on its own (step F1)', () => {
     let i = goIn(['hunter']);
     const run = chamberById('f')!;
     const lynx = unit(i, 'f:mossLynx');
-    const far = run.hexes.filter((h) => walkable(h) && hexDistance(h, lynx.hex) > DUNGEON.noticeNear + 1).sort((a, b) => hexDistance(b, lynx.hex) - hexDistance(a, lynx.hex))[0];
+    const far = run.hexes.filter((h) => walkable(h) && hexDistance(h, lynx.hex) > DUNGEON.wake + 1).sort((a, b) => hexDistance(b, lynx.hex) - hexDistance(a, lynx.hex))[0];
     i = place(i, 'hunter', far);
     i = waitTurn(i);
     expect(huntingIds(i.corpse.dungeon!)).not.toContain('f:mossLynx');

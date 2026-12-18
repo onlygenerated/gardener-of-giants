@@ -134,8 +134,9 @@ describe('the reshaped Mossback (milestone 14)', () => {
   });
 
   it('keeps the vein tunnels and the rib ridge narrow', () => {
-    for (const id of ['i', 'g']) {
-      expect(open(id).length, chamberById(id)!.name).toBeLessThanOrEqual(12);
+    // The rib ridge got a longer neck when the map doubled (Bigger maps and sight); it is still narrow.
+    for (const [id, most] of [['i', 12], ['g', 16]] as const) {
+      expect(open(id).length, chamberById(id)!.name).toBeLessThanOrEqual(most);
       expect(interior(id), chamberById(id)!.name).toBeLessThanOrEqual(2);
     }
     // The vein tunnels are one hex wide: no tunnel hex has more than two tunnel hexes next to it.
@@ -519,10 +520,17 @@ describe('hazards, blooms and leader perks', () => {
   });
 
   it('shows a Hunter leader tracks of creatures just past the fog, and nobody else', () => {
-    const hunter = goIn(['hunter', 'brewer'], 'hunter');
-    const tracks = corpseTracks(hunter.world, hunter.corpse);
-    expect(tracks.some((h) => hexEquals(h, chamberById('b')!.at!))).toBe(true);
-    for (const h of tracks) expect(isSeen(hunter.corpse, h)).toBe(false);
+    // Since the map doubled the boar lies too far in to read from the mouth: walk toward it until its tracks show.
+    const boar = chamberById('b')!.at!;
+    let hunter = goIn(['hunter', 'brewer'], 'hunter');
+    let read = false;
+    for (let guard = 0; guard < 40 && !read && !isSeen(hunter.corpse, boar); guard++) {
+      const tracks = corpseTracks(hunter.world, hunter.corpse);
+      for (const h of tracks) expect(isSeen(hunter.corpse, h)).toBe(false);
+      read = tracks.some((h) => hexEquals(h, boar));
+      hunter = stepInside(hunter, corpsePath(hunter.corpse, goalToward(hunter, boar))![0]).inside;
+    }
+    expect(read).toBe(true);
     const brewer = goIn(['hunter', 'brewer'], 'brewer');
     expect(corpseTracks(brewer.world, brewer.corpse)).toEqual([]);
   });
@@ -537,7 +545,7 @@ describe('a whole run', () => {
     // Visit each chamber's feature (or its first hex) in map order, winning each fight as it comes.
     for (const ch of map.chambers) {
       const target = ch.at ?? ch.hexes[0];
-      for (let guard = 0; guard < 5 && !hexEquals(i.corpse.at, target); guard++) {
+      for (let guard = 0; guard < 10 && !hexEquals(i.corpse.at, target); guard++) {
         const r = walk(i, target);
         i = r.inside;
         for (const e of r.events) {

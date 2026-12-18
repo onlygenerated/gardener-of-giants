@@ -7,7 +7,7 @@ import { generateCorpse, type GenMap } from '../gen/generate';
 import { fairCorpse, type FairMap } from '../gen/fair';
 import { HERO_KINDS, type KindId } from '../fight/rules';
 import { cellAt } from '../board/board';
-import { hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
+import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { newOverworld, withHeroes } from '../overworld/world';
 
 // The room lab (a test tool, first slice): pick a squad and drop straight into the Mossback's open dungeon, with no
@@ -133,18 +133,32 @@ function enterCorpseAt(world: Inside['world'], c: CorpseState, map: Corpse): Cor
  * The automatic planner plays one fight room of `map` (side track G3): the setup's squad starts beside the room, walks in
  * toward its feature until the creatures wake, and the leader is played by the planner until the fight is over. True when
  * the room's creatures all fall and someone is still standing. `play` seeds the dungeon, so each play can go differently.
+ * A fight longer than `fightLimit` turns is a stalemate and counts as lost, so the check stays quick on big rooms.
  */
-export function plannerWins(setup: LabSetup, map: Corpse, room: string, play: number, limit = 800): boolean {
+export function plannerWins(setup: LabSetup, map: Corpse, room: string, play: number, limit = 800, fightLimit = 150): boolean {
+  let fought = 0;
   let i = labStart({ ...setup, start: room, seed: play }, map);
   const ch = chamberById(room, map)!;
   const goal = ch.at ?? ch.hexes[0];
-  for (let n = 0; n < limit && !inFight(i.corpse); n++) {
-    const path = walkAny(i.corpse.at, goal, map);
+  // Walk in until a fight starts, fight it out, and, since creatures wake one by one (Bigger maps and sight), walk on toward
+  // any creature of the room still asleep until the room is cleared or the squad falls.
+  for (let n = 0; n < limit && i.world.squad.length && !i.corpse.cleared.includes(room); n++) {
+    if (inFight(i.corpse)) {
+      // A fight still going after this many turns is a stalemate, and counts as lost (most planner wins take under 50).
+      if (++fought > fightLimit) break;
+      i = playTurn(i, leaderTurn(i, map) ? autoLeaderChoice(i, map) : undefined, map).inside;
+      continue;
+    }
+    const left = i.corpse.dungeon?.units.filter((u) => u.alive && u.id.startsWith(`${room}:`)) ?? [];
+    const to = left.length ? left.sort((a, b) => hexDistance(a.hex, i.corpse.at) - hexDistance(b.hex, i.corpse.at))[0].hex : goal;
+    const path = walkAny(i.corpse.at, to, map);
     if (!path) break;
+    // A step onto the creature itself would be a blow: stop next to it and wait, which is close enough to wake it.
+    if (path.length === 1 && left.length) {
+      i = leaderTurn(i, map) ? playTurn(i, { type: 'wait' }, map).inside : playTurn(i, undefined, map).inside;
+      continue;
+    }
     i = stepInside(i, path[0], map).inside;
-  }
-  for (let n = 0; n < limit && inFight(i.corpse) && i.world.squad.length; n++) {
-    i = playTurn(i, leaderTurn(i, map) ? autoLeaderChoice(i, map) : undefined, map).inside;
   }
   return i.world.squad.length > 0 && i.corpse.cleared.includes(room);
 }
