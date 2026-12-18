@@ -25,11 +25,19 @@ interface HexBoardProps {
   /** Hide the hover highlight, for when the overlay draws its own. */
   noHover?: boolean;
   /**
-   * Keep the overlay element marked `data-lead` in the middle of the view, frame by frame, wherever it is drawn: the camera
-   * moves exactly with the leader's token as it slides (along an axis the whole board fits, the board stays centered). A drag looks around; the next move of the token brings the view back.
+   * Keep this hex (the leader's) in the middle of the view. When it changes, the camera glides there over `ms` with the
+   * same easing as the token's slide, so it moves with the token without ever reading the page (engine step 1). Along an
+   * axis the whole board fits, the board stays centered. A drag looks around; the next move brings the view back.
    */
-  followLead?: boolean;
+  follow?: Follow | null;
   ref?: Ref<HexBoardHandle>;
+}
+
+/** The hex the camera follows, and how its token slides there. */
+export interface Follow {
+  hex: Hex;
+  ms: number;
+  ease: 'linear' | 'ease-out';
 }
 
 /** Corner points of hex `h` on a grid of `size`, drawn with corner radius `radius` (smaller to inset an outline). */
@@ -44,7 +52,7 @@ export function polygonPoints(h: Hex, size: number, radius: number = size): stri
  * scrolls the board, a long press or right click asks for details. Pan lives in a ref and is written
  * straight to the SVG so scrolling never re-renders the hexes.
  */
-export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay, noHover, followLead, ref }: HexBoardProps) {
+export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay, noHover, follow, ref }: HexBoardProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<SVGGElement>(null);
   const pan = useRef<Point>({ x: 0, y: 0 });
@@ -80,54 +88,24 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
   const glide = useRef(0);
   const stopGlide = () => cancelAnimationFrame(glide.current);
   useEffect(() => stopGlide, []);
-  const glideTo = (target: Point, ms: number) => {
+  const glideTo = (target: Point, ms: number, ease: Follow['ease'] = 'linear') => {
     stopGlide();
     const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const to = clampPan(target, view.current, bounds);
     if (ms <= 0 || still) return applyPan(to);
     const from = { ...pan.current };
-    const t0 = performance.now();
+    // Timed from the start of this frame, as CSS transitions are, so the camera keeps step with a token sliding on one.
+    const frame = document.timeline?.currentTime;
+    const t0 = typeof frame === 'number' ? frame : performance.now();
     const step = (now: number) => {
-      const k = Math.min(1, (now - t0) / ms);
+      const t = Math.min(1, (now - t0) / ms);
+      // Close to CSS ease-out, the curve the tokens slide on in a fight replay.
+      const k = ease === 'ease-out' ? 1 - (1 - t) * (1 - t) : t;
       applyPan({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k });
       if (k < 1) glide.current = requestAnimationFrame(step);
     };
     glide.current = requestAnimationFrame(step);
   };
-
-  // Following the leader's token where it is drawn now, mid-slide included.
-  useEffect(() => {
-    if (!followLead) return;
-    let raf = 0;
-    let last = '';
-    let gliding = 0;
-    const loop = (now: number) => {
-      raf = requestAnimationFrame(loop);
-      const el = layerRef.current?.querySelector('[data-lead]');
-      if (!el || now < gliding) return;
-      const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
-      const key = `${m.e.toFixed(1)},${m.f.toFixed(1)}`;
-      if (key === last) return;
-      const first = last === '';
-      last = key;
-      // Per axis: a board that fits stays centered; otherwise the token stays in the middle.
-      const { width, height } = view.current;
-      const axis = (lo: number, hi: number, at: number, size: number) => (hi - lo <= size ? size / 2 - (lo + hi) / 2 : size / 2 - at);
-      const target = { x: axis(bounds.minX, bounds.maxX, m.e, width), y: axis(bounds.minY, bounds.maxY, m.f, height) };
-      const far = Math.hypot(target.x - pan.current.x, target.y - pan.current.y) > hexSize * 4;
-      if (first) applyPan(target);
-      else if (far) {
-        // A new leader, or the token jumped: glide over rather than cut.
-        glideTo(target, 320);
-        gliding = now + 330;
-      } else {
-        stopGlide();
-        applyPan(target);
-      }
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [followLead, hexSize, bounds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useImperativeHandle(ref, () => ({
     panBy: (dx, dy) => (stopGlide(), applyPan({ x: pan.current.x + dx, y: pan.current.y + dy })),
@@ -161,6 +139,33 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
     observer.observe(box);
     return () => observer.disconnect();
   }, [bounds]);
+
+  // Following the leader: a glide each time its hex changes, and nothing at all in between (engine step 1). The old way
+  // read the token's drawn position from the page every frame, which kept a phone busy even standing still.
+  const followed = useRef<{ key: string; size: number; bounds: typeof bounds } | null>(null);
+  const followKey = follow ? hexKey(follow.hex) : '';
+  // A layout effect, so the glide starts in the same frame as the token's slide; after the one above, which measures the
+  // view and centers the board when it first shows.
+  useLayoutEffect(() => {
+    if (!follow) {
+      followed.current = null;
+      return;
+    }
+    const p = hexToPixel(follow.hex, hexSize);
+    // Per axis: a board that fits stays centered; otherwise the token stays in the middle.
+    const { width, height } = view.current;
+    const axis = (lo: number, hi: number, at: number, size: number) => (hi - lo <= size ? size / 2 - (lo + hi) / 2 : size / 2 - at);
+    const target = { x: axis(bounds.minX, bounds.maxX, p.x, width), y: axis(bounds.minY, bounds.maxY, p.y, height) };
+    const was = followed.current;
+    followed.current = { key: followKey, size: hexSize, bounds };
+    if (!was || was.size !== hexSize || was.bounds !== bounds) {
+      stopGlide();
+      applyPan(target);
+    } else if (Math.hypot(target.x - pan.current.x, target.y - pan.current.y) > hexSize * 4) {
+      // A new leader, or the token jumped: glide over rather than cut.
+      glideTo(target, 320);
+    } else glideTo(target, follow.ms, follow.ease);
+  }, [followKey, hexSize, bounds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hexAtClient = (clientX: number, clientY: number): Hex | null => {
     const box = boxRef.current;

@@ -175,7 +175,7 @@ The target is a botanical field guide: ink lines and watercolor washes, like a n
 Accepted Dec 18 ([proposals/engine.md](proposals/engine.md) has the measurements). The rules, map generator and tests stay; how the board is stored and drawn changes, in five steps that each leave the game playable.
 
 - **Drawing:** one plain canvas (Canvas 2D) for the board, drawing only hexes on screen, drawn only when something changed. Terrain and creature art stays vector, rasterized once per zoom level. Fog is one soft mask, made again only when sight changes. The depth color journey is baked into the terrain images. React keeps the HUD only. PixiJS only if a later phone test stutters.
-- **Board state:** every hex has a number; terrain is a numbered list; neighbors are worked out once; the board is changed in place with a version number instead of copied; saved sight lines are kept until ground that blocks sight changes. Saves keep their shape.
+- **Board state:** every hex has a number; terrain is a numbered list; neighbors are worked out once; a change of ground copies only the terrain list instead of rebuilding the board; saved sight lines are kept until ground that blocks sight changes. Saves keep their shape.
 - **Camera and replay:** the camera follows the leader from the numbers that draw it, never by reading the page. A shown turn plays in the draw loop.
 
 Steps, each its own PR:
@@ -185,6 +185,16 @@ Steps, each its own PR:
 3. Overlays onto the canvas: marks, paths, ghosts, shots, flashes, the replay.
 4. Overland and the test arena onto the same board; remove the switch and the SVG board.
 5. Art and the color journey, once the visual style proposal is accepted.
+
+### Engine step 1 built defaults
+
+- `src/board/board.ts`: a `Layout` per map (hex numbers, a grid from (q, r) to number, six neighbor numbers per hex, rim flags) shared by every board of the map. A `Board` is the layout plus a `Uint8Array` of terrain codes (`TERRAIN_IDS`). `cells` and `byKey` still exist but are made once per board, only when asked for. `terrainOf` and `hexIndex` read the list without making cells.
+- Boards are still never changed after they are made, not changed in place: a turn's replay draws the board as it was before the turn, and the rules and tests rely on a turn leaving its input as it was. `withGround` copies the terrain list (a byte a hex, 1,736 bytes on the Mossback) and shares the layout, and returns the same board when nothing changes.
+- The same ground gives the same board object: `corpseBoard` and the dungeon's board are kept per settled pollen and per dungeon ground, so the hex layer is not rebuilt and sight lines are not traced again each turn.
+- Sight lines are kept per map and per pattern of sight-blocking hexes (`Board.sightKey`), up to 16 patterns, so drifting pollen keeps them and cutting a vine starts a new set.
+- `distanceField` walks hex numbers and the neighbor list.
+- The camera follows the leader's hex (`HexBoard` `follow`): a glide on the same timing as the token's slide each time the hex changes, and nothing between steps. It no longer reads the page every frame.
+- Heart hollow, phone-sized Chromium, CPU slowed 4x: a step's JavaScript went from 573 to 247 ms, its longest stall from 161 to 77 ms and its worst frame from 217 to 117 ms; a wait's JavaScript from 405 to 124 ms. Drag and pinch are unchanged (that is drawing, step 2). Found: the heart floor's pulse (a CSS animation on about 90 hexes) costs most of the heart hollow's idle and drag time while it shows.
 
 ## Balance targets
 

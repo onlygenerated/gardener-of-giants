@@ -1,4 +1,4 @@
-import type { Board } from '../board/board';
+import type { Board, Layout } from '../board/board';
 import { hexDistance, hexEquals, hexKey, hexToPixel, hexesInRange, pixelToHex, type Hex, type Point } from '../hex/hex';
 import { FIGHT, TRAITS, UNIT_KINDS, type Trait } from './rules';
 import { terrainAt, type FightState, type Unit } from './state';
@@ -44,16 +44,29 @@ export function blockDistance(board: Board, from: Hex, angle: number, maxT: numb
  */
 export function lineOfSight(board: Board, a: Hex, b: Hex): boolean {
   if (hexEquals(a, b)) return true;
-  // Terrain never changes during a fight, so each pair of hexes is worked out once per board.
-  let cache = losCache.get(board);
-  if (!cache) losCache.set(board, (cache = new Map()));
-  const key = `${hexKey(a)}>${hexKey(b)}`;
+  // A line depends only on which hexes block sight, so boards of one map that agree on that share their lines (engine
+  // step 1): drifting pollen or a new board object for the same ground keeps every line worked out so far.
+  const layout = board.layout;
+  const ia = layout.index(a.q, a.r);
+  const ib = layout.index(b.q, b.r);
+  if (ia < 0 || ib < 0) return traceSight(board, a, b);
+  let bySight = losCache.get(layout);
+  if (!bySight) losCache.set(layout, (bySight = new Map()));
+  const sightKey = board.sightKey;
+  let cache = bySight.get(sightKey);
+  if (!cache) {
+    // A few ways of seeing per map are kept (vines cut one by one), the oldest dropped first.
+    if (bySight.size >= SIGHT_CACHE_KEEP) bySight.delete(bySight.keys().next().value!);
+    bySight.set(sightKey, (cache = new Map()));
+  }
+  const key = ia * layout.size + ib;
   let seen = cache.get(key);
   if (seen === undefined) cache.set(key, (seen = traceSight(board, a, b)));
   return seen;
 }
 
-const losCache = new WeakMap<Board, Map<string, boolean>>();
+const SIGHT_CACHE_KEEP = 16;
+const losCache = new WeakMap<Layout, Map<string, Map<number, boolean>>>();
 
 function traceSight(board: Board, a: Hex, b: Hex): boolean {
   const pa = center(a);
