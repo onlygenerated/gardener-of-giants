@@ -170,6 +170,22 @@ The target is a botanical field guide: ink lines and watercolor washes, like a n
 - [ ] The bestiary journal uses the field guide look in its simplest form: a sketch slot, a name and one or two notes.
 - [ ] No sound in the MVP.
 
+## Engine: a faster board
+
+Accepted Dec 18 ([proposals/engine.md](proposals/engine.md) has the measurements). The rules, map generator and tests stay; how the board is stored and drawn changes, in five steps that each leave the game playable.
+
+- **Drawing:** one plain canvas (Canvas 2D) for the board, drawing only hexes on screen, drawn only when something changed. Terrain and creature art stays vector, rasterized once per zoom level. Fog is one soft mask, made again only when sight changes. The depth color journey is baked into the terrain images. React keeps the HUD only. PixiJS only if a later phone test stutters.
+- **Board state:** every hex has a number; terrain is a numbered list; neighbors are worked out once; the board is changed in place with a version number instead of copied; saved sight lines are kept until ground that blocks sight changes. Saves keep their shape.
+- **Camera and replay:** the camera follows the leader from the numbers that draw it, never by reading the page. A shown turn plays in the draw loop.
+
+Steps, each its own PR:
+
+1. Board state as above, with the same functions for the rules, so tests are unchanged. Stop the camera reading the page every frame. No drawing changes.
+2. Canvas board for the Mossback behind a switch: terrain, fog mask, tokens, camera with drag, pinch and wheel zoom, taps.
+3. Overlays onto the canvas: marks, paths, ghosts, shots, flashes, the replay.
+4. Overland and the test arena onto the same board; remove the switch and the SVG board.
+5. Art and the color journey, once the visual style proposal is accepted.
+
 ## Balance targets
 
 Early fights should be won 80 to 90% of the time, and a Mossback run should take about 15 minutes.

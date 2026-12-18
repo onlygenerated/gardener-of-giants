@@ -74,6 +74,18 @@ All of these are in the design doc under "Speed, loot, camp, party, stats and si
 | Stats, traits and roles | On paper |
 | Bigger maps and sight | Built (traits are hooks only until Stats, traits and roles) |
 
+## Engine (accepted Dec 18)
+
+Design doc section "Engine: a faster board". Plain canvas decided after Phil's phone test of the spike.
+
+| Step | State |
+|---|---|
+| 1. Board state | On paper (next) |
+| 2. Canvas board for the Mossback | On paper |
+| 3. Overlays onto the canvas | On paper |
+| 4. Overland and test arena, SVG board removed | On paper |
+| 5. Art and color journey | On paper |
+
 ## Proposals
 
 All six are accepted and folded in. Maps and sight is built; the rest are not. See [proposals/](proposals/README.md).

@@ -1,8 +1,10 @@
 # Engine: a faster board
 
-Status: draft
+Status: accepted (Dec 18, 2026)
 
-Asked Dec 18 by Phil: now that the scale and mechanics are known, how would the engine be built again? The Mossback heart hollow feels slow on a phone, and Unfolding feels quick. This is a plan only. Nothing here is built, and the game is unchanged.
+Folded into [mvp-prd.md](../mvp-prd.md), section "Engine: a faster board". Phil tried the canvas spike on his phone on Dec 18 and found it smooth, so the drawing choice is a plain canvas (Canvas 2D). PixiJS is dropped unless a later phone test stutters.
+
+Asked Dec 18 by Phil: now that the scale and mechanics are known, how would the engine be built again? The Mossback heart hollow feels slow on a phone, and Unfolding feels quick. This is the plan and the measurements behind it; the design doc holds the decision.
 
 **Short answer:** keep the rules, the map generator and the tests. Replace how the board is drawn (SVG shapes driven by React become one canvas drawn by a small render loop) and how the board is stored (string keys and copied boards become flat numbered arrays changed in place). Do it in steps that each leave the game playable.
 
@@ -53,7 +55,7 @@ To check the direction, `tools/perf/canvas-spike/` draws the real Mossback the p
 | Pinch | 673 ms over 72 frames (9.3 ms a frame) | 128 ms over 63 frames (2.0 ms a frame) |
 | A step's drawing (hex layer, fog, tokens) | about 33 ms at full speed, so about 130 ms slowed | under 1 ms |
 
-Caveat: this container has no graphics chip, so Chromium paints canvas pixels in software. At 3x pixels that painting dominates (the spike shows 130 ms frames slowed, but a steady 17 ms at 1x pixels with the same code). On a phone the canvas is painted by the graphics chip, so these frame times say nothing about a phone. The JavaScript numbers above are fair. **The deciding test is Phil's phone**: the spike has a frame readout and a Roll button for that.
+Caveat: this container has no graphics chip, so Chromium paints canvas pixels in software. At 3x pixels that painting dominates (the spike shows 130 ms frames slowed, but a steady 17 ms at 1x pixels with the same code). On a phone the canvas is painted by the graphics chip, so these frame times say nothing about a phone. The JavaScript numbers above are fair. **The deciding test was Phil's phone**: on Dec 18 he found the spike smooth.
 
 ## Unfolding, for comparison
 
@@ -72,7 +74,7 @@ That is close to this plan. Its boards are smaller than the Mossback, and it is 
 ### Drawing: one canvas, a render loop, React for the HUD only
 
 - **One `<canvas>` for the board**, sized to the screen at the device's pixel ratio. React keeps everything around it: top line, dock, cards, bag, log (`MapShell` stays).
-- **Canvas 2D first, PixiJS only if the phone test asks for it.** Canvas 2D needs no new dependency, is what Unfolding uses, and the spike's JavaScript per frame is about 2 ms slowed. PixiJS (WebGL, v8.23 today) is the step up if a phone cannot keep 60 frames a second filling the screen, or when the art needs many layers, glows or a full-screen color filter. Keep the board behind a small `BoardRenderer` interface (draw a frame, hex under a point, camera) so swapping is one module.
+- **Canvas 2D (decided Dec 18 after the phone test).** Canvas 2D needs no new dependency, is what Unfolding uses, and the spike's JavaScript per frame is about 2 ms slowed. PixiJS (WebGL, v8.23 today) is dropped unless a later phone test stutters filling the screen, or the art comes to need many layers, glows or a full-screen color filter. Keep the board behind a small `BoardRenderer` interface (draw a frame, hex under a point, camera) so swapping is one module.
 - **Draw only what is on screen.** The camera knows which hexes are in view; the frame loops over those (about 250 at phone size).
 - **Terrain rasterized, art stays vector.** Each terrain's hex (fill, ink outline, glyph) is drawn from its vector path once per zoom level into a small image, then copied per hex. While a pinch is under way the images are stretched; when it settles they are made again at the new size, so the look picked in the visual style proposal (PR 23) is kept. Creatures and props the same way, per pose.
 - **Big tiles for terrain**, if the phone test shows per-hex copying is too slow: the terrain painted once into tiles of 512 px that slide when scrolling. The spike suggests per-hex copying is enough; tiles are the fallback.
@@ -125,7 +127,7 @@ Each step is one PR and leaves the game playable.
 
 ## Risks
 
-- **Phone painting is unmeasured here.** Only a real phone shows whether Canvas 2D fills the screen at 60 a second. Test the spike on Phil's phone before step 2; switch to PixiJS if it stutters.
+- **Phone painting.** Phil's phone ran the spike smoothly (Dec 18). A slower phone or richer art may not; PixiJS is the fallback.
 - **Accessibility.** SVG hexes were in the page; a canvas is one picture. Keep a short text description of what is under the selected hex (the hint already does this) and keyboard keys for the dock.
 - **iPhone canvas limits.** Safari caps canvas memory. Use small images per terrain or 512 px tiles, never one canvas of the whole map at 3x.
 - **Two boards during the move.** Steps 2 and 3 carry both renderers for a while. Keep the switch short-lived.
