@@ -83,9 +83,9 @@ Design doc section "Engine: a faster board". Plain canvas decided after Phil's p
 | 1. Board state | Built (Dec 18) |
 | 2. Canvas board for the Mossback | Built (Dec 18) |
 | 3. Overlays onto the canvas | Built (Dec 19) |
-| 4. Overland and test arena, SVG board removed | Built (Dec 19, not merged yet) |
-| 5. Art and color journey | On paper |
+| 4. Overland and test arena, SVG board removed | Built (Dec 19, PR #29) |
+| 5. Art and color journey | On paper. [Art and color approved](mvp-prd.md#engine-step-5-art-and-color-inside-the-mossback). |
 
 ## Proposals
 
-All six are accepted and folded in. Maps and sight is built; the rest are not. See [proposals/](proposals/README.md).
+See the [proposal index](proposals/README.md) for design decisions and the tables above for implementation status.
