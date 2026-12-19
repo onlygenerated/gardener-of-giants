@@ -184,7 +184,7 @@ Steps, each its own PR:
 2. Canvas board for the Mossback behind a switch: terrain, fog mask, tokens, camera with drag, pinch and wheel zoom, taps.
 3. Overlays onto the canvas: marks, paths, ghosts, shots, flashes, the replay.
 4. Overland and the test arena onto the same board; remove the switch and the SVG board.
-5. Art and the color journey, once the visual style proposal is accepted.
+5. Mossback art and color by chamber zone. See [step 5](#engine-step-5-art-and-color-inside-the-mossback).
 
 ### Engine step 1 built defaults
 
@@ -221,6 +221,31 @@ Steps, each its own PR:
 - The test arena draws its rim, move targets, plan paths and ghosts, bombs, cuts, drift and spore costs on the canvas. Its replay still steps through React, because its Back and Step buttons move the tick; the board draws each tick.
 - The hover highlight and the picked hex are drawn on the canvas too. Every board zooms (pinch, ctrl or cmd plus wheel, trackpad).
 - Timings, same setup as before: the Mossback is unchanged (it had no SVG left after step 3), except that layout work while dragging and pinching falls to about zero. On the overland, style and layout work while walking and dragging fall from about 60 to 5 ms, but this container paints canvas in software, so its total there rises; how it feels needs a phone.
+
+### Engine step 5: art and color inside the Mossback
+
+[Accepted art direction and references](proposals/engine-art.md). Keep the overhead camera, flat-top hexes, zoom range and controls. The player should recognize the zone from the ground even when the place name is hidden.
+
+Use the leader's current chamber zone. Both the hand-drawn Mossback and the Lab have these zones. The whole board takes one palette at a time, so an unseen chamber never gives itself away by color.
+
+| Zone | Open ground | Growth and landmarks |
+|---|---|---|
+| Belly | Faded straw and warm stone | Moss, fern and amber. A rib looks like a ridge under moss. |
+| Flank | Sage and pale limestone | Deeper greens, golden sap and the first touches of jade. |
+| Ribs and Hump | Cool grey-green | Turquoise shadows against ivory bone. The lookout shares this palette so a side trip never looks like the heart. |
+| Heart | Pale jade | Saturated turquoise leaves, magenta veins and gold details. Keep the existing heart pulse. |
+
+Change palette when a move into another zone finishes. Walking back restores the shallower colors. Reloading uses the saved chamber. Use Belly at the entrance and as a fallback. No new save fields. Leave color changes across runs, camera tilt, new idle animations and menu layout for separate decisions.
+
+#### Readability
+
+Use broad vector shapes with soft edges. Keep open ground quiet. Put stepped markings on rocks, fallen logs, plants and creature masks. At the smallest zoom the boar's tusks, lynx's ears and moth's wings should still separate them. Keep the heroes' adult proportions and distinct weapon shapes. Drop interior detail before shrinking a silhouette.
+
+Keep team markers, health bars, target outlines, damage numbers, wind-up hatching and fog independent of the terrain palette. Check a magenta heart tile with a danger mark on it. A player should still be able to count the threatened hexes without relying on red.
+
+Bake terrain colors into the canvas atlas when the palette changes. Cache creature images by pose and settled zoom. Reuse images during drags, replay ticks and idle frames. Keep pinch stretching and reduced motion working.
+
+**Done when** the hand-drawn Mossback and Lab both restore the right colors on backtracking and reload. Compare the same Fern hollow fight in Belly and Heart colors at normal and minimum zoom. On phone and desktop, check that the leader, enemies, walkable route, target and threatened hexes stay distinct through planning and replay.
 
 ## Balance targets
 
