@@ -82,8 +82,8 @@ Design doc section "Engine: a faster board". Plain canvas decided after Phil's p
 |---|---|
 | 1. Board state | Built (Dec 18) |
 | 2. Canvas board for the Mossback | Built (Dec 18) |
-| 3. Overlays onto the canvas | Built (Dec 18, not merged yet) |
-| 4. Overland and test arena, SVG board removed | On paper |
+| 3. Overlays onto the canvas | Built (Dec 19) |
+| 4. Overland and test arena, SVG board removed | Built (Dec 19, not merged yet) |
 | 5. Art and color journey | On paper |
 
 ## Proposals

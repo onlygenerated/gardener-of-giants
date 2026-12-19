@@ -16,8 +16,8 @@ import { cloneFight, living, terrainAt, unitAt, unitById, type FightState } from
 import { DEFAULT_ARENA, newArena, type ArenaConfig } from '../fight/testFight';
 import { board as boardTheme, fight as fightTheme } from '../theme';
 import { ArenaSetup } from './ArenaSetup';
-import { FightOverlay, type AimView, type BlastView, type HazardView, type PickView, type PlanView, type UnitView } from './FightOverlay';
-import { HexBoard, type HexBoardHandle } from './HexBoard';
+import type { AimView, BlastView, HazardView, PickView, PlanView, UnitView } from './canvas/views';
+import { HexBoard, type CanvasLayers, type HexBoardHandle } from './HexBoard';
 import { Lanes, type LaneRow } from './Lanes';
 
 // The test arena: plan each hero's 60-tick lane, press Go, then watch the round play out. The replay can be
@@ -610,31 +610,27 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
   }, [replayOn, setupOn]);
 
   // ---- layout ----
-  const overlay = (
-    <FightOverlay
-      board={shownBoard}
-      hexSize={hexSize}
-      units={units}
-      vision={vision}
-      explored={explored}
-      marks={marks}
-      activeId={activeHero?.id ?? null}
-      targetId={planning ? targetId : null}
-      moves={moves}
-      plans={plans}
-      aims={aims}
-      blasts={blasts}
-      picks={picks}
-      cutting={cutting}
-      cutDown={view?.cuts ?? []}
-      hazards={hazards}
-      drift={planning ? pollenNext(fight) : []}
-      rim={planning}
-      shots={view?.shots ?? []}
-      strikes={view?.strikes ?? []}
-      floaters={view?.floaters ?? []}
-    />
-  );
+  // The test arena's replay still steps through React (its Back and Step buttons move the tick); the board draws each tick.
+  const scene: CanvasLayers = {
+    units,
+    vision,
+    explored,
+    marks,
+    activeId: activeHero?.id ?? null,
+    targetId: planning ? targetId : null,
+    moves,
+    plans,
+    aims,
+    blasts,
+    picks,
+    cutting,
+    hazards,
+    drift: planning ? pollenNext(fight) : [],
+    rim: planning,
+    shots: view?.shots ?? [],
+    strikes: view?.strikes ?? [],
+    floaters: view?.floaters ?? [],
+  };
 
   // In turn order the buttons stay on the board between turns, for the hero whose turn comes next, so they do not jump about.
   const order = turnsMode ? turnOrder(fight) : [];
@@ -857,7 +853,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
         <span className="topbar-round">Round {fight.round}</span>
       </header>
       <main className="stage">
-        <HexBoard ref={boardRef} board={shownBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} overlay={overlay} noHover={!planning} />
+        <HexBoard ref={boardRef} board={shownBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} scene={scene} noHover={!planning} />
         {notStarted(fight) && !replay && !setupOpen && (
           <button type="button" className={`mode-btn${turnsMode ? ' is-on' : ''}`} aria-pressed={turnsMode} title="Switch between simultaneous rounds and turn order. Only before anyone acts." onClick={switchMode}>
             Turn order: {turnsMode ? 'on' : 'off'}

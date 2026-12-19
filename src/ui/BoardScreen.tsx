@@ -3,7 +3,10 @@ import { cellAt, createTestBoard } from '../board/board';
 import { TERRAIN } from '../board/terrain';
 import type { Hex } from '../hex/hex';
 import { board as boardTheme } from '../theme';
-import { HexBoard, type HexBoardHandle } from './HexBoard';
+import { HexBoard, type CanvasLayers, type HexBoardHandle } from './HexBoard';
+
+/** Nothing on the test board but its hexes and the pick. */
+const EMPTY: CanvasLayers = { units: [] };
 
 // Milestone 1's scrolling test board, kept as a second screen for checking taps and scrolling.
 
@@ -118,6 +121,7 @@ export function BoardScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
           selected={selected}
           onTap={onTap}
           onLongPress={onLongPress}
+          scene={EMPTY}
         />
       </main>
       {isDesktop ? (

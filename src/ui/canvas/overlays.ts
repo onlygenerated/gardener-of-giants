@@ -1,22 +1,19 @@
 import { sprites, type SpriteId } from '../../art/sprites';
-import { hexCorners, hexToPixel, type Hex, type Point } from '../../hex/hex';
-import { colors, fight as fightTheme } from '../../theme';
-import type { AimView, FloaterView, MarkView, PickView, ShotView, StrikeView, TargetView } from '../FightOverlay';
+import { cellAt, type Board } from '../../board/board';
+import { hexCorners, hexToPixel, pixelToHex, type Hex, type Point } from '../../hex/hex';
+import { board as boardTheme, colors, fight as fightTheme } from '../../theme';
+import type { AimView, BlastView, FeatureView, FloaterView, HazardView, MarkView, MoveView, PickView, PlaceView, PlanView, ShotView, StrikeView, TargetView } from './views';
 
 // What the canvas board draws over the hexes (engine step 3): the same marks, lines and effects the SVG overlays drew,
 // in board pixels at zoom 1 (the caller sets the camera transform). Pure drawing, no state but a few cached shapes.
-
-/** A chamber's feature (the mouth, a bloom, a memory, the heart, a lookout), drawn once its hex has been seen. */
-export interface FeatureView {
-  hex: Hex;
-  sprite: SpriteId;
-}
 
 /** How long a strike's flash and a floating number take to fade, as the SVG board's CSS animations did. */
 export const FLASH_MS = 380;
 export const FLOAT_MS = 700;
 /** One beat of the pulse on a creature a pressed attack button can go at. */
 export const PICK_PULSE_MS = 1100;
+/** One beat of the ring on an overland place that asks for a visit. */
+export const CALL_PULSE_MS = 1600;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -98,6 +95,7 @@ function hatchOf(x: Ctx): CanvasPattern | string {
 
 function text(x: Ctx, s: string, at: Point, color: string, px: number, halo = 0) {
   x.font = font(`700 ${px}px`);
+  x.setLineDash([]);
   x.textAlign = 'center';
   x.textBaseline = 'alphabetic';
   if (halo) {
@@ -144,10 +142,199 @@ export function drawGroundMarks(x: Ctx, size: number, features: FeatureView[], f
   }
 }
 
+/** Overland places: an amber hex with the place's glyph and its name under it. Their call rings are drawn on top. */
+export function drawPlaces(x: Ctx, size: number, places: PlaceView[]) {
+  for (const p of places) {
+    const c = hexToPixel(p.hex, size);
+    hexAt(x, p.hex, size, size * 0.96);
+    x.fillStyle = colors.amber;
+    x.fill();
+    x.lineJoin = 'round';
+    stroke(x, colors.ink, 2.5);
+    hexAt(x, p.hex, size, size * 0.78);
+    x.fillStyle = colors.amberSoft;
+    x.fill();
+    drawSprite(x, p.sprite, { x: c.x, y: c.y - size * 0.08 }, size * 0.48, colors.ink, 2);
+    text(x, p.label, { x: c.x, y: c.y + size * 0.98 }, colors.ink, 10, 3);
+  }
+}
+
+/** The outer sides of the board's rim hexes, worked out once per map and hex size. */
+const rims = new WeakMap<object, Map<number, [Point, Point][]>>();
+function rimSegments(board: Board, size: number): [Point, Point][] {
+  let bySize = rims.get(board.layout);
+  if (!bySize) rims.set(board.layout, (bySize = new Map()));
+  let out = bySize.get(size);
+  if (out) return out;
+  out = [];
+  for (const h of board.layout.hexes) {
+    const c = hexToPixel(h, size);
+    const corners = hexCorners(c, size);
+    for (let i = 0; i < 6; i++) {
+      const a = corners[i];
+      const b = corners[(i + 1) % 6];
+      const beyond = pixelToHex({ x: a.x + b.x - c.x, y: a.y + b.y - c.y }, size);
+      if (!cellAt(board, beyond)) out.push([a, b]);
+    }
+  }
+  bySize.set(size, out);
+  return out;
+}
+
 // ---- under the tokens ----
+
+/** The hex under the mouse, and the picked hex (the test board). */
+export function drawHoverAndSelected(x: Ctx, size: number, hover: Hex | null, selected: Hex | null) {
+  if (hover) {
+    hexAt(x, hover, size, size);
+    x.globalAlpha = 0.45;
+    x.fillStyle = colors.amberSoft;
+    x.fill();
+    x.globalAlpha = 1;
+    stroke(x, colors.ink, boardTheme.lineWidth * 1.6);
+  }
+  if (selected) {
+    hexAt(x, selected, size, size * 0.9);
+    x.globalAlpha = 0.35;
+    x.fillStyle = colors.amber;
+    x.fill();
+    x.globalAlpha = 1;
+    x.lineJoin = 'round';
+    stroke(x, colors.focus, boardTheme.selectedLineWidth);
+  }
+}
+
+/** The ring and dot on places that ask for a visit. Returns true while one pulses. */
+export function drawCalls(x: Ctx, size: number, places: PlaceView[], now: number, still: boolean): boolean {
+  let moving = false;
+  for (const p of places) {
+    if (!p.calling) continue;
+    const c = hexToPixel(p.hex, size);
+    let alpha = 1;
+    if (!still) {
+      const t = (now % CALL_PULSE_MS) / CALL_PULSE_MS;
+      alpha = 1 - 0.65 * ((1 - Math.cos(t * Math.PI * 2)) / 2);
+      moving = true;
+    }
+    x.globalAlpha = alpha;
+    hexAt(x, p.hex, size, size * 1.12);
+    x.lineJoin = 'round';
+    stroke(x, colors.focus, 3, [6, 4]);
+    x.globalAlpha = 1;
+    x.beginPath();
+    x.arc(c.x + size * 0.55, c.y - size * 0.55, size * 0.16, 0, Math.PI * 2);
+    x.fillStyle = colors.focus;
+    x.fill();
+    stroke(x, colors.paper, 1.5);
+  }
+  return moving;
+}
+
+/** What only the test arena plans with: the rim, move targets, plan paths and ghosts, bombs, cuts, drift and spores. */
+export interface ArenaMarks {
+  board: Board;
+  rim: boolean;
+  moves: MoveView[];
+  plans: PlanView[];
+  activeId: string | null;
+  blasts: BlastView[];
+  cutting: Hex[];
+  drift: Hex[];
+  hazards: HazardView[];
+}
+
+export function drawArenaUnder(x: Ctx, size: number, o: ArenaMarks) {
+  const px = (h: Hex) => hexToPixel(h, size);
+  const r = size * fightTheme.tokenScale;
+  if (o.rim) {
+    x.globalAlpha = 0.9;
+    x.lineCap = 'round';
+    for (const [a, b] of rimSegments(o.board, size)) {
+      line0(x, a, b);
+      stroke(x, colors.mossDeep, 4, [1, 6]);
+    }
+    x.globalAlpha = 1;
+  }
+  for (const m of o.moves) {
+    hexAt(x, m.to, size, size * 0.8);
+    if (m.type === 'step') {
+      x.globalAlpha = 0.75;
+      x.fillStyle = colors.amberSoft;
+      x.fill();
+      x.globalAlpha = 1;
+    }
+    stroke(x, colors.focus, m.type === 'step' ? 1.5 : 2, m.type === 'step' ? [] : [4, 3]);
+    if (m.drag > 0) text(x, `+${m.drag}`, { x: px(m.to).x, y: px(m.to).y + size * 0.62 }, colors.ink, 11, 3);
+  }
+  for (const pl of o.plans) {
+    x.globalAlpha = pl.id === o.activeId ? 1 : 0.6;
+    if (pl.path.length > 1) {
+      x.beginPath();
+      pl.path.forEach((h, i) => (i ? x.lineTo(px(h).x, px(h).y) : x.moveTo(px(h).x, px(h).y)));
+      x.lineCap = 'round';
+      stroke(x, colors.ink, 2, [2, 5]);
+    }
+    if (pl.ghost) {
+      const c = px(pl.ghost);
+      const a = x.globalAlpha;
+      x.beginPath();
+      x.arc(c.x, c.y, r, 0, Math.PI * 2);
+      x.globalAlpha = a * 0.45;
+      x.fillStyle = colors.heroToken;
+      x.fill();
+      x.globalAlpha = a;
+      stroke(x, colors.ink, 1.5, [3, 3]);
+      drawSprite(x, pl.kind, c, r * 0.75, colors.inkSoft, 1.2);
+    }
+    x.globalAlpha = 1;
+  }
+  for (const b of o.blasts) {
+    for (const h of b.hexes) {
+      const c = px(h);
+      hexAt(x, h, size, size * 0.86);
+      x.globalAlpha = 0.7;
+      x.fillStyle = colors.amberSoft;
+      x.fill();
+      x.globalAlpha = 1;
+      stroke(x, colors.amber, 2.5, [3, 3]);
+      text(x, String(b.damage), { x: c.x + size * 0.42, y: c.y - size * 0.38 }, colors.ink, 12);
+    }
+  }
+  for (const h of o.cutting) {
+    const c = px(h);
+    hexAt(x, h, size, size * 0.86);
+    stroke(x, colors.ink, 2.5, [3, 3]);
+    x.lineCap = 'round';
+    line0(x, { x: c.x - size * 0.42, y: c.y + size * 0.42 }, { x: c.x + size * 0.42, y: c.y - size * 0.42 });
+    stroke(x, colors.ink, 3);
+  }
+  for (const h of o.drift) {
+    hexAt(x, h, size, size * 0.8);
+    x.lineCap = 'round';
+    stroke(x, colors.amber, 2, [2, 5]);
+  }
+  for (const hz of o.hazards) {
+    const c = px(hz.hex);
+    const at = { x: c.x + size * 0.55, y: c.y - size * 0.6 };
+    x.beginPath();
+    x.arc(at.x, at.y, 10, 0, Math.PI * 2);
+    x.fillStyle = colors.danger;
+    x.fill();
+    stroke(x, colors.ink, 1.2);
+    text(x, `-${hz.damage}`, { x: at.x, y: at.y + 4 }, colors.paper, 12);
+  }
+}
+
+function line0(x: Ctx, a: Point, b: Point) {
+  x.beginPath();
+  x.moveTo(a.x, a.y);
+  x.lineTo(b.x, b.y);
+}
 
 export interface UnderTokens {
   path: Hex[];
+  /** Outline the walk's last hex. */
+  pathEnd: boolean;
   marks: MarkView[];
   picks: PickView[];
   targets: TargetView[];
@@ -170,8 +357,10 @@ export function drawUnderTokens(x: Ctx, size: number, o: UnderTokens, now: numbe
     x.lineCap = 'round';
     x.lineJoin = 'round';
     stroke(x, colors.ink, 2, [2, 5]);
-    hexAt(x, o.path[o.path.length - 1], size, size * 0.8);
-    stroke(x, colors.focus, 2.5, [4, 3]);
+    if (o.pathEnd) {
+      hexAt(x, o.path[o.path.length - 1], size, size * 0.8);
+      stroke(x, colors.focus, 2.5, [4, 3]);
+    }
   }
 
   for (const m of o.marks) {

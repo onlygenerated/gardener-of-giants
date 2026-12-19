@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cellAt } from '../board/board';
 import { TERRAIN } from '../board/terrain';
-import type { KindId } from '../fight/rules';
+import { UNIT_KINDS, type KindId } from '../fight/rules';
 import { hexEquals, type Hex } from '../hex/hex';
 import { OVERWORLD, WORLD, type PlaceId } from '../overworld/map';
 import { canEnterHill, findPath, placeAt, returnToCamp, squadOrder, stepTo, type OverworldState } from '../overworld/world';
 import { hasSeen, hookPending, linesFor, markSeen, type Line, type StoryState } from '../story/story';
 import { board as boardTheme } from '../theme';
 import { MapShell, RoundButton, type Hint } from './MapShell';
-import { HexBoard, type HexBoardHandle } from './HexBoard';
-import { OverworldOverlay } from './OverworldOverlay';
+import { HexBoard, type CanvasLayers, type HexBoardHandle } from './HexBoard';
+import type { PlaceView } from './canvas/views';
 import { StoryCard } from './StoryCard';
 
 // The overland (milestone 5, reworked in milestone 19): a small hex map round camp. Tap a hex and the squad, one
@@ -151,7 +151,21 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
     const m = world.squad.find((x) => x.kind === k);
     return m ? m.hp / m.maxHp : 1;
   });
-  const overlay = <OverworldOverlay hexSize={hexSize} places={WORLD.places} calling={calling} at={world.at} party={party} path={queue} health={health} />;
+  const callKey = calling.join(',');
+  const places = useMemo(
+    () => WORLD.places.map((p): PlaceView => ({ hex: p.hex, sprite: p.sprite, label: p.label, calling: calling.includes(p.id) })),
+    [callKey], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  // The squad is one token with every hero's glyph and a thin health bar each.
+  const scene: CanvasLayers = {
+    units: party.length
+      ? [{ id: 'squad', kind: party[0], side: 'hero', name: party.map((k) => UNIT_KINDS[k].name).join(', '), hex: world.at, hp: 1, maxHp: 1, alive: true, party, bars: health }]
+      : [],
+    slide: { ms: OVERWORLD.stepMs + OVERWORLD.slideOverlapMs, ease: 'linear' },
+    places,
+    path: queue.length ? [world.at, ...queue] : [],
+    pathEnd: false,
+  };
   const onCamp = hexEquals(world.at, WORLD.camp);
 
   // ---- layout: the map fills the screen, the buttons float over it (UI cleanup, Dec 17) ----
@@ -214,7 +228,7 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
 
   return (
     <MapShell className="overland" title={here ? here.name : 'The overland'} menu={menu} hint={hint} dock={dock}>
-      <HexBoard ref={boardRef} board={WORLD.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} overlay={overlay} noHover={phase !== 'map'} follow={{ hex: world.at, ms: OVERWORLD.stepMs + OVERWORLD.slideOverlapMs, ease: 'linear' }} />
+      <HexBoard ref={boardRef} board={WORLD.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} scene={scene} noHover={phase !== 'map'} follow={{ hex: world.at, ms: OVERWORLD.stepMs + OVERWORLD.slideOverlapMs, ease: 'linear' }} />
       {cards}
     </MapShell>
   );

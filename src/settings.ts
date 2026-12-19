@@ -25,24 +25,3 @@ export const BATTLE_MODES: { id: BattleMode; name: string; note: string }[] = [
   { id: 'rounds', name: 'Rounds', note: 'Plan every hero\'s 60 ticks, then everyone acts at once.' },
   { id: 'turns', name: 'Turn order', note: 'One unit acts at a time, whoever\'s clock is lowest. Quick actions come round again sooner.' },
 ];
-
-/** How the Mossback board is drawn: on canvas (engine step 2, the default) or the old SVG board, kept to compare until step 4 removes it. */
-export type BoardDrawing = 'canvas' | 'svg';
-
-export const DRAWING_KEY = 'gardener-of-giants-claude/drawing';
-
-export function loadBoardDrawing(): BoardDrawing {
-  try {
-    return globalThis.localStorage?.getItem(DRAWING_KEY) === 'svg' ? 'svg' : 'canvas';
-  } catch {
-    return 'canvas';
-  }
-}
-
-export function saveBoardDrawing(mode: BoardDrawing): void {
-  try {
-    globalThis.localStorage?.setItem(DRAWING_KEY, mode);
-  } catch {
-    // As for the battle mode: the choice lasts until the page closes.
-  }
-}
