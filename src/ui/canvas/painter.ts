@@ -1,3 +1,5 @@
+import { groundColor, paintGrowth, type Palette } from '../../art/mossback';
+import { portrait } from '../../art/portraits';
 import { sprites } from '../../art/sprites';
 import { TERRAIN_IDS, type Board, type Layout } from '../../board/board';
 import { TERRAIN, type TerrainId } from '../../board/terrain';
@@ -24,6 +26,7 @@ import type { AimView, BlastView, FeatureView, FloaterView, HazardView, MarkView
 
 /** What a screen asks the board to draw. Everything but the board, the hex size and the tokens can be left out. */
 export interface CanvasScene {
+  palette?: Palette | null;
   board: Board;
   /** Hex size at zoom 1. */
   hexSize: number;
@@ -76,6 +79,7 @@ type Scene = Required<Omit<CanvasScene, 'explored' | 'vision' | 'hover' | 'selec
 function filled(s: CanvasScene): Scene {
   return {
     ...s,
+    palette: s.palette ?? null,
     deepFog: s.deepFog ?? fightTheme.fogDeepOpacity,
     leaderId: s.leaderId ?? null,
     activeId: s.activeId ?? null,
@@ -212,6 +216,9 @@ export class BoardPainter {
   private heartFill: HTMLCanvasElement | null = null;
   private heartLines: HTMLCanvasElement | null = null;
   private atlasSize = 0;
+  private palette: Palette | null = null;
+  private paletteDue = 0;
+  private portraits = new Map<KindId, HTMLCanvasElement>();
   private settleTimer = 0;
 
   private fog: HTMLCanvasElement | null = null;
@@ -297,6 +304,12 @@ export class BoardPainter {
     this.topDirty = true;
     // While a turn is shown its own frames move the tokens.
     if (!scene.replay) this.useUnits(scene.units, scene);
+    // A continuing walk starts its next slide before the previous one ends.
+    // Keep the arrival time of the step that actually crosses the boundary.
+    if (old?.palette !== scene.palette) {
+      const leader = scene.leaderId && this.slides.get(scene.leaderId);
+      this.paletteDue = old && leader ? leader.t0 + leader.ms : 0;
+    }
     this.kick();
   }
 
@@ -393,6 +406,14 @@ export class BoardPainter {
     const replaying = this.playReplay(scene, now);
     const slidingNow = this.sliding(now);
     let more = replaying || slidingNow;
+    if (this.palette !== scene.palette) {
+      if (now < this.paletteDue || replaying) more = true;
+      else {
+        this.palette = scene.palette;
+        this.atlasSize = 0;
+        this.groundDirty = this.topDirty = true;
+      }
+    }
     if (more) this.topDirty = true;
     if (this.groundDirty) {
       this.groundDirty = false;
@@ -412,7 +433,9 @@ export class BoardPainter {
   // ---- terrain ----
 
   private buildAtlas(size: number) {
+    this.portraits.clear();
     this.atlasSize = size;
+    const palette = this.palette;
     const dpr = this.dpr;
     const w = Math.ceil((2 * size + 4) * dpr);
     const h = Math.ceil((Math.sqrt(3) * size + 4) * dpr);
@@ -427,15 +450,23 @@ export class BoardPainter {
     };
     const fill = (x: CanvasRenderingContext2D, cx: number, cy: number, id: TerrainId) => {
       hexPath(x, cx, cy, size);
-      x.fillStyle = colors[TERRAIN[id].wash];
+      x.fillStyle = palette ? groundColor(id, palette) : colors[TERRAIN[id].wash];
       x.fill();
     };
     const lines = (x: CanvasRenderingContext2D, cx: number, cy: number, id: TerrainId) => {
       hexPath(x, cx, cy, size);
-      x.strokeStyle = colors.ink;
+      x.strokeStyle = palette ? '#213732a6' : colors.ink;
       x.lineWidth = boardTheme.lineWidth;
       x.lineJoin = 'round';
       x.stroke();
+      if (palette) {
+        x.save();
+        x.translate(cx, cy);
+        x.scale(size, size);
+        const painted = paintGrowth(x, id, palette, size);
+        x.restore();
+        if (painted) return;
+      }
       const sp = sprites[TERRAIN[id].sprite] as { d: string; fill?: boolean };
       const s = size * 0.55;
       x.save();
@@ -444,10 +475,10 @@ export class BoardPainter {
       x.lineWidth = 1.4 / s;
       x.lineCap = 'round';
       x.lineJoin = 'round';
-      x.strokeStyle = colors.inkSoft;
+      x.strokeStyle = palette ? (id === 'flesh' || id === 'vines' ? '#fff1c9' : '#303636') : colors.inkSoft;
       const path = spritePath(TERRAIN[id].sprite);
       if (sp.fill) {
-        x.fillStyle = colors.inkSoft;
+        x.fillStyle = x.strokeStyle;
         x.fill(path);
       }
       x.stroke(path);
@@ -665,6 +696,14 @@ export class BoardPainter {
       const n = u.party.length;
       const scale = n === 1 ? 0.72 : n === 2 ? 0.5 : 0.42;
       u.party.forEach((k: KindId, i) => drawSprite(t, k, { x: (i - (n - 1) / 2) * r * (n === 2 ? 0.75 : 0.62), y: -1 }, r * scale, colors.ink));
+    } else if (this.palette) {
+      let image = this.portraits.get(u.kind);
+      if (!image) {
+        const diameter = this.atlasSize * fightTheme.tokenScale * 2;
+        image = portrait(u.kind, diameter * this.dpr, diameter >= 24);
+        this.portraits.set(u.kind, image);
+      }
+      t.drawImage(image, -r, -r, 2 * r, 2 * r);
     } else drawSprite(t, u.kind, { x: 0, y: -1 }, r * 0.72, colors.ink);
     if (u.fast) {
       t.save();
