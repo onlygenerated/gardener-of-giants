@@ -1,9 +1,10 @@
-import { sprites, type SpriteId } from '../../art/sprites';
+import { sprites } from '../../art/sprites';
 import { TERRAIN_IDS, type Board, type Layout } from '../../board/board';
 import { TERRAIN, type TerrainId } from '../../board/terrain';
-import { hexCorners, hexKey, hexToPixel, type Point } from '../../hex/hex';
+import { hexCorners, hexKey, hexToPixel, type Hex, type Point } from '../../hex/hex';
 import { board as boardTheme, colors, fight as fightTheme } from '../../theme';
-import type { UnitView } from '../FightOverlay';
+import type { AimView, FloaterView, MarkView, PickView, ShotView, StrikeView, TargetView, UnitView } from '../FightOverlay';
+import { drawGroundMarks, drawOverTokens, drawUnderTokens, spritePath, type FeatureView } from './overlays';
 
 // The canvas board (engine step 2): terrain, fog and tokens drawn on two canvases instead of thousands of SVG shapes.
 // Plain TypeScript, no React: HexBoard owns the camera and the input and hands this the scene and the camera.
@@ -13,7 +14,11 @@ import type { UnitView } from '../FightOverlay';
 // - Tokens: on a second canvas above the SVG overlays, sliding from hex to hex on the same timing the camera glides.
 // - The heart floor's beat: its fill is on a third canvas under the terrain, whose opacity a CSS animation moves, so the
 //   beat costs no drawing at all.
-// - Nothing is drawn unless something changed or a token slides.
+// - Overlays (engine step 3): chamber features, finds and tracks with the terrain under the fog; the walk ahead, marks,
+//   targets, aim lines and flashes under the tokens; shot lines and floating numbers over them.
+// - A shown turn (engine step 3) plays here: each frame works out the replay's tick from the clock and draws the turn as
+//   it stands at that tick. React hears only when the caption changes and when the turn is over.
+// - Nothing is drawn unless something changed, a token slides or an effect fades.
 
 export interface CanvasScene {
   board: Board;
@@ -29,6 +34,46 @@ export interface CanvasScene {
   targetId?: string | null;
   orderingId?: string | null;
   slide: { ms: number; ease: 'linear' | 'ease-out' };
+  /** On the ground under the fog: they change rarely. */
+  features: FeatureView[];
+  finds: Hex[];
+  tracks: Hex[];
+  /** The walk ahead. */
+  path: Hex[];
+  marks: MarkView[];
+  picks: PickView[];
+  targets: TargetView[];
+  aims: AimView[];
+  shots: ShotView[];
+  strikes: StrikeView[];
+  floaters: FloaterView[];
+  /** A turn being shown: while it is set, its frames replace the board, the units and the effects above. */
+  replay?: Replay | null;
+}
+
+/** The turn being shown as it stands at one tick. */
+export interface ReplayFrame {
+  board: Board;
+  units: UnitView[];
+  marks: MarkView[];
+  aims: AimView[];
+  shots: ShotView[];
+  strikes: StrikeView[];
+  floaters: FloaterView[];
+  /** The tick of the caption's lines; a change is passed on to React. */
+  captionTick: number | null;
+}
+
+export interface Replay {
+  /** The same object for the whole of one shown turn. */
+  id: object;
+  /** The tick it starts on and the tick it ends on. */
+  from: number;
+  end: number;
+  tickMs: number;
+  at(tick: number): ReplayFrame;
+  /** Told the tick when the caption changes, and once at the end. */
+  onTick(tick: number): void;
 }
 
 export interface Camera {
@@ -40,13 +85,6 @@ export interface Camera {
 const FOG_SCALE = 0.25;
 /** The zoom has to rest this long before the terrain images are made again at the new size. */
 const SETTLE_MS = 160;
-
-const spritePaths = new Map<string, Path2D>();
-function spritePath(id: SpriteId): Path2D {
-  let p = spritePaths.get(id);
-  if (!p) spritePaths.set(id, (p = new Path2D(sprites[id].d)));
-  return p;
-}
 
 const centersCache = new WeakMap<Layout, Map<number, Float64Array>>();
 /** Hex centers at zoom 1, x and y by hex number, worked out once per map and hex size. */
@@ -83,6 +121,14 @@ interface Slide {
   ease: 'linear' | 'ease-out';
 }
 
+/** The same hexes, whether or not it is the same set: sight is worked out again each turn, mostly to the same hexes. */
+function sameSet(a: Set<string>, b: Set<string>): boolean {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const k of a) if (!b.has(k)) return false;
+  return true;
+}
+
 /** Start of this frame, as CSS transitions and the camera's glide time it. */
 function frameNow(): number {
   const t = typeof document !== 'undefined' ? document.timeline?.currentTime : null;
@@ -116,6 +162,16 @@ export class BoardPainter {
 
   private slides = new Map<string, Slide>();
   private unitsKey = '';
+  /** When each flash and floating number first showed, by key, so they fade as the SVG's CSS animations did. */
+  private fxSeen = new Map<string, number>();
+  private fxNow = 0;
+
+  // The turn being shown.
+  private replayId: object | null = null;
+  private replayT0 = 0;
+  private replayTick = NaN;
+  private replayCaption: number | null = null;
+  private shown: ReplayFrame | null = null;
 
   private groundDirty = true;
   private topDirty = true;
@@ -176,14 +232,57 @@ export class BoardPainter {
       this.groundDirty = true;
       if (!old || old.hexSize !== scene.hexSize) this.atlasSize = 0;
     }
-    if (!old || old.explored !== scene.explored || old.vision !== scene.vision || old.deepFog !== scene.deepFog || old.board !== scene.board) this.groundDirty = true;
-    const key = [scene.leaderId, scene.activeId, scene.targetId, scene.orderingId, scene.hexSize, ...scene.units.map((u) => `${u.id}@${hexKey(u.hex)}:${u.hp}/${u.maxHp}${u.alive ? '' : 'x'}${u.hidden ? 'h' : ''}${u.marked ? 'm' : ''}${u.burning ? 'b' : ''}${u.fast ? 'f' : ''}${u.side === 'foe' && scene.vision.has(hexKey(u.hex)) ? 'v' : ''}`)].join(' ');
-    if (key !== this.unitsKey) {
-      this.unitsKey = key;
-      this.retarget(scene);
-      this.topDirty = true;
-    }
+    if (!old || !sameSet(old.explored, scene.explored) || !sameSet(old.vision, scene.vision) || old.deepFog !== scene.deepFog || old.board !== scene.board) this.groundDirty = true;
+    if (!old || old.features !== scene.features || old.finds !== scene.finds || old.tracks !== scene.tracks) this.groundDirty = true;
+    // The overlays are cheap: any new scene draws the top again.
+    this.topDirty = true;
+    // While a turn is shown its own frames move the tokens.
+    if (!scene.replay) this.useUnits(scene.units, scene);
     this.kick();
+  }
+
+  /** Slides the tokens toward where `units` puts them, if anything about them changed. */
+  private useUnits(units: UnitView[], scene: CanvasScene) {
+    const key = [scene.leaderId, scene.activeId, scene.targetId, scene.orderingId, scene.hexSize, ...units.map((u) => `${u.id}@${hexKey(u.hex)}:${u.hp}/${u.maxHp}${u.alive ? '' : 'x'}${u.hidden ? 'h' : ''}${u.marked ? 'm' : ''}${u.burning ? 'b' : ''}${u.fast ? 'f' : ''}${u.side === 'foe' && scene.vision.has(hexKey(u.hex)) ? 'v' : ''}`)].join(' ');
+    if (key === this.unitsKey) return;
+    this.unitsKey = key;
+    this.retarget(units, scene);
+    this.topDirty = true;
+  }
+
+  /** Plays the shown turn: the tick comes from the clock, and a new tick draws the turn as it stands then. */
+  private playReplay(scene: CanvasScene, now: number): boolean {
+    const rp = scene.replay;
+    if (!rp) {
+      if (this.replayId) {
+        this.replayId = null;
+        this.shown = null;
+        this.groundDirty = true;
+        this.useUnits(scene.units, scene);
+      }
+      return false;
+    }
+    if (rp.id !== this.replayId) {
+      this.replayId = rp.id;
+      this.replayT0 = now;
+      this.replayTick = NaN;
+    }
+    const tick = Math.min(rp.end, rp.from + Math.floor((now - this.replayT0) / rp.tickMs));
+    if (tick !== this.replayTick) {
+      const first = Number.isNaN(this.replayTick);
+      this.replayTick = tick;
+      const f = rp.at(tick);
+      if (!this.shown || this.shown.board !== f.board) this.groundDirty = true;
+      this.shown = f;
+      this.useUnits(f.units, scene);
+      this.topDirty = true;
+      if (first) this.replayCaption = f.captionTick;
+      else if (f.captionTick !== this.replayCaption || tick >= rp.end) {
+        this.replayCaption = f.captionTick;
+        rp.onTick(tick);
+      }
+    }
+    return tick < rp.end;
   }
 
   /** Something changed: draw on the next frame. */
@@ -197,10 +296,10 @@ export class BoardPainter {
     if (!this.raf && typeof requestAnimationFrame === 'function') this.raf = requestAnimationFrame(this.frame);
   }
 
-  private retarget(scene: CanvasScene) {
+  private retarget(units: UnitView[], scene: CanvasScene) {
     const now = frameNow();
     const seen = new Set<string>();
-    for (const u of scene.units) {
+    for (const u of units) {
       seen.add(u.id);
       const p = hexToPixel(u.hex, 1);
       const s = this.slides.get(u.id);
@@ -232,8 +331,10 @@ export class BoardPainter {
     this.raf = 0;
     const scene = this.scene;
     if (!scene || !this.width) return;
+    const replaying = this.playReplay(scene, now);
     const slidingNow = this.sliding(now);
-    if (slidingNow) this.topDirty = true;
+    let more = replaying || slidingNow;
+    if (more) this.topDirty = true;
     if (this.groundDirty) {
       this.groundDirty = false;
       this.drawGround(scene);
@@ -241,9 +342,12 @@ export class BoardPainter {
     }
     if (this.topDirty) {
       this.topDirty = false;
-      this.drawTop(scene, now);
+      if (this.drawTop(scene, now)) {
+        more = true;
+        this.topDirty = true;
+      }
     }
-    if (slidingNow) this.kick();
+    if (more) this.kick();
   };
 
   // ---- terrain ----
@@ -309,7 +413,7 @@ export class BoardPainter {
     const sample = this.atlas.get(TERRAIN_IDS[0])!;
     const iw = (sample.width / dpr) * stretch;
     const ih = (sample.height / dpr) * stretch;
-    const { board } = scene;
+    const board = this.shown?.board ?? scene.board;
     const layout = board.layout;
     const c = centers(layout, scene.hexSize);
     const heart = TERRAIN_IDS.indexOf('heartFloor');
@@ -329,6 +433,11 @@ export class BoardPainter {
       g.drawImage(this.atlas.get(TERRAIN_IDS[code])!, x - iw / 2, y - ih / 2, iw, ih);
     }
     this.heart.classList.toggle('is-beating', beatOnScreen);
+    if (scene.features.length || scene.finds.length || scene.tracks.length) {
+      g.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * pan.x, dpr * pan.y);
+      drawGroundMarks(g, scene.hexSize, scene.features, scene.finds, scene.tracks);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
     this.drawFog(scene);
   }
 
@@ -363,7 +472,7 @@ export class BoardPainter {
       const pts = hexCorners({ x: c[i * 2], y: c[i * 2 + 1] }, size * 1.04);
       path.moveTo(pts[0].x, pts[0].y);
       for (let j = 1; j < 6; j++) path.lineTo(pts[j].x, pts[j].y);
-      path.closePath();
+      // No closePath: a fill closes each hex anyway, and closePath on a long Path2D is slow in Chromium.
     }
     x.globalAlpha = deepFog;
     x.fillStyle = colors.fogDeep;
@@ -378,7 +487,7 @@ export class BoardPainter {
 
   private drawFog(scene: CanvasScene) {
     const f = this.fogFor;
-    if (!f || f.board.layout !== scene.board.layout || f.explored !== scene.explored || f.vision !== scene.vision || f.deepFog !== scene.deepFog || f.size !== scene.hexSize) this.buildFog(scene);
+    if (!f || f.board.layout !== scene.board.layout || !sameSet(f.explored, scene.explored) || !sameSet(f.vision, scene.vision) || f.deepFog !== scene.deepFog || f.size !== scene.hexSize) this.buildFog(scene);
     const fog = this.fog!;
     const { pan, zoom } = this.cam;
     const g = this.g;
@@ -389,14 +498,30 @@ export class BoardPainter {
 
   // ---- tokens ----
 
-  private drawTop(scene: CanvasScene, now: number) {
+  /** How long an effect has been showing: from the first frame that drew it. */
+  private age = (key: string): number => {
+    let t0 = this.fxSeen.get(key);
+    if (t0 === undefined) this.fxSeen.set(key, (t0 = this.fxNow));
+    return this.fxNow - t0;
+  };
+
+  /** Draws the overlays and the tokens. Returns true while something on it still moves by itself. */
+  private drawTop(scene: CanvasScene, now: number): boolean {
     const { t, dpr } = this;
     const { pan, zoom } = this.cam;
     t.setTransform(1, 0, 0, 1, 0, 0);
     t.clearRect(0, 0, this.top.width, this.top.height);
     const size = scene.hexSize;
     const r = size * fightTheme.tokenScale;
-    for (const u of scene.units) {
+    const shown = this.shown;
+    const units = shown?.units ?? scene.units;
+    const strikes = shown?.strikes ?? scene.strikes;
+    const shots = shown?.shots ?? scene.shots;
+    const floaters = shown?.floaters ?? scene.floaters;
+    this.fxNow = now;
+    t.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * pan.x, dpr * pan.y);
+    let moving = drawUnderTokens(t, size, { path: scene.path, marks: shown?.marks ?? scene.marks, picks: scene.picks, targets: scene.targets, aims: shown?.aims ?? scene.aims, strikes }, now, this.age);
+    for (const u of units) {
       if (!u.alive || u.hidden) continue;
       if (u.side === 'foe' && !scene.vision.has(hexKey(u.hex))) continue;
       const s = this.slides.get(u.id);
@@ -407,6 +532,12 @@ export class BoardPainter {
       t.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * x, dpr * y);
       this.drawToken(t, u, r, scene);
     }
+    t.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * pan.x, dpr * pan.y);
+    if (drawOverTokens(t, size, shots, floaters, this.age)) moving = true;
+    // Forget effects that are gone, so one that comes back fades in again.
+    const live = new Set<string>([...strikes.map((s) => s.key), ...floaters.map((f) => f.key)]);
+    for (const k of [...this.fxSeen.keys()]) if (!live.has(k)) this.fxSeen.delete(k);
+    return moving;
   }
 
   private drawToken(t: CanvasRenderingContext2D, u: UnitView, r: number, scene: CanvasScene) {

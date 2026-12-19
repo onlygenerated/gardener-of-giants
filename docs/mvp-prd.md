@@ -206,6 +206,14 @@ Steps, each its own PR:
 - Zoom: pinch, ctrl or cmd plus wheel, and trackpad pinch, from 0.6 to 2.2 (`BOARD.zoomMin`, `zoomMax`, `wheelZoom` in theme.ts). Taps, drag and the camera follow all work at any zoom.
 - Heart hollow, phone-sized Chromium, CPU slowed 4x, drawn at 1x pixels (this container has no graphics chip, so 3x canvas painting can't be judged here): idle work went from about 960 to 560 ms per 2 s with no slow frames, a step's work from about 470 to 175 ms with its worst frame from about 130 to 17 ms, and a wait's from about 1,020 to 490 ms. Style and layout work while dragging fell from about 400 to 80 ms; the drag's remaining cost is painting, which a phone does on its graphics chip.
 
+### Engine step 3 built defaults
+
+- On the canvas board the Mossback draws no SVG at all. With the terrain, under the fog: chamber features, finds and tracks. On the top canvas, under the tokens: the walk ahead, wind-up marks (hatched, with the damage), what a pressed button can go at (pulsing), every hero's target, links of a shown turn and strike flashes. Over the tokens: shot lines and the numbers that float up. They look as the SVG drew them. The Mossback has no plan paths or ghosts, so neither is drawn.
+- Flashes (380 ms) and floating numbers (700 ms) fade from the first frame that draws them, as the SVG's CSS animations did.
+- A shown turn plays in the canvas board's draw loop: the tick comes from the clock (`FIGHT.replayTickMs`), and each new tick draws the turn as it stands then, ground cut so far included. The screen hears only when the caption changes and when the turn is over, instead of drawing itself again every tick. On the old SVG board a shown turn plays as before.
+- The fog mask is made again only when the hexes in sight or seen really change, not each time sight is worked out.
+- A fight in the Fern hollow (`tools/perf/fight-save.ts`), phone-sized Chromium, CPU slowed 4x, 1x pixels: a wait whose creature turns are shown went from about 450 to 235 ms of JavaScript, its longest stall from about 135 to 80 ms, and layout from about 26 to 9 ms. A wait in the heart hollow: JavaScript from about 240 to 130 ms. Steps, idle, drag and pinch are unchanged.
+
 ## Balance targets
 
 Early fights should be won 80 to 90% of the time, and a Mossback run should take about 15 minutes.

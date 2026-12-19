@@ -32,8 +32,9 @@ interface HexBoardProps {
    */
   follow?: Follow | null;
   /**
-   * Draw the hexes, the fog and the tokens on canvas (engine step 2) instead of SVG, with pinch and wheel zoom. The
-   * overlay is still SVG, drawn between the hexes and the tokens. Leave out for the SVG board.
+   * Draw the hexes, the fog, the tokens and the overlays on canvas (engine steps 2 and 3) instead of SVG, with pinch and
+   * wheel zoom, and play a shown turn there. An `overlay` given as well is still drawn in SVG between the hexes and the
+   * tokens. Leave out for the SVG board.
    */
   canvas?: CanvasLayers | null;
   ref?: Ref<HexBoardHandle>;

@@ -144,9 +144,6 @@ interface Props {
   shots: ShotView[];
   strikes: StrikeView[];
   floaters: FloaterView[];
-  /** Draw the fog and the units here. Off on the canvas board (engine step 2), which draws them itself. */
-  fog?: boolean;
-  drawUnits?: boolean;
 }
 
 const fmt = (n: number) => n.toFixed(2);
@@ -230,7 +227,7 @@ export function FightOverlay(p: Props) {
         ))}
 
       {/* Fog: deep over hexes never seen, light over hexes seen before but not now. */}
-      {p.fog !== false && p.board.cells.map((c) => {
+      {p.board.cells.map((c) => {
         const k = hexKey(c.hex);
         if (p.vision.has(k)) return null;
         const deep = !p.explored.has(k);
@@ -415,7 +412,7 @@ export function FightOverlay(p: Props) {
       )}
 
       {/* Units. Foes only while the squad sees them. */}
-      {p.drawUnits !== false && p.units.map((u) => {
+      {p.units.map((u) => {
         if (!u.alive || u.hidden) return null;
         if (u.side === 'foe' && !p.vision.has(hexKey(u.hex))) return null;
         const c = px(u.hex);
