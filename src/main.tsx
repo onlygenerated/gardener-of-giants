@@ -1,3 +1,4 @@
+import { MapViewProvider } from './ui/MapView';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
@@ -8,6 +9,6 @@ applyTheme();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <MapViewProvider><App /></MapViewProvider>
   </StrictMode>,
 );

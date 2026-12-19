@@ -1974,3 +1974,36 @@ span.item-chip.is-empty {
   color: var(--c-paper);
   font: 700 10px/16px var(--f-ui);
 }
+
+.view-button {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  min-width: 58px;
+  border: 1px solid var(--c-inkFaint);
+  border-radius: 9px;
+  background: var(--c-paper);
+  color: var(--c-ink);
+  font: 600 13px var(--f-ui);
+  padding: 0 6px;
+}
+
+.stage > .view-button {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+}
+
+.hexboard.is-tilted {
+  background:
+    radial-gradient(ellipse at 50% 45%, #efd99292 15%, #314939a8 98%),
+    url('../docs/proposals/visual-style/mossback-zoomed-out.png') center 55% / cover,
+    #646e50;
+}
+
+.fight .stage > .view-button {
+  top: 52px;
+}
