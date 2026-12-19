@@ -1,3 +1,4 @@
+import { ViewButton } from './MapView';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cellAt, createTestBoard } from '../board/board';
 import { TERRAIN } from '../board/terrain';
@@ -123,6 +124,7 @@ export function BoardScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
           onLongPress={onLongPress}
           scene={EMPTY}
         />
+        <ViewButton />
       </main>
       {isDesktop ? (
         <aside className="sidepanel">

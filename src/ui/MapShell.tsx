@@ -1,3 +1,4 @@
+import { ViewButton } from './MapView';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon, type IconId } from './icons';
 
@@ -41,6 +42,7 @@ export function MapShell({ className = '', title, menu, hint, above, dock, tools
       <header className="topline">
         <Icon id="leaf" size={20} />
         <span className="topline-title">{title}</span>
+        <ViewButton />
         {tools}
         <button type="button" className="topline-menu" aria-label="Menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <Icon id={open ? 'close' : 'menu'} size={22} />

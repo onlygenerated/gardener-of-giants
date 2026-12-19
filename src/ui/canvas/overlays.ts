@@ -94,6 +94,11 @@ function hatchOf(x: Ctx): CanvasPattern | string {
 }
 
 function text(x: Ctx, s: string, at: Point, color: string, px: number, halo = 0) {
+  // Ground geometry follows the camera. Labels stay upright at their anchor.
+  const matrix = x.getTransform();
+  x.save();
+  x.translate(at.x, at.y);
+  x.scale(1, matrix.a / matrix.d);
   x.font = font(`700 ${px}px`);
   x.setLineDash([]);
   x.textAlign = 'center';
@@ -102,10 +107,11 @@ function text(x: Ctx, s: string, at: Point, color: string, px: number, halo = 0)
     x.lineWidth = halo;
     x.lineJoin = 'round';
     x.strokeStyle = colors.paper;
-    x.strokeText(s, at.x, at.y);
+    x.strokeText(s, 0, 0);
   }
   x.fillStyle = color;
-  x.fillText(s, at.x, at.y);
+  x.fillText(s, 0, 0);
+  x.restore();
 }
 
 // ---- on the ground, under the fog ----
@@ -143,7 +149,7 @@ export function drawGroundMarks(x: Ctx, size: number, features: FeatureView[], f
 }
 
 /** Overland places: an amber hex with the place's glyph and its name under it. Their call rings are drawn on top. */
-export function drawPlaces(x: Ctx, size: number, places: PlaceView[]) {
+export function drawPlaces(x: Ctx, size: number, places: PlaceView[], tilted = false) {
   for (const p of places) {
     const c = hexToPixel(p.hex, size);
     hexAt(x, p.hex, size, size * 0.96);
@@ -155,7 +161,7 @@ export function drawPlaces(x: Ctx, size: number, places: PlaceView[]) {
     x.fillStyle = colors.amberSoft;
     x.fill();
     drawSprite(x, p.sprite, { x: c.x, y: c.y - size * 0.08 }, size * 0.48, colors.ink, 2);
-    text(x, p.label, { x: c.x, y: c.y + size * 0.98 }, colors.ink, 10, 3);
+    text(x, p.label, { x: c.x, y: c.y + size * (tilted ? 1.4 : 0.98) }, colors.ink, tilted ? 12 : 10, tilted ? 4 : 3);
   }
 }
 

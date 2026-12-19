@@ -251,6 +251,15 @@ Bake terrain colors into the canvas atlas when the palette changes. Cache creatu
 
 The Mossback and Lab share the four palettes in `src/art/mossback.ts`. The heart floor pulses pale jade, with magenta markings and golden pollen. Each of the three heroes and nine enemy kinds has one pose in `src/art/portraits.ts`. Slides move the whole token. The painter drops small details below a token diameter of 24 CSS pixels. The overland and test boards retain their original symbols.
 
+### Optional three-quarter camera experiment
+
+Overhead stays the default. The **¾** button tilts the overland, Mossback, Lab, Board and Fight views. **Top** brings the camera back overhead. The choice lasts while the page is open. Try `?lab=camera&view=3q` to start a disposable Lab run on the hand-drawn Mossback beside Lynx run. Entering the garden or leaving camp in Game still uses the campaign save.
+
+- The flat-top grid projects to 68% of its height. Widening the hex radius by 40% keeps a phone hex about 45 CSS pixels tall at normal zoom. Follow, fog, paths, aim and replay use the same projection. Tap and long press use the inverse projection of the ground.
+- Figures stand on gold (leader), mint (companion) or red (enemy) bases. Enemy bases are diamonds. Health bars, figures and labels stay upright. Open ground keeps its center visible. Unexplored ground shows the canopy.
+- This experiment uses the [board](proposals/visual-style/board-flat-top-muted.png), [creature sheet](proposals/visual-style/creature-sheet.png) and [landscape](proposals/visual-style/mossback-zoomed-out.png) from PR #23. The camera test leaves the other proposed UI and motion changes undecided.
+- Compare the same spot in both views after a drag or pinch. Check whether you can select a creature behind a wall and read the next attack on a phone.
+
 ## Balance targets
 
 Early fights should be won 80 to 90% of the time, and a Mossback run should take about 15 minutes.

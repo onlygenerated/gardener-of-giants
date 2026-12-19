@@ -22,6 +22,10 @@ npm test               # rules and input logic, no browser needed
 npm run build          # static build in dist/
 ```
 
+### Compare map views
+
+Open `/?lab=camera&view=3q` on the development server to try the three-quarter camera in an unsaved Lab run. Tap **Top** to look straight down or **¾** to tilt the map again. The same switch is available in the campaign, Board and Fight.
+
 ## Review a pull request
 
 Open the [public preview list](https://onlygenerated.github.io/gardener-of-giants/previews/) to play an open PR without signing in. Each link stays the same as the branch changes. Check the short commit ID on the list to see which build is live. Progress in a preview resets on reload and your released game save stays separate.

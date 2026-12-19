@@ -33,3 +33,16 @@ export function panToCenter(point: Point, view: Size): Point {
 export function screenToBoard(screen: Point, pan: Point): Point {
   return { x: screen.x - pan.x, y: screen.y - pan.y };
 }
+
+// At the standard phone size the projected hex stays just over 44 px tall.
+// Pan and pinch use screen pixels. Only the board plane is foreshortened.
+export const TILT = 0.68;
+export const TILTED_SCALE = 1.4;
+
+export function project(p: Point, tilt: number): Point {
+  return { x: p.x, y: p.y * tilt };
+}
+
+export function unproject(p: Point, tilt: number, zoom: number): Point {
+  return { x: p.x / zoom, y: p.y / (zoom * tilt) };
+}

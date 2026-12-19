@@ -86,6 +86,8 @@ Design doc section "Engine: a faster board". Plain canvas decided after Phil's p
 | 4. Overland and test arena, SVG board removed | Built (Dec 19, PR #29) |
 | 5. Art and color journey | Built. [Four palettes and illustrated tokens](mvp-prd.md#engine-step-5-art-and-color-inside-the-mossback) in the Mossback and Lab. |
 
+The [three-quarter camera](mvp-prd.md#optional-three-quarter-camera-experiment) is available for playtesting. Overhead remains the default.
+
 ## Proposals
 
 See the [proposal index](proposals/README.md) for design decisions and the tables above for implementation status.

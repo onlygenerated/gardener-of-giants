@@ -1,3 +1,5 @@
+import { figure, loadSheets, type Sheets } from '../../art/standees';
+import { hasProp, Relief } from './relief';
 import { groundColor, paintGrowth, type Palette } from '../../art/mossback';
 import { portrait } from '../../art/portraits';
 import { sprites } from '../../art/sprites';
@@ -138,6 +140,7 @@ export interface Replay {
 }
 
 export interface Camera {
+  tilt: number;
   pan: Point;
   zoom: number;
 }
@@ -208,7 +211,9 @@ export class BoardPainter {
   private width = 0;
   private height = 0;
   private scene: Scene | null = null;
-  private cam: Camera = { pan: { x: 0, y: 0 }, zoom: 1 };
+  private sheets?: Sheets;
+  private relief?: Relief;
+  private cam: Camera = { tilt: 1, pan: { x: 0, y: 0 }, zoom: 1 };
 
   // Terrain images at `atlasSize` (the on-screen hex size they were made for).
   private atlas = new Map<TerrainId, HTMLCanvasElement>();
@@ -278,7 +283,20 @@ export class BoardPainter {
 
   setCamera(cam: Camera) {
     const zoomed = cam.zoom !== this.cam.zoom;
-    this.cam = { pan: { ...cam.pan }, zoom: cam.zoom };
+    if (cam.tilt !== this.cam.tilt) {
+      this.atlasSize = 0;
+      this.fogFor = null;
+      if (cam.tilt !== 1 && !this.sheets) {
+        loadSheets().then(images => {
+          this.sheets = images;
+          if (this.cam.tilt !== 1) {
+            this.atlasSize = 0;
+            this.invalidate();
+          }
+        }).catch(() => { /* Keep the vector art if the reference sheets are unavailable. */ });
+      }
+    }
+    this.cam = { ...cam, pan: { ...cam.pan } };
     if (zoomed) {
       // Stretch the images while the zoom moves; make them again once it rests.
       window.clearTimeout(this.settleTimer);
@@ -435,7 +453,9 @@ export class BoardPainter {
   private buildAtlas(size: number) {
     this.portraits.clear();
     this.atlasSize = size;
-    const palette = this.palette;
+    const tilted = this.cam.tilt !== 1;
+    this.relief = tilted ? new Relief() : undefined;
+    const palette = this.palette ?? (tilted ? 'belly' : null);
     const dpr = this.dpr;
     const w = Math.ceil((2 * size + 4) * dpr);
     const h = Math.ceil((Math.sqrt(3) * size + 4) * dpr);
@@ -450,8 +470,28 @@ export class BoardPainter {
     };
     const fill = (x: CanvasRenderingContext2D, cx: number, cy: number, id: TerrainId) => {
       hexPath(x, cx, cy, size);
-      x.fillStyle = palette ? groundColor(id, palette) : colors[TERRAIN[id].wash];
+      const wash = palette ? groundColor(id, palette) : colors[TERRAIN[id].wash];
+      if (tilted) {
+        const base = palette === 'belly' && id === 'meadow' ? '#a8a851' :
+          palette === 'flank' && id === 'meadow' ? '#98b462' : wash;
+        x.fillStyle = base;
+        x.fill();
+        const light = x.createLinearGradient(cx - size, cy - size, cx + size, cy + size);
+        x.fillStyle = light;
+        light.addColorStop(0, '#ffef9538');
+        light.addColorStop(1, '#193a2840');
+      } else x.fillStyle = wash;
       x.fill();
+      if (tilted) {
+        // Small flecks of light baked once, with no random work while the camera moves.
+        x.save();
+        x.clip();
+        for (let i = 1; i <= 160; i++) {
+          x.fillStyle = i % 2 ? '#1b2d2312' : '#ffffb420';
+          x.fillRect(cx + size * Math.sin(117 * i), cy + size * Math.cos(61 * i), size * 0.08, size * 0.05);
+        }
+        x.restore();
+      }
     };
     const lines = (x: CanvasRenderingContext2D, cx: number, cy: number, id: TerrainId) => {
       hexPath(x, cx, cy, size);
@@ -459,6 +499,7 @@ export class BoardPainter {
       x.lineWidth = boardTheme.lineWidth;
       x.lineJoin = 'round';
       x.stroke();
+      if (tilted && hasProp(id)) return;
       if (palette) {
         x.save();
         x.translate(cx, cy);
@@ -491,7 +532,7 @@ export class BoardPainter {
 
   private drawGround(scene: Scene) {
     const { g, h, dpr } = this;
-    const { pan, zoom } = this.cam;
+    const { pan, zoom, tilt } = this.cam;
     const size = scene.hexSize * zoom;
     if (!this.atlasSize) this.buildAtlas(size);
     const stretch = size / this.atlasSize;
@@ -502,7 +543,7 @@ export class BoardPainter {
     }
     const sample = this.atlas.get(TERRAIN_IDS[0])!;
     const iw = (sample.width / dpr) * stretch;
-    const ih = (sample.height / dpr) * stretch;
+    const ih = (sample.height / dpr) * stretch * tilt;
     const board = this.shown?.board ?? scene.board;
     const layout = board.layout;
     const c = centers(layout, scene.hexSize);
@@ -511,8 +552,9 @@ export class BoardPainter {
     const mx = size * 1.2;
     for (let i = 0; i < layout.size; i++) {
       const x = pan.x + c[i * 2] * zoom;
-      const y = pan.y + c[i * 2 + 1] * zoom;
+      const y = pan.y + c[i * 2 + 1] * zoom * tilt;
       if (x < -mx || y < -mx || x > this.width + mx || y > this.height + mx) continue;
+      if (this.relief && scene.vision && !seen(scene.explored, hexKey(layout.hexes[i]))) continue;
       const code = board.terrain[i];
       if (code === heart && !this.still && seen(scene.explored, hexKey(layout.hexes[i]))) {
         beatOnScreen = true;
@@ -522,11 +564,12 @@ export class BoardPainter {
       }
       g.drawImage(this.atlas.get(TERRAIN_IDS[code])!, x - iw / 2, y - ih / 2, iw, ih);
     }
+    this.relief?.draw(g, board, c, pan, zoom, size, this.atlasSize * dpr, this.palette ?? 'belly', scene.explored, this.sheets);
     this.heart.classList.toggle('is-beating', beatOnScreen);
     if (scene.features.length || scene.finds.length || scene.tracks.length || scene.places.length) {
-      g.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * pan.x, dpr * pan.y);
+      g.setTransform(dpr * zoom, 0, 0, dpr * zoom * tilt, dpr * pan.x, dpr * pan.y);
       drawGroundMarks(g, scene.hexSize, scene.features, scene.finds, scene.tracks);
-      drawPlaces(g, scene.hexSize, scene.places);
+      drawPlaces(g, scene.hexSize, scene.places, tilt !== 1);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     if (scene.vision) this.drawFog(scene, scene.vision);
@@ -565,7 +608,8 @@ export class BoardPainter {
       for (let j = 1; j < 6; j++) path.lineTo(pts[j].x, pts[j].y);
       // No closePath: a fill closes each hex anyway, and closePath on a long Path2D is slow in Chromium.
     }
-    x.globalAlpha = deepFog;
+    // In the angled view unexplored hexes are omitted, leaving the canopy behind the map.
+    x.globalAlpha = this.relief && explored ? 0 : deepFog;
     x.fillStyle = colors.fogDeep;
     x.fill(deep, 'nonzero');
     x.globalAlpha = fightTheme.fogOpacity;
@@ -580,11 +624,11 @@ export class BoardPainter {
     const f = this.fogFor;
     if (!f || f.board.layout !== scene.board.layout || !sameSet(f.explored, scene.explored) || !sameSet(f.vision, vision) || f.deepFog !== scene.deepFog || f.size !== scene.hexSize) this.buildFog(scene, vision);
     const fog = this.fog!;
-    const { pan, zoom } = this.cam;
+    const { pan, zoom, tilt } = this.cam;
     const g = this.g;
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
-    g.drawImage(fog, pan.x + this.fogOrigin.x * zoom, pan.y + this.fogOrigin.y * zoom, (fog.width / FOG_SCALE) * zoom, (fog.height / FOG_SCALE) * zoom);
+    g.drawImage(fog, pan.x + this.fogOrigin.x * zoom, pan.y + this.fogOrigin.y * zoom * tilt, (fog.width / FOG_SCALE) * zoom, (fog.height / FOG_SCALE) * zoom * tilt);
   }
 
   // ---- tokens ----
@@ -599,7 +643,7 @@ export class BoardPainter {
   /** Draws the overlays and the tokens. Returns true while something on it still moves by itself. */
   private drawTop(scene: Scene, now: number): boolean {
     const { t, dpr } = this;
-    const { pan, zoom } = this.cam;
+    const { pan, zoom, tilt } = this.cam;
     t.setTransform(1, 0, 0, 1, 0, 0);
     t.clearRect(0, 0, this.top.width, this.top.height);
     const size = scene.hexSize;
@@ -610,7 +654,7 @@ export class BoardPainter {
     const shots = shown?.shots ?? scene.shots;
     const floaters = shown?.floaters ?? scene.floaters;
     this.fxNow = now;
-    t.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * pan.x, dpr * pan.y);
+    t.setTransform(dpr * zoom, 0, 0, dpr * zoom * tilt, dpr * pan.x, dpr * pan.y);
     drawHoverAndSelected(t, size, scene.hover ?? null, scene.selected ?? null);
     drawArenaUnder(t, size, { board: scene.board, rim: scene.rim, moves: scene.moves, plans: scene.plans, activeId: scene.activeId, blasts: scene.blasts, cutting: scene.cutting, drift: scene.drift, hazards: scene.hazards });
     let moving = drawCalls(t, size, scene.places, now, this.still);
@@ -621,12 +665,32 @@ export class BoardPainter {
       const s = this.slides.get(u.id);
       const p = s ? this.at(s, now) : hexToPixel(u.hex, 1);
       const x = pan.x + p.x * size * zoom;
-      const y = pan.y + p.y * size * zoom;
+      const y = pan.y + p.y * size * zoom * tilt;
       if (x < -size * 3 || y < -size * 3 || x > this.width + size * 3 || y > this.height + size * 3) continue;
       t.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * x, dpr * y);
-      this.drawToken(t, u, r, scene);
+      if (tilt !== 1) {
+        t.beginPath();
+        if (u.side === 'hero') t.ellipse(0, r * 0.41, r * 0.91, r * 0.34, 0, 0, 2 * Math.PI);
+        else {
+          t.moveTo(-r, r * 0.4);
+          t.lineTo(0, -r * 0.02);
+          t.lineTo(r, r * 0.4);
+          t.lineTo(0, r * 0.82);
+          t.closePath();
+        }
+        t.fillStyle = '#162622aa';
+        t.fill();
+        t.strokeStyle = '#322819';
+        t.lineWidth = 4;
+        t.stroke();
+        t.strokeStyle = u.side === 'hero' ? (u.id === scene.leaderId ? '#ffce47' : '#9df7e4') : '#ff6947';
+        t.lineWidth = 2.5;
+        t.stroke();
+        t.translate(0, -r * 0.35);
+      }
+      this.drawToken(t, u, tilt === 1 ? r : r * 0.78, scene);
     }
-    t.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * pan.x, dpr * pan.y);
+    t.setTransform(dpr * zoom, 0, 0, dpr * zoom * tilt, dpr * pan.x, dpr * pan.y);
     if (drawOverTokens(t, size, shots, floaters, this.age)) moving = true;
     // Forget effects that are gone, so one that comes back fades in again.
     const live = new Set<string>([...strikes.map((s) => s.key), ...floaters.map((f) => f.key)]);
@@ -651,7 +715,8 @@ export class BoardPainter {
       t.stroke();
     };
     const leader = u.id === scene.leaderId;
-    if (leader) ring(r + 4, colors.amber, 3.5);
+    const tilted = this.cam.tilt !== 1;
+    if (leader && !tilted) ring(r + 4, colors.amber, 3.5);
     if (u.id === scene.activeId && !leader) ring(r + 5, colors.focus, 3);
     if (u.id === scene.orderingId) ring(r + 8, colors.aim, 3, [5, 4]);
     t.lineCap = 'round';
@@ -678,33 +743,47 @@ export class BoardPainter {
       t.fill(f);
       t.stroke(f);
     }
-    // The token: a circle for a hero, a rounded diamond for a foe, so sides read without colour.
-    const body = u.side === 'hero'
-      ? (() => {
-          const p = new Path2D();
-          p.arc(0, 0, r, 0, Math.PI * 2);
-          return p;
-        })()
-      : new Path2D(`M0 ${-r * 1.1} Q${r * 0.25} ${-r * 0.25} ${r * 1.1} 0 Q${r * 0.25} ${r * 0.25} 0 ${r * 1.1} Q${-r * 0.25} ${r * 0.25} ${-r * 1.1} 0 Q${-r * 0.25} ${-r * 0.25} 0 ${-r * 1.1} Z`);
-    t.fillStyle = u.side === 'hero' ? colors.heroToken : colors.foeToken;
-    t.strokeStyle = colors.ink;
-    t.lineWidth = 1.8;
-    t.fill(body);
-    t.stroke(body);
-    // The creature's glyph; on the overland's squad token, every hero's side by side, the leader first.
-    if (u.party) {
-      const n = u.party.length;
-      const scale = n === 1 ? 0.72 : n === 2 ? 0.5 : 0.42;
-      u.party.forEach((k: KindId, i) => drawSprite(t, k, { x: (i - (n - 1) / 2) * r * (n === 2 ? 0.75 : 0.62), y: -1 }, r * scale, colors.ink));
-    } else if (this.palette) {
-      let image = this.portraits.get(u.kind);
-      if (!image) {
-        const diameter = this.atlasSize * fightTheme.tokenScale * 2;
-        image = portrait(u.kind, diameter * this.dpr, diameter >= 24);
-        this.portraits.set(u.kind, image);
-      }
-      t.drawImage(image, -r, -r, 2 * r, 2 * r);
-    } else drawSprite(t, u.kind, { x: 0, y: -1 }, r * 0.72, colors.ink);
+    if (tilted) {
+      const party = u.party ?? [u.kind];
+      const width = r * (party.length === 1 ? 2.18 : party.length === 2 ? 1.95 : 1.55);
+      party.forEach((kind, i) => {
+        let image = this.portraits.get(kind);
+        if (!image) {
+          image = figure(kind, this.atlasSize * this.dpr * 1.25, this.sheets);
+          this.portraits.set(kind, image);
+        }
+        const offset = (i - (party.length - 1) / 2) * r * 0.91;
+        t.drawImage(image, offset - width / 2, r - width, width, width);
+      });
+    } else {
+      // The token: a circle for a hero, a rounded diamond for a foe, so sides read without colour.
+      const body = u.side === 'hero'
+        ? (() => {
+            const p = new Path2D();
+            p.arc(0, 0, r, 0, Math.PI * 2);
+            return p;
+          })()
+        : new Path2D(`M0 ${-r * 1.1} Q${r * 0.25} ${-r * 0.25} ${r * 1.1} 0 Q${r * 0.25} ${r * 0.25} 0 ${r * 1.1} Q${-r * 0.25} ${r * 0.25} ${-r * 1.1} 0 Q${-r * 0.25} ${-r * 0.25} 0 ${-r * 1.1} Z`);
+      t.fillStyle = u.side === 'hero' ? colors.heroToken : colors.foeToken;
+      t.strokeStyle = colors.ink;
+      t.lineWidth = 1.8;
+      t.fill(body);
+      t.stroke(body);
+      // The creature's glyph; on the overland's squad token, every hero's side by side, the leader first.
+      if (u.party) {
+        const n = u.party.length;
+        const scale = n === 1 ? 0.72 : n === 2 ? 0.5 : 0.42;
+        u.party.forEach((k: KindId, i) => drawSprite(t, k, { x: (i - (n - 1) / 2) * r * (n === 2 ? 0.75 : 0.62), y: -1 }, r * scale, colors.ink));
+      } else if (this.palette) {
+        let image = this.portraits.get(u.kind);
+        if (!image) {
+          const diameter = this.atlasSize * fightTheme.tokenScale * 2;
+          image = portrait(u.kind, diameter * this.dpr, diameter >= 24);
+          this.portraits.set(u.kind, image);
+        }
+        t.drawImage(image, -r, -r, 2 * r, 2 * r);
+      } else drawSprite(t, u.kind, { x: 0, y: -1 }, r * 0.72, colors.ink);
+    }
     if (u.fast) {
       t.save();
       t.translate(r * 0.62, -r * 0.95);
@@ -728,15 +807,16 @@ export class BoardPainter {
       t.stroke();
       t.restore();
     }
+    const barY = tilted ? r * 1.32 : r + 5;
     if (u.bars) {
       // One thin bar per hero of the squad.
       for (let i = 0; i < u.bars.length; i++) {
         const w = (r * 1.6) / u.bars.length - 2;
-        this.bar(t, -r * 0.8 + i * (w + 2) + 1, r + 5, w, u.bars[i], colors.mossDeep);
+        this.bar(t, -r * 0.8 + i * (w + 2) + 1, barY, w, u.bars[i], colors.mossDeep);
       }
       return;
     }
-    this.bar(t, -r * 0.8, r + 6, r * 1.6, u.hp / u.maxHp, u.side === 'hero' ? colors.mossDeep : colors.danger);
+    this.bar(t, -r * 0.8, tilted ? barY : r + 6, r * 1.6, u.hp / u.maxHp, u.side === 'hero' ? colors.mossDeep : colors.danger);
   }
 
   /** A health bar `w` wide at (x, y), filled to `share`. */
