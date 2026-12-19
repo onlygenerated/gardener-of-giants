@@ -140,7 +140,7 @@ async function pinch(p) {
     });
     return p.waitForTimeout(200);
   }
-  if (await p.locator('.hexboard.is-canvas').count()) {
+  if (await p.locator('.hexboard > canvas').count()) {
     // The canvas board zooms for real: two fingers spread and close again over about a second.
     const cdp = await p.context().newCDPSession(p);
     const at = (i) => {

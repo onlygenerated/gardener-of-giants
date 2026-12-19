@@ -1,7 +1,6 @@
 import type { FightInfo } from '../log/report';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { cellAt, withGround, type Board } from '../board/board';
-import { loadBoardDrawing, saveBoardDrawing, type BoardDrawing } from '../settings';
+import { cellAt } from '../board/board';
 import { TERRAIN } from '../board/terrain';
 import { costText, describeShot, weaponById } from '../camp/items';
 import {
@@ -64,10 +63,8 @@ import { actorOf, turnSpeed, type TurnChoice } from '../fight/turns';
 import { hexEquals, hexKey, type Hex } from '../hex/hex';
 import { linesFor, MOMENTS, type Line } from '../story/story';
 import { board as boardTheme } from '../theme';
-import { CorpseOverlay } from './CorpseOverlay';
-import { FightOverlay, type AimView, type MarkView, type PickView, type TargetView, type UnitView } from './FightOverlay';
-import type { FeatureView } from './canvas/overlays';
 import type { Replay, ReplayFrame } from './canvas/painter';
+import { withCuts, type AimView, type FeatureView, type MarkView, type PickView, type TargetView, type UnitView } from './canvas/views';
 import { HexBoard, type CanvasLayers, type HexBoardHandle } from './HexBoard';
 import { StoryCard } from './StoryCard';
 import { Icon, type IconId } from './icons';
@@ -121,21 +118,6 @@ function drawnAt(shown: FightState, view: PlaybackView | null, vision: Set<strin
   // Every tap acts at once (step F2), so nothing waits to be drawn: only a turn being shown draws its links.
   const aims: AimView[] = view ? view.links.map((l) => ({ key: l.key, from: l.from, to: l.to, clear: true, kind: l.kind })) : [];
   return { units, marks, aims, view };
-}
-
-/** Vines cut so far in a shown turn, as ground: the same cuts give the same board, so the canvas draws the ground once. */
-const cutBoards = new WeakMap<Board, Map<string, Board>>();
-function withCuts(board: Board, cuts: Hex[]): Board {
-  if (!cuts.length) return board;
-  let byCuts = cutBoards.get(board);
-  if (!byCuts) cutBoards.set(board, (byCuts = new Map()));
-  const key = cuts.map(hexKey).join(' ');
-  let out = byCuts.get(key);
-  if (!out) {
-    if (byCuts.size > 16) byCuts.clear();
-    byCuts.set(key, (out = withGround(board, cuts.map((h) => [h, 'cutVines'] as const))));
-  }
-  return out;
 }
 
 interface LogLine {
@@ -225,9 +207,6 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const { world, corpse } = inside;
 
   const [phase, setPhase] = useState<Phase>('map');
-  /** Canvas or the old SVG board (engine step 2), kept in this browser apart from the save. */
-  const [drawing, setDrawing] = useState<BoardDrawing>(loadBoardDrawing);
-  const pickDrawing = (d: BoardDrawing) => (saveBoardDrawing(d), setDrawing(d));
   const [queue, setQueue] = useState<Hex[]>([]);
   /** Walking to the mouth to leave: arriving there walks out without asking. */
   const [leaving, setLeaving] = useState(false);
@@ -463,28 +442,9 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     apply(cur, events);
   }, [inside, map, apply, worthWatching]);
 
-  // A shown turn plays out, rests a moment, then the dungeon moves on. The canvas board plays it in its own draw loop
-  // (engine step 3) and tells this screen only when the caption changes and when it is over.
-  const onCanvas = drawing === 'canvas';
+  // A shown turn plays out, rests a moment, then the dungeon moves on. The board plays it in its own draw loop (engine
+  // step 3) and tells this screen only when the caption changes and when it is over.
   const showDone = !!show && show.tick >= show.end;
-  useEffect(() => {
-    if (!show || showDone || onCanvas) return;
-    let last = performance.now();
-    let acc = 0;
-    let raf = 0;
-    const loop = (now: number) => {
-      acc += now - last;
-      last = now;
-      const steps = Math.floor(acc / FIGHT.replayTickMs);
-      if (steps > 0) {
-        acc -= steps * FIGHT.replayTickMs;
-        setShow((cur) => (cur ? { ...cur, tick: Math.min(cur.end, cur.tick + steps) } : cur));
-      }
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [show !== null, showDone, onCanvas]); // eslint-disable-line react-hooks/exhaustive-deps
   const finishShow = useCallback(() => {
     if (!show) return;
     addLog(turnMessages(show.before, show.played));
@@ -719,10 +679,9 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
       })
     : [];
 
-  // The canvas board draws everything (engine steps 2 and 3): the hexes, the fog, the tokens and the overlays, and plays a
-  // shown turn itself. Vines cut so far in a shown turn are part of the ground it draws. The old SVG board stays behind
-  // the menu switch until step 4.
-  const drawnBoard = onCanvas ? withCuts(fight.board, view?.cuts ?? []) : fight.board;
+  // The board draws everything (engine steps 2 to 4): the hexes, the fog, the tokens and the overlays, and plays a shown
+  // turn itself. Vines cut so far in a shown turn are part of the ground it draws.
+  const drawnBoard = withCuts(fight.board, view?.cuts ?? []);
   const features = useMemo(
     () => map.chambers.flatMap((ch): FeatureView[] => (ch.at && explored.has(hexKey(ch.at)) && FEATURE_SPRITE[ch.type] ? [{ hex: ch.at, sprite: FEATURE_SPRITE[ch.type]! }] : [])),
     [map, explored],
@@ -739,81 +698,32 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
       return { board: withCuts(shownBefore.board, v.cuts), units: d.units, marks: d.marks, aims: d.aims, shots: v.shots, strikes: v.strikes, floaters: v.floaters, captionTick: v.captionTick };
     };
   }, [played, shownBefore, vision]);
-  const replay: Replay | null = onCanvas && show && !showDone && replayAt
+  const replay: Replay | null = show && !showDone && replayAt
     ? { id: show.played, from: show.from, end: show.end, tickMs: FIGHT.replayTickMs, at: replayAt, onTick: (tick) => setShow((cur) => (cur && cur.played === show.played ? { ...cur, tick: Math.max(cur.tick, tick) } : cur)) }
     : null;
-  const layers: CanvasLayers | null = onCanvas
-    ? {
-        explored,
-        vision,
-        deepFog: 0.97,
-        units,
-        leaderId: world.leader,
-        activeId: show?.played.turn.by ?? null,
-        targetId,
-        orderingId: orderFor,
-        slide: { ms: MOSSBACK.stepMs + MOSSBACK.slideOverlapMs, ease: 'linear' },
-        features,
-        finds: findHexes,
-        tracks,
-        path: queue,
-        marks,
-        picks,
-        targets,
-        aims,
-        shots: view?.shots ?? [],
-        strikes: view?.strikes ?? [],
-        floaters: view?.floaters ?? [],
-        replay,
-      }
-    : null;
-
-  const overlay = onCanvas ? null : (
-    <>
-      <CorpseOverlay
-        board={fight.board}
-        hexSize={hexSize}
-        stepMs={MOSSBACK.stepMs}
-        explored={explored}
-        chambers={map.chambers}
-        waiting={new Set()}
-        finds={finds}
-        tracks={tracks}
-        tokens={[]}
-        path={queue}
-        fog={false}
-      />
-      <FightOverlay
-        board={fight.board}
-        hexSize={hexSize}
-        units={units}
-        vision={vision}
-        explored={explored}
-        marks={marks}
-        activeId={show?.played.turn.by ?? null}
-        leaderId={world.leader}
-        slide={{ ms: MOSSBACK.stepMs + MOSSBACK.slideOverlapMs, ease: 'linear' }}
-        targetId={targetId}
-        moves={[]}
-        plans={[]}
-        aims={aims}
-        targets={targets}
-        orderingId={orderFor}
-        blasts={[]}
-        picks={picks}
-        cutting={[]}
-        cutDown={view?.cuts ?? []}
-        hazards={[]}
-        drift={[]}
-        rim={false}
-        deepFog={0.97}
-        shots={view?.shots ?? []}
-        strikes={view?.strikes ?? []}
-        floaters={view?.floaters ?? []}
-      />
-    </>
-  );
-
+  const layers: CanvasLayers = {
+    explored,
+    vision,
+    deepFog: 0.97,
+    units,
+    leaderId: world.leader,
+    activeId: show?.played.turn.by ?? null,
+    targetId,
+    orderingId: orderFor,
+    slide: { ms: MOSSBACK.stepMs + MOSSBACK.slideOverlapMs, ease: 'linear' },
+    features,
+    finds: findHexes,
+    tracks,
+    path: queue,
+    marks,
+    picks,
+    targets,
+    aims,
+    shots: view?.shots ?? [],
+    strikes: view?.strikes ?? [],
+    floaters: view?.floaters ?? [],
+    replay,
+  };
 
   // ---- the dock (two weapon slots, Dec 17): Wait, Fire, the special, a flask, and Reach with a spear ----
   // Melee is only ever a bump, so it has no button; Reach strikes with a spear from two hexes. A targeted button
@@ -1124,9 +1034,6 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         Message log
       </button>
       {switcher}
-      <button type="button" className="menu-item" onClick={() => pickDrawing(onCanvas ? 'svg' : 'canvas')}>
-        {onCanvas ? 'Board: canvas (new). Switch to the old board' : 'Board: old SVG. Switch to the canvas board'}
-      </button>
       <p className="muted menu-help">
         {isDesktop ? 'Click' : 'Tap'} a hex to walk there, a creature next to the leader to strike it with the melee weapon, one farther off to aim at it, a companion to give it orders or take the lead. Fire and the other attack buttons highlight what they can reach: tap one. Drag to look around; {isDesktop ? 'right click' : 'long press'} for details.
         {isDesktop ? ' Keys 1 to 5 press the round buttons (Wait, Fire, special, flask, Reach), B opens the bag, L the message log, Escape puts a button away or drops an order or the target.' : ''}
@@ -1267,7 +1174,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
 
   return (
     <MapShell className={`corpse ${isDesktop ? 'is-wide' : ''}`} title={title} menu={menu} hint={showCaption && show ? { text: showCaption, n: -1 - show.played.turn.at } : hint} above={matePanel || (log.length ? logStrip : undefined)} tools={bagButton} dock={dock}>
-      <HexBoard ref={boardRef} board={drawnBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={(h) => setHint(describeHex(h))} overlay={overlay} noHover={!canAct} follow={leadFollow} canvas={layers} />
+      <HexBoard ref={boardRef} board={drawnBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={(h) => setHint(describeHex(h))} noHover={!canAct} follow={leadFollow} scene={layers} />
       <div className="map-toasts" aria-hidden="true">
         {floats.map((f) => (
           <div key={f.id} className={`map-toast tone-${f.tone}`}>

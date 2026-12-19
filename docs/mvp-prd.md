@@ -198,8 +198,8 @@ Steps, each its own PR:
 
 ### Engine step 2 built defaults
 
-- The Mossback board is three canvases with the SVG between them. Bottom: the heart floor's fill. Middle: terrain, then the fog mask. SVG: the overlays not yet moved (marks, paths, ghosts, shots, flashes). Top: the tokens, which slide in the draw loop. The overland and test arena keep the SVG board until step 4.
-- The menu has a switch, "Board: canvas (new)" or "Board: old SVG", kept on the device. Canvas is the default.
+- The Mossback board is three canvases with the SVG between them. Bottom: the heart floor's fill. Middle: terrain, then the fog mask. SVG: the overlays not yet moved (marks, paths, ghosts, shots, flashes). Top: the tokens, which slide in the draw loop. The overland and test arena kept the SVG board until step 4, which also moved the overlays onto the canvas (step 3).
+- Until step 4 the menu had a switch between the canvas and the old SVG board.
 - Terrain is painted once per zoom level into one image per terrain, and again 160 ms after a zoom settles. Only hexes on screen are drawn, and only when the camera, the board, sight or the explored hexes change.
 - Fog is one mask at a quarter of the board's pixels, made again only when sight or the explored hexes change, and drawn smoothed so its edges are soft.
 - The heart floor's pulse: its fill sits on the bottom canvas, and that whole canvas beats by opacity (the same 1.6 s beat as before), so the pulse never redraws anything. It stops with reduced motion.
@@ -210,9 +210,17 @@ Steps, each its own PR:
 
 - On the canvas board the Mossback draws no SVG at all. With the terrain, under the fog: chamber features, finds and tracks. On the top canvas, under the tokens: the walk ahead, wind-up marks (hatched, with the damage), what a pressed button can go at (pulsing), every hero's target, links of a shown turn and strike flashes. Over the tokens: shot lines and the numbers that float up. They look as the SVG drew them. The Mossback has no plan paths or ghosts, so neither is drawn.
 - Flashes (380 ms) and floating numbers (700 ms) fade from the first frame that draws them, as the SVG's CSS animations did.
-- A shown turn plays in the canvas board's draw loop: the tick comes from the clock (`FIGHT.replayTickMs`), and each new tick draws the turn as it stands then, ground cut so far included. The screen hears only when the caption changes and when the turn is over, instead of drawing itself again every tick. On the old SVG board a shown turn plays as before.
+- A shown turn plays in the canvas board's draw loop: the tick comes from the clock (`FIGHT.replayTickMs`), and each new tick draws the turn as it stands then, ground cut so far included. The screen hears only when the caption changes and when the turn is over, instead of drawing itself again every tick. (The old SVG board, removed in step 4, played it as before.)
 - The fog mask is made again only when the hexes in sight or seen really change, not each time sight is worked out.
 - A fight in the Fern hollow (`tools/perf/fight-save.ts`), phone-sized Chromium, CPU slowed 4x, 1x pixels: a wait whose creature turns are shown went from about 450 to 235 ms of JavaScript, its longest stall from about 135 to 80 ms, and layout from about 26 to 9 ms. A wait in the heart hollow: JavaScript from about 240 to 130 ms. Steps, idle, drag and pinch are unchanged.
+
+### Engine step 4 built defaults
+
+- Every board is the canvas board: the Mossback, the overland, the test arena and the test board. The SVG board, its overlays (`FightOverlay`, `CorpseOverlay`, `OverworldOverlay`) and the menu switch are gone. What a screen asks the board to draw is plain data (`src/ui/canvas/views.ts`); everything but the board, the hex size and the tokens can be left out, and a board with no `vision` has no fog.
+- The overland's places (amber hex, glyph, name) are drawn with the terrain; a place that asks for a visit gets its pulsing ring and dot on top. The squad is one token with every hero's glyph and a thin health bar each.
+- The test arena draws its rim, move targets, plan paths and ghosts, bombs, cuts, drift and spore costs on the canvas. Its replay still steps through React, because its Back and Step buttons move the tick; the board draws each tick.
+- The hover highlight and the picked hex are drawn on the canvas too. Every board zooms (pinch, ctrl or cmd plus wheel, trackpad).
+- Timings, same setup as before: the Mossback is unchanged (it had no SVG left after step 3), except that layout work while dragging and pinching falls to about zero. On the overland, style and layout work while walking and dragging fall from about 60 to 5 ms, but this container paints canvas in software, so its total there rises; how it feels needs a phone.
 
 ## Balance targets
 

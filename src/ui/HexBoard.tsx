@@ -1,12 +1,10 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { sprites } from '../art/sprites';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { cellAt, type Board } from '../board/board';
-import { TERRAIN } from '../board/terrain';
-import { boardBounds, hexCorners, hexEquals, hexKey, hexToPixel, pixelToHex, type Hex, type Point } from '../hex/hex';
+import { boardBounds, hexEquals, hexKey, hexToPixel, pixelToHex, type Hex, type Point } from '../hex/hex';
 import { PressTracker } from '../input/press';
 import { BoardPainter, type CanvasScene } from './canvas/painter';
 import { clampPan, panToCenter, screenToBoard, type Size } from '../input/view';
-import { board as boardTheme, colors } from '../theme';
+import { board as boardTheme } from '../theme';
 
 export interface HexBoardHandle {
   panBy(dx: number, dy: number): void;
@@ -21,9 +19,7 @@ interface HexBoardProps {
   selected: Hex | null;
   onTap(h: Hex): void;
   onLongPress(h: Hex): void;
-  /** Drawn above the hexes in board pixels (units, ghosts, fog). It scrolls with the board. */
-  overlay?: ReactNode;
-  /** Hide the hover highlight, for when the overlay draws its own. */
+  /** Hide the hover highlight, while the board is not taking taps. */
   noHover?: boolean;
   /**
    * Keep this hex (the leader's) in the middle of the view. When it changes, the camera glides there over `ms` with the
@@ -31,17 +27,13 @@ interface HexBoardProps {
    * axis the whole board fits, the board stays centered. A drag looks around; the next move brings the view back.
    */
   follow?: Follow | null;
-  /**
-   * Draw the hexes, the fog, the tokens and the overlays on canvas (engine steps 2 and 3) instead of SVG, with pinch and
-   * wheel zoom, and play a shown turn there. An `overlay` given as well is still drawn in SVG between the hexes and the
-   * tokens. Leave out for the SVG board.
-   */
-  canvas?: CanvasLayers | null;
+  /** What to draw over the hexes: tokens, fog, marks, effects, a shown turn (engine steps 2 to 4). */
+  scene: CanvasLayers;
   ref?: Ref<HexBoardHandle>;
 }
 
-/** What the canvas board draws besides the hexes: the scene without the board and hex size, which the board passes. */
-export type CanvasLayers = Omit<CanvasScene, 'board' | 'hexSize'>;
+/** What the board draws besides the hexes: the scene without the board, the hex size, the hover and the pick, which the board passes. */
+export type CanvasLayers = Omit<CanvasScene, 'board' | 'hexSize' | 'hover' | 'selected'>;
 
 /** The hex the camera follows, and how its token slides there. */
 export interface Follow {
@@ -50,27 +42,19 @@ export interface Follow {
   ease: 'linear' | 'ease-out';
 }
 
-/** Corner points of hex `h` on a grid of `size`, drawn with corner radius `radius` (smaller to inset an outline). */
-export function polygonPoints(h: Hex, size: number, radius: number = size): string {
-  return hexCorners(hexToPixel(h, size), radius)
-    .map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`)
-    .join(' ');
-}
-
 /**
- * Draws a hex board in SVG and handles input: tap or click picks a hex, a drag or the mouse wheel
- * scrolls the board, a long press or right click asks for details. Pan lives in a ref and is written
- * straight to the SVG so scrolling never re-renders the hexes.
+ * Draws a hex board on canvas (`canvas/painter.ts`) and handles input: tap or click picks a hex, a drag or the mouse
+ * wheel scrolls the board, two fingers, ctrl or cmd and the wheel, or a trackpad pinch zoom, a long press or right click
+ * asks for details. Pan and zoom live in refs and go straight to the painter, so scrolling never re-renders anything.
  */
-export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay, noHover, follow, canvas, ref }: HexBoardProps) {
+export function HexBoard({ board, hexSize, selected, onTap, onLongPress, noHover, follow, scene, ref }: HexBoardProps) {
   const boxRef = useRef<HTMLDivElement>(null);
-  const layerRef = useRef<SVGGElement>(null);
   const heartRef = useRef<HTMLCanvasElement>(null);
   const groundRef = useRef<HTMLCanvasElement>(null);
   const topRef = useRef<HTMLCanvasElement>(null);
   const painter = useRef<BoardPainter | null>(null);
   const pan = useRef<Point>({ x: 0, y: 0 });
-  /** Board pixels to screen pixels. Only the canvas board zooms; the SVG board stays at 1. */
+  /** Board pixels to screen pixels. */
   const zoom = useRef(1);
   /** Fingers down, for a pinch. */
   const fingers = useRef(new Map<number, Point>());
@@ -104,14 +88,11 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
 
   const applyPan = (next: Point) => {
     pan.current = clampPan(next, view.current, zoomed());
-    const z = zoom.current;
-    layerRef.current?.setAttribute('transform', z === 1 ? `translate(${pan.current.x} ${pan.current.y})` : `translate(${pan.current.x} ${pan.current.y}) scale(${z})`);
-    painter.current?.setCamera({ pan: pan.current, zoom: z });
+    painter.current?.setCamera({ pan: pan.current, zoom: zoom.current });
   };
 
   /** Zooms about a point on screen, keeping the board point under it in place. */
   const zoomAt = (next: number, at: Point) => {
-    if (!canvas) return;
     const z = Math.min(boardTheme.zoomMax, Math.max(boardTheme.zoomMin, next));
     const bx = (at.x - pan.current.x) / zoom.current;
     const by = (at.y - pan.current.y) / zoom.current;
@@ -226,7 +207,7 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
       e.preventDefault();
       stopGlide();
       const scale = e.deltaMode === 1 ? 20 : 1;
-      if (canvas && (e.ctrlKey || e.metaKey)) {
+      if (e.ctrlKey || e.metaKey) {
         // A trackpad pinch arrives as the wheel with ctrl held.
         const rect = box.getBoundingClientRect();
         zoomAt(zoom.current * Math.exp(-e.deltaY * scale * boardTheme.wheelZoom), { x: e.clientX - rect.left, y: e.clientY - rect.top });
@@ -238,7 +219,7 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
     };
     box.addEventListener('wheel', onWheel, { passive: false });
     return () => box.removeEventListener('wheel', onWheel);
-  }, [bounds, !!canvas]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bounds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clearHold = () => window.clearTimeout(holdTimer.current);
 
@@ -255,11 +236,11 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== 'mouse') fingers.current.set(e.pointerId, local(e));
     if (pointerId.current !== null || pinch.current) {
-      // A second finger: drop the press rather than guess what it meant. On the canvas board, two fingers pinch.
+      // A second finger: drop the press rather than guess what it meant. Two fingers pinch.
       tracker.cancel();
       clearHold();
       setDragging(false);
-      if (canvas && fingers.current.size === 2) {
+      if (fingers.current.size === 2) {
         e.currentTarget.setPointerCapture(e.pointerId);
         stopGlide();
         const { dist, mid } = twoFingers();
@@ -345,9 +326,9 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
     if (h) handlers.current.onLongPress(h);
   };
 
-  // The canvas board: made once, handed the scene whenever it changes; it draws only when something did.
+  // The painter: made once, handed the scene on every render; it draws only when something changed.
   useLayoutEffect(() => {
-    if (!canvas || !heartRef.current || !groundRef.current || !topRef.current) return;
+    if (!heartRef.current || !groundRef.current || !topRef.current) return;
     const p = new BoardPainter(heartRef.current, groundRef.current, topRef.current);
     painter.current = p;
     const box = boxRef.current;
@@ -358,52 +339,16 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
       p.dispose();
       painter.current = null;
     };
-  }, [!!canvas]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
+  const shownHover = hover && !noHover && !dragging && (!selected || !hexEquals(hover, selected)) ? hover : null;
   useLayoutEffect(() => {
-    if (canvas) painter.current?.setScene({ ...canvas, board, hexSize });
+    painter.current?.setScene({ ...scene, board, hexSize, hover: shownHover, selected });
   });
-  useEffect(() => {
-    if (!canvas) zoom.current = 1;
-  }, [!!canvas]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // The hexes only re-render when the board or hex size changes, never while scrolling. Not on the canvas board.
-  const cellLayer = useMemo(
-    () =>
-      canvas ? null : board.cells.map((cell) => {
-        const t = TERRAIN[cell.terrain];
-        const c = hexToPixel(cell.hex, hexSize);
-        const sprite = sprites[t.sprite];
-        const s = hexSize * 0.55;
-        return (
-          <g key={hexKey(cell.hex)} data-cell={hexKey(cell.hex)}>
-            <polygon
-              className={`terrain-${cell.terrain}`}
-              points={polygonPoints(cell.hex, hexSize)}
-              fill={colors[t.wash]}
-              stroke={colors.ink}
-              strokeWidth={boardTheme.lineWidth}
-              strokeLinejoin="round"
-            />
-            <path
-              d={sprite.d}
-              transform={`translate(${c.x.toFixed(2)} ${c.y.toFixed(2)}) scale(${s.toFixed(2)})`}
-              fill={'fill' in sprite && sprite.fill ? colors.inkSoft : 'none'}
-              stroke={colors.inkSoft}
-              strokeWidth={1.4}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              vectorEffect="non-scaling-stroke"
-            />
-          </g>
-        );
-      }),
-    [board, hexSize, !!canvas], // eslint-disable-line react-hooks/exhaustive-deps
-  );
 
   return (
     <div
       ref={boxRef}
-      className={`hexboard${dragging ? ' is-dragging' : ''}${canvas ? ' is-canvas' : ''}`}
+      className={`hexboard${dragging ? ' is-dragging' : ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={(e) => endPress(e, false)}
@@ -412,40 +357,11 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, overlay
       onContextMenu={onContextMenu}
       role="application"
       aria-label="Hex board. Tap a hex to pick it, drag to scroll."
+      data-selected={selected ? hexKey(selected) : undefined}
     >
-      {canvas && <canvas ref={heartRef} className="board-canvas board-heart" aria-hidden="true" />}
-      {canvas && <canvas ref={groundRef} className="board-canvas" aria-hidden="true" />}
-      <svg width="100%" height="100%">
-        <g ref={layerRef}>
-          {cellLayer}
-          {overlay}
-          {hover && !noHover && !dragging && (!selected || !hexEquals(hover, selected)) && (
-            <polygon
-              className="hex-hover"
-              points={polygonPoints(hover, hexSize)}
-              fill={colors.amberSoft}
-              fillOpacity={0.45}
-              stroke={colors.ink}
-              strokeWidth={boardTheme.lineWidth * 1.6}
-              pointerEvents="none"
-            />
-          )}
-          {selected && (
-            <polygon
-              className="hex-selected"
-              data-hex={hexKey(selected)}
-              points={polygonPoints(selected, hexSize, hexSize * 0.9)}
-              fill={colors.amber}
-              fillOpacity={0.35}
-              stroke={colors.focus}
-              strokeWidth={boardTheme.selectedLineWidth}
-              strokeLinejoin="round"
-              pointerEvents="none"
-            />
-          )}
-        </g>
-      </svg>
-      {canvas && <canvas ref={topRef} className="board-canvas" aria-hidden="true" />}
+      <canvas ref={heartRef} className="board-canvas board-heart" aria-hidden="true" />
+      <canvas ref={groundRef} className="board-canvas" aria-hidden="true" />
+      <canvas ref={topRef} className="board-canvas" aria-hidden="true" />
     </div>
   );
 }
