@@ -8,7 +8,9 @@ import { generateCorpse } from './generate';
 // generated Mossback for a seed, with a reroll button, so a map can be looked at before G2 puts it in the room lab.
 
 const SIZE = 8;
-const W = Math.sqrt(3) * SIZE;
+/** Half the width and half the height of a flat-top hex. */
+const W = SIZE;
+const H = (Math.sqrt(3) / 2) * SIZE;
 
 document.body.style.cssText = `margin:0;padding:12px;background:${colors.paper};color:${colors.ink};font-family:${fonts.ui}`;
 document.body.innerHTML = `
@@ -24,7 +26,7 @@ document.body.innerHTML = `
 const seedInput = document.getElementById('seed') as HTMLInputElement;
 
 function corner(x: number, y: number, i: number): string {
-  const a = (Math.PI / 180) * (60 * i - 30);
+  const a = (Math.PI / 180) * (60 * i);
   return `${(x + SIZE * Math.cos(a)).toFixed(1)},${(y + SIZE * Math.sin(a)).toFixed(1)}`;
 }
 
@@ -38,9 +40,9 @@ function draw(seed: number): void {
   const map = generateCorpse(seed);
   const pts = map.board.cells.map((c) => hexToPixel(c.hex, SIZE));
   const minX = Math.min(...pts.map((p) => p.x)) - W;
-  const minY = Math.min(...pts.map((p) => p.y)) - SIZE;
+  const minY = Math.min(...pts.map((p) => p.y)) - H;
   const width = Math.max(...pts.map((p) => p.x)) - minX + W;
-  const height = Math.max(...pts.map((p) => p.y)) - minY + SIZE;
+  const height = Math.max(...pts.map((p) => p.y)) - minY + H;
   const doors = new Set(map.doors.map(hexKey));
   const features = new Map(map.chambers.filter((c) => c.at).map((c) => [hexKey(c.at!), c.id]));
   const finds = new Set(map.finds.map((f) => hexKey(f.hex)));

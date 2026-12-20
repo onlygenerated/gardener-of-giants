@@ -1,0 +1,723 @@
+import { sprites } from '../../art/sprites';
+import { TERRAIN_IDS, type Board, type Layout } from '../../board/board';
+import { TERRAIN, type TerrainId } from '../../board/terrain';
+import { hexCorners, hexKey, hexToPixel, type Hex, type Point } from '../../hex/hex';
+import { board as boardTheme, colors, fight as fightTheme } from '../../theme';
+import type { KindId } from '../../fight/rules';
+import { drawArenaUnder, drawCalls, drawGroundMarks, drawHoverAndSelected, drawOverTokens, drawPlaces, drawSprite, drawUnderTokens, spritePath } from './overlays';
+import type { AimView, BlastView, FeatureView, FloaterView, HazardView, MarkView, MoveView, PickView, PlaceView, PlanView, ShotView, StrikeView, TargetView, TokenView, UnitView } from './views';
+
+// The hex board, on canvas (engine steps 2 to 4): every screen's board, its terrain, fog, tokens and overlays, drawn on
+// three canvases instead of thousands of SVG shapes.
+// Plain TypeScript, no React: HexBoard owns the camera and the input and hands this the scene and the camera.
+// - Terrain: each terrain's hex (fill, ink outline, glyph) is drawn once per zoom level into a small image, and each
+//   frame copies only the hexes on screen. While a pinch is under way the images stretch; they are made again when it settles.
+// - Fog: one small mask a few pixels per hex, made again only when sight changes, scaled up soft over the board.
+// - Tokens: on the top canvas, sliding from hex to hex on the same timing the camera glides.
+// - The heart floor's beat: its fill is on a third canvas under the terrain, whose opacity a CSS animation moves, so the
+//   beat costs no drawing at all.
+// - Overlays (engine step 3): chamber features, finds and tracks with the terrain under the fog; the walk ahead, marks,
+//   targets, aim lines and flashes under the tokens; shot lines and floating numbers over them.
+// - A shown turn (engine step 3) plays here: each frame works out the replay's tick from the clock and draws the turn as
+//   it stands at that tick. React hears only when the caption changes and when the turn is over.
+// - Nothing is drawn unless something changed, a token slides or an effect fades.
+
+/** What a screen asks the board to draw. Everything but the board, the hex size and the tokens can be left out. */
+export interface CanvasScene {
+  board: Board;
+  /** Hex size at zoom 1. */
+  hexSize: number;
+  /** Fog: hexes seen and hexes in sight. Without `vision` there is no fog. */
+  explored?: Set<string> | null;
+  vision?: Set<string> | null;
+  /** How thick the fog is over hexes never seen. */
+  deepFog?: number;
+  units: TokenView[];
+  leaderId?: string | null;
+  activeId?: string | null;
+  targetId?: string | null;
+  orderingId?: string | null;
+  slide?: { ms: number; ease: 'linear' | 'ease-out' };
+  /** On the ground under the fog: they change rarely. */
+  features?: FeatureView[];
+  finds?: Hex[];
+  tracks?: Hex[];
+  places?: PlaceView[];
+  /** The walk ahead, and whether its last hex gets an outline (the Mossback) or not (the overland). */
+  path?: Hex[];
+  pathEnd?: boolean;
+  marks?: MarkView[];
+  picks?: PickView[];
+  targets?: TargetView[];
+  aims?: AimView[];
+  shots?: ShotView[];
+  strikes?: StrikeView[];
+  floaters?: FloaterView[];
+  /** The test arena's planning marks. */
+  rim?: boolean;
+  moves?: MoveView[];
+  plans?: PlanView[];
+  blasts?: BlastView[];
+  cutting?: Hex[];
+  drift?: Hex[];
+  hazards?: HazardView[];
+  /** The hex under the mouse, and the picked hex. */
+  hover?: Hex | null;
+  selected?: Hex | null;
+  /** A turn being shown: while it is set, its frames replace the board, the units and the effects above. */
+  replay?: Replay | null;
+}
+
+const NONE: never[] = [];
+
+/** The scene with everything left out filled in, so drawing never checks. */
+type Scene = Required<Omit<CanvasScene, 'explored' | 'vision' | 'hover' | 'selected' | 'replay'>> & Pick<CanvasScene, 'explored' | 'vision' | 'hover' | 'selected' | 'replay'>;
+
+function filled(s: CanvasScene): Scene {
+  return {
+    ...s,
+    deepFog: s.deepFog ?? fightTheme.fogDeepOpacity,
+    leaderId: s.leaderId ?? null,
+    activeId: s.activeId ?? null,
+    targetId: s.targetId ?? null,
+    orderingId: s.orderingId ?? null,
+    slide: s.slide ?? { ms: fightTheme.slideMs, ease: 'ease-out' },
+    features: s.features ?? NONE,
+    finds: s.finds ?? NONE,
+    tracks: s.tracks ?? NONE,
+    places: s.places ?? NONE,
+    path: s.path ?? NONE,
+    pathEnd: s.pathEnd ?? true,
+    marks: s.marks ?? NONE,
+    picks: s.picks ?? NONE,
+    targets: s.targets ?? NONE,
+    aims: s.aims ?? NONE,
+    shots: s.shots ?? NONE,
+    strikes: s.strikes ?? NONE,
+    floaters: s.floaters ?? NONE,
+    rim: s.rim ?? false,
+    moves: s.moves ?? NONE,
+    plans: s.plans ?? NONE,
+    blasts: s.blasts ?? NONE,
+    cutting: s.cutting ?? NONE,
+    drift: s.drift ?? NONE,
+    hazards: s.hazards ?? NONE,
+  };
+}
+
+/** Whether a hex counts as seen: everything does on a board without fog. */
+const seen = (set: Set<string> | null | undefined, k: string) => !set || set.has(k);
+
+/** The turn being shown as it stands at one tick. */
+export interface ReplayFrame {
+  board: Board;
+  units: UnitView[];
+  marks: MarkView[];
+  aims: AimView[];
+  shots: ShotView[];
+  strikes: StrikeView[];
+  floaters: FloaterView[];
+  /** The tick of the caption's lines; a change is passed on to React. */
+  captionTick: number | null;
+}
+
+export interface Replay {
+  /** The same object for the whole of one shown turn. */
+  id: object;
+  /** The tick it starts on and the tick it ends on. */
+  from: number;
+  end: number;
+  tickMs: number;
+  at(tick: number): ReplayFrame;
+  /** Told the tick when the caption changes, and once at the end. */
+  onTick(tick: number): void;
+}
+
+export interface Camera {
+  pan: Point;
+  zoom: number;
+}
+
+/** How many pixels of fog mask per board pixel at zoom 1. */
+const FOG_SCALE = 0.25;
+/** The zoom has to rest this long before the terrain images are made again at the new size. */
+const SETTLE_MS = 160;
+
+const centersCache = new WeakMap<Layout, Map<number, Float64Array>>();
+/** Hex centers at zoom 1, x and y by hex number, worked out once per map and hex size. */
+function centers(layout: Layout, size: number): Float64Array {
+  let bySize = centersCache.get(layout);
+  if (!bySize) centersCache.set(layout, (bySize = new Map()));
+  let out = bySize.get(size);
+  if (!out) {
+    out = new Float64Array(layout.size * 2);
+    layout.hexes.forEach((h, i) => {
+      const p = hexToPixel(h, size);
+      out![i * 2] = p.x;
+      out![i * 2 + 1] = p.y;
+    });
+    bySize.set(size, out);
+  }
+  return out;
+}
+
+function hexPath(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  const pts = hexCorners({ x, y }, size);
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.closePath();
+}
+
+interface Slide {
+  fx: number;
+  fy: number;
+  tx: number;
+  ty: number;
+  t0: number;
+  ms: number;
+  ease: 'linear' | 'ease-out';
+}
+
+/** The same hexes, whether or not it is the same set: sight is worked out again each turn, mostly to the same hexes. */
+function sameSet(a: Set<string> | null | undefined, b: Set<string> | null | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.size !== b.size) return false;
+  for (const k of a) if (!b.has(k)) return false;
+  return true;
+}
+
+/** Start of this frame, as CSS transitions and the camera's glide time it. */
+function frameNow(): number {
+  const t = typeof document !== 'undefined' ? document.timeline?.currentTime : null;
+  return typeof t === 'number' ? t : performance.now();
+}
+
+export class BoardPainter {
+  private readonly ground: HTMLCanvasElement;
+  private readonly top: HTMLCanvasElement;
+  private readonly heart: HTMLCanvasElement;
+  private readonly g: CanvasRenderingContext2D;
+  private readonly t: CanvasRenderingContext2D;
+  private readonly h: CanvasRenderingContext2D;
+  private dpr = 1;
+  private width = 0;
+  private height = 0;
+  private scene: Scene | null = null;
+  private cam: Camera = { pan: { x: 0, y: 0 }, zoom: 1 };
+
+  // Terrain images at `atlasSize` (the on-screen hex size they were made for).
+  private atlas = new Map<TerrainId, HTMLCanvasElement>();
+  /** The heart floor's fill alone, so it can beat while its outline and glyph stay. */
+  private heartFill: HTMLCanvasElement | null = null;
+  private heartLines: HTMLCanvasElement | null = null;
+  private atlasSize = 0;
+  private settleTimer = 0;
+
+  private fog: HTMLCanvasElement | null = null;
+  private fogFor: { board: Board; explored: Set<string> | null | undefined; vision: Set<string>; deepFog: number; size: number } | null = null;
+  private fogOrigin: Point = { x: 0, y: 0 };
+
+  private slides = new Map<string, Slide>();
+  private unitsKey = '';
+  /** When each flash and floating number first showed, by key, so they fade as the SVG's CSS animations did. */
+  private fxSeen = new Map<string, number>();
+  private fxNow = 0;
+
+  // The turn being shown.
+  private replayId: object | null = null;
+  private replayT0 = 0;
+  private replayTick = NaN;
+  private replayCaption: number | null = null;
+  private shown: ReplayFrame | null = null;
+
+  private groundDirty = true;
+  private topDirty = true;
+  private raf = 0;
+  private readonly still: boolean;
+  /** Frames drawn, for tools/perf. */
+  frames = 0;
+
+  constructor(heart: HTMLCanvasElement, ground: HTMLCanvasElement, top: HTMLCanvasElement) {
+    this.heart = heart;
+    this.ground = ground;
+    this.top = top;
+    this.h = heart.getContext('2d')!;
+    this.g = ground.getContext('2d')!;
+    this.t = top.getContext('2d')!;
+    this.still = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    window.clearTimeout(this.settleTimer);
+  }
+
+  resize(width: number, height: number) {
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    if (width === this.width && height === this.height && dpr === this.dpr) return;
+    this.width = width;
+    this.height = height;
+    this.dpr = dpr;
+    for (const c of [this.heart, this.ground, this.top]) {
+      c.width = Math.max(1, Math.round(width * dpr));
+      c.height = Math.max(1, Math.round(height * dpr));
+      c.style.width = `${width}px`;
+      c.style.height = `${height}px`;
+    }
+    this.atlasSize = 0;
+    this.invalidate();
+  }
+
+  setCamera(cam: Camera) {
+    const zoomed = cam.zoom !== this.cam.zoom;
+    this.cam = { pan: { ...cam.pan }, zoom: cam.zoom };
+    if (zoomed) {
+      // Stretch the images while the zoom moves; make them again once it rests.
+      window.clearTimeout(this.settleTimer);
+      this.settleTimer = window.setTimeout(() => {
+        this.atlasSize = 0;
+        this.invalidate();
+      }, SETTLE_MS);
+    }
+    this.invalidate();
+  }
+
+  setScene(given: CanvasScene) {
+    const old = this.scene;
+    const scene = filled(given);
+    this.scene = scene;
+    if (!old || old.board !== scene.board || old.hexSize !== scene.hexSize) {
+      this.groundDirty = true;
+      if (!old || old.hexSize !== scene.hexSize) this.atlasSize = 0;
+    }
+    if (!old || !sameSet(old.explored, scene.explored) || !sameSet(old.vision, scene.vision) || old.deepFog !== scene.deepFog || old.board !== scene.board) this.groundDirty = true;
+    if (!old || old.features !== scene.features || old.finds !== scene.finds || old.tracks !== scene.tracks || old.places !== scene.places) this.groundDirty = true;
+    // The overlays are cheap: any new scene draws the top again.
+    this.topDirty = true;
+    // While a turn is shown its own frames move the tokens.
+    if (!scene.replay) this.useUnits(scene.units, scene);
+    this.kick();
+  }
+
+  /** Slides the tokens toward where `units` puts them, if anything about them changed. */
+  private useUnits(units: UnitView[], scene: Scene) {
+    const key = [scene.leaderId, scene.activeId, scene.targetId, scene.orderingId, scene.hexSize, ...units.map((u) => `${u.id}@${hexKey(u.hex)}:${u.hp}/${u.maxHp}${u.alive ? '' : 'x'}${u.hidden ? 'h' : ''}${u.marked ? 'm' : ''}${u.burning ? 'b' : ''}${u.fast ? 'f' : ''}${u.side === 'foe' && seen(scene.vision, hexKey(u.hex)) ? 'v' : ''}${(u as TokenView).party?.join('+') ?? ''}${(u as TokenView).bars?.map((b) => b.toFixed(2)).join('/') ?? ''}`)].join(' ');
+    if (key === this.unitsKey) return;
+    this.unitsKey = key;
+    this.retarget(units, scene);
+    this.topDirty = true;
+  }
+
+  /** Plays the shown turn: the tick comes from the clock, and a new tick draws the turn as it stands then. */
+  private playReplay(scene: Scene, now: number): boolean {
+    const rp = scene.replay;
+    if (!rp) {
+      if (this.replayId) {
+        this.replayId = null;
+        this.shown = null;
+        this.groundDirty = true;
+        this.useUnits(scene.units, scene);
+      }
+      return false;
+    }
+    if (rp.id !== this.replayId) {
+      this.replayId = rp.id;
+      this.replayT0 = now;
+      this.replayTick = NaN;
+    }
+    const tick = Math.min(rp.end, rp.from + Math.floor((now - this.replayT0) / rp.tickMs));
+    if (tick !== this.replayTick) {
+      const first = Number.isNaN(this.replayTick);
+      this.replayTick = tick;
+      const f = rp.at(tick);
+      if (!this.shown || this.shown.board !== f.board) this.groundDirty = true;
+      this.shown = f;
+      this.useUnits(f.units, scene);
+      this.topDirty = true;
+      if (first) this.replayCaption = f.captionTick;
+      else if (f.captionTick !== this.replayCaption || tick >= rp.end) {
+        this.replayCaption = f.captionTick;
+        rp.onTick(tick);
+      }
+    }
+    return tick < rp.end;
+  }
+
+  /** Something changed: draw on the next frame. */
+  invalidate() {
+    this.groundDirty = true;
+    this.topDirty = true;
+    this.kick();
+  }
+
+  private kick() {
+    if (!this.raf && typeof requestAnimationFrame === 'function') this.raf = requestAnimationFrame(this.frame);
+  }
+
+  private retarget(units: UnitView[], scene: Scene) {
+    const now = frameNow();
+    const seen = new Set<string>();
+    for (const u of units) {
+      seen.add(u.id);
+      const p = hexToPixel(u.hex, 1);
+      const s = this.slides.get(u.id);
+      if (!s) {
+        this.slides.set(u.id, { fx: p.x, fy: p.y, tx: p.x, ty: p.y, t0: now, ms: 0, ease: 'linear' });
+        continue;
+      }
+      if (s.tx === p.x && s.ty === p.y) continue;
+      const cur = this.at(s, now);
+      Object.assign(s, { fx: cur.x, fy: cur.y, tx: p.x, ty: p.y, t0: now, ms: this.still ? 0 : scene.slide.ms, ease: scene.slide.ease });
+    }
+    for (const id of [...this.slides.keys()]) if (!seen.has(id)) this.slides.delete(id);
+  }
+
+  /** Where a token is drawn at `now`, in hex sizes (multiply by the hex size). */
+  private at(s: Slide, now: number): Point {
+    if (s.ms <= 0) return { x: s.tx, y: s.ty };
+    const t = Math.max(0, Math.min(1, (now - s.t0) / s.ms));
+    const k = s.ease === 'ease-out' ? 1 - (1 - t) * (1 - t) : t;
+    return { x: s.fx + (s.tx - s.fx) * k, y: s.fy + (s.ty - s.fy) * k };
+  }
+
+  private sliding(now: number): boolean {
+    for (const s of this.slides.values()) if (s.ms > 0 && now - s.t0 < s.ms) return true;
+    return false;
+  }
+
+  private frame = (now: number) => {
+    this.raf = 0;
+    const scene = this.scene;
+    if (!scene || !this.width) return;
+    const replaying = this.playReplay(scene, now);
+    const slidingNow = this.sliding(now);
+    let more = replaying || slidingNow;
+    if (more) this.topDirty = true;
+    if (this.groundDirty) {
+      this.groundDirty = false;
+      this.drawGround(scene);
+      this.frames++;
+    }
+    if (this.topDirty) {
+      this.topDirty = false;
+      if (this.drawTop(scene, now)) {
+        more = true;
+        this.topDirty = true;
+      }
+    }
+    if (more) this.kick();
+  };
+
+  // ---- terrain ----
+
+  private buildAtlas(size: number) {
+    this.atlasSize = size;
+    const dpr = this.dpr;
+    const w = Math.ceil((2 * size + 4) * dpr);
+    const h = Math.ceil((Math.sqrt(3) * size + 4) * dpr);
+    const make = (draw: (c: CanvasRenderingContext2D, cx: number, cy: number) => void) => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const x = c.getContext('2d')!;
+      x.scale(dpr, dpr);
+      draw(x, w / dpr / 2, h / dpr / 2);
+      return c;
+    };
+    const fill = (x: CanvasRenderingContext2D, cx: number, cy: number, id: TerrainId) => {
+      hexPath(x, cx, cy, size);
+      x.fillStyle = colors[TERRAIN[id].wash];
+      x.fill();
+    };
+    const lines = (x: CanvasRenderingContext2D, cx: number, cy: number, id: TerrainId) => {
+      hexPath(x, cx, cy, size);
+      x.strokeStyle = colors.ink;
+      x.lineWidth = boardTheme.lineWidth;
+      x.lineJoin = 'round';
+      x.stroke();
+      const sp = sprites[TERRAIN[id].sprite] as { d: string; fill?: boolean };
+      const s = size * 0.55;
+      x.save();
+      x.translate(cx, cy);
+      x.scale(s, s);
+      x.lineWidth = 1.4 / s;
+      x.lineCap = 'round';
+      x.lineJoin = 'round';
+      x.strokeStyle = colors.inkSoft;
+      const path = spritePath(TERRAIN[id].sprite);
+      if (sp.fill) {
+        x.fillStyle = colors.inkSoft;
+        x.fill(path);
+      }
+      x.stroke(path);
+      x.restore();
+    };
+    for (const id of TERRAIN_IDS) this.atlas.set(id, make((x, cx, cy) => (fill(x, cx, cy, id), lines(x, cx, cy, id))));
+    this.heartFill = make((x, cx, cy) => fill(x, cx, cy, 'heartFloor'));
+    this.heartLines = make((x, cx, cy) => lines(x, cx, cy, 'heartFloor'));
+  }
+
+  private drawGround(scene: Scene) {
+    const { g, h, dpr } = this;
+    const { pan, zoom } = this.cam;
+    const size = scene.hexSize * zoom;
+    if (!this.atlasSize) this.buildAtlas(size);
+    const stretch = size / this.atlasSize;
+    for (const [x, c] of [[g, this.ground], [h, this.heart]] as const) {
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      x.clearRect(0, 0, c.width, c.height);
+      x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    const sample = this.atlas.get(TERRAIN_IDS[0])!;
+    const iw = (sample.width / dpr) * stretch;
+    const ih = (sample.height / dpr) * stretch;
+    const board = this.shown?.board ?? scene.board;
+    const layout = board.layout;
+    const c = centers(layout, scene.hexSize);
+    const heart = TERRAIN_IDS.indexOf('heartFloor');
+    let beatOnScreen = false;
+    const mx = size * 1.2;
+    for (let i = 0; i < layout.size; i++) {
+      const x = pan.x + c[i * 2] * zoom;
+      const y = pan.y + c[i * 2 + 1] * zoom;
+      if (x < -mx || y < -mx || x > this.width + mx || y > this.height + mx) continue;
+      const code = board.terrain[i];
+      if (code === heart && !this.still && seen(scene.explored, hexKey(layout.hexes[i]))) {
+        beatOnScreen = true;
+        h.drawImage(this.heartFill!, x - iw / 2, y - ih / 2, iw, ih);
+        g.drawImage(this.heartLines!, x - iw / 2, y - ih / 2, iw, ih);
+        continue;
+      }
+      g.drawImage(this.atlas.get(TERRAIN_IDS[code])!, x - iw / 2, y - ih / 2, iw, ih);
+    }
+    this.heart.classList.toggle('is-beating', beatOnScreen);
+    if (scene.features.length || scene.finds.length || scene.tracks.length || scene.places.length) {
+      g.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * pan.x, dpr * pan.y);
+      drawGroundMarks(g, scene.hexSize, scene.features, scene.finds, scene.tracks);
+      drawPlaces(g, scene.hexSize, scene.places);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    if (scene.vision) this.drawFog(scene, scene.vision);
+  }
+
+  // ---- fog ----
+
+  private buildFog(scene: Scene, vision: Set<string>) {
+    const { board, hexSize: size, explored, deepFog } = scene;
+    const layout = board.layout;
+    const c = centers(layout, size);
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < layout.size; i++) {
+      minX = Math.min(minX, c[i * 2] - size);
+      maxX = Math.max(maxX, c[i * 2] + size);
+      minY = Math.min(minY, c[i * 2 + 1] - size);
+      maxY = Math.max(maxY, c[i * 2 + 1] + size);
+    }
+    const pad = size;
+    this.fogOrigin = { x: minX - pad, y: minY - pad };
+    const fog = this.fog ?? document.createElement('canvas');
+    fog.width = Math.max(1, Math.ceil((maxX - minX + pad * 2) * FOG_SCALE));
+    fog.height = Math.max(1, Math.ceil((maxY - minY + pad * 2) * FOG_SCALE));
+    const x = fog.getContext('2d')!;
+    x.clearRect(0, 0, fog.width, fog.height);
+    x.setTransform(FOG_SCALE, 0, 0, FOG_SCALE, -this.fogOrigin.x * FOG_SCALE, -this.fogOrigin.y * FOG_SCALE);
+    // Each kind of fog is one path, filled once, so neighbouring hexes do not darken where they overlap.
+    const deep = new Path2D();
+    const light = new Path2D();
+    for (let i = 0; i < layout.size; i++) {
+      const k = hexKey(layout.hexes[i]);
+      if (vision.has(k)) continue;
+      const path = seen(explored, k) ? light : deep;
+      const pts = hexCorners({ x: c[i * 2], y: c[i * 2 + 1] }, size * 1.04);
+      path.moveTo(pts[0].x, pts[0].y);
+      for (let j = 1; j < 6; j++) path.lineTo(pts[j].x, pts[j].y);
+      // No closePath: a fill closes each hex anyway, and closePath on a long Path2D is slow in Chromium.
+    }
+    x.globalAlpha = deepFog;
+    x.fillStyle = colors.fogDeep;
+    x.fill(deep, 'nonzero');
+    x.globalAlpha = fightTheme.fogOpacity;
+    x.fillStyle = colors.fog;
+    x.fill(light, 'nonzero');
+    x.globalAlpha = 1;
+    this.fog = fog;
+    this.fogFor = { board, explored, vision, deepFog, size };
+  }
+
+  private drawFog(scene: Scene, vision: Set<string>) {
+    const f = this.fogFor;
+    if (!f || f.board.layout !== scene.board.layout || !sameSet(f.explored, scene.explored) || !sameSet(f.vision, vision) || f.deepFog !== scene.deepFog || f.size !== scene.hexSize) this.buildFog(scene, vision);
+    const fog = this.fog!;
+    const { pan, zoom } = this.cam;
+    const g = this.g;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(fog, pan.x + this.fogOrigin.x * zoom, pan.y + this.fogOrigin.y * zoom, (fog.width / FOG_SCALE) * zoom, (fog.height / FOG_SCALE) * zoom);
+  }
+
+  // ---- tokens ----
+
+  /** How long an effect has been showing: from the first frame that drew it. */
+  private age = (key: string): number => {
+    let t0 = this.fxSeen.get(key);
+    if (t0 === undefined) this.fxSeen.set(key, (t0 = this.fxNow));
+    return this.fxNow - t0;
+  };
+
+  /** Draws the overlays and the tokens. Returns true while something on it still moves by itself. */
+  private drawTop(scene: Scene, now: number): boolean {
+    const { t, dpr } = this;
+    const { pan, zoom } = this.cam;
+    t.setTransform(1, 0, 0, 1, 0, 0);
+    t.clearRect(0, 0, this.top.width, this.top.height);
+    const size = scene.hexSize;
+    const r = size * fightTheme.tokenScale;
+    const shown = this.shown;
+    const units = shown?.units ?? scene.units;
+    const strikes = shown?.strikes ?? scene.strikes;
+    const shots = shown?.shots ?? scene.shots;
+    const floaters = shown?.floaters ?? scene.floaters;
+    this.fxNow = now;
+    t.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * pan.x, dpr * pan.y);
+    drawHoverAndSelected(t, size, scene.hover ?? null, scene.selected ?? null);
+    drawArenaUnder(t, size, { board: scene.board, rim: scene.rim, moves: scene.moves, plans: scene.plans, activeId: scene.activeId, blasts: scene.blasts, cutting: scene.cutting, drift: scene.drift, hazards: scene.hazards });
+    let moving = drawCalls(t, size, scene.places, now, this.still);
+    if (drawUnderTokens(t, size, { path: scene.path, pathEnd: scene.pathEnd, marks: shown?.marks ?? scene.marks, picks: scene.picks, targets: scene.targets, aims: shown?.aims ?? scene.aims, strikes }, now, this.age)) moving = true;
+    for (const u of units) {
+      if (!u.alive || u.hidden) continue;
+      if (u.side === 'foe' && !seen(scene.vision, hexKey(u.hex))) continue;
+      const s = this.slides.get(u.id);
+      const p = s ? this.at(s, now) : hexToPixel(u.hex, 1);
+      const x = pan.x + p.x * size * zoom;
+      const y = pan.y + p.y * size * zoom;
+      if (x < -size * 3 || y < -size * 3 || x > this.width + size * 3 || y > this.height + size * 3) continue;
+      t.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * x, dpr * y);
+      this.drawToken(t, u, r, scene);
+    }
+    t.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * pan.x, dpr * pan.y);
+    if (drawOverTokens(t, size, shots, floaters, this.age)) moving = true;
+    // Forget effects that are gone, so one that comes back fades in again.
+    const live = new Set<string>([...strikes.map((s) => s.key), ...floaters.map((f) => f.key)]);
+    for (const k of [...this.fxSeen.keys()]) if (!live.has(k)) this.fxSeen.delete(k);
+    return moving;
+  }
+
+  private drawToken(t: CanvasRenderingContext2D, u: TokenView, r: number, scene: Scene) {
+    const ring = (radius: number, color: string, width: number, dash: number[] = []) => {
+      t.beginPath();
+      t.arc(0, 0, radius, 0, Math.PI * 2);
+      t.setLineDash(dash);
+      t.strokeStyle = color;
+      t.lineWidth = width;
+      t.stroke();
+      t.setLineDash([]);
+    };
+    const line = (x1: number, y1: number, x2: number, y2: number) => {
+      t.beginPath();
+      t.moveTo(x1, y1);
+      t.lineTo(x2, y2);
+      t.stroke();
+    };
+    const leader = u.id === scene.leaderId;
+    if (leader) ring(r + 4, colors.amber, 3.5);
+    if (u.id === scene.activeId && !leader) ring(r + 5, colors.focus, 3);
+    if (u.id === scene.orderingId) ring(r + 8, colors.aim, 3, [5, 4]);
+    t.lineCap = 'round';
+    if (u.id === scene.targetId) {
+      ring(r + 6, colors.danger, 2.5, [6, 4]);
+      t.strokeStyle = colors.danger;
+      line(-(r + 10), 0, -(r + 2), 0);
+      line(r + 2, 0, r + 10, 0);
+    }
+    if (u.marked) {
+      ring(r + 5, colors.focus, 2.5);
+      t.strokeStyle = colors.focus;
+      line(0, -(r + 10), 0, -(r + 1));
+      line(0, r + 1, 0, r + 10);
+      line(-(r + 10), 0, -(r + 1), 0);
+      line(r + 1, 0, r + 10, 0);
+    }
+    if (u.burning) {
+      const f = new Path2D(`M ${r * 0.2} ${-r - 14} C ${r * 0.9} ${-r - 6} ${r * 0.8} ${-r + 2} ${r * 0.2} ${-r + 3} C ${-r * 0.4} ${-r + 2} ${-r * 0.3} ${-r - 6} ${r * 0.2} ${-r - 14} Z`);
+      t.fillStyle = colors.amber;
+      t.strokeStyle = colors.ink;
+      t.lineWidth = 1.2;
+      t.lineJoin = 'round';
+      t.fill(f);
+      t.stroke(f);
+    }
+    // The token: a circle for a hero, a rounded diamond for a foe, so sides read without colour.
+    const body = u.side === 'hero'
+      ? (() => {
+          const p = new Path2D();
+          p.arc(0, 0, r, 0, Math.PI * 2);
+          return p;
+        })()
+      : new Path2D(`M0 ${-r * 1.1} Q${r * 0.25} ${-r * 0.25} ${r * 1.1} 0 Q${r * 0.25} ${r * 0.25} 0 ${r * 1.1} Q${-r * 0.25} ${r * 0.25} ${-r * 1.1} 0 Q${-r * 0.25} ${-r * 0.25} 0 ${-r * 1.1} Z`);
+    t.fillStyle = u.side === 'hero' ? colors.heroToken : colors.foeToken;
+    t.strokeStyle = colors.ink;
+    t.lineWidth = 1.8;
+    t.fill(body);
+    t.stroke(body);
+    // The creature's glyph; on the overland's squad token, every hero's side by side, the leader first.
+    if (u.party) {
+      const n = u.party.length;
+      const scale = n === 1 ? 0.72 : n === 2 ? 0.5 : 0.42;
+      u.party.forEach((k: KindId, i) => drawSprite(t, k, { x: (i - (n - 1) / 2) * r * (n === 2 ? 0.75 : 0.62), y: -1 }, r * scale, colors.ink));
+    } else drawSprite(t, u.kind, { x: 0, y: -1 }, r * 0.72, colors.ink);
+    if (u.fast) {
+      t.save();
+      t.translate(r * 0.62, -r * 0.95);
+      t.beginPath();
+      t.roundRect(-7, -6, 16, 12, 4);
+      t.fillStyle = colors.paper;
+      t.fill();
+      t.strokeStyle = colors.ink;
+      t.lineWidth = 1.2;
+      t.stroke();
+      t.beginPath();
+      t.moveTo(-3, -3);
+      t.lineTo(0, 0);
+      t.lineTo(-3, 3);
+      t.moveTo(2, -3);
+      t.lineTo(5, 0);
+      t.lineTo(2, 3);
+      t.strokeStyle = colors.danger;
+      t.lineWidth = 1.8;
+      t.lineJoin = 'round';
+      t.stroke();
+      t.restore();
+    }
+    if (u.bars) {
+      // One thin bar per hero of the squad.
+      for (let i = 0; i < u.bars.length; i++) {
+        const w = (r * 1.6) / u.bars.length - 2;
+        this.bar(t, -r * 0.8 + i * (w + 2) + 1, r + 5, w, u.bars[i], colors.mossDeep);
+      }
+      return;
+    }
+    this.bar(t, -r * 0.8, r + 6, r * 1.6, u.hp / u.maxHp, u.side === 'hero' ? colors.mossDeep : colors.danger);
+  }
+
+  /** A health bar `w` wide at (x, y), filled to `share`. */
+  private bar(t: CanvasRenderingContext2D, x: number, y: number, hpw: number, share: number, color: string) {
+    t.save();
+    t.translate(x, y);
+    t.beginPath();
+    t.roundRect(0, 0, hpw, 4, 2);
+    t.fillStyle = colors.paper;
+    t.fill();
+    t.strokeStyle = colors.ink;
+    t.lineWidth = 0.8;
+    t.stroke();
+    const w = hpw * Math.max(0, share);
+    if (w > 0) {
+      t.beginPath();
+      t.roundRect(0, 0, w, 4, 2);
+      t.fillStyle = color;
+      t.fill();
+    }
+    t.restore();
+  }
+}

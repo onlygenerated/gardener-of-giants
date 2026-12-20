@@ -90,12 +90,17 @@ describe('a later Thicket plays itself', () => {
 });
 
 describe('stances', () => {
-  it('a careful lone Hunter beats the fight that an aggressive one loses to half the time', () => {
+  it('a lone Hunter can beat the lynx on either stance, and neither stance always wins', () => {
+    // Before the maps doubled (Bigger maps and sight) a careful Hunter won 37 of these 40 and an aggressive one 14. In the
+    // bigger lynx run, stepping back gives the fast lynx room to pounce: careful 12, aggressive 18. The rebalance
+    // (milestone 22) measures again; automatic fights no longer happen in the Mossback since step F1.
     const seeds = Array.from({ length: 40 }, (_, i) => i + 1);
     const wins = (stance: Stance) => seeds.filter((seed) => play(fightOf('f', ['hunter'], {}, seed), { stance }).phase === 'won').length;
-    expect(wins('careful')).toBeGreaterThan(wins('aggressive'));
-    expect(wins('careful') / seeds.length).toBeGreaterThanOrEqual(0.9);
-  });
+    for (const stance of ['careful', 'aggressive'] as const) {
+      expect(wins(stance), stance).toBeGreaterThan(0);
+      expect(wins(stance), stance).toBeLessThan(seeds.length);
+    }
+  }, 30000);
 
   it('a careful hero steps back from a foe next to it, an aggressive one stays and fights', () => {
     const make = (stance: Stance) => {

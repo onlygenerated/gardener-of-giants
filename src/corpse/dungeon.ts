@@ -1,4 +1,4 @@
-import { cellAt, makeBoard, type Board } from '../board/board';
+import { cellAt, withGround, type Board } from '../board/board';
 import { holdWeapon } from '../camp/camp';
 import { kitWith, meleeAction, startWeapons, weaponById, type WeaponDef } from '../camp/items';
 import { TERRAIN, type TerrainId } from '../board/terrain';
@@ -10,7 +10,7 @@ import { ACTIONS, FIGHT, SPEEDS, TURNS, UNIT_KINDS, type ActionId, type KindId }
 import { lineOfSight, squadVision, visibleFrom } from '../fight/sight';
 import { cloneFight, makeUnit, unitById, walkable as fightWalkable, type FightState, type TurnClock, type Unit } from '../fight/state';
 import { arenaRoster, outfit } from '../fight/testFight';
-import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
+import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, parseHexKey, type Hex } from '../hex/hex';
 import type { OverworldState } from '../overworld/world';
 import type { MomentId } from '../story/story';
 import { chamberAt, chamberById, corpseBoard, corpseSight, dropFallen, fightWaits, foePlaces, momentFlag, POLLEN_WIND, reveal, stow, arrive, type CorpseState, type Inside, type StepEvent } from './corpse';
@@ -28,9 +28,13 @@ import { MOSSBACK, MOSSBACK_MAP, type Chamber, type Corpse } from './mossback';
 //   living hero the leader at any time.
 // - Creatures start in their chambers. The moss boar and the glow beetles wander their chamber; the rest lie still (the
 //   lynx in its moss, the puffcaps in their log, the rooted orchid) and take no turns until the squad comes near.
-// - Step F1 (one mode): each creature is asleep, wandering or hunting on its own. It starts hunting when it sees a hero (a
-//   wanderer by its sight, a sleeper only DUNGEON.noticeNear hexes off, both with a clear line) or when it is hurt. A
-//   chamber no longer wakes as one, and the screen does not switch into a fight mode.
+// - Step F1 (one mode): each creature is asleep, wandering or hunting on its own. It starts hunting when it notices a hero
+//   or when it is hurt. A chamber no longer wakes as one, and the screen does not switch into a fight mode.
+// - Bigger maps and sight: a creature that is not hunting notices a hero only inside its wake range (DUNGEON.wake for a
+//   sleeper, DUNGEON.wakeRoaming for a wanderer, both with a clear line), which is shorter than any hero's sight, or when a
+//   hero attacks within DUNGEON.noise of it. Wanderers stay near their place (DUNGEON.roamReach). So the squad sees a
+//   creature before it stirs, and all three heroes can get into a room before a fight starts. Once hunting, a creature
+//   keeps the squad in view by its full sight.
 // - Hunting creatures go after the squad by their usual AI, up to DUNGEON.chase hexes out of their chamber. One that has
 //   not seen a hero for DUNGEON.loseTicks gives up on its own: it licks its wounds (full health again) and walks back to
 //   its place, which is how a squad gets away. When the last creature of a chamber falls the chamber is cleared.
@@ -43,8 +47,17 @@ export const DUNGEON = {
   roams: ['mossBoar', 'glowBeetle'] as KindId[],
   /** A wandering creature takes a step on this share of its idle turns; otherwise it waits. */
   roamChance: 0.3,
-  /** A creature that lies still notices a hero this close with a clear line, or one in its own chamber. */
-  noticeNear: 2,
+  /**
+   * Wake range (Bigger maps and sight): a creature that lies still notices a hero only this close, with a clear line. A
+   * hunting creature sees by its full sight instead.
+   */
+  wake: 2,
+  /** Wake range of a wandering creature: a little more alert than a sleeper, still shorter than a hero's sight. */
+  wakeRoaming: 3,
+  /** A wandering creature stays within this many hexes of its place, so it does not drift to the doorway. */
+  roamReach: 2,
+  /** Noise: a hero's attack wakes every creature this close to the hero or to what it hit, seen or not. */
+  noise: 4,
   /** Awake creatures follow the squad at most this many hexes out of their chamber. */
   chase: 3,
   /** Awake creatures give up once none of them has seen a hero for this many ticks. */
@@ -258,11 +271,21 @@ function dungeonBoard(c: CorpseState, d: DungeonState, map: Corpse): Board {
   const base = corpseBoard(c, map);
   const keys = Object.keys(d.ground);
   if (!keys.length) return base;
-  return makeBoard(base.cells.map((cell) => {
-    const t = d.ground[hexKey(cell.hex)];
-    return t ? { hex: cell.hex, terrain: t } : cell;
-  }));
+  // The same ground gives the same board object, so what is worked out from it (sight lines, the drawn hexes) is kept
+  // from one turn to the next (engine step 1). Only the terrain list is copied, a byte a hex.
+  let boards = groundBoards.get(base);
+  if (!boards) groundBoards.set(base, (boards = new Map()));
+  const key = keys.sort().map((k) => `${k}=${d.ground[k]}`).join(' ');
+  let board = boards.get(key);
+  if (!board) {
+    if (boards.size >= GROUND_BOARDS_KEEP) boards.delete(boards.keys().next().value!);
+    boards.set(key, (board = withGround(base, keys.map((k) => [parseHexKey(k), d.ground[k]] as const))));
+  }
+  return board;
 }
+
+const GROUND_BOARDS_KEEP = 32;
+const groundBoards = new WeakMap<Board, Map<string, Board>>();
 
 /** Creatures asleep in their place that lie still: they take no turns. One walking back after giving up is not asleep yet. */
 function idleIds(d: DungeonState, map: Corpse): string[] {
@@ -334,8 +357,13 @@ export function awakeFoes(c: CorpseState): Unit[] {
 // ---- the AI for everyone but the leader ----
 
 /** The first step from `from` toward `to` by walking, round walls and anyone standing in the way, or null. */
-function stepToward(s: FightState, from: Hex, to: Hex, mover: Unit): Hex | null {
-  const blocked = new Set(s.units.filter((u) => u.alive && u !== mover).map((u) => hexKey(u.hex)));
+function stepToward(s: FightState, from: Hex, to: Hex, mover: Unit, passHeroes = false): Hex | null {
+  const blocked = new Set(s.units.filter((u) => u.alive && u !== mover && !(passHeroes && isHero(u))).map((u) => hexKey(u.hex)));
+  if (passHeroes) {
+    // Plans through other heroes (a file of heroes in a tunnel), but only steps onto a free hex.
+    const next = stepToward(s, from, to, mover);
+    if (next) return next;
+  }
   const goal = hexKey(to);
   const back = new Map<string, Hex | null>([[hexKey(from), null]]);
   const queue = [from];
@@ -351,6 +379,7 @@ function stepToward(s: FightState, from: Hex, to: Hex, mover: Unit): Hex | null 
           prev = h;
           h = back.get(hexKey(h))!;
         }
+        if (passHeroes && s.units.some((u) => u.alive && u !== mover && hexEquals(u.hex, prev))) return null;
         return hexEquals(prev, n) && blocked.has(k) ? null : prev;
       }
       if (blocked.has(k)) continue;
@@ -368,7 +397,8 @@ function stepChoice(from: Hex, to: Hex): TurnChoice {
 /** A companion on "follow": keep close behind the leader. The first companion stays next to it, the next within two, and so on. */
 function followChoice(s: FightState, u: Unit, lead: Unit, rank: number): TurnChoice {
   if (hexDistance(u.hex, lead.hex) <= rank + 1) return { type: 'wait' };
-  const next = stepToward(s, u.hex, lead.hex, u);
+  // In a tunnel the way to the leader runs through the other companions: keep up behind them.
+  const next = stepToward(s, u.hex, lead.hex, u, true);
   if (!next) return { type: 'wait' };
   const c = heroChoice(s, stepChoice(u.hex, next));
   return 'choice' in c ? c.choice : { type: 'wait' };
@@ -543,7 +573,9 @@ function creatureChoice(s: FightState, u: Unit, hunting: string[], map: Corpse):
     if (place && (wanders ? chamberAt(u.hex, map)?.id !== home : !hexEquals(u.hex, place))) return walkChoiceFoe(s, u, place);
     // Asleep, or wandering its chamber.
     if (!wanders || nextRand(s) >= DUNGEON.roamChance || !ch) return { type: 'wait' };
-    const options = DIRECTIONS.map((d) => hexAdd(u.hex, d)).filter((h) => fightWalkable(s.board, h) && chamberAt(h, map)?.id === home && !s.units.some((v) => v.alive && hexEquals(v.hex, h)));
+    const options = DIRECTIONS.map((d) => hexAdd(u.hex, d)).filter(
+      (h) => fightWalkable(s.board, h) && chamberAt(h, map)?.id === home && (!place || hexDistance(h, place) <= DUNGEON.roamReach) && !s.units.some((v) => v.alive && hexEquals(v.hex, h)),
+    );
     if (!options.length) return { type: 'wait' };
     return stepChoice(u.hex, options[Math.floor(nextRand(s) * options.length)]);
   }
@@ -587,13 +619,24 @@ export function dungeonVision(inside: Inside, map: Corpse = MOSSBACK_MAP): Set<s
   return out;
 }
 
+/** How close a hero must come, with a clear line, before a creature that is not hunting notices it. */
+export function wakeRange(kind: KindId): number {
+  return DUNGEON.roams.includes(kind) ? DUNGEON.wakeRoaming : DUNGEON.wake;
+}
+
 /**
- * True when a creature notices a hero, with a clear line: by its sight while it hunts or wanders, only up close while it
- * sleeps (step F1: a hero in its chamber is no longer enough).
+ * True when a creature notices a hero, with a clear line: by its sight while it hunts, only inside its wake range while it
+ * sleeps or wanders (Bigger maps and sight). A sleeper never notices a hero with Light Step this way.
  */
 function notices(s: FightState, u: Unit, heroes: Unit[], hunting: boolean): boolean {
-  const range = hunting || DUNGEON.roams.includes(u.kind) ? UNIT_KINDS[u.kind].sight : DUNGEON.noticeNear;
-  return heroes.some((h) => hexDistance(h.hex, u.hex) <= range && lineOfSight(s.board, u.hex, h.hex));
+  const sleeps = !hunting && !DUNGEON.roams.includes(u.kind);
+  const range = hunting ? UNIT_KINDS[u.kind].sight : wakeRange(u.kind);
+  return heroes.some((h) => !(sleeps && h.traits?.includes('lightStep')) && hexDistance(h.hex, u.hex) <= range && lineOfSight(s.board, u.hex, h.hex));
+}
+
+/** True when a hero's action makes noise: any attack, thrown or struck. */
+function noisy(actor: Unit, pick: TurnChoice): boolean {
+  return isHero(actor) && pick.type !== 'wait' && ['shot', 'lob', 'strike'].includes(ACTIONS[pick.type].effect);
 }
 
 /** A creature and the parts of it, or the whole a part belongs to (the orchid and its feeding roots): they hunt together. */
@@ -622,7 +665,11 @@ function giveUp(s: FightState, u: Unit, c: CorpseState, map: Corpse): void {
   if (u.kind === 'orchid') {
     const home = homeOf(u.id);
     const base = corpseBoard(c, map);
-    s.board = makeBoard(s.board.cells.map((cell) => (chamberAt(cell.hex, map)?.id === home ? cellAt(base, cell.hex)! : cell)));
+    const hexes = map.chambers.find((ch) => ch.id === home)?.hexes ?? [];
+    s.board = withGround(s.board, hexes.flatMap((h) => {
+      const t = cellAt(base, h)?.terrain;
+      return t ? [[h, t] as const] : [];
+    }));
     delete s.wind;
   }
 }
@@ -730,11 +777,15 @@ export function playTurn(inside: Inside, choice?: TurnChoice, map: Corpse = MOSS
     }
   }
   const noticed = new Map<string, string[]>();
+  // Noise: a hero's attack is heard round the hero and round whatever it hit.
+  const hit = turn.frames.flatMap((f) => f.shots.map((x) => unitById(s, x.target)?.hex)).filter((h): h is Hex => !!h);
+  const loud = noisy(actor, pick) ? [from, ...hit] : [];
   for (const u of s.units) {
     if (u.side !== 'foe' || !u.alive || hunting.includes(u.id) || gaveUp.includes(u.id)) continue;
     const home = homeOf(u.id) ?? '';
     if (!fightWaits(c, chamberById(home, map))) continue;
-    if (u.hp >= u.maxHp && !notices(s, u, heroes, false)) continue;
+    const heard = loud.some((h) => hexDistance(u.hex, h) <= DUNGEON.noise);
+    if (u.hp >= u.maxHp && !heard && !notices(s, u, heroes, false)) continue;
     for (const v of linked(s, u)) {
       if (hunting.includes(v.id)) continue;
       hunting.push(v.id);
@@ -771,7 +822,7 @@ export function playTurn(inside: Inside, choice?: TurnChoice, map: Corpse = MOSS
       }
       if (ch.fight?.foes.includes('orchid')) {
         // The orchid is beaten and its pollen settles.
-        s.board = makeBoard(s.board.cells.map((cell) => (cell.terrain === 'pollen' ? { hex: cell.hex, terrain: 'heartFloor' } : cell)));
+        s.board = withGround(s.board, s.board.cells.filter((cell) => cell.terrain === 'pollen').map((cell) => [cell.hex, 'heartFloor'] as const));
         delete s.wind;
       }
       events.push({ kind: 'won', chamber: ch, loot, moments, report: battleReport(s, dn, id, 'won') });

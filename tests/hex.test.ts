@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DIRECTIONS,
   boardBounds,
+  directionAt,
   hexDistance,
   hexFootprint,
   hexKey,
@@ -13,6 +14,7 @@ import {
   pixelToHex,
 } from '../src/hex/hex';
 import { board } from '../src/theme';
+import { rectangleHexes } from '../src/fight/state';
 
 describe('hex grid', () => {
   it('has six distinct neighbors, each one step away', () => {
@@ -74,13 +76,52 @@ describe('hex grid', () => {
     expect(Object.is(h.r, -0)).toBe(false);
   });
 
-  it('keeps phone hexes at least 44 px wide', () => {
-    expect(hexFootprint(board.hexSizePhone).width).toBeGreaterThanOrEqual(44);
+  it('keeps phone hexes at least 44 px across both ways', () => {
+    const f = hexFootprint(board.hexSizePhone);
+    expect(Math.min(f.width, f.height)).toBeGreaterThanOrEqual(44);
   });
 
   it('bounds a single hex by its footprint', () => {
     const b = boardBounds([{ q: 0, r: 0 }], 10);
-    expect(b.maxX - b.minX).toBeCloseTo(hexFootprint(10).width);
-    expect(b.maxY - b.minY).toBeCloseTo(20);
+    expect(b.maxX - b.minX).toBeCloseTo(20);
+    expect(b.maxY - b.minY).toBeCloseTo(hexFootprint(10).height);
+  });
+});
+
+describe('flat-top hexes (Dec 18)', () => {
+  it('stacks a column straight up and down: north and south are the same x', () => {
+    const c = hexToPixel({ q: 2, r: -1 }, 10);
+    const south = hexToPixel(neighbor({ q: 2, r: -1 }, 1), 10);
+    const north = hexToPixel(neighbor({ q: 2, r: -1 }, 4), 10);
+    expect(south.x).toBeCloseTo(c.x);
+    expect(north.x).toBeCloseTo(c.x);
+    expect(south.y).toBeGreaterThan(c.y);
+    expect(north.y).toBeLessThan(c.y);
+  });
+
+  it('names the direction nearest an angle, so arcs and lines point the right way', () => {
+    for (let d = 0; d < 6; d++) {
+      const p = hexToPixel(DIRECTIONS[d], 1);
+      const a = Math.atan2(p.y, p.x);
+      expect(directionAt(a)).toBe(d);
+      expect(directionAt(a + 0.4)).toBe(d);
+      expect(directionAt(a - 0.4)).toBe(d);
+    }
+  });
+
+  it('lays a rectangle out as straight columns, odd columns half a hex lower, listed row by row', () => {
+    const cols = 5;
+    const rows = 4;
+    const hexes = rectangleHexes(cols, rows);
+    expect(new Set(hexes.map(hexKey)).size).toBe(cols * rows);
+    const at = (c: number, w: number) => hexToPixel(hexes[w * cols + c], 10);
+    const height = hexFootprint(10).height;
+    for (let c = 0; c < cols; c++) {
+      for (let w = 1; w < rows; w++) {
+        expect(at(c, w).x).toBeCloseTo(at(c, 0).x);
+        expect(at(c, w).y - at(c, w - 1).y).toBeCloseTo(height);
+      }
+      if (c > 0) expect(at(c, 0).y - at(c - 1, 0).y).toBeCloseTo(c % 2 ? height / 2 : -height / 2);
+    }
   });
 });

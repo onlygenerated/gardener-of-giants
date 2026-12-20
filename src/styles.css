@@ -129,8 +129,11 @@ h2 {
   cursor: grabbing;
 }
 
-.hexboard svg {
-  display: block;
+/* The board's three canvases (engine steps 2 to 4): the heart floor's beat, the hexes and fog, then marks and tokens. */
+.hexboard > canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 /* Phone: controls in a bar at the bottom within thumb reach. */
@@ -483,43 +486,6 @@ h2 {
   font: 15px/1.4 var(--f-ui);
 }
 
-/* Board overlay text and effects. */
-.mark-dmg {
-  font: 700 12px var(--f-ui);
-  text-anchor: middle;
-}
-
-.floater {
-  font: 700 15px var(--f-ui);
-  paint-order: stroke;
-  stroke: var(--c-paper);
-  stroke-width: 3px;
-  animation: floatUp 700ms ease-out forwards;
-}
-
-@keyframes floatUp {
-  from {
-    transform: translateY(4px);
-    opacity: 1;
-  }
-  to {
-    transform: translateY(-10px);
-    opacity: 0.2;
-  }
-}
-
-.flash {
-  animation: flash 380ms ease-out forwards;
-}
-
-@keyframes flash {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0.2;
-  }
-}
 
 .log li {
   margin-bottom: 4px;
@@ -675,10 +641,6 @@ h2 {
   flex: 1;
 }
 
-.floater {
-  font-size: 15px;
-}
-
 .lane-foe .lane-who {
   min-width: 0;
   overflow: hidden;
@@ -719,45 +681,9 @@ h2 {
   flex: 1 1 64px;
 }
 
-/* Living terrain (milestone 4). */
-.drag-tag,
-.hazard-tag {
-  font: 700 11px var(--f-ui);
-  paint-order: stroke;
-  stroke: var(--c-paper);
-  stroke-width: 3px;
-}
-.hazard-tag {
-  font-size: 12px;
-  stroke: none;
-}
 .setup-presets button.is-on {
   background: var(--c-amberSoft);
   border-color: var(--c-focus);
-}
-
-/* The overland (milestone 5, reworked in 19): places with something to do. */
-.place-label {
-  font: 700 10px var(--f-ui);
-  paint-order: stroke;
-  stroke: var(--c-paper);
-  stroke-width: 3px;
-}
-
-.place-ring {
-  animation: place-call 1.6s ease-in-out infinite;
-}
-
-@keyframes place-call {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .place-ring {
-    animation: none;
-  }
 }
 
 .layout-phone .switcher button {
@@ -1106,33 +1032,35 @@ h2 {
   white-space: nowrap;
 }
 
-/* The Mossback (milestone 8). */
-.terrain-heartFloor {
-  animation: heartbeat 1.6s ease-in-out infinite;
-}
-
-@keyframes heartbeat {
-  0%,
-  40%,
-  100% {
-    fill-opacity: 1;
-  }
-  15% {
-    fill-opacity: 0.65;
-  }
-  25% {
-    fill-opacity: 0.85;
-  }
-  30% {
-    fill-opacity: 0.7;
-  }
+/* The Mossback (milestone 8): the heart floor's fill is a canvas of its own, and the whole layer beats, so nothing is redrawn. */
+.board-heart.is-beating {
+  animation: heartbeat-layer 1.6s ease-in-out infinite;
+  will-change: opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .terrain-heartFloor {
+  .board-heart.is-beating {
     animation: none;
   }
 }
+
+@keyframes heartbeat-layer {
+  0%,
+  40%,
+  100% {
+    opacity: 1;
+  }
+  15% {
+    opacity: 0.65;
+  }
+  25% {
+    opacity: 0.85;
+  }
+  30% {
+    opacity: 0.7;
+  }
+}
+
 .items-view {
   display: flex;
   flex-direction: column;
@@ -1835,16 +1763,6 @@ span.item-chip.is-empty {
   border-color: var(--c-danger);
   color: var(--c-danger);
   box-shadow: 0 0 0 3px rgba(168, 67, 42, 0.3);
-}
-
-.pick-target {
-  animation: pick-pulse 1.1s ease-in-out infinite;
-}
-
-@keyframes pick-pulse {
-  50% {
-    fill-opacity: 0.2;
-  }
 }
 
 .round-badge {

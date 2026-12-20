@@ -1,4 +1,4 @@
-import { cellAt, withTerrain, type Board } from '../board/board';
+import { cellAt, terrainOf, withGround, type Board } from '../board/board';
 import type { DungeonState } from './dungeon';
 import { TERRAIN, type TerrainId } from '../board/terrain';
 import type { CampState } from '../camp/camp';
@@ -222,16 +222,29 @@ export function walkable(h: Hex, map: Corpse = MOSSBACK_MAP): boolean {
  * shed it is beaten: in a cleared chamber a pollen hex is plain beating floor (milestone 14).
  */
 export function groundAt(c: CorpseState, h: Hex, map: Corpse = MOSSBACK_MAP): TerrainId | undefined {
-  const t = cellAt(map.board, h)?.terrain;
+  const t = terrainOf(map.board, h);
   if (t === 'pollen' && c.cleared.includes(map.chamberOf.get(hexKey(h)) ?? '')) return 'heartFloor';
   return t;
 }
 
 /** The corpse's board with the ground as the squad finds it now (see groundAt), for drawing the map. */
 export function corpseBoard(c: CorpseState, map: Corpse = MOSSBACK_MAP): Board {
-  const settled = map.board.cells.filter((cell) => cell.terrain === 'pollen' && groundAt(c, cell.hex, map) !== 'pollen');
-  return settled.reduce((b, cell) => withTerrain(b, cell.hex, 'heartFloor'), map.board);
+  let pollen = pollenOf.get(map);
+  if (!pollen) pollenOf.set(map, (pollen = map.board.cells.filter((cell) => cell.terrain === 'pollen').map((cell) => cell.hex)));
+  const settled = pollen.filter((h) => groundAt(c, h, map) !== 'pollen');
+  if (!settled.length) return map.board;
+  // The same settled ground gives the same board object, so what is worked out from a board (sight lines, the drawn
+  // hexes) is kept from one turn to the next (engine step 1).
+  let boards = settledBoards.get(map);
+  if (!boards) settledBoards.set(map, (boards = new Map()));
+  const key = settled.map(hexKey).join(' ');
+  let board = boards.get(key);
+  if (!board) boards.set(key, (board = withGround(map.board, settled.map((h) => [h, 'heartFloor'] as const))));
+  return board;
 }
+
+const pollenOf = new WeakMap<Corpse, Hex[]>();
+const settledBoards = new WeakMap<Corpse, Map<string, Board>>();
 
 export function isVent(c: CorpseState, h: Hex, map: Corpse = MOSSBACK_MAP): boolean {
   return !!TERRAIN[groundAt(c, h, map) ?? 'meadow'].hurts;
@@ -413,7 +426,7 @@ export function foePlaces(ch: Chamber, roster: { kind: KindId }[], heroes: Hex[]
   return out;
 }
 
-/** The way pollen drifts inside a corpse: east, a hex a round. */
+/** The way pollen drifts inside a corpse: south-east (east before flat-top hexes), a hex a round. */
 export const POLLEN_WIND: Hex = { q: 1, r: 0 };
 
 /** Slots of heroes who are no longer in the squad are emptied: what a fallen hero carried is gone. */

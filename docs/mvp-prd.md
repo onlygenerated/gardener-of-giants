@@ -170,6 +170,83 @@ The target is a botanical field guide: ink lines and watercolor washes, like a n
 - [ ] The bestiary journal uses the field guide look in its simplest form: a sketch slot, a name and one or two notes.
 - [ ] No sound in the MVP.
 
+## Engine: a faster board
+
+Accepted Dec 18 ([proposals/engine.md](proposals/engine.md) has the measurements). The rules, map generator and tests stay; how the board is stored and drawn changes, in five steps that each leave the game playable.
+
+- **Drawing:** one plain canvas (Canvas 2D) for the board, drawing only hexes on screen, drawn only when something changed. Terrain and creature art stays vector, rasterized once per zoom level. Fog is one soft mask, made again only when sight changes. The depth color journey is baked into the terrain images. React keeps the HUD only. PixiJS only if a later phone test stutters.
+- **Board state:** every hex has a number; terrain is a numbered list; neighbors are worked out once; a change of ground copies only the terrain list instead of rebuilding the board; saved sight lines are kept until ground that blocks sight changes. Saves keep their shape.
+- **Camera and replay:** the camera follows the leader from the numbers that draw it, never by reading the page. A shown turn plays in the draw loop.
+
+Steps, each its own PR:
+
+1. Board state as above, with the same functions for the rules, so tests are unchanged. Stop the camera reading the page every frame. No drawing changes.
+2. Canvas board for the Mossback behind a switch: terrain, fog mask, tokens, camera with drag, pinch and wheel zoom, taps.
+3. Overlays onto the canvas: marks, paths, ghosts, shots, flashes, the replay.
+4. Overland and the test arena onto the same board; remove the switch and the SVG board.
+5. Mossback art and color by chamber zone. See [step 5](#engine-step-5-art-and-color-inside-the-mossback).
+
+### Engine step 1 built defaults
+
+- `src/board/board.ts`: a `Layout` per map (hex numbers, a grid from (q, r) to number, six neighbor numbers per hex, rim flags) shared by every board of the map. A `Board` is the layout plus a `Uint8Array` of terrain codes (`TERRAIN_IDS`). `cells` and `byKey` still exist but are made once per board, only when asked for. `terrainOf` and `hexIndex` read the list without making cells.
+- Boards are still never changed after they are made, not changed in place: a turn's replay draws the board as it was before the turn, and the rules and tests rely on a turn leaving its input as it was. `withGround` copies the terrain list (a byte a hex, 1,736 bytes on the Mossback) and shares the layout, and returns the same board when nothing changes.
+- The same ground gives the same board object: `corpseBoard` and the dungeon's board are kept per settled pollen and per dungeon ground, so the hex layer is not rebuilt and sight lines are not traced again each turn.
+- Sight lines are kept per map and per pattern of sight-blocking hexes (`Board.sightKey`), up to 16 patterns, so drifting pollen keeps them and cutting a vine starts a new set.
+- `distanceField` walks hex numbers and the neighbor list.
+- The camera follows the leader's hex (`HexBoard` `follow`): a glide on the same timing as the token's slide each time the hex changes, and nothing between steps. It no longer reads the page every frame.
+- Heart hollow, phone-sized Chromium, CPU slowed 4x: a step's JavaScript went from 573 to 247 ms, its longest stall from 161 to 77 ms and its worst frame from 217 to 117 ms; a wait's JavaScript from 405 to 124 ms. Drag and pinch are unchanged (that is drawing, step 2). Found: the heart floor's pulse (a CSS animation on about 90 hexes) costs most of the heart hollow's idle and drag time while it shows.
+
+### Engine step 2 built defaults
+
+- The Mossback board is three canvases with the SVG between them. Bottom: the heart floor's fill. Middle: terrain, then the fog mask. SVG: the overlays not yet moved (marks, paths, ghosts, shots, flashes). Top: the tokens, which slide in the draw loop. The overland and test arena kept the SVG board until step 4, which also moved the overlays onto the canvas (step 3).
+- Until step 4 the menu had a switch between the canvas and the old SVG board.
+- Terrain is painted once per zoom level into one image per terrain, and again 160 ms after a zoom settles. Only hexes on screen are drawn, and only when the camera, the board, sight or the explored hexes change.
+- Fog is one mask at a quarter of the board's pixels, made again only when sight or the explored hexes change, and drawn smoothed so its edges are soft.
+- The heart floor's pulse: its fill sits on the bottom canvas, and that whole canvas beats by opacity (the same 1.6 s beat as before), so the pulse never redraws anything. It stops with reduced motion.
+- Zoom: pinch, ctrl or cmd plus wheel, and trackpad pinch, from 0.6 to 2.2 (`BOARD.zoomMin`, `zoomMax`, `wheelZoom` in theme.ts). Taps, drag and the camera follow all work at any zoom.
+- Heart hollow, phone-sized Chromium, CPU slowed 4x, drawn at 1x pixels (this container has no graphics chip, so 3x canvas painting can't be judged here): idle work went from about 960 to 560 ms per 2 s with no slow frames, a step's work from about 470 to 175 ms with its worst frame from about 130 to 17 ms, and a wait's from about 1,020 to 490 ms. Style and layout work while dragging fell from about 400 to 80 ms; the drag's remaining cost is painting, which a phone does on its graphics chip.
+
+### Engine step 3 built defaults
+
+- On the canvas board the Mossback draws no SVG at all. With the terrain, under the fog: chamber features, finds and tracks. On the top canvas, under the tokens: the walk ahead, wind-up marks (hatched, with the damage), what a pressed button can go at (pulsing), every hero's target, links of a shown turn and strike flashes. Over the tokens: shot lines and the numbers that float up. They look as the SVG drew them. The Mossback has no plan paths or ghosts, so neither is drawn.
+- Flashes (380 ms) and floating numbers (700 ms) fade from the first frame that draws them, as the SVG's CSS animations did.
+- A shown turn plays in the canvas board's draw loop: the tick comes from the clock (`FIGHT.replayTickMs`), and each new tick draws the turn as it stands then, ground cut so far included. The screen hears only when the caption changes and when the turn is over, instead of drawing itself again every tick. (The old SVG board, removed in step 4, played it as before.)
+- The fog mask is made again only when the hexes in sight or seen really change, not each time sight is worked out.
+- A fight in the Fern hollow (`tools/perf/fight-save.ts`), phone-sized Chromium, CPU slowed 4x, 1x pixels: a wait whose creature turns are shown went from about 450 to 235 ms of JavaScript, its longest stall from about 135 to 80 ms, and layout from about 26 to 9 ms. A wait in the heart hollow: JavaScript from about 240 to 130 ms. Steps, idle, drag and pinch are unchanged.
+
+### Engine step 4 built defaults
+
+- Every board is the canvas board: the Mossback, the overland, the test arena and the test board. The SVG board, its overlays (`FightOverlay`, `CorpseOverlay`, `OverworldOverlay`) and the menu switch are gone. What a screen asks the board to draw is plain data (`src/ui/canvas/views.ts`); everything but the board, the hex size and the tokens can be left out, and a board with no `vision` has no fog.
+- The overland's places (amber hex, glyph, name) are drawn with the terrain; a place that asks for a visit gets its pulsing ring and dot on top. The squad is one token with every hero's glyph and a thin health bar each.
+- The test arena draws its rim, move targets, plan paths and ghosts, bombs, cuts, drift and spore costs on the canvas. Its replay still steps through React, because its Back and Step buttons move the tick; the board draws each tick.
+- The hover highlight and the picked hex are drawn on the canvas too. Every board zooms (pinch, ctrl or cmd plus wheel, trackpad).
+- Timings, same setup as before: the Mossback is unchanged (it had no SVG left after step 3), except that layout work while dragging and pinching falls to about zero. On the overland, style and layout work while walking and dragging fall from about 60 to 5 ms, but this container paints canvas in software, so its total there rises; how it feels needs a phone.
+
+### Engine step 5: art and color inside the Mossback
+
+[Accepted art direction and references](proposals/engine-art.md). Keep the overhead camera, flat-top hexes, zoom range and controls. The player should recognize the zone from the ground even when the place name is hidden.
+
+Use the leader's current chamber zone. Both the hand-drawn Mossback and the Lab have these zones. The whole board takes one palette at a time, so an unseen chamber never gives itself away by color.
+
+| Zone | Open ground | Growth and landmarks |
+|---|---|---|
+| Belly | Faded straw and warm stone | Moss, fern and amber. A rib looks like a ridge under moss. |
+| Flank | Sage and pale limestone | Deeper greens, golden sap and the first touches of jade. |
+| Ribs and Hump | Cool grey-green | Turquoise shadows against ivory bone. The lookout shares this palette so a side trip never looks like the heart. |
+| Heart | Pale jade | Saturated turquoise leaves, magenta veins and gold details. Keep the existing heart pulse. |
+
+Change palette when a move into another zone finishes. Walking back restores the shallower colors. Reloading uses the saved chamber. Use Belly at the entrance and as a fallback. No new save fields. Leave color changes across runs, camera tilt, new idle animations and menu layout for separate decisions.
+
+#### Readability
+
+Use broad vector shapes with soft edges. Keep open ground quiet. Put stepped markings on rocks, fallen logs, plants and creature masks. At the smallest zoom the boar's tusks, lynx's ears and moth's wings should still separate them. Keep the heroes' adult proportions and distinct weapon shapes. Drop interior detail before shrinking a silhouette.
+
+Keep team markers, health bars, target outlines, damage numbers, wind-up hatching and fog independent of the terrain palette. Check a magenta heart tile with a danger mark on it. A player should still be able to count the threatened hexes without relying on red.
+
+Bake terrain colors into the canvas atlas when the palette changes. Cache creature images by pose and settled zoom. Reuse images during drags, replay ticks and idle frames. Keep pinch stretching and reduced motion working.
+
+**Done when** the hand-drawn Mossback and Lab both restore the right colors on backtracking and reload. Compare the same Fern hollow fight in Belly and Heart colors at normal and minimum zoom. On phone and desktop, check that the leader, enemies, walkable route, target and threatened hexes stay distinct through planning and replay.
+
 ## Balance targets
 
 Early fights should be won 80 to 90% of the time, and a Mossback run should take about 15 minutes.
@@ -260,7 +337,7 @@ These are the calls this PRD made where the concept doc was silent or pulled two
 
 These are the calls milestone 3 made where the PRD left numbers open. All live in `src/fight/rules.ts`.
 
-- Open arena: a hexagon of 37 meadow hexes, no rocks, no fog. Heroes start on the south edge, creatures five hexes off to the north. The setup card picks any heroes and any of the six creatures; glow beetles always come as a swarm of three.
+- Open arena: a hexagon of 37 meadow hexes, no rocks, no fog. Heroes start on the south edge, creatures five hexes off to the north (since flat-top hexes, the lower left and upper right edges). The setup card picks any heroes and any of the six creatures; glow beetles always come as a swarm of three.
 - Heroes: Hunter 12 HP, Brewer 12 HP, Spotter 10 HP with sight 6. The Spotter has a Sling (20 ticks, 2 damage, range 6) and a Javelin (40 ticks, 4 damage, range 7). Mark has range 5. Bomb range is 4 and lands after moves on its tick, like every action, so a foe that moves out of the blast on that tick escapes. Salve reaches 2 hexes, itself included, and a salve on a hero who has moved out of reach by its tick finds nobody.
 - Hits are worked out in this order: cover halves a ranged hit (rounded up), armor takes its share off (to a least of 1), a beetle swarm adds its bonus, and the Hunter's mark adds 2 to any hero hit on the marked foe.
 - Creatures (attack damage eased after playtests; hit points unchanged): moss-backed boar 10 HP (rush and gore for 2), hollow deer 8 HP (insects for 2 from up to 3 hexes), moss boar 14 HP with armor 1 (gore for 2, then paws the ground and tramples a line of three hexes for 3 a round later), vine snake 7 HP (lash for 2 from up to 2 hexes), puffcap 5 HP (nip for 1, bursts for 2 on its hex and the six round it when it dies), glow beetle 3 HP (bite for 1, 2 while another beetle stands next to the victim).
@@ -600,7 +677,7 @@ Uses 16 to 19. Done when nothing on screen switches when creatures start or stop
 The calls step F1 made where the plan left them open. The rules are in `src/corpse/dungeon.ts` (`huntingIds`, `keepUpChoice`, `DUNGEON.keepUp`), the screen in `src/ui/CorpseScreen.tsx`.
 
 - **Who hunts is saved with the dungeon** (`DungeonState.hunting`, creature ids). A save from before F1 has none: every creature of a fight under way counts as hunting. `awake` stays, as the chambers with any creature hunting, only so the balance log and experience still get one report per chamber fight.
-- **Noticing:** a sleeper notices a hero only within 2 hexes with a clear line (`DUNGEON.noticeNear`), a wanderer or a hunter by its sight; standing in its chamber is no longer enough. A creature that is hurt hunts. The orchid and its feeding roots notice together; creatures of one kind do not. A creature that notices the squad never acts before the leader, and the leader strikes first when nothing hunted before.
+- **Noticing:** a sleeper notices a hero only within 2 hexes with a clear line (`DUNGEON.noticeNear`, now `DUNGEON.wake`), a wanderer or a hunter by its sight (since Bigger maps and sight a wanderer only within 3); standing in its chamber is no longer enough. A creature that is hurt hunts. The orchid and its feeding roots notice together; creatures of one kind do not. A creature that notices the squad never acts before the leader, and the leader strikes first when nothing hunted before.
 - **Giving up:** a creature that has not seen a hero for 120 ticks gives up alone, heals to full and walks back to its place (a wanderer only to its chamber) before it sleeps again. The orchid's pollen goes back when the orchid gives up. A chamber's "got away" report comes when the last of its creatures stops hunting.
 - **Companions on "follow":** no planner. A companion salves a hero at half health or less in reach, else shoots a hunting creature it can see and reach (the leader's aim first, then the nearest) with the shot that does the most damage for its time. With no shot it steps to a hex at most 2 from the leader that gives it one (`DUNGEON.keepUp`), and failing that cuts a vine hex next to the leader, so it can shoot past a leader holding a doorway. Otherwise it keeps close: the first companion next to the leader. Guard, hang back and hold still use the planner.
 - **The stuck companion** was the doorway: the leader stopped on a doorway's vine curtain when the fight began, the only way in, and the companion behind it could neither see nor reach the fight. The cut above fixes it.
@@ -777,6 +854,34 @@ Source: [maps-and-sight](proposals/maps-and-sight.md).
 - Rooms and the map are about twice as big again. No extra stuff inside rooms. **Open:** long tunnels between chambers.
 - Most important: when the party enters a space, all three members can get in before a fight starts.
 - No whole-room light-up on entering a door. A sight range of a few hexes reveals the map as you walk, and a smaller wake range means creatures stir only if you get close or make noise. Keen Eye stretches sight and Light Step stops waking sleepers.
+
+### Bigger maps and sight: built defaults
+
+Built Dec 17 (step 2 of the planned order). The map is in `src/corpse/mossback.ts`, the waking rules in `src/corpse/dungeon.ts` (`DUNGEON.wake`, `wakeRoaming`, `roamReach`, `noise`), the trait hooks in `src/fight/rules.ts` (`Trait`, `TRAITS`) and `src/fight/sight.ts` (`sightOf`).
+
+- **The hand-made Mossback is redrawn at 27 by 64** (was 19 by 41), about twice the area, with the same eleven chambers, finds and creatures. Fight rooms: fern hollow 63 hexes, log slope 60, lynx run 73, heart hollow 99. Nothing new inside the rooms; ground comes in the same mix as before. Some doorways now sit at the end of a short neck of tunnel (two to four hexes), with the vine curtain on the hex next to the room before it. **Open** stays: long tunnels.
+- **Generated rooms double too** (Phil, Dec 17: "double the current size, since we already doubled once"). G1 made rooms twice the first hand-made ones; every room recipe's size range now doubles again (about four times the first ones, twice the redrawn Mossback), with the lynx run's moss and the vent gap's spores doubled to match. The vein tunnels keep their length (long tunnels are still **Open**). The generator's board grows from 25 by 59 to 35 by 83. So switching runs to generated maps (G4) makes the Mossback bigger again.
+- **The lab's planner check stays quick:** a fight the planner has not won or lost in 150 turns counts as lost (planner wins mostly take under 50), and once nothing hunts the squad the planner walks on to the room's sleeping creatures. A lone Hunter against the orchid, which the planner rarely wins, still takes about 10 seconds to check.
+- **Creatures lie at the far side.** Each fight room's creatures start about 6 to 10 hexes in from the way in (boar 10, log slope 8, lynx 6, orchid 6), between the squad and the way on, so the fight still comes but only once the party is inside.
+- **Hero sight is unchanged:** Hunter and Brewer 4, Spotter 6, glowing fungus +2. The fog already lifted only by sight since F1.
+- **Wake range:** a creature that is not hunting notices a hero only this close, with a clear line: a sleeper 2 hexes (`DUNGEON.wake`), a wanderer 3 (`DUNGEON.wakeRoaming`). Both are shorter than any hero's sight, so the squad always sees a creature before it stirs. A hunting creature keeps the squad in view by its full sight, as before. This replaces "a wanderer notices by its sight" in the F1 built defaults.
+- **Wanderers stay near their place:** the moss boar and the glow beetles roam at most 2 hexes from where they start (`DUNGEON.roamReach`), so they do not drift to the doorway.
+- **Noise:** a hero's attack (a shot, a melee blow, a bomb) wakes every creature within 4 hexes (`DUNGEON.noise`) of the hero or of the creature it hit, seen or not. Mark, Salve, Cut and walking make no noise. Being hurt still wakes a creature.
+- **Traits are hooks only.** Nothing gives a hero a trait yet (that comes with Stats, traits and roles). A unit can carry `traits`: Keen Eye adds 2 to its sight (`TRAITS.keenEyeSight`), and a sleeper never notices a Light Step hero by closeness (noise still wakes it).
+- **Companions keep up through a tunnel:** a companion that cannot reach the leader because another companion fills the tunnel now steps up behind it instead of waiting.
+- **Measured shift for milestone 22:** in the old automatic planner (test only), a lone careful Hunter used to beat the lynx 37 of 40 times and an aggressive one 14; in the bigger lynx run it is 12 and 18.
+
+### Flat-top hexes
+
+Phil, Dec 18: "let's change to flat top hexes everywhere". Every hex grid in the game is flat-top: the overland, the Mossback, generated maps, the room lab and the test arenas. A column of hexes runs straight up and down the screen, so a hero can walk straight up a tunnel.
+
+- **Same rules, turned drawing.** Hexes keep their axial numbers, so neighbors, distance, sight lines, paths, ranges and every fight rule are unchanged. Flat-top turns the drawing by 30 degrees (`src/hex/hex.ts`). Directions now run 0 south-east, 1 south, 2 south-west, 3 north-west, 4 north, 5 north-east. A wind-up's arc and line still point at the direction nearest the target.
+- **Rectangular maps are columns.** A rectangle of hexes is straight columns, odd columns half a hex lower (`rectangleHexes`), still listed row by row so text grids stay easy to edit.
+- **The Mossback is redrawn on 31 columns by 56 rows** (was 27 by 64 pointy-top), the same size on screen, with the same eleven chambers, finds and creatures. Fight rooms: fern hollow 70 hexes, log slope 70, lynx run 72, heart hollow 97. The vein tunnels, the necks into the fern hollow and the sap seep, and the neck between log slope and lynx run are straight columns; the rib ridge runs across as a gentle zigzag. Creatures lie 7 to 12 hexes in from the way in (boar 12, log slope 10, lynx 7, orchid 8). In the heart hollow the feeding roots grip the heart's left and lower right, and two pollen clouds lie straight in front of it, so the squad comes at it slightly from the side. A save inside the old drawing is moved to the mouth (`MOSSBACK.shape` 4).
+- **Generated maps:** the generator's board is 40 columns by 72 rows (was 35 by 83), the same size on screen. Rooms heading up lean north, north-west or north-east; rooms heading sideways lean north-east or north-west, a little south-east or south-west, as there is no straight east or west.
+- **The overland** keeps its 7 by 9 text layout on flat-top columns, so it reads a little taller and narrower. A save standing on a hex that is no longer open ground goes back to camp, as before.
+- **The test arena** keeps its 37 hexes, so its big hexagon now has a point at top and bottom and the squad starts on its lower left edge.
+- **Phones:** hex size 27 gives hexes 54 px wide and about 47 px tall, both above the 44 px tap minimum.
 
 ## Side track: generated maps
 

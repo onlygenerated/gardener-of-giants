@@ -4,7 +4,7 @@ import { inFight, leaderTurn, stepInside, type DungeonEvent } from '../src/corps
 import { MOSSBACK_MAP } from '../src/corpse/mossback';
 import { DEFAULT_LAB, LAB_SEEDS, labMap, labStart, labStarts, rerollSeed } from '../src/lab/lab';
 import { UNIT_KINDS } from '../src/fight/rules';
-import { hexDistance, hexEquals, hexKey } from '../src/hex/hex';
+import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../src/hex/hex';
 import { walk } from './mossbackWalk';
 
 // The room lab: a chosen squad dropped straight into the Mossback's open dungeon, with nothing saved. The first block
@@ -60,8 +60,11 @@ describe('room lab on a generated map (G2)', () => {
   function walkInto(i: ReturnType<typeof labStart>, to: Parameters<typeof corpsePath>[1], map: ReturnType<typeof labMap>) {
     const events: DungeonEvent[] = [];
     for (let guard = 0; guard < 150 && !hexEquals(i.corpse.at, to); guard++) {
-      // Fog hides the room, so head for the seen hex nearest to it, as a player would.
-      const seen = map.board.cells.map((c) => c.hex).filter((h) => isSeen(i.corpse, h) && walkable(h, map));
+      // Fog hides the room, so head for the seen hex nearest to it, as a player would: one of the room itself, or one at
+      // the edge of the fog (flat-top maps made a plain nearest seen hex lead into dead ends).
+      const room = chamberAt(to, map)?.id;
+      const fogEdge = (h: Hex) => neighbors(h).some((n) => walkable(n, map) && !isSeen(i.corpse, n));
+      const seen = map.board.cells.map((c) => c.hex).filter((h) => isSeen(i.corpse, h) && walkable(h, map) && (chamberAt(h, map)?.id === room || fogEdge(h)));
       const goal = seen.sort((a, b) => hexDistance(a, to) - hexDistance(b, to)).find((h) => hexEquals(h, i.corpse.at) || corpsePath(i.corpse, h, map))!;
       const path = hexEquals(goal, i.corpse.at) ? null : corpsePath(i.corpse, goal, map);
       expect(path, 'a way in').not.toBeNull();

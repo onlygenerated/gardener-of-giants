@@ -1,7 +1,7 @@
-import { cellAt, isEdge, makeBoard, type Board, type Cell } from '../board/board';
+import { isEdge, makeBoard, terrainOf, type Board, type Cell } from '../board/board';
 import { TERRAIN, type TerrainId } from '../board/terrain';
 import { hexDistance, hexEquals, hexKey, type Hex } from '../hex/hex';
-import { UNIT_KINDS, type ActionId, type KindId, type Side } from './rules';
+import { UNIT_KINDS, type ActionId, type KindId, type Side, type Trait } from './rules';
 
 // Fight state is plain data, so a round can be resolved on a copy and a fight can be saved later.
 
@@ -45,6 +45,8 @@ export interface Unit {
   kit: ActionId[];
   /** Taken off every hit to a least of 1: its kind's armor, or the armor a hero wears from camp. */
   armor: number;
+  /** Its traits (sight and waking hooks, see TRAITS). None yet in play. */
+  traits?: Trait[];
   /** The squad's leader strikes first (milestone 8): this much extra damage on its first hit of the fight, then gone. */
   firstStrike?: number;
   /** Rounds of burning left (milestone 12). Burning units take damage as each round ends. */
@@ -151,8 +153,8 @@ export function unitAt(s: FightState, h: Hex): Unit | undefined {
 }
 
 export function terrainAt(board: Board, h: Hex) {
-  const c = cellAt(board, h);
-  return c ? TERRAIN[c.terrain] : undefined;
+  const id = terrainOf(board, h);
+  return id ? TERRAIN[id] : undefined;
 }
 
 /** On the board and not blocked by terrain. Units are checked separately. */
@@ -213,16 +215,16 @@ export function nearest(from: Hex, list: Unit[]): Unit | undefined {
 }
 
 /**
- * A rectangle of hexes for a portrait phone: `cols` hexes per row, `rows` rows, odd rows shifted half a hex
- * right. Centered on 0,0 so row r runs from r = -half to +half.
+ * A rectangle of flat-top hexes: `cols` straight columns, `rows` hexes down each, odd columns (counting the left one
+ * as 0) shifted half a hex down. Listed row by row, top to bottom, so the hex at column c of row w is at w * cols + c.
+ * Centered near 0,0.
  */
 export function rectangleHexes(cols: number, rows: number): Hex[] {
   const out: Hex[] = [];
   const half = Math.floor(rows / 2);
   const left = -Math.floor(cols / 2);
-  for (let r = -half; r < rows - half; r++) {
-    const q0 = left - Math.floor(r / 2);
-    for (let i = 0; i < cols; i++) out.push({ q: q0 + i, r });
+  for (let w = 0; w < rows; w++) {
+    for (let c = 0; c < cols; c++) out.push({ q: left + c, r: w - half - Math.floor(c / 2) - Math.floor(left / 2) });
   }
   return out;
 }

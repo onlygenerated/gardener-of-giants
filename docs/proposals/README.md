@@ -17,3 +17,5 @@ Ideas for changing the game that are not agreed yet. The design doc ([mvp-prd.md
 | [Stats, traits and roles](stats-and-roles.md) | accepted |
 | [Maps and sight](maps-and-sight.md) | accepted |
 | [Visual style and camera](visual-style.md) | draft |
+| [Engine: a faster board](engine.md) | accepted |
+| [Engine step 5: color inside the Mossback](engine-art.md) | accepted |

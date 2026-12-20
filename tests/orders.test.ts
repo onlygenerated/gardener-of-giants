@@ -18,8 +18,8 @@ function ok(r: Inside | Refused): Inside {
 }
 
 /** Plays one turn: the leader's by the automatic planner (which follows its aim), anyone else's by their AI. */
-function step(i: Inside): { inside: Inside; by: string; type: string; target?: string } {
-  const r = playTurn(i, leaderTurn(i) ? autoLeaderChoice(i) : undefined);
+function step(i: Inside, leaderWaits = false): { inside: Inside; by: string; type: string; target?: string } {
+  const r = playTurn(i, leaderTurn(i) ? (leaderWaits ? { type: 'wait' } : autoLeaderChoice(i)) : undefined);
   const done = r.turn.frames[0];
   const target = done?.shots[0]?.target ?? done?.marks[0]?.target;
   return { inside: r.inside, by: r.turn.by, type: r.turn.choice, target };
@@ -32,6 +32,19 @@ function seenFoes(i: Inside, hero: string) {
   return visibleFoes(s, u)
     .filter((v) => i.corpse.dungeon!.awake.includes(homeOf(v.id) ?? ''))
     .sort((a, b) => hexDistance(a.hex, u.hex) - hexDistance(b.hex, u.hex));
+}
+
+/**
+ * The whole chamber hunting, as when a fight there is in full swing. Since Bigger maps and sight creatures wake one by one
+ * as heroes come near or make noise, so a test about orders in a busy fight sets this up itself.
+ */
+function allHunt(i: Inside, chamber: string): Inside {
+  const d = i.corpse.dungeon!;
+  const ids = d.units.filter((u) => u.alive && homeOf(u.id) === chamber).map((u) => u.id);
+  // As when they notice the squad, none acts before the leader.
+  const lead = d.turns.clocks[i.world.leader] ?? 0;
+  const clocks = { ...d.turns.clocks, ...Object.fromEntries(ids.map((id) => [id, Math.max(d.turns.clocks[id] ?? 0, lead)])) };
+  return { ...i, corpse: { ...i.corpse, dungeon: { ...d, turns: { ...d.turns, clocks }, hunting: [...new Set([...(d.hunting ?? []), ...ids])] } } };
 }
 
 /** An open hex the squad has seen, `n` steps or so from `from`, with nobody on it. */
@@ -94,15 +107,16 @@ describe('aiming', () => {
 
 describe('one-tap orders', () => {
   it('"focus this one": the companion goes for the creature it was told, and the leader does not change', () => {
-    // The Hunter follows the Brewer here, so the companion's shots and marks can be checked.
-    let i = reachFight('d', ['brewer', 'hunter']);
+    // The Hunter follows the Brewer here, so the companion's shots and marks can be checked. The Brewer only waits: its
+    // bomb would end the fight before the Hunter's first turn with the whole Log slope hunting.
+    let i = allHunt(reachFight('d', ['brewer', 'hunter']), 'd');
     const far = seenFoes(i, 'hunter').at(-1)!;
     i = ok(setAim(i, 'hunter', far.id));
     expect(i.world.leader).toBe('brewer');
     let shots = 0;
     for (let n = 0; n < 200 && inFight(i.corpse); n++) {
       const aimLives = unitById(fightOf(i.corpse), far.id)?.alive;
-      const r = step(i);
+      const r = step(i, true);
       if (aimLives && r.by === 'hunter' && r.target) {
         expect(r.target).toBe(far.id);
         shots++;
@@ -168,7 +182,7 @@ describe('one-tap orders', () => {
   });
 
   it('a companion told to go for a creature that sleeps goes for it instead of following', () => {
-    let i = reachFight('d', ['brewer', 'hunter']);
+    let i = allHunt(reachFight('d', ['brewer', 'hunter']), 'd');
     const far = seenFoes(i, 'hunter').at(-1)!;
     // The chamber asleep again, as if the squad had only looked in.
     const d = i.corpse.dungeon!;
@@ -187,6 +201,8 @@ describe('one-tap orders', () => {
 describe('every hero\'s target on the map', () => {
   it('in a fight every living hero has a target, and the player\'s orders are marked as such', () => {
     let i = reachFight('d', ['hunter', 'brewer']);
+    // Since flat-top hexes the Brewer is a step or two short of its range as the fight wakes: play on until it closes in.
+    for (let n = 0; n < 12 && heroTargets(i).length < 2 && inFight(i.corpse); n++) i = step(i).inside;
     const t0 = heroTargets(i);
     expect(t0.map((t) => t.hero).sort()).toEqual(['brewer', 'hunter']);
     expect(t0.every((t) => !t.ordered && t.target)).toBe(true);

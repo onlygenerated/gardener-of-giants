@@ -47,7 +47,7 @@ export const fonts = {
 } as const;
 
 export const board = {
-  /** Hex size (center to corner) in CSS px on phones. 27 gives hexes about 47 px wide, above the 44 px tap minimum. */
+  /** Hex size (center to corner) in CSS px on phones. 27 gives flat-top hexes 54 px wide and about 47 px tall, above the 44 px tap minimum. */
   hexSizePhone: 27,
   /** Hex size on the wider desktop layout. */
   hexSizeDesktop: 32,
@@ -61,6 +61,11 @@ export const board = {
   longPressMs: 450,
   /** Arrow keys scroll the board this many px per press. */
   keyPanStep: 60,
+  /** Zoom limits on the canvas board (engine step 2): pinch, ctrl or cmd and the wheel, or a trackpad pinch. 1 is the hex size above. */
+  zoomMin: 0.6,
+  zoomMax: 2.2,
+  /** How fast the wheel zooms with ctrl or cmd held, per px of wheel. */
+  wheelZoom: 0.01,
 } as const;
 
 export const fight = {

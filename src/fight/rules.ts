@@ -207,6 +207,17 @@ export interface UnitKind {
   fast?: boolean;
 }
 
+/**
+ * Traits that change sight and waking (Bigger maps and sight, from stats-and-roles). Nothing gives a hero a trait yet: these
+ * are the hooks for when traits are built. Keen Eye sees farther; Light Step does not wake sleeping creatures by coming close.
+ */
+export type Trait = 'keenEye' | 'lightStep';
+
+export const TRAITS = {
+  /** Keen Eye adds this much to a hero's sight. */
+  keenEyeSight: 2,
+};
+
 export type KindId = 'hunter' | 'brewer' | 'spotter' | 'boar' | 'mossBoar' | 'deer' | 'vineSnake' | 'puffcap' | 'glowBeetle' | 'mossLynx' | 'orchid' | 'feedRoot';
 
 export const HERO_KINDS: KindId[] = ['hunter', 'brewer', 'spotter'];

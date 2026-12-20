@@ -52,10 +52,10 @@ import {
   type DungeonEvent,
   type Played,
 } from '../corpse/dungeon';
-import { MOSSBACK, MOSSBACK_MAP, ROOM_TYPES, ZONES, itemDef, type BloomOutcome, type Chamber, type Corpse } from '../corpse/mossback';
+import { FEATURE_SPRITE, MOSSBACK, MOSSBACK_MAP, ROOM_TYPES, ZONES, itemDef, type BloomOutcome, type Chamber, type Corpse } from '../corpse/mossback';
 import { firstStrikeLine } from '../fight/describe';
 import { stockLeft } from '../fight/plan';
-import { playbackAt } from '../fight/playback';
+import { playbackAt, type PlaybackView } from '../fight/playback';
 import { ACTIONS, FIGHT, TURNS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
 import { isConcealed } from '../fight/sight';
 import { living, unitById, type FightState } from '../fight/state';
@@ -63,9 +63,9 @@ import { actorOf, turnSpeed, type TurnChoice } from '../fight/turns';
 import { hexEquals, hexKey, type Hex } from '../hex/hex';
 import { linesFor, MOMENTS, type Line } from '../story/story';
 import { board as boardTheme } from '../theme';
-import { CorpseOverlay } from './CorpseOverlay';
-import { FightOverlay, type AimView, type PickView, type TargetView, type UnitView } from './FightOverlay';
-import { HexBoard, type HexBoardHandle } from './HexBoard';
+import type { Replay, ReplayFrame } from './canvas/painter';
+import { withCuts, type AimView, type FeatureView, type MarkView, type PickView, type TargetView, type UnitView } from './canvas/views';
+import { HexBoard, type CanvasLayers, type HexBoardHandle } from './HexBoard';
 import { StoryCard } from './StoryCard';
 import { Icon, type IconId } from './icons';
 import { MapShell, RoundButton, type Hint } from './MapShell';
@@ -89,8 +89,35 @@ type Phase = 'map' | 'card' | 'bloom' | 'mouth';
 interface Show {
   before: FightState;
   played: Played;
+  /** The tick it started on, the tick React last drew, and the tick it ends on. */
+  from: number;
   tick: number;
   end: number;
+}
+
+/** What the fight draws at one moment: the units as the squad sees them, wind-up marks, links and effects. */
+interface Drawn {
+  units: UnitView[];
+  marks: MarkView[];
+  aims: AimView[];
+  view: PlaybackView | null;
+}
+
+/** The fight as drawn from `shown` (the fight before a shown turn, else the fight now) at a replay `view`, if any. */
+function drawnAt(shown: FightState, view: PlaybackView | null, vision: Set<string>): Drawn {
+  const unitsBase: UnitView[] = shown.units.map((u) => {
+    const r = view?.units[u.id];
+    return { id: u.id, kind: u.kind, side: u.side, name: u.name, maxHp: u.maxHp, hex: r ? r.hex : u.hex, hp: r ? r.hp : u.hp, alive: r ? r.alive : u.alive, marked: view ? view.marked.includes(u.id) : u.marked, burning: r ? !!r.burning : !!u.burning, fast: u.side === 'foe' && !!UNIT_KINDS[u.kind].fast };
+  });
+  const heroHexes = unitsBase.filter((u) => u.side === 'hero' && u.alive).map((u) => u.hex);
+  const exposed = new Set(view ? view.exposed : shown.units.filter((u) => u.exposed).map((u) => u.id));
+  const units = unitsBase.map((u) => ({ ...u, hidden: u.side === 'foe' && u.alive && isConcealed(shown.board, u.kind, u.hex, exposed.has(u.id), heroHexes) }));
+  const marks = (view ? Object.values(view.windups) : living(shown, 'foe').flatMap((u) => (u.pending ? [{ hexes: u.pending.hexes, damage: u.pending.damage }] : [])))
+    .map((m) => ({ ...m, hexes: m.hexes.filter((h) => vision.has(hexKey(h))) }))
+    .filter((m) => m.hexes.length);
+  // Every tap acts at once (step F2), so nothing waits to be drawn: only a turn being shown draws its links.
+  const aims: AimView[] = view ? view.links.map((l) => ({ key: l.key, from: l.from, to: l.to, clear: true, kind: l.kind })) : [];
+  return { units, marks, aims, view };
 }
 
 interface LogLine {
@@ -236,13 +263,13 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const view = useMemo(() => (show ? playbackAt(show.before, show.played.turn.frames, show.tick, TURNS.linger) : null), [show]);
   const shownFight = show ? show.before : fight;
   const vision = useMemo(() => dungeonVision(inside, map), [inside, map]);
-  const unitsBase: UnitView[] = shownFight.units.map((u) => {
-    const r = view?.units[u.id];
-    return { id: u.id, kind: u.kind, side: u.side, name: u.name, maxHp: u.maxHp, hex: r ? r.hex : u.hex, hp: r ? r.hp : u.hp, alive: r ? r.alive : u.alive, marked: view ? view.marked.includes(u.id) : u.marked, burning: r ? !!r.burning : !!u.burning, fast: u.side === 'foe' && !!UNIT_KINDS[u.kind].fast };
-  });
-  const heroHexes = unitsBase.filter((u) => u.side === 'hero' && u.alive).map((u) => u.hex);
-  const exposed = new Set(view ? view.exposed : shownFight.units.filter((u) => u.exposed).map((u) => u.id));
-  const units: UnitView[] = unitsBase.map((u) => ({ ...u, hidden: u.side === 'foe' && u.alive && isConcealed(shownFight.board, u.kind, u.hex, exposed.has(u.id), heroHexes) }));
+  const drawn = useMemo(() => drawnAt(shownFight, view, vision), [shownFight, view, vision]);
+  const units = drawn.units;
+  const leadHex = units.find((u) => u.id === world.leader && u.alive)?.hex;
+  const leadFollow = useMemo(
+    () => (leadHex ? { hex: leadHex, ms: MOSSBACK.stepMs + MOSSBACK.slideOverlapMs, ease: 'linear' as const } : null),
+    [leadHex?.q, leadHex?.r], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const seenFoe = (id: string): boolean => {
     const v = units.find((u) => u.id === id);
     return !!v && v.alive && !v.hidden && vision.has(hexKey(v.hex));
@@ -386,7 +413,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         return;
       }
       const last = r.turn.frames[r.turn.frames.length - 1];
-      setShow({ before: fight, played: r, tick: r.turn.at - 1, end: last.tick + TURNS.linger });
+      setShow({ before: fight, played: r, from: r.turn.at - 1, tick: r.turn.at - 1, end: last.tick + TURNS.linger });
     },
     [inside, fight, apply, worthWatching, map, addLog], // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -405,7 +432,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
       if (worthWatching(r, cur)) {
         if (cur !== inside && !apply(cur, events)) return;
         const last = r.turn.frames[r.turn.frames.length - 1];
-        setShow({ before: fightOf(cur.corpse, map), played: r, tick: r.turn.at - 1, end: last.tick + TURNS.linger });
+        setShow({ before: fightOf(cur.corpse, map), played: r, from: r.turn.at - 1, tick: r.turn.at - 1, end: last.tick + TURNS.linger });
         return;
       }
       cur = r.inside;
@@ -415,26 +442,9 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     apply(cur, events);
   }, [inside, map, apply, worthWatching]);
 
-  // A shown turn plays out, rests a moment, then the dungeon moves on.
+  // A shown turn plays out, rests a moment, then the dungeon moves on. The board plays it in its own draw loop (engine
+  // step 3) and tells this screen only when the caption changes and when it is over.
   const showDone = !!show && show.tick >= show.end;
-  useEffect(() => {
-    if (!show || showDone) return;
-    let last = performance.now();
-    let acc = 0;
-    let raf = 0;
-    const loop = (now: number) => {
-      acc += now - last;
-      last = now;
-      const steps = Math.floor(acc / FIGHT.replayTickMs);
-      if (steps > 0) {
-        acc -= steps * FIGHT.replayTickMs;
-        setShow((cur) => (cur ? { ...cur, tick: Math.min(cur.end, cur.tick + steps) } : cur));
-      }
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [show !== null, showDone]); // eslint-disable-line react-hooks/exhaustive-deps
   const finishShow = useCallback(() => {
     if (!show) return;
     addLog(turnMessages(show.before, show.played));
@@ -649,11 +659,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
 
   // ---- drawing the fight on the map ----
   const me = lead ? unitById(fight, lead.id) : undefined;
-  const marks = (view ? Object.values(view.windups) : living(fight, 'foe').flatMap((u) => (u.pending ? [{ hexes: u.pending.hexes, damage: u.pending.damage }] : [])))
-    .map((m) => ({ ...m, hexes: m.hexes.filter((h) => vision.has(hexKey(h))) }))
-    .filter((m) => m.hexes.length);
-  // Every tap acts at once (step F2), so nothing waits to be drawn: only a turn being shown draws its shots and strikes.
-  const aims: AimView[] = view ? view.links.map((l) => ({ key: l.key, from: l.from, to: l.to, clear: true, kind: l.kind })) : [];
+  const { marks, aims } = drawn;
 
   const heroAims = useMemo(() => heroTargets(inside, map), [inside, map]);
   const targets: TargetView[] = heroAims.flatMap((t): TargetView[] => {
@@ -673,52 +679,51 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
       })
     : [];
 
-  const overlay = (
-    <>
-      <CorpseOverlay
-        board={fight.board}
-        hexSize={hexSize}
-        stepMs={MOSSBACK.stepMs}
-        explored={explored}
-        chambers={map.chambers}
-        waiting={new Set()}
-        finds={finds}
-        tracks={tracks}
-        tokens={[]}
-        path={queue}
-        fog={false}
-      />
-      <FightOverlay
-        board={fight.board}
-        hexSize={hexSize}
-        units={units}
-        vision={vision}
-        explored={explored}
-        marks={marks}
-        activeId={show?.played.turn.by ?? null}
-        leaderId={world.leader}
-        slide={{ ms: MOSSBACK.stepMs + MOSSBACK.slideOverlapMs, ease: 'linear' }}
-        targetId={targetId}
-        moves={[]}
-        plans={[]}
-        aims={aims}
-        targets={targets}
-        orderingId={orderFor}
-        blasts={[]}
-        picks={picks}
-        cutting={[]}
-        cutDown={view?.cuts ?? []}
-        hazards={[]}
-        drift={[]}
-        rim={false}
-        deepFog={0.97}
-        shots={view?.shots ?? []}
-        strikes={view?.strikes ?? []}
-        floaters={view?.floaters ?? []}
-      />
-    </>
+  // The board draws everything (engine steps 2 to 4): the hexes, the fog, the tokens and the overlays, and plays a shown
+  // turn itself. Vines cut so far in a shown turn are part of the ground it draws.
+  const drawnBoard = withCuts(fight.board, view?.cuts ?? []);
+  const features = useMemo(
+    () => map.chambers.flatMap((ch): FeatureView[] => (ch.at && explored.has(hexKey(ch.at)) && FEATURE_SPRITE[ch.type] ? [{ hex: ch.at, sprite: FEATURE_SPRITE[ch.type]! }] : [])),
+    [map, explored],
   );
-
+  const findHexes = useMemo(() => finds.map((f) => f.hex), [finds]);
+  // A shown turn, frame by frame, for the canvas board's draw loop.
+  const played = show?.played;
+  const shownBefore = show?.before;
+  const replayAt = useMemo(() => {
+    if (!played || !shownBefore) return null;
+    return (tick: number): ReplayFrame => {
+      const v = playbackAt(shownBefore, played.turn.frames, tick, TURNS.linger);
+      const d = drawnAt(shownBefore, v, vision);
+      return { board: withCuts(shownBefore.board, v.cuts), units: d.units, marks: d.marks, aims: d.aims, shots: v.shots, strikes: v.strikes, floaters: v.floaters, captionTick: v.captionTick };
+    };
+  }, [played, shownBefore, vision]);
+  const replay: Replay | null = show && !showDone && replayAt
+    ? { id: show.played, from: show.from, end: show.end, tickMs: FIGHT.replayTickMs, at: replayAt, onTick: (tick) => setShow((cur) => (cur && cur.played === show.played ? { ...cur, tick: Math.max(cur.tick, tick) } : cur)) }
+    : null;
+  const layers: CanvasLayers = {
+    explored,
+    vision,
+    deepFog: 0.97,
+    units,
+    leaderId: world.leader,
+    activeId: show?.played.turn.by ?? null,
+    targetId,
+    orderingId: orderFor,
+    slide: { ms: MOSSBACK.stepMs + MOSSBACK.slideOverlapMs, ease: 'linear' },
+    features,
+    finds: findHexes,
+    tracks,
+    path: queue,
+    marks,
+    picks,
+    targets,
+    aims,
+    shots: view?.shots ?? [],
+    strikes: view?.strikes ?? [],
+    floaters: view?.floaters ?? [],
+    replay,
+  };
 
   // ---- the dock (two weapon slots, Dec 17): Wait, Fire, the special, a flask, and Reach with a spear ----
   // Melee is only ever a bump, so it has no button; Reach strikes with a spear from two hexes. A targeted button
@@ -1169,7 +1174,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
 
   return (
     <MapShell className={`corpse ${isDesktop ? 'is-wide' : ''}`} title={title} menu={menu} hint={showCaption && show ? { text: showCaption, n: -1 - show.played.turn.at } : hint} above={matePanel || (log.length ? logStrip : undefined)} tools={bagButton} dock={dock}>
-      <HexBoard ref={boardRef} board={fight.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={(h) => setHint(describeHex(h))} overlay={overlay} noHover={!canAct} followLead />
+      <HexBoard ref={boardRef} board={drawnBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={(h) => setHint(describeHex(h))} noHover={!canAct} follow={leadFollow} scene={layers} />
       <div className="map-toasts" aria-hidden="true">
         {floats.map((f) => (
           <div key={f.id} className={`map-toast tone-${f.tone}`}>
