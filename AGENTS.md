@@ -70,3 +70,7 @@ canvas, plain TS, or something else entirely, take it.
 - No backend, no persistence, no accounts, unless the game is about that.
 - Runs on a phone. Touch is not a port; design for it as you go.
 - Tunable numbers in one place, so balance is an edit and not a search.
+
+## Review before merging
+
+Give the user a playable review link and the pull request link for every implementation before merging. Check the [public preview list](https://onlygenerated.github.io/gardener-of-giants/previews/) for the PR's current commit and link directly to the feature being reviewed. If the preview is unavailable, say so. Wait for merge approval.
