@@ -27,8 +27,8 @@ The MVP is one straight run through these beats, played once. Later builds repea
 3. **The hook:** follow tracks through the wilting garden and clear three encounters. The Brewer traces the sickness uphill and joins you on the way home.
 4. **Prepare:** back at camp you pick a leader and loadouts for the Hunter and the Brewer.
 5. **The Mossback:** follow a continuous trail through a fogged body. Collect raw materials and survive the creatures living among the roots.
-6. **The heart:** beat the strangler orchid for resin and tough fibres.
-7. **The reveal:** from the hump lookout the squad sees the jungle is a giant body, and a pale patch spreading toward home.
+6. **The heart:** beat the strangler orchid in the chest for resin and tough fibres. This is the last fight.
+7. **The reveal:** follow the quiet neck to the head, find a rare reward and climb the hill between the horns. From there the squad can see the giant beneath the jungle and a pale patch spreading toward home.
 8. **Home:** loot goes to the shared stockpile, heroes level up, and the cleared Mossback produces amber resin.
 9. **Build:** you spend the harvest on the first garden upgrade, then spend garden resin on the guest hut. You can also craft the one weapon.
 10. **End:** the Spotter walks into camp, the squad trades a few lines, and an end screen closes the first chapter.
@@ -75,6 +75,17 @@ The Mossback has a continuous floor. Its eleven internal regions organize encoun
 - [ ] The Garden introduces slowing roots. The Mossback adds moss that hides the lynx. The orchid releases pollen during the fight. Save vents, bloom gambles, memory cards and other terrain rules for later.
 - [ ] Each hero has 3 item slots (**Default**). Finds beyond that go to a run pack that is lost if the whole crew falls.
 - [ ] The squad can walk back out the belly at any time and keep what it carries. Cleared chambers stay cleared.
+
+### Mossback silhouette and final climb
+
+The [Mossback route](concept.md#the-mossback-zone-by-zone) should read as a jungle at walking scale and a fallen, horned grazer when the player zooms out at the end. Use the existing hexes, walls and gaps in the canopy to draw the animal.
+
+- **Lower body.** Break up the hindquarters with irregular growth, branching trails and buried ridges. Avoid a clean outline of legs or a tail. The first stretch should look like ordinary wilderness even when viewed from above.
+- **Chest.** Let curved walls gradually resolve into ribs beneath a broad shoulder hump. The heart vine (the strangler orchid) guards the route onward. Defeating it ends combat and leaves the player in control.
+- **Neck and head.** Continue along a walkable, enemy-free stretch. The head and two curved horns give the clearest clues to the silhouette. Place one rare resource or artifact near the snout, separate from the boss drops and the lookout. Amber crystals illustrate the idea. The exact reward and its use remain open.
+- **Lookout.** Give the squad a hill to stand on between the horns. From there the player can pinch out and recognize the ground already explored as a single beast. Give the player time to see it before the characters explain it.
+
+For the first pass, prioritize the outline, route and order of discoveries with the current tile set. Detailed cliffs, ruins, elevated scenery and bespoke reward art can wait. Keep the existing fog rules. This direction supersedes earlier references to a lookout on the hump.
 
 ### Leader and followers
 
@@ -133,7 +144,7 @@ Inside corpses this section is superseded by the fight redesign below (milestone
 
 ### Story moments
 
-- [ ] The game pauses briefly on key discoveries: warm ground, moving moss, the rib ridge, the heartbeat, the seed, the view from the hump.
+- [ ] The game pauses briefly on key discoveries: warm ground, moving moss, the rib ridge, the heartbeat and the view from between the horns.
 - [ ] Lines come from the heroes, not a narrator, and depend on who is in the squad.
 - [ ] About 10 to 15 lines in total, each dismissed with one tap (**Default**).
 - [ ] A simple bestiary journal gets an entry the first time each creature is seen.
@@ -232,7 +243,7 @@ Use the following as color references along a continuous path. Each tile keeps i
 |---|---|---|
 | Belly | Faded straw and warm stone | Moss, fern and amber. A rib looks like a ridge under moss. |
 | Flank | Sage and pale limestone | Deeper greens, golden sap and the first touches of jade. |
-| Ribs and Hump | Cool grey-green | Turquoise shadows against ivory bone. The lookout shares this palette so a side trip never looks like the heart. |
+| Ribs and Hump | Cool grey-green | Turquoise shadows against ivory bone. Carry these accents toward the horns. |
 | Heart | Pale jade | Saturated turquoise leaves, magenta veins and gold details. Keep the existing heart pulse. |
 
 Mix quiet variations of ordinary ground with increasing odds of vivid markings as travel distance toward the finale increases. Neighboring areas overlap in appearance. Reserve strong contrast for obstacles, functional terrain and interactive objects.
@@ -290,7 +301,7 @@ Twelve MVP milestones (a fight redesign adds 13 to 23 after the list, and steps 
 8. **The Mossback map:** the single corpse map with about 10 chambers in five zones, fog and reveal, room types, item slots, run pack and walking back out. Uses 5 and 7. Done when the squad can explore every chamber and leave.
 9. **Automatic fights:** stances, watching, stepping in, switching to manual, the health warning, and the manual-or-auto rule for each fight. Uses 2 and 8. Done when a later Thicket plays itself and can be taken over mid-fight.
 10. **The strangler orchid and the moss lynx:** both set-piece fights, including the orchid's feeding roots and healing. Uses 2 to 4. Done when the orchid can be beaten by cutting its roots first and the lynx stalks along the flank.
-11. **Story and hook:** the wilting garden scene, the Brewer joining, the banter lines, story pauses, the hump lookout reveal, and the bestiary journal. Uses 5, 8 and 10. Done when a full run shows every story moment once.
+11. **Story and hook:** the wilting garden scene, the Brewer joining, the banter lines, story pauses, the head lookout reveal, and the bestiary journal. Uses 5, 8 and 10. Done when a full run shows every story moment once.
 12. **After the run and the ending:** experience and level-up paths, the Mossback garden and its yield, the Ember spear recipe, the guest hut, the Spotter arriving, the end screen, and the balance log. Uses 6 to 11. Done when a fresh start reaches the end screen in about 30 minutes.
 
 ## Not in the MVP

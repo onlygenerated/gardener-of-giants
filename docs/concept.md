@@ -44,11 +44,11 @@ The first surface exploration and battles are against regular-sized animals. The
 
 ### The first corpse is hidden
 
-The first expedition looks like an ordinary jungle. It is the Mossback, an old corpse whose garden has grown over everything, lush and alive, and nothing says it's a body. Clues build up a room at a time:
+The first expedition looks like an ordinary jungle. It is the Mossback, an old corpse whose garden has grown over everything, lush and alive, and nothing says it's a body. Clues build along the trail.
 
 1. **Odd terrain:** a hill with a regular curve, a row of white stones, a cave that breathes warm air.
 2. **Strange rooms:** a chamber whose walls are clearly ribs, or a dried pool shaped like a lung.
-3. **The heart hollow:** at the deepest point, something still faintly beats, and the player realizes they've been walking through a body.
+3. **The heart and the horns:** a faint pulse underfoot and a vine gripping the heart suggest what lies beneath the jungle. Beyond the fight, the hill between two horns gives the player a view of the whole animal.
 4. **The first giant:** later, by mid-game, the first living giant appears on the surface: an unwoven Titan.
 
 The reveal raises bigger questions that later runs answer one at a time: what this beast was, why it fell, and whether the plants inside were killing it or keeping it alive.
@@ -139,7 +139,7 @@ An expedition is mostly exploring, with lots of small discoveries and only some 
 
 The first one stays small and self-contained, both for building it and for a new player learning the game.
 
-- **A small giant:** the Mossback, small as giants go, about the size of a hill. It has eight to twelve chambers across five zones: belly, flank, ribs, heart and hump lookout. You can see all of it in one sitting.
+- **A small giant:** the Mossback, small as giants go, about the size of a hill. It has eight to twelve chambers across five zones: belly, flank, ribs, heart and head lookout. You can see all of it in one sitting.
 - **Mostly discovery:** most chambers hold a strange bloom, a sap pool, a buried bone tool or a keeper shrine. Only a few hold fights.
 - **The body is the map:** the layout follows anatomy, so you learn that hearts sit deep and lungs sit high. That knowledge pays off in bigger beasts later.
 - **Push your luck:** your pack is limited and the garden slowly stirs, so each extra chamber is weighed against getting out.
@@ -165,17 +165,17 @@ A wide variety of rooms keeps every run feeling like discovery. A first set:
 - **Fog of war:** the player never sees the whole map. Chambers reveal themselves as you explore, so the body's shape only shows once enough is uncovered. Early chambers look like plain jungle, and deeper in the walls curve like ribs and tunnels narrow like veins, all leading to the heart hollow.
 - **Sight range:** how far you see depends on characters and items, as in Unfolding. A Spotter might see a few hexes farther, a glowing fungus or torch pushes the fog back, thick vines block the view, and a bioluminescent chamber lights up all at once.
 - **Automatic fights while exploring:** small, easy skirmishes play out on their own, as in Sightline's Random Watch mode. You watch, set a stance like aggressive or careful, and step in to use a healing item, pull someone back or retreat. Like the flag in Unfolding, bigger fights are manual, and so is any fight that introduces a new environment or game mechanic. You can switch any fight to manual if it's going badly, and a health warning could prompt you to take over in time.
-- **One real battle:** a full Sightline hex battle against the heart boss guards the heart hollow. Beating it opens the climb to the hump lookout, where the run ends.
+- **The final battle:** beating the strangler orchid in the chest opens the quiet climb through the neck to the head.
 
 ### The Mossback, zone by zone
 
 The first corpse should feel lush and alive, with only subtle signs that it is starting to turn. The Hunter and the Brewer go in together.
 
-- **Belly entry:** you walk into a lush jungle. Birdsong is loud here.
+- **Lower body:** the jungle has swallowed the hind legs and tail. Irregular paths wind through thick growth and broken banks. Birdsong is loud here.
 - **Flank climb:** the route climbs up the body. A moss lynx stalks you along the flank, blending into the moss.
-- **Ribs:** the first daylight breaks through between the ribs.
-- **Heart:** the boss fight (below).
-- **Hump lookout:** a final climb to the top for an overview, where you see a pale patch spreading toward home. Birdsong fades as you climb.
+- **Ribs:** the first daylight breaks through. The curved ridges repeat, and the shape of a broad shoulder emerges.
+- **Chest:** the heart vine guards the last fight. Beyond it, the birdsong fades.
+- **Neck and head:** the trail climbs to a rare find near the snout and a lookout between the horns. See the [approved silhouette and final climb](mvp-prd.md#mossback-silhouette-and-final-climb).
 
 **Heart boss, the strangler orchid:** rooted in place, it lashes with vines that give readable tells, releases drifting pollen clouds, and drains the heart to heal itself. Cut its feeding roots first to stop the healing.
 
@@ -209,9 +209,9 @@ The build plan is the side track in the [MVP PRD](mvp-prd.md).
 4. **The ribs:** the slope curves into a long ridge beside a second and a third, evenly spaced like enormous bones under the moss, and the first daylight breaks through between them. The Hunter: "Those aren't hills." The Brewer: "Rocks, then." Neither of them is convinced.
 5. **Toward the heart:** tunnels narrow and twist like veins, the walls glisten, and the ground shivers underfoot in a slow, steady beat. "You feel that?" whispers the Hunter. "Yeah," says the Brewer, and for once doesn't argue.
 6. **The boss:** a round chamber glows soft green, and a huge orchid grips the beating heart with thick roots. The fight is manual. A vine draws back and quivers before it lashes, and the Hunter reads the tell and shouts "Get back!" Pollen drifts across the hexes, and each time the orchid feeds, its wounds close. The Brewer spots the feeding roots: "Cut those first, or it'll never go down." Once the roots are cut, the orchid wilts within a few rounds, and the thumping gets louder. The Brewer touches the wall: "It's warm. And it's beating."
-7. **The seed:** where the orchid held on, glowing roots wrap something big and smooth, like a giant seed. The Brewer cuts a small cutting that keeps glowing in their hand: "Should we be taking this?" The Hunter: "We came for answers. Bring it."
-8. **The hump lookout:** the pair climbs out of the chest to the top of the hump, and the birdsong fades as they go. From up there they can finally see the shape under the jungle: a long, low hump, a ridge of ribs along one side and what could almost be a head, half buried. They're standing on its back. Beyond it, a pale patch spreads across the land toward home. Nobody says anything for a while.
-9. **After:** back at camp, the resin, spore sacs and glowing cutting go to the stockpile, and the heroes level up. The cleared Mossback becomes the first garden to tend, and the cutting becomes the first real mystery.
+7. **The climb:** the Hunter and Brewer follow the quiet trail up the neck. A glint near the snout draws them off the path to a rare find.
+8. **The lookout:** the pair stands on a grassy rise between the horns. As the view widens, the ridges become ribs and the hill becomes the body of a fallen giant. Beyond it, a pale patch spreads toward home. Nobody says anything for a while.
+9. **After:** the pair brings the harvest and rare find home. The heroes level up, and the cleared Mossback becomes the first garden to tend.
 
 ### Story moments
 
@@ -257,7 +257,7 @@ The surface is a hex overworld you move across, not a menu of places to pick.
 - **The wilting garden is the first place you explore (planned):** your own garden by camp is a small explorable place like the Mossback, built with the map generator and holding the easiest, learning-to-play monsters. You explore it first and the Mossback after. Clearing it recruits new party members as the reward, and the garden win replaces the first overland win as the story hook. The Spotter still comes from the guest hut, not the garden.
 - **The hook, a sick garden:** your own garden starts to wilt. The Brewer notices it, traces the sickness to a nearby hill and joins you. That hill is the first corpse. In the planned design the Brewer joins inside the garden, as the reward for clearing it. The old overland battle-room code is removed along with the overland rooms.
 - **Corpses are doors:** entering a corpse opens a new map with its own look, like walking into a dungeon.
-- **Back to camp:** after the heart and the hump lookout, you return home with what you found to regroup. From then on you pick a party of up to three heroes for each new corpse. The Spotter joins after the first run, once you build the guest hut at camp.
+- **Back to camp:** after the heart and the lookout between the horns, you return home with what you found to regroup. From then on you pick a party of up to three heroes for each new corpse. The Spotter joins after the first run, once you build the guest hut at camp.
 
 ### Giants on the surface, over the course of the game
 
@@ -323,7 +323,7 @@ The first build plays the whole loop once, from camp into a corpse and back, and
 - **Small overworld:** fogged hexes around camp, the sick garden, a few regular beasts.
 - **Solo start:** the Hunter alone for the first fight, with manual controls.
 - **The hook:** the wilting garden brings in the Brewer.
-- **One corpse, the Mossback:** belly, flank, ribs, heart and hump lookout, with 3 or 4 creature types, the moss lynx and the strangler orchid.
+- **One corpse, the Mossback:** belly, flank, ribs, heart and head lookout, with 3 or 4 creature types, the moss lynx and the strangler orchid.
 - **Fights:** simultaneous turns, ghost planning, stances for small fights, permadeath.
 - **After the run:** the cleared Mossback becomes a garden with one upgrade, one level-up path per hero, and one craftable weapon.
 - **Ending:** you raise the Mossback garden one level, then spend its resin on the guest hut, a camp building that brings in the Spotter for the next run.
