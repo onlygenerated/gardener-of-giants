@@ -1,34 +1,23 @@
 import { expect, it } from 'vitest';
-import { groundColor, paletteFor } from '../src/art/mossback';
-import { arrive, chamberById, enterCorpse, newCorpse, walkable } from '../src/corpse/corpse';
-import { MOSSBACK_MAP } from '../src/corpse/mossback';
+import { floorVariants, type DungeonArt } from '../src/art/terrain';
+import { arrive, enterCorpse, newCorpse } from '../src/corpse/corpse';
+import { mossbackMap } from '../src/corpse/mossback';
 import { newOverworld } from '../src/overworld/world';
 import { decode, encode, freshSnapshot } from '../src/save/save';
 import { generateCorpse } from '../src/gen/generate';
 
-for (const [name, map] of [['Mossback', MOSSBACK_MAP], ['Lab', generateCorpse(42)]] as const) {
-  it(`restores ${name} colors from the chamber alone, including on the way back`, () => {
-    const route = ['belly', 'flank', 'ribs', 'heart', 'hump', 'flank', 'belly'];
+for (const [name, make] of [['Mossback', mossbackMap], ['Lab', generateCorpse]] as const) {
+  it(`restores each ${name} tile from the seed after moving and reloading`, () => {
+    const map = make(42);
     const world = newOverworld();
-    let corpse = enterCorpse(world, newCorpse(42, map), map);
-    const palettes = route.map(zone => {
-      const chamber = map.chambers.find(c => c.zone === zone)!;
-      const at = chamber.hexes.find(h => walkable(h, map))!;
-      corpse = arrive({ world, corpse }, at, map).inside.corpse;
-      return paletteFor(chamberById(corpse.chamber, map)?.zone);
-    });
-    expect(palettes).toEqual(['belly', 'flank', 'ribs', 'heart', 'ribs', 'flank', 'belly']);
-    expect(new Set(palettes.map(p => groundColor('meadow', p))).size).toBe(4);
-    expect(paletteFor(chamberById('unknown', map)?.zone)).toBe('belly');
+    const corpse = enterCorpse(world, newCorpse(42, map), map);
+    const end = map.chambers.find(c => c.type === 'heart')!.at!;
+    const art: DungeonArt = { site: 'mossback', entry: map.mouth, end, seed: corpse.seed };
+    const before = floorVariants(map.board, art);
+    const entered = arrive({ world, corpse }, end, map).inside;
+    const loaded = decode(encode({ ...freshSnapshot(), ...entered, out: true, inside: true }));
+    const seed = loaded!.corpse!.seed;
+    const rebuilt = make(seed);
+    expect(floorVariants(rebuilt.board, { ...art, seed })).toEqual(before);
   });
 }
-
-it('recovers Heart colors from a reloaded campaign without saving a palette', () => {
-  const snap = freshSnapshot();
-  const world = newOverworld();
-  const corpse = enterCorpse(world, newCorpse(1));
-  const heart = MOSSBACK_MAP.chambers.find(c => c.type === 'heart')!;
-  const entered = arrive({ world, corpse }, heart.at!).inside;
-  const loaded = decode(encode({ ...snap, ...entered, out: true, inside: true }));
-  expect(paletteFor(chamberById(loaded!.corpse!.chamber)?.zone)).toBe('heart');
-});

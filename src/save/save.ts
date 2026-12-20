@@ -31,7 +31,7 @@ export interface Snapshot {
   world: OverworldState;
   /** Is the squad out of camp? */
   out: boolean;
-  /** How many overland fights had begun (before milestone 19 removed them). It still seeds the Mossback, so a game keeps its corpse. */
+  /** How many overland fights had begun (before milestone 19 removed them). */
   fights: number;
   /** Is the squad inside the garden or the Mossback? Only while it is out. */
   inside: boolean;

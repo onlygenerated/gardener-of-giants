@@ -99,13 +99,14 @@ describe('the message log', () => {
     expect(msgs.find((m) => m.tone === 'bad')?.float).toBe('The Hunter is down!');
   });
 
-  it('floats finds and a cleared room', () => {
+  it('floats finds and victories without room names', () => {
     const ch = chamberById('b')!;
     const msgs = eventMessages([
       { kind: 'find', item: 'c-resin', to: 'hunter' },
       { kind: 'won', chamber: ch, loot: [], moments: [], report: fightOf(goIn().corpse) },
     ] as never);
     expect(msgs[0].float).toMatch(/^Found /);
-    expect(msgs[1].float).toBe(`${ch.name} cleared`);
+    expect(msgs[1].float).toBe('Fight won');
+    expect(msgs[1].text).not.toContain(ch.name);
   });
 });

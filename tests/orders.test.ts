@@ -84,7 +84,13 @@ describe('aiming', () => {
   });
 
   it('the leader shoots and marks the creature it aims at, not the nearest one', () => {
-    let i = reachFight('d', ['hunter']);
+    let i = allHunt(reachFight('d', ['hunter']), 'd');
+    const dungeon = i.corpse.dungeon!;
+    const hunter = heroAt(i, 'hunter')!;
+    const targets = dungeon.units.filter((u) => u.alive && homeOf(u.id) === 'd');
+    const positions = new Map(targets.map((u, index) => [u.id, freeHexNear(i, hunter, index + 2)]));
+    const units = dungeon.units.map((u) => ({ ...u, hex: positions.get(u.id) ?? u.hex }));
+    i = { ...i, corpse: { ...i.corpse, dungeon: { ...dungeon, units } } };
     const far = seenFoes(i, 'hunter').at(-1)!;
     expect(seenFoes(i, 'hunter').length).toBeGreaterThan(1);
     i = ok(setAim(i, 'hunter', far.id));
@@ -120,6 +126,8 @@ describe('one-tap orders', () => {
       if (aimLives && r.by === 'hunter' && r.target) {
         expect(r.target).toBe(far.id);
         shots++;
+        expect(r.inside.world.leader).toBe('brewer');
+        break;
       }
       i = r.inside;
       if (!unitById(fightOf(i.corpse), far.id)?.alive) break;

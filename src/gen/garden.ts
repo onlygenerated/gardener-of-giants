@@ -1,8 +1,11 @@
+import { isEdge, withGround } from '../board/board';
+import type { TerrainId } from '../board/terrain';
 import type { CorpseState } from '../corpse/corpse';
 import type { Corpse } from '../corpse/mossback';
-import { hexKey, neighbors, type Hex } from '../hex/hex';
+import { hexesInRange, hexKey, neighbors, type Hex } from '../hex/hex';
 import { generateCorpse, walkFrom } from './generate';
 import type { RoomRecipe } from './recipes';
+import { terrainPatches } from './terrain';
 
 const bed = { heading: 'up', shape: 'room', wall: 'thicket', floor: 'meadow' } as const;
 
@@ -27,7 +30,7 @@ const gardenRooms: RoomRecipe[] = [
     ground: { meadow: 5, moss: 2, fern: 1, pool: 1 },
     definition: {
       name: 'Drying pond', type: 'thicket', zone: 'belly',
-      line: 'Hoofprints circle the last pools. Look for a clear shot across the water.',
+      line: 'Hoofprints circle the last pools. Look for a clear shot across the basin.',
       fight: { foes: ['deer'], healthCap: 5, intro: 'Antlers buzz with insects. Fire from four hexes away to stay out of reach.', loot: [] },
     },
   },
@@ -42,8 +45,33 @@ const gardenRooms: RoomRecipe[] = [
   },
 ];
 
+const ROOT_SHARE: Readonly<Record<string, number>> = { gate: 0, beds: 0.10, pond: 0.15, spring: 0.25 };
+
 export function gardenMap(seed: number) {
-  return generateCorpse(seed, gardenRooms);
+  // Keep the seeded room locations used by saved gardens, then broaden the paths and paint the new floor.
+  const map = generateCorpse(seed, gardenRooms);
+  const transitions = new Map(map.doors.map((door) => [hexKey(door), door]));
+  for (const door of map.doors) {
+    const sides = new Set(neighbors(door).map((hex) => map.chamberOf.get(hexKey(hex))).filter(Boolean));
+    // Round out the opening and let it widen into the shoulders on both sides.
+    for (const hex of hexesInRange(door, 2)) {
+      if (!map.board.byKey.has(hexKey(hex)) || isEdge(map.board, hex) || map.chamberOf.has(hexKey(hex))) continue;
+      const surrounding = neighbors(hex).flatMap((neighbor) => map.chamberOf.get(hexKey(neighbor)) ?? []);
+      if (surrounding.some((side) => sides.has(side)) && surrounding.every((side) => sides.has(side))) {
+        transitions.set(hexKey(hex), hex);
+      }
+    }
+  }
+  const changes: [Hex, TerrainId][] = [...transitions.values()].map((hex) => [hex, 'meadow']);
+  for (const [index, room] of map.chambers.entries()) {
+    const interior = room.hexes.filter((hex) =>
+      hexKey(hex) !== (room.at && hexKey(room.at)) &&
+      !neighbors(hex).some((neighbor) => transitions.has(hexKey(neighbor))),
+    );
+    const patches = terrainPatches(seed ^ Math.imul(index + 1, 0x9e3779b1), interior, { roots: ROOT_SHARE[room.id] });
+    for (const hex of room.hexes) changes.push([hex, patches.get(hexKey(hex)) ?? 'meadow']);
+  }
+  return { ...map, board: withGround(map.board, changes) };
 }
 
 export function gardenCleared(c: CorpseState): boolean {

@@ -1,5 +1,6 @@
 import { groundColor, paintGrowth, type Palette } from '../../art/mossback';
 import { obstacle, type Sheets } from '../../art/standees';
+import { groundNoise } from '../../art/terrain';
 import { TERRAIN_IDS, type Board, type Layout } from '../../board/board';
 import type { TerrainId } from '../../board/terrain';
 import { hexCorners, hexKey, type Point } from '../../hex/hex';
@@ -48,8 +49,8 @@ function relief(c: Ctx, id: TerrainId, zone: Palette, variant: number, sheets?: 
     c.restore();
   };
   if (id === 'meadow') {
-    sprig((variant - 1) * 0.39, variant === 2 ? -0.08 : 0.27, 0.26);
-    if (variant === 1) path('#ffe28a', 'M0 .2Q-.25 .03 -.04 .09Q.01 -.12 .05 .09Q.28 .04 0 .2');
+    sprig((variant - 1) * 0.4, variant === 2 ? -0.08 : 0.29, 0.19);
+    if (variant === 1) path('#c9b96d', 'M.03 .19Q-.11 .04 .01 .09Q.04 -.04 .07 .08Q.2 .05 .03 .19');
   } else if (id === 'fern' || id === 'moss') {
     shadow(0.64);
     c.translate((variant - 1) * 0.07, 0.34);
@@ -129,12 +130,12 @@ export function hasProp(id: TerrainId) {
 // The first three sides of a flat-top hex face the viewer. Only expose soil
 // at an actual edge or fog boundary, never between two explored tiles.
 const corners = hexCorners({ x: 0, y: 0 }, 1);
-const earth = ['#3a3728', '#554b30', '#79673c'];
+const earth = ['#2b362a9c', '#2d392a9c', '#34402c9c'];
 function bank(c: Ctx, x: number, y: number, size: number, side: number) {
   const a = corners[side], b = corners[side + 1];
   const ax = x + a.x * size, ay = y + a.y * size * TILT;
   const bx = x + b.x * size, by = y + b.y * size * TILT;
-  const rise = size * 0.31;
+  const rise = size * 0.12;
   c.beginPath();
   c.moveTo(ax, ay);
   c.lineTo(bx, by);
@@ -143,15 +144,6 @@ function bank(c: Ctx, x: number, y: number, size: number, side: number) {
   c.closePath();
   c.fillStyle = earth[side];
   c.fill();
-  c.lineWidth = 0.8;
-  c.strokeStyle = '#282f20';
-  c.stroke();
-  c.beginPath();
-  c.moveTo(ax, ay + rise * 0.18);
-  c.lineTo(bx, by + rise * 0.18);
-  c.lineWidth = rise * 0.26;
-  c.strokeStyle = '#abba597a';
-  c.stroke();
 }
 
 /** Only render the visible props. The cache lasts until zoom settles or the palette changes. */
@@ -175,7 +167,7 @@ export class Relief {
           if (n < 0 || (explored && !explored.has(hexKey(board.layout.hexes[n])))) bank(c, x, y, size, side);
         }
       }
-      if (!props.has(id)) continue;
+      if (!props.has(id) || (id === 'meadow' && groundNoise(h.q, h.r, 43) > 0.43)) continue;
       const variant = Math.abs((h.q * 47) ^ (h.r * 19)) % 3;
       const key = id + variant;
       let image = this.images.get(key);

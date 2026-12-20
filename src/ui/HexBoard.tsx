@@ -54,6 +54,7 @@ export function HexBoard({ board, hexSize: baseSize, selected, onTap, onLongPres
   const hexSize = tilted ? baseSize * TILTED_SCALE : baseSize;
   const center = (hex: Hex) => project(hexToPixel(hex, hexSize), tilt);
   const boxRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLCanvasElement>(null);
   const heartRef = useRef<HTMLCanvasElement>(null);
   const groundRef = useRef<HTMLCanvasElement>(null);
   const topRef = useRef<HTMLCanvasElement>(null);
@@ -346,8 +347,8 @@ export function HexBoard({ board, hexSize: baseSize, selected, onTap, onLongPres
 
   // The painter: made once, handed the scene on every render; it draws only when something changed.
   useLayoutEffect(() => {
-    if (!heartRef.current || !groundRef.current || !topRef.current) return;
-    const p = new BoardPainter(heartRef.current, groundRef.current, topRef.current);
+    if (!backdropRef.current || !heartRef.current || !groundRef.current || !topRef.current) return;
+    const p = new BoardPainter(backdropRef.current, heartRef.current, groundRef.current, topRef.current);
     painter.current = p;
     const box = boxRef.current;
     if (box) p.resize(box.clientWidth, box.clientHeight);
@@ -377,6 +378,7 @@ export function HexBoard({ board, hexSize: baseSize, selected, onTap, onLongPres
       aria-label="Hex board. Tap a hex to pick it, drag to scroll."
       data-selected={selected ? hexKey(selected) : undefined}
     >
+      <canvas ref={backdropRef} className="board-canvas" aria-hidden="true" />
       <canvas ref={heartRef} className="board-canvas board-heart" aria-hidden="true" />
       <canvas ref={groundRef} className="board-canvas" aria-hidden="true" />
       <canvas ref={topRef} className="board-canvas" aria-hidden="true" />

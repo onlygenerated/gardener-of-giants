@@ -61,7 +61,7 @@ export const MOMENTS: Record<MomentId, Moment> = {
   },
   // Walking onto the rib ridge.
   ribs: {
-    title: 'The rib ridge',
+    title: 'Curved bones',
     lines: [
       { who: 'hunter', text: 'Those ridges are too even. Three, four, five of them, like the ribs of a boat.' },
       { who: 'brewer', text: 'Or the ribs of something. Mind your feet. I would rather not step on anything that remembers.' },
@@ -167,11 +167,11 @@ export const ENTRY_KINDS: KindId[] = ['boar', 'deer', 'mossBoar', 'vineSnake', '
 /** A field note for each creature: where it lives and what the squad noticed. The numbers and the tactic come from UNIT_KINDS. */
 export const FIELD_NOTES: Record<string, { where: string; note: string }> = {
   boar: { where: 'The wilting garden', note: 'A boar that has let moss grow on its back. It is not afraid of people.' },
-  deer: { where: 'The drying pond in the garden', note: 'Walks softly. The insects nesting in its antlers do the fighting.' },
+  deer: { where: 'Among the garden beds', note: 'Walks softly. The insects nesting in its antlers do the fighting.' },
   mossBoar: { where: 'The belly of the Mossback', note: 'A boar that has lived inside the body so long its moss has toughened like bark.' },
   vineSnake: { where: 'Hanging vines', note: 'Looks like one more vine until it moves.' },
   puffcap: { where: 'Rotten logs and damp ground', note: 'A mushroom that has learned to walk. Do not stand next to it when it goes.' },
   glowBeetle: { where: 'Rotten logs', note: 'Small, bright, and never alone.' },
   mossLynx: { where: 'The flank of the Mossback', note: 'Lives in the moss and moves with it. It kept pace with us a long while before we saw why.' },
-  orchid: { where: 'The heart hollow', note: 'Grips the heart with thick roots and feeds from it. Cut its roots and the fight is fair.' },
+  orchid: { where: 'Deep inside the Mossback', note: 'Grips the heart with thick roots and feeds from it. Cut its roots and the fight is fair.' },
 };

@@ -113,13 +113,13 @@ describe('the pauses in the Mossback', () => {
     if (kinds.includes('wake')) expect(kinds.indexOf('moment')).toBeLessThan(kinds.indexOf('wake'));
   });
 
-  it('winning the heart hollow pauses once for the seed, and getting away from it does not', () => {
+  it('beating the orchid or retreating does not trigger a story pause', () => {
     const ch = chamberById('j')!;
     const i = reachFight('j');
     const r = winNow(i);
     const won = r.events.find((e) => e.kind === 'won');
-    expect(won && won.kind === 'won' && won.moments).toEqual(['seed']);
-    expect(r.inside.corpse.done).toContain(momentFlag('seed'));
+    expect(won && won.kind === 'won' && won.moments).toEqual([]);
+    expect(r.inside.corpse.done).not.toContain(momentFlag('seed'));
     // Got away instead: the orchid goes back to sleep with no pause, and walking back in wakes it again, with no pause either.
     const far = chamberById('h')!.hexes.filter((h) => walkable(h))[0];
     const d = i.corpse.dungeon!;
@@ -150,7 +150,7 @@ describe('the pauses in the Mossback', () => {
 
   it('keys on the same chambers after the reshape, and they come in story order on the walk in (milestone 14)', () => {
     const keyed = MOSSBACK_MAP.chambers.flatMap((ch) => [ch.enterMoment, ch.winMoment, ch.featureMoment].filter(Boolean).map((m) => `${ch.id}:${m}`));
-    expect(keyed).toEqual(['f:moss', 'g:ribs', 'i:heartbeat', 'j:seed', 'k:hump']);
+    expect(keyed).toEqual(['f:moss', 'g:ribs', 'i:heartbeat', 'k:hump']);
     expect(['f', 'g', 'i', 'j', 'k'].map((id) => chamberById(id)!.name)).toEqual(['Lynx run', 'Rib ridge', 'Vein tunnels', 'Heart hollow', 'Hump lookout']);
     // Walk in from the mouth, chamber by chamber, winning each fight: every pause comes once, in this order.
     let i: Inside = walkIn();

@@ -319,7 +319,7 @@ describe('saved chamber state on the reshaped Mossback (milestone 14)', () => {
     const won = winNow(i).inside;
     const back = reload(insideSnap(won))!;
     expect(back.corpse!.cleared).toEqual(['b', 'd', 'f', 'j']);
-    const cloud = MOSSBACK_MAP.board.cells.find((c) => c.terrain === 'pollen')!.hex;
+    const cloud = MOSSBACK_MAP.pollen![0];
     expect(groundAt(back.corpse!, cloud)).toBe('heartFloor');
     // The fog lifts by sight only (step F1): whatever was seen of the heart hollow stays seen.
     expect(ch.hexes.some((h) => back.corpse!.explored.includes(hexKey(h)))).toBe(true);

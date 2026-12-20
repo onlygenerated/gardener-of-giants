@@ -51,10 +51,9 @@ export function eventMessages(events: DungeonEvent[]): Message[] {
     if (e.kind === 'find') out.push({ text: `Found ${itemDef(e.item).name}. It goes to ${e.to === 'pack' ? 'the run pack' : `the ${UNIT_KINDS[e.to].name}`}.`, tone: 'good', float: `Found ${itemDef(e.item).name}` });
     if (e.kind === 'won') {
       const loot = e.loot.map((l) => itemDef(l.item).name);
-      out.push({ text: `${e.chamber.name} is clear.${loot.length ? ` Taken: ${loot.join(', ')}.` : ''}`, tone: 'good', float: `${e.chamber.name} cleared${loot.length ? `: ${loot.join(', ')}` : ''}` });
+      out.push({ text: `The last foe falls.${loot.length ? ` Taken: ${loot.join(', ')}.` : ''}`, tone: 'good', float: `Fight won${loot.length ? `: ${loot.join(', ')}` : ''}` });
     }
-    if (e.kind === 'left') out.push({ text: `The creatures of the ${e.chamber.name} lost the squad and go back.`, tone: 'plain' });
-    if (e.kind === 'enter') out.push({ text: `${e.chamber.name}.`, tone: 'plain' });
+    if (e.kind === 'left') out.push({ text: `The creatures lost the squad and go back.`, tone: 'plain' });
   }
   return out;
 }
