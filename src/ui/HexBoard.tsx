@@ -4,7 +4,7 @@ import { cellAt, type Board } from '../board/board';
 import { boardBounds, hexEquals, hexKey, hexToPixel, pixelToHex, type Hex, type Point } from '../hex/hex';
 import { PressTracker } from '../input/press';
 import { BoardPainter, type CanvasScene } from './canvas/painter';
-import { clampPan, panToCenter, project, screenToBoard, TILT, TILTED_SCALE, unproject, type Size } from '../input/view';
+import { clampPan, overviewZoom, panToCenter, project, screenToBoard, TILT, TILTED_SCALE, unproject, type Size } from '../input/view';
 import { board as boardTheme } from '../theme';
 
 export interface HexBoardHandle {
@@ -62,6 +62,8 @@ export function HexBoard({ board, hexSize: baseSize, selected, onTap, onLongPres
   const pan = useRef<Point>({ x: 0, y: 0 });
   /** Board pixels to screen pixels. */
   const zoom = useRef(1);
+  const minimum = useRef<number>(boardTheme.zoomMin);
+  const dungeon = !!scene?.art;
   /** Fingers down, for a pinch. */
   const fingers = useRef(new Map<number, Point>());
   const pinch = useRef<{ dist: number; zoom: number; at: Point } | null>(null);
@@ -96,13 +98,16 @@ export function HexBoard({ board, hexSize: baseSize, selected, onTap, onLongPres
   };
 
   const applyPan = (next: Point) => {
-    pan.current = clampPan(next, view.current, zoomed());
+    // Restore free panning by twice the overview scale or normal zoom, whichever comes first.
+    const min = minimum.current;
+    const freedom = dungeon ? Math.min(1, (zoom.current - min) / Math.min(min, 1 - min)) : 1;
+    pan.current = clampPan(next, view.current, zoomed(), freedom);
     painter.current?.setCamera({ pan: pan.current, zoom: zoom.current, tilt });
   };
 
   /** Zooms about a point on screen, keeping the board point under it in place. */
   const zoomAt = (next: number, at: Point) => {
-    const z = Math.min(boardTheme.zoomMax, Math.max(boardTheme.zoomMin, next));
+    const z = Math.min(boardTheme.zoomMax, Math.max(minimum.current, next));
     const bx = (at.x - pan.current.x) / zoom.current;
     const by = (at.y - pan.current.y) / zoom.current;
     zoom.current = z;
@@ -159,6 +164,9 @@ export function HexBoard({ board, hexSize: baseSize, selected, onTap, onLongPres
     if (!box) return;
     const measure = () => {
       view.current = { width: box.clientWidth, height: box.clientHeight };
+      const wasOverview = zoom.current === minimum.current;
+      minimum.current = dungeon ? overviewZoom(view.current, bounds, boardTheme.zoomMin) : boardTheme.zoomMin;
+      zoom.current = wasOverview ? minimum.current : Math.max(minimum.current, zoom.current);
       painter.current?.resize(box.clientWidth, box.clientHeight);
     };
     measure();
@@ -177,7 +185,7 @@ export function HexBoard({ board, hexSize: baseSize, selected, onTap, onLongPres
     });
     observer.observe(box);
     return () => observer.disconnect();
-  }, [bounds]);
+  }, [bounds, dungeon]);
 
   // Following the leader: a glide each time its hex changes, and nothing at all in between (engine step 1). The old way
   // read the token's drawn position from the page every frame, which kept a phone busy even standing still.
@@ -238,7 +246,7 @@ export function HexBoard({ board, hexSize: baseSize, selected, onTap, onLongPres
     };
     box.addEventListener('wheel', onWheel, { passive: false });
     return () => box.removeEventListener('wheel', onWheel);
-  }, [bounds]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bounds, dungeon]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clearHold = () => window.clearTimeout(holdTimer.current);
 
@@ -290,7 +298,7 @@ export function HexBoard({ board, hexSize: baseSize, selected, onTap, onLongPres
       // The board point that was under the fingers' middle stays under it, at the new zoom.
       const { dist, mid } = twoFingers();
       const p = pinch.current;
-      const z = Math.min(boardTheme.zoomMax, Math.max(boardTheme.zoomMin, p.zoom * (dist / Math.max(1, p.dist))));
+      const z = Math.min(boardTheme.zoomMax, Math.max(minimum.current, p.zoom * (dist / Math.max(1, p.dist))));
       zoom.current = z;
       applyPan({ x: mid.x - p.at.x * z, y: mid.y - p.at.y * z });
       return;
