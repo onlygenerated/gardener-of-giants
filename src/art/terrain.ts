@@ -5,6 +5,7 @@ import type { Hex } from '../hex/hex';
 export interface DungeonArt {
   site: 'garden' | 'mossback';
   seed: number;
+  floorBoard?: Board;
   entry: Hex;
   end: Hex;
 }
@@ -37,6 +38,7 @@ function distances(board: Board, start: Hex) {
 
 /** Position along a route from the gate to the finale, with side branches sharing their junction's depth. */
 export function floorVariants(board: Board, art: DungeonArt) {
+  board = art.floorBoard ?? board;
   const fromEntry = distances(board, art.entry);
   const fromEnd = distances(board, art.end);
   const length = fromEntry[board.layout.index(art.end.q, art.end.r)] ?? 0;

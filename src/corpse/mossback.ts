@@ -7,7 +7,7 @@ import type { KindId } from '../fight/rules';
 import { hexKey, neighbors, type Hex } from '../hex/hex';
 import type { MomentId } from '../story/story';
 import { terrainPatches, type TerrainMix } from '../gen/terrain';
-import { scatterFinds } from './forage';
+import { hornedMossback } from '../gen/horned';
 
 // The Mossback spans the giant's body. The belly is at the bottom, the flank climbs the left side,
 // the rib ridge crosses the middle, and the vein passage leads to the heart and the hump above.
@@ -21,7 +21,7 @@ export const MOSSBACK = {
    * 14, 19 by 41 before Bigger maps and sight, 27 by 64 pointy-top before flat-top hexes) is moved to the mouth of this
    * one instead of onto hexes that no longer mean the same thing.
    */
-  shape: 4,
+  shape: 5,
   /** Each hero carries this many finds. More go into the run pack, which is lost if the whole crew falls. */
   itemSlots: CAMP.itemSlots,
   /** Added to the leader's sight range while any hero carries a glowing fungus in a slot. */
@@ -350,6 +350,7 @@ export const ITEMS: Record<string, ItemDef> = {
   'h-spores': { name: 'Spore sacs', note: 'Dry pods packed with spores.', gives: { sporeSacs: 1 } },
   'i-glow': { name: 'Glowing fungus', note: `Carried in a slot, it helps the Hunter read tracks ${MOSSBACK.glowSight} hexes farther.`, gives: { sporeSacs: 1 }, sight: MOSSBACK.glowSight },
   'i-moss': { name: 'Vein moss', note: 'Dark, damp moss from the tunnel walls.', gives: { moss: 1 } },
+  'k-amber': { name: 'Sun amber', note: 'A rare knot of golden sap. Yields four resin at camp.', gives: { resin: 4 } },
   'k-moss': { name: 'Hump moss', note: 'Dry moss from the top of the hump. Burns well.', gives: { moss: 1 } },
   'b-sinew': { name: 'Boar sinew', note: 'From the moss boar.', gives: { sinew: 1 } },
   'b-bone': { name: 'Boar tusk', note: 'From the moss boar.', gives: { bone: 1 } },
@@ -434,6 +435,10 @@ export interface Corpse {
   finds: Find[];
   /** Starting positions of the orchid encounter’s drifting clouds. */
   pollen?: Hex[];
+  /** The neck is blocked until the heart vine dies. */
+  sealed?: Board;
+  /** Silhouette visible from the lookout, independent of exploration memory. */
+  outline?: Set<string>;
 }
 
 export const FEATURE_SPRITE: Partial<Record<RoomType, SpriteId>> = { entry: 'mouth', bloom: 'bloom', memory: 'memory', heart: 'heart', lookout: 'lookout' };
@@ -511,6 +516,5 @@ function paintMossback(seed: number): Corpse {
 export const MOSSBACK_MAP: Corpse = paintMossback(0);
 
 export function mossbackMap(seed: number): Corpse {
-  const map = paintMossback(seed);
-  return { ...map, finds: scatterFinds(map, seed, MOSSBACK.cols) };
+  return hornedMossback(seed, CHAMBER_DEFS);
 }

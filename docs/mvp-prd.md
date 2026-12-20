@@ -84,8 +84,10 @@ The [Mossback route](concept.md#the-mossback-zone-by-zone) should read as a jung
 
 - **Lower body.** Break up the hindquarters with irregular growth, branching trails and buried ridges. Avoid a clean outline of legs or a tail. The first stretch should look like ordinary wilderness even when viewed from above.
 - **Chest.** Let curved walls gradually resolve into ribs beneath a broad shoulder hump. The heart vine (the strangler orchid) guards the route onward. Defeating it ends combat and leaves the player in control.
-- **Neck and head.** Continue along a walkable, enemy-free stretch. The head and two curved horns give the clearest clues to the silhouette. Place one rare resource or artifact near the snout, separate from the boss drops and the lookout. Amber crystals illustrate the idea. The exact reward and its use remain open.
+- **Neck and head.** Continue along a walkable, enemy-free stretch. The head and two curved horns give the clearest clues to the silhouette. Place one rare resource or artifact near the snout, separate from the boss drops and the lookout. Sun amber yields four resin when carried out.
 - **Lookout.** Give the squad a hill to stand on between the horns. From there the player can pinch out and recognize the ground already explored as a single beast. Give the player time to see it before the characters explain it.
+
+Each run rolls the entrance, clearings, winding connections and harvests below the ribs. Vary the shoulder height, flank, breastbone and rib curves more gently. Leave at least one crossing intact and shorten others at either end to change the routes through the chest. Keep the head walls and horns fixed. Scatter moss and roots and vary floor colors by seed all the way up. Returning to the same corpse preserves the layout. The lookout briefly shows the full silhouette before dialogue, leaving exploration memory unchanged. To compare layouts in the Lab, open `?lab=mossback&seed=5&overview=1` and change the seed. Choose **Explore from entrance** to play that layout.
 
 For the first pass, prioritize the outline, route and order of discoveries with the current tile set. Detailed cliffs, ruins, elevated scenery and bespoke reward art can wait. Keep the existing fog rules. This direction supersedes earlier references to a lookout on the hump.
 

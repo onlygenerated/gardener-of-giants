@@ -1,3 +1,4 @@
+import { mossbackMap } from '../corpse/mossback';
 import { HERO_KINDS, type KindId } from '../fight/rules';
 import { CAMP, type ResourceId } from '../camp/items';
 import { bury, newCamp, type CampState } from '../camp/camp';
@@ -183,7 +184,7 @@ export function decode(text: string | null): Snapshot | null {
   };
   const read = readCorpse(r.corpse);
   // A corpse saved on an older drawing of the map (before milestone 14) is moved to the mouth of this one.
-  const corpse = read && read.site !== 'garden' ? reshapeCorpse(read) : read;
+  const corpse = read && read.site !== 'garden' ? reshapeCorpse(read, read.shape === 4 ? mossbackMap(read.seed) : undefined) : read;
   return settle({ version: SAVE_VERSION, camp, world, out: r.out, fights: isNum(r.fights) ? r.fights : 0, inside: r.inside === true && !!corpse, corpse, story: readStory(r.story) });
 }
 

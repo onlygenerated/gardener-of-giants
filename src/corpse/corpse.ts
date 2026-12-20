@@ -151,7 +151,7 @@ export function reveal(inside: Inside, map: Corpse): CorpseState {
   const c = inside.corpse;
   const seen = new Set(c.explored);
   // Sight only (step F1): walking into a chamber no longer shows its whole floor, only what the leader can see.
-  for (const key of lightFrom(map.board, c.at)) seen.add(key);
+  for (const key of lightFrom(corpseBoard(c, map), c.at)) seen.add(key);
   return seen.size === c.explored.length ? c : { ...c, explored: [...seen] };
 }
 
@@ -231,6 +231,7 @@ export function groundAt(c: CorpseState, h: Hex, map: Corpse = MOSSBACK_MAP): Te
 
 /** The corpse's board with the ground as the squad finds it now (see groundAt), for drawing the map. */
 export function corpseBoard(c: CorpseState, map: Corpse = MOSSBACK_MAP): Board {
+  if (map.sealed && !c.cleared.includes('j')) return map.sealed;
   let pollen = pollenOf.get(map);
   if (!pollen) pollenOf.set(map, (pollen = map.board.cells.filter((cell) => cell.terrain === 'pollen').map((cell) => cell.hex)));
   const settled = pollen.filter((h) => groundAt(c, h, map) !== 'pollen');
@@ -257,7 +258,12 @@ export function isVent(c: CorpseState, h: Hex, map: Corpse = MOSSBACK_MAP): bool
  * crosses only hexes the squad has seen. Spore vents count extra, so the squad goes round them when it can.
  */
 export function corpsePath(c: CorpseState, to: Hex, map: Corpse = MOSSBACK_MAP): Hex[] | null {
-  if (hexEquals(c.at, to) || !walkable(to, map) || !isSeen(c, to)) return null;
+  const board = corpseBoard(c, map);
+  const openFloor = (h: Hex) => {
+    const t = terrainOf(board, h);
+    return t && !TERRAIN[t].blocksMove;
+  };
+  if (hexEquals(c.at, to) || !openFloor(to) || !isSeen(c, to)) return null;
   const explored = new Set(c.explored);
   const cost = new Map<string, number>([[hexKey(c.at), 0]]);
   const from = new Map<string, Hex | null>([[hexKey(c.at), null]]);
@@ -271,7 +277,7 @@ export function corpsePath(c: CorpseState, to: Hex, map: Corpse = MOSSBACK_MAP):
     const base = cost.get(hexKey(cur))!;
     for (const n of neighbors(cur)) {
       const k = hexKey(n);
-      if (!explored.has(k) || !walkable(n, map)) continue;
+      if (!explored.has(k) || !openFloor(n)) continue;
       const step = base + (isVent(c, n, map) ? MOSSBACK.ventPathCost : 1);
       if (cost.has(k) && cost.get(k)! <= step) continue;
       cost.set(k, step);

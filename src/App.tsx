@@ -199,8 +199,10 @@ export function App() {
   /** The squad walks in at the belly mouth. Saved. */
   const enter = useCallback(() => {
     const g = live.current;
-    const state = g.corpse ?? newCorpse(freshSeed());
-    const c = enterCorpse(g.world, state, mossbackMap(state.seed));
+    const runSeed = g.corpse?.seed ?? freshSeed();
+    const layout = mossbackMap(runSeed);
+    const state = g.corpse ?? newCorpse(runSeed, layout);
+    const c = enterCorpse(g.world, state, layout);
     updateLog((l) => startRun(l, Date.now()));
     commit({ inside: true, corpse: c });
   }, [commit, updateLog]);

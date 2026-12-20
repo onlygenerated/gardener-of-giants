@@ -132,13 +132,13 @@ describe('the reshaped Mossback (milestone 14)', () => {
     expect(open('j').length).toBeGreaterThan(Math.max(...['b', 'd', 'f'].map((id) => open(id).length)));
   });
 
-  it('varies terrain with the run seed while keeping the area boundaries and features', () => {
+  it('changes lower paths while keeping the head and heart in place', () => {
     const first = mossbackMap(72);
     const next = mossbackMap(73);
     expect(first.board.terrain).toEqual(mossbackMap(72).board.terrain);
     expect(first.board.terrain).not.toEqual(next.board.terrain);
-    expect(first.chamberOf).toEqual(next.chamberOf);
-    expect(first.chambers.map((chamber) => chamber.at)).toEqual(next.chambers.map((chamber) => chamber.at));
+    expect(first.chamberOf).not.toEqual(next.chamberOf);
+    expect(first.chambers.slice(-2).map((chamber) => chamber.at)).toEqual(next.chambers.slice(-2).map((chamber) => chamber.at));
     expect(new Set(first.board.cells.filter((cell) => !TERRAIN[cell.terrain].blocksMove).map((cell) => cell.terrain)))
       .toEqual(new Set(['meadow', 'roots', 'moss', 'heartFloor']));
   });

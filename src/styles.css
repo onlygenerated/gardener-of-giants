@@ -2000,3 +2000,13 @@ span.item-chip.is-empty {
 .fight .stage > .view-button {
   top: 52px;
 }
+
+.map-resume {
+  pointer-events: auto;
+  border: 2px solid var(--c-ink);
+  border-radius: 24px;
+  background: var(--c-bone);
+  color: var(--c-ink);
+  padding: 12px 20px;
+  font: inherit;
+}

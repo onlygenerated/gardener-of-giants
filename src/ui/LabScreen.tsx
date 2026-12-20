@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { sprites } from '../art/sprites';
 import { PATHS, pathFor } from '../camp/levels';
 import { dropFallen, type Inside } from '../corpse/corpse';
-import { MOSSBACK_MAP } from '../corpse/mossback';
+import { MOSSBACK_MAP, mossbackMap } from '../corpse/mossback';
 import type { FairMap } from '../gen/fair';
 import { DEFAULT_LAB, LAB_SEEDS, fairLine, freshSeed, labFairMap, labMap, labStart, labStarts, rerollSeed, type LabSetup } from '../lab/lab';
 import { HERO_KINDS, UNIT_KINDS, type KindId } from '../fight/rules';
@@ -30,10 +30,13 @@ interface Props {
 const noop = () => {};
 
 export function LabScreen({ isDesktop, switcher }: Props) {
-  const [setup, setSetup] = useState<LabSetup>(() => ({ ...DEFAULT_LAB, seed: freshSeed() }));
+  const query = new URLSearchParams(location.search);
+  const preview = query.get("lab") === "mossback";
+  const [setup, setSetup] = useState<LabSetup>(() => ({ ...DEFAULT_LAB, seed: (preview && Number(query.get('seed'))) || freshSeed() }));
+  const campaign = useMemo(() => preview ? mossbackMap(setup.seed) : null, [preview, setup.seed]);
   // A repeatable camera comparison on the campaign board, in the Lab's throwaway squad.
   const [inside, setInside] = useState<Inside | null>(() =>
-    new URLSearchParams(location.search).get('lab') === 'camera'
+    campaign ? labStart({ ...setup, start: 'a' }, campaign) : query.get('lab') === 'camera'
       ? labStart({ ...DEFAULT_LAB, start: 'f' }, MOSSBACK_MAP)
       : null,
   );
@@ -87,7 +90,8 @@ export function LabScreen({ isDesktop, switcher }: Props) {
             {switcher}
           </>
         }
-        map={fair?.map ?? MOSSBACK_MAP}
+        map={fair?.map ?? campaign ?? MOSSBACK_MAP}
+        initialOverview={!!campaign && !fair && query.has('overview')}
         inside={inside}
         setInside={setInside}
         onCheckpoint={setInside}
