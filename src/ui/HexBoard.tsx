@@ -1,9 +1,10 @@
+import { useMapView } from './MapView';
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { cellAt, type Board } from '../board/board';
 import { boardBounds, hexEquals, hexKey, hexToPixel, pixelToHex, type Hex, type Point } from '../hex/hex';
 import { PressTracker } from '../input/press';
 import { BoardPainter, type CanvasScene } from './canvas/painter';
-import { clampPan, panToCenter, screenToBoard, type Size } from '../input/view';
+import { clampPan, panToCenter, project, screenToBoard, TILT, TILTED_SCALE, unproject, type Size } from '../input/view';
 import { board as boardTheme } from '../theme';
 
 export interface HexBoardHandle {
@@ -47,7 +48,11 @@ export interface Follow {
  * wheel scrolls the board, two fingers, ctrl or cmd and the wheel, or a trackpad pinch zoom, a long press or right click
  * asks for details. Pan and zoom live in refs and go straight to the painter, so scrolling never re-renders anything.
  */
-export function HexBoard({ board, hexSize, selected, onTap, onLongPress, noHover, follow, scene, ref }: HexBoardProps) {
+export function HexBoard({ board, hexSize: baseSize, selected, onTap, onLongPress, noHover, follow, scene, ref }: HexBoardProps) {
+  const { tilted } = useMapView();
+  const tilt = tilted ? TILT : 1;
+  const hexSize = tilted ? baseSize * TILTED_SCALE : baseSize;
+  const center = (hex: Hex) => project(hexToPixel(hex, hexSize), tilt);
   const boxRef = useRef<HTMLDivElement>(null);
   const heartRef = useRef<HTMLCanvasElement>(null);
   const groundRef = useRef<HTMLCanvasElement>(null);
@@ -72,7 +77,10 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, noHover
 
   // Kept while the board's extent stays the same: a board whose ground changes (a cut vine, drifting pollen) is a new
   // object, and must not send the view back to the middle.
-  const rawBounds = useMemo(() => boardBounds(board.layout.hexes, hexSize), [board.layout, hexSize]);
+  const rawBounds = useMemo(() => {
+    const b = boardBounds(board.layout.hexes, hexSize);
+    return { ...b, minY: b.minY * tilt, maxY: b.maxY * tilt };
+  }, [board.layout, hexSize, tilt]);
   const boundsKey = `${rawBounds.minX},${rawBounds.minY},${rawBounds.maxX},${rawBounds.maxY}`;
   const bounds = useMemo(() => rawBounds, [boundsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -88,7 +96,7 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, noHover
 
   const applyPan = (next: Point) => {
     pan.current = clampPan(next, view.current, zoomed());
-    painter.current?.setCamera({ pan: pan.current, zoom: zoom.current });
+    painter.current?.setCamera({ pan: pan.current, zoom: zoom.current, tilt });
   };
 
   /** Zooms about a point on screen, keeping the board point under it in place. */
@@ -127,13 +135,13 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, noHover
 
   useImperativeHandle(ref, () => ({
     panBy: (dx, dy) => (stopGlide(), applyPan({ x: pan.current.x + dx, y: pan.current.y + dy })),
-    centerOn: (h) => (stopGlide(), centerOnPoint(hexToPixel(h, hexSize))),
+    centerOn: (h) => (stopGlide(), centerOnPoint(center(h))),
     focus: (h) => {
       stopGlide();
       // Per axis: center the board if it fits, else center on h without showing empty space past the board's edge.
       const { width, height } = view.current;
       const z = zoom.current;
-      const p = hexToPixel(h, hexSize);
+      const p = center(h);
       const b = zoomed();
       const axis = (lo: number, hi: number, at: number, size: number) => {
         if (hi - lo <= size) return size / 2 - (lo + hi) / 2;
@@ -143,6 +151,7 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, noHover
     },
   }));
 
+  const previousScale = useRef({ hexSize, tilt });
   // Track the box size; center the board on first layout and whenever the hex size changes.
   useLayoutEffect(() => {
     const box = boxRef.current;
@@ -152,7 +161,15 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, noHover
       painter.current?.resize(box.clientWidth, box.clientHeight);
     };
     measure();
-    centerOnPoint({ x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 });
+    const prev = previousScale.current;
+    previousScale.current = { hexSize, tilt };
+    if (prev.tilt !== tilt) {
+      // Compare the same piece of ground, even after dragging away from the leader.
+      stopGlide();
+      const mid = { x: view.current.width / 2, y: view.current.height / 2 };
+      const p = unproject(screenToBoard(mid, pan.current), prev.tilt, zoom.current);
+      centerOnPoint(project({ x: p.x * hexSize / prev.hexSize, y: p.y * hexSize / prev.hexSize }, tilt));
+    } else centerOnPoint({ x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 });
     const observer = new ResizeObserver(() => {
       measure();
       applyPan(pan.current);
@@ -163,7 +180,7 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, noHover
 
   // Following the leader: a glide each time its hex changes, and nothing at all in between (engine step 1). The old way
   // read the token's drawn position from the page every frame, which kept a phone busy even standing still.
-  const followed = useRef<{ key: string; size: number; bounds: typeof bounds } | null>(null);
+  const followed = useRef<{ key: string; size: number; tilt: number; bounds: typeof bounds } | null>(null);
   const followKey = follow ? hexKey(follow.hex) : '';
   // A layout effect, so the glide starts in the same frame as the token's slide; after the one above, which measures the
   // view and centers the board when it first shows.
@@ -173,14 +190,15 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, noHover
       return;
     }
     const z = zoom.current;
-    const p = hexToPixel(follow.hex, hexSize);
+    const p = center(follow.hex);
     // Per axis: a board that fits stays centered; otherwise the token stays in the middle.
     const { width, height } = view.current;
     const b = zoomed();
     const axis = (lo: number, hi: number, at: number, size: number) => (hi - lo <= size ? size / 2 - (lo + hi) / 2 : size / 2 - at);
     const target = { x: axis(b.minX, b.maxX, p.x * z, width), y: axis(b.minY, b.maxY, p.y * z, height) };
     const was = followed.current;
-    followed.current = { key: followKey, size: hexSize, bounds };
+    followed.current = { key: followKey, size: hexSize, tilt, bounds };
+    if (was && was.tilt !== tilt && was.key === followKey) return;
     if (!was || was.size !== hexSize || was.bounds !== bounds) {
       stopGlide();
       applyPan(target);
@@ -195,7 +213,7 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, noHover
     if (!box) return null;
     const rect = box.getBoundingClientRect();
     const at = screenToBoard({ x: clientX - rect.left, y: clientY - rect.top }, pan.current);
-    const h = pixelToHex({ x: at.x / zoom.current, y: at.y / zoom.current }, hexSize);
+    const h = pixelToHex(unproject(at, tilt, zoom.current), hexSize);
     return cellAt(board, h) ? h : null;
   };
 
@@ -333,7 +351,7 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, noHover
     painter.current = p;
     const box = boxRef.current;
     if (box) p.resize(box.clientWidth, box.clientHeight);
-    p.setCamera({ pan: pan.current, zoom: zoom.current });
+    p.setCamera({ pan: pan.current, zoom: zoom.current, tilt });
     (window as unknown as { __boardPainter?: BoardPainter }).__boardPainter = p;
     return () => {
       p.dispose();
@@ -348,7 +366,7 @@ export function HexBoard({ board, hexSize, selected, onTap, onLongPress, noHover
   return (
     <div
       ref={boxRef}
-      className={`hexboard${dragging ? ' is-dragging' : ''}`}
+      className={`hexboard${tilted ? ' is-tilted' : ''}${dragging ? ' is-dragging' : ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={(e) => endPress(e, false)}

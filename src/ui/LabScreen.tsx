@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { sprites } from '../art/sprites';
 import { PATHS, pathFor } from '../camp/levels';
 import { dropFallen, type Inside } from '../corpse/corpse';
+import { MOSSBACK_MAP } from '../corpse/mossback';
 import type { FairMap } from '../gen/fair';
 import { DEFAULT_LAB, LAB_SEEDS, fairLine, freshSeed, labFairMap, labMap, labStart, labStarts, rerollSeed, type LabSetup } from '../lab/lab';
 import { HERO_KINDS, UNIT_KINDS, type KindId } from '../fight/rules';
@@ -30,7 +31,12 @@ const noop = () => {};
 
 export function LabScreen({ isDesktop, switcher }: Props) {
   const [setup, setSetup] = useState<LabSetup>(() => ({ ...DEFAULT_LAB, seed: freshSeed() }));
-  const [inside, setInside] = useState<Inside | null>(null);
+  // A repeatable camera comparison on the campaign board, in the Lab's throwaway squad.
+  const [inside, setInside] = useState<Inside | null>(() =>
+    new URLSearchParams(location.search).get('lab') === 'camera'
+      ? labStart({ ...DEFAULT_LAB, start: 'f' }, MOSSBACK_MAP)
+      : null,
+  );
   const [run, setRun] = useState(0);
   const [note, setNote] = useState('');
   const [typed, setTyped] = useState(String(setup.seed));
@@ -66,20 +72,22 @@ export function LabScreen({ isDesktop, switcher }: Props) {
     setNote(line);
   }, []);
 
-  if (inside && fair) {
+  if (inside) {
     return (
       <CorpseScreen
         key={run}
         isDesktop={isDesktop}
         switcher={
           <>
-            <span className="lab-seed" title={fairLine(fair)}>
-              Seed {setup.seed}, {fair.rerolls} {fair.rerolls === 1 ? 'reroll' : 'rerolls'}
-            </span>
+            {fair ? (
+              <span className="lab-seed" title={fairLine(fair)}>
+                Seed {setup.seed}, {fair.rerolls} {fair.rerolls === 1 ? 'reroll' : 'rerolls'}
+              </span>
+            ) : <span className="lab-seed">Camera test · Nothing is saved</span>}
             {switcher}
           </>
         }
-        map={fair.map}
+        map={fair?.map ?? MOSSBACK_MAP}
         inside={inside}
         setInside={setInside}
         onCheckpoint={setInside}
