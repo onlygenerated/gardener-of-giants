@@ -78,6 +78,8 @@ The Mossback has a continuous floor. Its eleven internal regions organize encoun
 
 ### Mossback silhouette and final climb
 
+[Target concept art](proposals/visual-style/mossback-silhouette.png) · Reconstructed from the approved screenshot. Use it for the silhouette and route. Individual hex placements and decorative details are illustrative.
+
 The [Mossback route](concept.md#the-mossback-zone-by-zone) should read as a jungle at walking scale and a fallen, horned grazer when the player zooms out at the end. Use the existing hexes, walls and gaps in the canopy to draw the animal.
 
 - **Lower body.** Break up the hindquarters with irregular growth, branching trails and buried ridges. Avoid a clean outline of legs or a tail. The first stretch should look like ordinary wilderness even when viewed from above.
