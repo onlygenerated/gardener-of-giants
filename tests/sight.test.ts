@@ -53,10 +53,14 @@ describe('bigger maps', () => {
 });
 
 describe('sight and wake ranges', () => {
-  it('lets all three heroes get into each fight room before its first creature stirs', () => {
+  it('gives the leader room to enter each fight area with the squad nearby', () => {
     for (const id of ['b', 'd', 'f', 'j']) {
       const i = reachFight(id, ['hunter', 'brewer', 'spotter']);
-      for (const k of ['hunter', 'brewer', 'spotter']) expect(chamberAt(heroAt(i, k as 'hunter')!)?.id, `${chamberById(id)!.name}: ${k}`).toBe(id);
+      const leader = heroAt(i, 'hunter')!;
+      expect(chamberAt(leader)?.id).toBe(id);
+      for (const kind of ['brewer', 'spotter'] as const) {
+        expect(hexDistance(leader, heroAt(i, kind)!), `${id} ${kind}`).toBeLessThanOrEqual(6);
+      }
     }
   });
 
@@ -73,7 +77,11 @@ describe('sight and wake ranges', () => {
   it('lets the squad see a sleeping creature from outside its wake range, and wakes it only inside', () => {
     let i = goIn(['hunter']);
     const orchid = unit(i, 'j:orchid');
-    i = place(i, { hunter: ring(i, 'j', orchid.hex, DUNGEON.wake + 1)[0] });
+    const roots = i.corpse.dungeon!.units.filter((u) => u.kind === 'feedRoot');
+    const outside = ring(i, 'j', orchid.hex, DUNGEON.wake + 1).find((hex) =>
+      roots.every((root) => hexDistance(root.hex, hex) > wakeRange(root.kind)),
+    )!;
+    i = place(i, { hunter: outside });
     expect(dungeonVision(i).has(`${orchid.hex.q},${orchid.hex.r}`)).toBe(true);
     i = waitTurn(i);
     expect(huntingIds(i.corpse.dungeon!)).not.toContain('j:orchid');

@@ -26,8 +26,8 @@ The MVP is one straight run through these beats, played once. Later builds repea
 2. **Overworld:** leave camp with the Hunter. The garden and the Mossback are marked on the map. Walk to the garden and enter at the gate.
 3. **The hook:** follow tracks through the wilting garden and clear three encounters. The Brewer traces the sickness uphill and joins you on the way home.
 4. **Prepare:** back at camp you pick a leader and loadouts for the Hunter and the Brewer.
-5. **The Mossback:** entering the hill opens a new map, one fogged body explored room by room: belly, flank, ribs, heart, hump lookout. Most rooms are discoveries. A few hold fights, including the moss lynx.
-6. **The heart:** a full manual battle against the strangler orchid. Beating it frees a glowing cutting.
+5. **The Mossback:** follow a continuous trail through a fogged body. Collect raw materials and survive the creatures living among the roots.
+6. **The heart:** beat the strangler orchid for resin and tough fibres.
 7. **The reveal:** from the hump lookout the squad sees the jungle is a giant body, and a pale patch spreading toward home.
 8. **Home:** loot goes to the shared stockpile, heroes level up, and the cleared Mossback produces amber resin.
 9. **Build:** you spend the harvest on the first garden upgrade, then spend garden resin on the guest hut. You can also craft the one weapon.
@@ -67,12 +67,12 @@ A small hex map round camp. Since milestone 19 nothing on it fights.
 
 ### Corpse map and fog
 
-The Mossback is one hex map of about 10 chambers, grouped into five zones: belly, flank, ribs, heart and hump lookout (**Default** for the count).
+The Mossback has a continuous floor. Its eleven internal regions organize encounters and resource distributions. Keep their names and boundaries out of gameplay text. Only describe a detail when the squad first encounters it.
 
-- [ ] Only the entry chamber is visible at first; each chamber reveals when the leader enters or sees into it.
-- [ ] Early chambers look like plain jungle. Deeper chambers show ribs, narrowing vein tunnels and a beating floor.
-- [ ] Sight range comes from the leader and items: the Spotter sees farther, a torch or glowing fungus pushes fog back, thick vines block sight.
-- [ ] Room types in the MVP: Grove (harvest), Thicket (fight), Bloom (gamble), Spore vent (hazard to cross), Memory node (lore line) and Heart hollow (boss) (**Default**: Keeper's nook and Root gate wait for later).
+- [ ] Reveal individual hexes by sight. Use broad, irregular openings between patches of growth.
+- [ ] Use seeded clusters of roots and moss in varying proportions. Ordinary floor stays dominant. Vary deposit locations by run and keep them stable on return.
+- [ ] Sight depends on the leader, carried light and blocking walls.
+- [ ] The Garden introduces slowing roots. The Mossback adds moss that hides the lynx. The orchid releases pollen during the fight. Save vents, bloom gambles, memory cards and other terrain rules for later.
 - [ ] Each hero has 3 item slots (**Default**). Finds beyond that go to a run pack that is lost if the whole crew falls.
 - [ ] The squad can walk back out the belly at any time and keep what it carries. Cleared chambers stay cleared.
 
@@ -102,7 +102,7 @@ Inside corpses this section is superseded by the fight redesign below (milestone
 - [ ] Vine lash with a readable tell a turn ahead; drifting pollen clouds that move each turn; a feed action that heals it from the heart.
 - [ ] Its feeding roots are separate targets. Cutting all of them stops the healing.
 - [ ] Once the roots are cut, a fair fight ends within a few rounds.
-- [ ] Winning frees the glowing cutting, which goes to the stockpile as a story item with no effect yet.
+- [ ] Winning yields three resin and two sinew from orchid fibres.
 
 ### Heroes and leveling
 
@@ -224,9 +224,9 @@ Steps, each its own PR:
 
 ### Engine step 5: art and color inside the Mossback
 
-[Accepted art direction and references](proposals/engine-art.md). Keep the overhead camera, flat-top hexes, zoom range and controls. The player should recognize the zone from the ground even when the place name is hidden.
+[Accepted art direction and references](proposals/engine-art.md). Keep the ¾ default, optional overhead camera and flat-top hexes. Dense impassable growth beyond the walls moves and scales with the board.
 
-Use the leader's current chamber zone. Both the hand-drawn Mossback and the Lab have these zones. The whole board takes one palette at a time, so an unseen chamber never gives itself away by color.
+Use the following as color references along a continuous path. Each tile keeps its own colors. No palette switches on crossing boundaries, winning fights or backtracking.
 
 | Zone | Open ground | Growth and landmarks |
 |---|---|---|
@@ -235,7 +235,7 @@ Use the leader's current chamber zone. Both the hand-drawn Mossback and the Lab 
 | Ribs and Hump | Cool grey-green | Turquoise shadows against ivory bone. The lookout shares this palette so a side trip never looks like the heart. |
 | Heart | Pale jade | Saturated turquoise leaves, magenta veins and gold details. Keep the existing heart pulse. |
 
-Change palette when a move into another zone finishes. Walking back restores the shallower colors. Reloading uses the saved chamber. Use Belly at the entrance and as a fallback. No new save fields. Leave color changes across runs, camera tilt, new idle animations and menu layout for separate decisions.
+Mix quiet variations of ordinary ground with increasing odds of vivid markings as travel distance toward the finale increases. Neighboring areas overlap in appearance. Reserve strong contrast for obstacles, functional terrain and interactive objects.
 
 #### Readability
 
@@ -243,13 +243,13 @@ Use broad vector shapes with soft edges. Keep open ground quiet. Put stepped mar
 
 Keep team markers, health bars, target outlines, damage numbers, wind-up hatching and fog independent of the terrain palette. Check danger marks over the magenta veins and pale jade heart floor. A player should still be able to count the threatened hexes without relying on red.
 
-Bake terrain colors into the canvas atlas when the palette changes. Cache creature images by pose and settled zoom. Reuse images during drags, replay ticks and idle frames. Keep pinch stretching and reduced motion working.
+Cache the floor variants in the canvas atlas. Cache creature images by pose and settled zoom. Reuse images during drags, replay ticks and idle frames. Keep pinch stretching and reduced motion working.
 
-**Done when** the hand-drawn Mossback and Lab both restore the right colors on backtracking and reload. Compare the same Fern hollow fight in Belly and Heart colors at normal and minimum zoom. On phone and desktop, check that the leader, enemies, walkable route, target and threatened hexes stay distinct through planning and replay.
+**Done when** panning, backtracking and reloading preserve the same terrain details in both camera views. Mobile players should be able to distinguish plain floor, roots, moss and walls at a glance.
 
 #### Step 5 built defaults
 
-The Mossback and Lab share the four palettes in `src/art/mossback.ts`. The heart floor pulses pale jade, with magenta markings and golden pollen. Each of the three heroes and nine enemy kinds has one pose in `src/art/portraits.ts`. Slides move the whole token. The painter drops small details below a token diameter of 24 CSS pixels. The overland and test boards retain their original symbols.
+The Mossback and Lab use per-hex artwork in `src/art/terrain.ts`. The heart floor pulses pale jade, with magenta markings and golden pollen. Each of the three heroes and nine enemy kinds has one pose in `src/art/portraits.ts`. Slides move the whole token. The painter drops small details below a token diameter of 24 CSS pixels. The overland and test boards retain their original symbols.
 
 ### Optional three-quarter camera experiment
 
@@ -298,8 +298,8 @@ Twelve MVP milestones (a fight redesign adds 13 to 23 after the list, and steps 
 - Giants that fill a whole overland tile and the bigger battle board they need (the fight redesign keeps battle-room size a setting so this can follow).
 - Other giant species and garden strains, the age dial, and any corpse besides the Mossback.
 - Unwoven and freed giants on the surface, the Titan reveal, and beasts fighting beside the squad.
-- Cuttings as a mechanic. The glowing cutting is a story item only.
-- The Spindlings beyond a lore hint in a Memory node.
+- Cuttings as a mechanic or unique story item.
+- Spindlings and memory nodes.
 - The story turn from parasites to keepers.
 - Cutter, Grafter and Listener heroes, and leadership trained as its own skill.
 - Keeper's nooks, Root gates, and farm security upkeep.
@@ -318,7 +318,7 @@ These are the calls this PRD made where the concept doc was silent or pulled two
 5. **Time at camp:** the garden yields once per return home, and the Spotter arrives as soon as the hut is built, with no waiting for days. Milestone 12.
 6. **Overworld saves:** on leaving camp and after each fight. Milestone 7.
 7. **Corpse size:** about 10 chambers in five zones, with 4 or 5 fights per run. Milestone 8.
-8. **Room types:** Grove, Thicket, Bloom, Spore vent, Memory node and Heart hollow; Keeper's nook and Root gate later. Milestone 8.
+8. **Area types:** use weighted mixes of ordinary floor, roots and moss. Keep encounters and harvests on open terrain.
 9. **Item slots:** 3 per hero, with a run pack lost if the whole crew falls. Milestone 8.
 10. **Leveling:** level 2 reachable in one run; paths named Tracker, Salvemaker and Lookout. Milestone 12.
 11. **The craftable weapon:** an Ember spear for the Hunter, fire against fungus and moss. Milestone 12.
@@ -416,11 +416,11 @@ The calls milestone 8 made where the PRD left numbers and rules open. The map an
 - Fights start the moment the leader walks into a chamber where something waits. Fern hollow: a moss boar. Log slope: a puffcap and a swarm of glow beetles. Lynx run and Heart hollow shipped with stand-ins (a vine snake and a moss boar with a puffcap); milestone 10 replaced them with the moss lynx and the strangler orchid. Only Log slope is automatic (milestone 9). A win clears the chamber for good and stows its loot. A retreat, or a fight called off as a draw, pulls the squad back to the last hex it stood on outside that chamber, and the creatures wait.
 - The leader strikes first in every fight, on the overworld too: its first hit of the fight does 2 more (`FIGHT.leaderFirstStrike`). This stands in for "acting first on the first turn", which simultaneous rounds have no clean way to do.
 - Leader perks inside: a Hunter leader sees paw prints on chambers where something waits, up to 2 hexes past its sight. A Brewer leader finds 1 more of a Grove's herb (the resin in the Sap seep and the moss in the Vein tunnels).
-- Finds lie on hexes and are picked up by walking onto them: amber resin and sweet sap in the Sap seep, a bone tool and a bone shard on the Rib ridge, spore sacs past the vents, a glowing fungus and moss in the Vein tunnels, moss at the lookout. Fights drop loot too (sinew, bone, spore sacs, heart sap).
+- Walk onto a deposit to collect it. Resin, sap, moss, bone, spores and luminous fungus all convert into usable supplies. A carried fungus still casts light.
 - Each hero has 3 item slots. A find goes to the leader's first free slot, then the other heroes', then the run pack. From the Items sheet (a side panel on desktop) any find can be handed to a hero with a free slot or put in the pack. Only slotted items work: sweet sap heals its carrier 4 when used, and a glowing fungus lights the way. Items a fallen hero carried are lost; if the whole crew falls, the pack is lost too.
-- Spore vents sting every hero for 1 each time the squad walks through one, but never below 1. Paths go round vents where they can; the Vent gap has to be crossed, and its narrowest crossing (one vent) is at the bottom.
-- The Bloom picks one of four outcomes from the run's seed: sweet nectar (everyone heals 4), stinging pollen (everyone loses 2, not below 1), rattling seeds (2 spore sacs) or a glow (the next two chambers show). Touching it is a choice; leaving it is free, and it works once.
-- The Memory node and the lookout each show a card the first time the leader steps on them. The banter and the rest of the story pauses are milestone 11.
+- The current terrain rules under Corpse map and fog supersede the original vent, bloom and memory encounters.
+
+- The lookout retains the discovery of the giant.
 - Walking out: step onto the belly mouth (or tap Walk out, which walks there) and confirm. Everything carried goes into the stockpile at once, resources as counts and story items (the bone tool, the glowing fungus) as artifacts, and the squad stands on the hill on the overworld. Cleared chambers, taken finds and the fog stay as they are for the next visit, which starts at the mouth with empty slots. A squad that has been inside can go back in without the Brewer, so a lone survivor can still finish.
 - Saving inside: on walking in, on entering any chamber, when a fight starts, after each fight, and on walking out. Walking inside a chamber is not saved. The save keeps the corpse beside the overworld, and a save from milestone 7 still loads.
 
@@ -446,7 +446,7 @@ The calls milestone 10 made where the PRD left numbers and rules open. The creat
 - **The strangler orchid** has 26 hit points, never moves and has no armor. Each round it plans, in order: the lash it drew back last round lands first (4 damage, on the hexes round the hero it drew back at); it feeds if it is missing 4 or more and any root lives; it thorns the nearest hero within 2 hexes (2 damage, as often as its lane has room); and it draws a vine back at the nearest hero within 6 hexes, unless a lash is landing this round. So the squad gets a quiet round between lashes. A Dash out of the marked hexes dodges a lash; a Step does not.
 - **Feeding roots** are three separate units of 5 hit points that never act. Shots, bombs and the Hunter's mark can all target them. The orchid's Feed heals it 3 for every root that still lives, once a round at most, so with all three roots up it heals 9 and shooting the orchid alone does not keep up. With every root cut it never feeds. The roots wither the moment the orchid falls, so the fight ends when the orchid does (`partOf` in `UNIT_KINDS`).
 - **Pollen** is three clouds on the beating floor. Anyone in a cloud as a round ends takes 2, heroes and the orchid's roots alike, the same way as a spore patch. The clouds drift one hex east at the end of each round and come back in at the west edge of their row, so the clouds on the board while the squad plans are the clouds that hurt at the end of that round. A dashed amber outline shows where they will be a round later (`pollenNext`). The wind and the clouds are set by the fight board (`wind` on the fight state), so no other fight drifts anything.
-- Winning the heart hollow stows heart sap (3 resin) and the glowing cutting, a story item that goes to the stockpile's artifacts with no effect yet.
+- Winning stows three resin and fibres worth two sinew.
 - The heroes' automatic planner learned three things for these fights, so the plain-planner test still has a fair opponent: it dodges a marked hex with a Dash when a Step cannot get clear, it only marks a foe when a shot fits after the mark, and while any feeding root is in sight it shoots the nearest root before anything else (and walks toward one it cannot reach). It still does not choose when to dodge, so it is a gentler opponent than a person who skips dodges to keep shooting.
 - Balance, over 100 seeds with the plain planner: the Hunter and the Brewer win the Lynx run every time from full health in about 2.5 rounds, losing about 3 of their 24 hit points; a lone Hunter or Brewer wins 58% of the time and loses the hero the rest. They win the heart hollow every time in about 5 rounds with the planner dodging every lash and losing about 2 hit points. With the dodges turned off the pair still wins but loses about 16 of its 24 hit points, and a lone Hunter dies every time, so ignoring the tell is what costs. A lone survivor who dodges well can win it in about 13 rounds. With all three heroes it ends in about 3 rounds. After the last root falls the planner finishes the orchid within 5 rounds.
 - The test arena can fight either creature on any field. The orchid always brings its three roots, as the glow beetles always come in a swarm of three, and the arena has room for 15 creature starts.
@@ -458,8 +458,8 @@ The calls milestone 11 made where the PRD left rules and numbers open. Every lin
 - The hook is due once any overworld beast has been beaten and the Brewer is not on the roster. It then sends the first walk to camp by the wilting garden: tapping camp (or any path to it) walks the squad to the garden hex first. Stepping onto the garden hex with the hook due, from any direction, plays the scene. A retreat after the first win goes straight home and skips the scene, which waits for the next walk home. A save that already has the Brewer on the roster never plays it.
 - The scene is one card with three lines (Brewer, Hunter, Brewer) and one button. The Brewer then joins the roster, the squad on the map (full health, level 1, with camp's gear handed out on the next outing) and the going list, so camp has the pair ready to equip. The squad carries on home, and camp's welcome line says so. The game is saved at that moment.
 - The Brewer's Test recruit button is gone. The Spotter's stays until milestone 12.
-- Lines depend on who is in the squad: a moment lists a line per hero and only heroes who are there speak. Hunter and Brewer together see 15 lines in a full run: 3 at the garden, then 2 each at the warm ground (on the hill card, with Not yet and Enter), the moving moss (walking into the Lynx run, before the fight starts), the rib ridge, the heartbeat (walking into the Vein tunnels), the seed (after the orchid falls) and the view from the hump. Every moment also has a Spotter line, and every moment after the hook works for any single hero. Before the Brewer joins, the hill card shows the Hunter's reason to wait (one more line, not counted above).
-- The Memory node keeps its lore card as it was. The lookout's old narrator card was replaced by the hero lines.
+- A present hero can make a short first-time observation while exploring. The log keeps it without opening a dialogue. Keep the lookout reveal and the Brewer recruitment scene.
+
 - Pauses inside the Mossback are remembered in the corpse's `done` list (`moment:<id>`; the lookout keeps its old chamber-id mark so a milestone 8 save does not replay it). The hook and the warm ground are remembered in the new `story` part of the save. Entering a chamber is already a save point, so a pause is saved with it.
 - The journal is a modal sheet opened from the top bar's Journal button on every game screen except inside a fight. It lists eight creatures in order: the boar, the deer, then the moss boar, vine snake, puffcap, glow beetle, moss lynx and strangler orchid. Each entry has a sketch slot (the creature's sprite), name, hit points, where it lives, a field note and the tactic from `UNIT_KINDS`. A feeding root is written up with the orchid.
 - A creature enters the journal the first time the squad sees it: a beast on the overworld when its hex leaves the fog, a foe in a fight once it passes the same sight and hiding rule the board uses (so the lynx is written up only when it moves, attacks, crouches or a hero is next to it). The test arena writes no entries. A short notice names each new entry. The journal is saved with the next save point.
@@ -544,9 +544,9 @@ Uses 13. Done when the Mossback has bigger fight chambers and narrow corridors, 
 The calls milestone 14 made where the plan left them open. The map is in `src/corpse/mossback.ts` (two text grids), the rules that read it in `src/corpse/corpse.ts`.
 
 - **The map** grew from 13 by 25 hexes to 19 by 41. The fight chambers are wide rooms: fern hollow 25 open hexes (was 9), log slope 29 (was 8), lynx run 35 (was 7) and heart hollow 49 (was 24). The vein tunnels are a winding path one hex wide (6 hexes) and the rib ridge stays 11 hexes, three rows deep. The other chambers keep about their old size. Chamber ids, names, zones, room types, fights, loot and story moments are unchanged, and so is the order the squad meets them.
-- **Doorways** between chambers are one hex wide everywhere. Each fight chamber's doorway is a curtain of vines (or, into the heart hollow, the end of the tunnel), and its walls are dense growth, rib or glistening wall, so a Thicket cannot be seen into from next door except for its curtain, and its creatures stay in fog until the leader steps in. The vent gap still has to be crossed through the spores, one vent at its narrowest along the bottom row.
-- **The lynx's moss** is moss ground drawn in the lynx run (nine patches among ferns and hanging vines). Its feature, where the lynx lies, is a moss patch three hexes in from the doorway, so the ambush starts as it did in the small run: hidden, a stalk away, ready to crouch. The far end of the run has more moss for it to stalk through.
-- **The orchid's roots and pollen** are ground in the heart hollow. Three roots hexes sit next to the heart, a third of the way round from each other; the feeding roots start on them (a creature that is part of another starts on roots ground). Three pollen hexes (a new `p` letter in the ground grid) lie on the beating floor in three different rows, away from the doorway, and are seen from the tunnel before the fight. In the fight they drift east a hex a round as before, wrapping within their own stretch of floor; a roots hex breaks a stretch, which keeps every cloud off the orchid's own hex. A fight that starts again starts with the pollen where the map has it. Once the heart hollow is cleared its pollen settles: the map shows plain beating floor there and walking it does not hurt (`groundAt`, `corpseBoard`).
+- **Transitions** now have broad openings. Earlier single-hex curtains are retired from campaign maps.
+- **Moss** grows in patches. The lynx starts on moss.
+- **The orchid** grips nearby roots and releases drifting pollen when it wakes.
 - **Saves** now note which drawing of the map they were made on (`MOSSBACK.shape`, 2). A corpse saved on the old map keeps everything it remembers by chamber (entered, cleared, finds taken, things done, slots and pack) and is moved onto the new map: the squad stands at the mouth, the fog is lifted over every chamber it had walked into, and a chamber fight that was waiting is dropped (walking back in starts it again).
 - **Balance seen while building (for milestone 16),** 30 seeds a fight with the automatic planner. Hunter and Brewer still win all four fights every time, now losing about 0 to 1.5 hit points a fight (1.6 to 2.3 before): creatures start farther off, so the squad gets shots in first. A lone Hunter does better in the big rooms: careful, it wins the fern hollow 30 of 30 (16 before), the lynx 30 of 30 and the orchid 30 of 30 in about 11 rounds (17 before); aggressive, it wins the lynx 24 of 30 (8 before) and the orchid 21 of 30 (0 before). It still loses the Log slope swarm every time.
 
@@ -774,7 +774,7 @@ The Hunter starts alone. Entering the garden opens a short generated map with si
 - **Drying pond.** A hollow deer (5 HP) teaches the Hunter to shoot from beyond its three-hex range.
 - **Tangled spring.** A larger boar (8 HP) guards the water among roots that slow movement.
 
-Each win brightens the garden and marks the cleared bed with a flower. Walking out preserves the layout, fog and victories. Return home to heal. A fallen Hunter follows the existing game-over rule.
+Each win marks the cleared bed with a flower. Walking out preserves the layout, fog and victories. Return home to heal. A fallen Hunter follows the existing game-over rule.
 
 Clearing all three encounters triggers the Brewer's three-line scene. The pair returns to camp together. The farm yields one moss immediately and on each surviving return home. Visiting the hill with the Brewer opens the Mossback. Its resin harvest and the Spotter's guest hut remain separate rewards.
 

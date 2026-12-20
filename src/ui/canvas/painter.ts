@@ -1,6 +1,8 @@
 import { figure, loadSheets, type Sheets } from '../../art/standees';
 import { hasProp, Relief } from './relief';
 import { groundColor, paintGrowth, type Palette } from '../../art/mossback';
+import { floorVariants, hasFloorArt, paintFloor, type DungeonArt } from '../../art/terrain';
+import { drawSurround } from './surround';
 import { portrait } from '../../art/portraits';
 import { sprites } from '../../art/sprites';
 import { TERRAIN_IDS, type Board, type Layout } from '../../board/board';
@@ -12,13 +14,13 @@ import { drawArenaUnder, drawCalls, drawGroundMarks, drawHoverAndSelected, drawO
 import type { AimView, BlastView, FeatureView, FloaterView, HazardView, MarkView, MoveView, PickView, PlaceView, PlanView, ShotView, StrikeView, TargetView, TokenView, UnitView } from './views';
 
 // The hex board, on canvas (engine steps 2 to 4): every screen's board, its terrain, fog, tokens and overlays, drawn on
-// three canvases instead of thousands of SVG shapes.
+// layered canvases instead of thousands of SVG shapes.
 // Plain TypeScript, no React: HexBoard owns the camera and the input and hands this the scene and the camera.
 // - Terrain: each terrain's hex (fill, ink outline, glyph) is drawn once per zoom level into a small image, and each
 //   frame copies only the hexes on screen. While a pinch is under way the images stretch; they are made again when it settles.
 // - Fog: one small mask a few pixels per hex, made again only when sight changes, scaled up soft over the board.
 // - Tokens: on the top canvas, sliding from hex to hex on the same timing the camera glides.
-// - The heart floor's beat: its fill is on a third canvas under the terrain, whose opacity a CSS animation moves, so the
+// - The heart floor's beat: its fill is on its own canvas under the terrain, whose opacity a CSS animation moves, so the
 //   beat costs no drawing at all.
 // - Overlays (engine step 3): chamber features, finds and tracks with the terrain under the fog; the walk ahead, marks,
 //   targets, aim lines and flashes under the tokens; shot lines and floating numbers over them.
@@ -28,7 +30,7 @@ import type { AimView, BlastView, FeatureView, FloaterView, HazardView, MarkView
 
 /** What a screen asks the board to draw. Everything but the board, the hex size and the tokens can be left out. */
 export interface CanvasScene {
-  palette?: Palette | null;
+  art?: DungeonArt | null;
   board: Board;
   /** Hex size at zoom 1. */
   hexSize: number;
@@ -81,7 +83,7 @@ type Scene = Required<Omit<CanvasScene, 'explored' | 'vision' | 'hover' | 'selec
 function filled(s: CanvasScene): Scene {
   return {
     ...s,
-    palette: s.palette ?? null,
+    art: s.art ?? null,
     deepFog: s.deepFog ?? fightTheme.fogDeepOpacity,
     leaderId: s.leaderId ?? null,
     activeId: s.activeId ?? null,
@@ -201,6 +203,8 @@ function frameNow(): number {
 }
 
 export class BoardPainter {
+  private readonly backdrop: HTMLCanvasElement;
+  private readonly b: CanvasRenderingContext2D;
   private readonly ground: HTMLCanvasElement;
   private readonly top: HTMLCanvasElement;
   private readonly heart: HTMLCanvasElement;
@@ -218,11 +222,11 @@ export class BoardPainter {
   // Terrain images at `atlasSize` (the on-screen hex size they were made for).
   private atlas = new Map<TerrainId, HTMLCanvasElement>();
   /** The heart floor's fill alone, so it can beat while its outline and glyph stay. */
-  private heartFill: HTMLCanvasElement | null = null;
+  private heartFill: HTMLCanvasElement[] = [];
+  private floorAtlas = new Map<TerrainId, HTMLCanvasElement[]>();
+  private variants?: Uint8Array;
   private heartLines: HTMLCanvasElement | null = null;
   private atlasSize = 0;
-  private palette: Palette | null = null;
-  private paletteDue = 0;
   private portraits = new Map<KindId, HTMLCanvasElement>();
   private settleTimer = 0;
 
@@ -243,6 +247,7 @@ export class BoardPainter {
   private replayCaption: number | null = null;
   private shown: ReplayFrame | null = null;
 
+  private surroundDirty = true;
   private groundDirty = true;
   private topDirty = true;
   private raf = 0;
@@ -250,7 +255,9 @@ export class BoardPainter {
   /** Frames drawn, for tools/perf. */
   frames = 0;
 
-  constructor(heart: HTMLCanvasElement, ground: HTMLCanvasElement, top: HTMLCanvasElement) {
+  constructor(backdrop: HTMLCanvasElement, heart: HTMLCanvasElement, ground: HTMLCanvasElement, top: HTMLCanvasElement) {
+    this.backdrop = backdrop;
+    this.b = backdrop.getContext('2d')!;
     this.heart = heart;
     this.ground = ground;
     this.top = top;
@@ -271,13 +278,14 @@ export class BoardPainter {
     this.width = width;
     this.height = height;
     this.dpr = dpr;
-    for (const c of [this.heart, this.ground, this.top]) {
+    for (const c of [this.backdrop, this.heart, this.ground, this.top]) {
       c.width = Math.max(1, Math.round(width * dpr));
       c.height = Math.max(1, Math.round(height * dpr));
       c.style.width = `${width}px`;
       c.style.height = `${height}px`;
     }
     this.atlasSize = 0;
+    this.surroundDirty = true;
     this.invalidate();
   }
 
@@ -295,6 +303,9 @@ export class BoardPainter {
           }
         }).catch(() => { /* Keep the vector art if the reference sheets are unavailable. */ });
       }
+    }
+    if (zoomed || cam.tilt !== this.cam.tilt || cam.pan.x !== this.cam.pan.x || cam.pan.y !== this.cam.pan.y) {
+      this.surroundDirty = true;
     }
     this.cam = { ...cam, pan: { ...cam.pan } };
     if (zoomed) {
@@ -322,11 +333,11 @@ export class BoardPainter {
     this.topDirty = true;
     // While a turn is shown its own frames move the tokens.
     if (!scene.replay) this.useUnits(scene.units, scene);
-    // A continuing walk starts its next slide before the previous one ends.
-    // Keep the arrival time of the step that actually crosses the boundary.
-    if (old?.palette !== scene.palette) {
-      const leader = scene.leaderId && this.slides.get(scene.leaderId);
-      this.paletteDue = old && leader ? leader.t0 + leader.ms : 0;
+    if (old?.hexSize !== scene.hexSize || old?.art !== scene.art) this.surroundDirty = true;
+    if (old?.art !== scene.art || old?.board.layout !== scene.board.layout) {
+      this.variants = scene.art ? floorVariants(scene.board, scene.art) : undefined;
+      this.atlasSize = 0;
+      this.groundDirty = true;
     }
     this.kick();
   }
@@ -424,14 +435,6 @@ export class BoardPainter {
     const replaying = this.playReplay(scene, now);
     const slidingNow = this.sliding(now);
     let more = replaying || slidingNow;
-    if (this.palette !== scene.palette) {
-      if (now < this.paletteDue || replaying) more = true;
-      else {
-        this.palette = scene.palette;
-        this.atlasSize = 0;
-        this.groundDirty = this.topDirty = true;
-      }
-    }
     if (more) this.topDirty = true;
     if (this.groundDirty) {
       this.groundDirty = false;
@@ -450,12 +453,13 @@ export class BoardPainter {
 
   // ---- terrain ----
 
-  private buildAtlas(size: number) {
+  private buildAtlas(size: number, art: DungeonArt | null) {
     this.portraits.clear();
     this.atlasSize = size;
     const tilted = this.cam.tilt !== 1;
     this.relief = tilted ? new Relief() : undefined;
-    const palette = this.palette ?? (tilted ? 'belly' : null);
+    const paletteFor = (id: TerrainId): Palette | null =>
+      art && id === 'heartFloor' ? 'heart' : (art || tilted ? 'belly' : null);
     const dpr = this.dpr;
     const w = Math.ceil((2 * size + 4) * dpr);
     const h = Math.ceil((Math.sqrt(3) * size + 4) * dpr);
@@ -468,19 +472,24 @@ export class BoardPainter {
       draw(x, w / dpr / 2, h / dpr / 2);
       return c;
     };
-    const fill = (x: CanvasRenderingContext2D, cx: number, cy: number, id: TerrainId) => {
+    const fill = (x: CanvasRenderingContext2D, cx: number, cy: number, id: TerrainId, variant?: number) => {
+      const palette = paletteFor(id);
       hexPath(x, cx, cy, size);
+      // Ordinary ground shares one gradient across the entire route, including the heart.
+      const band = variant === undefined ? undefined : Math.floor(variant / 4);
+      const floor = band === undefined ? undefined : (tilted
+        ? ['#a8a851', '#99ad68', '#83b684']
+        : ['#ebdfbe', '#dce2c3', '#c0e5cd'])[band];
       const wash = palette ? groundColor(id, palette) : colors[TERRAIN[id].wash];
       if (tilted) {
-        const base = palette === 'belly' && id === 'meadow' ? '#a8a851' :
-          palette === 'flank' && id === 'meadow' ? '#98b462' : wash;
+        const base = floor ?? (palette === 'belly' && id === 'meadow' ? '#a8a851' : wash);
         x.fillStyle = base;
         x.fill();
         const light = x.createLinearGradient(cx - size, cy - size, cx + size, cy + size);
         x.fillStyle = light;
         light.addColorStop(0, '#ffef9538');
         light.addColorStop(1, '#193a2840');
-      } else x.fillStyle = wash;
+      } else x.fillStyle = floor ?? wash;
       x.fill();
       if (tilted) {
         // Small flecks of light baked once, with no random work while the camera moves.
@@ -492,13 +501,23 @@ export class BoardPainter {
         }
         x.restore();
       }
+      if (art && variant !== undefined) {
+        x.save();
+        x.clip();
+        x.translate(cx, cy);
+        x.scale(size, size);
+        paintFloor(x, variant, art.site);
+        x.restore();
+      }
     };
     const lines = (x: CanvasRenderingContext2D, cx: number, cy: number, id: TerrainId) => {
+      const palette = paletteFor(id);
       hexPath(x, cx, cy, size);
       x.strokeStyle = palette ? '#213732a6' : colors.ink;
       x.lineWidth = boardTheme.lineWidth;
       x.lineJoin = 'round';
       x.stroke();
+      if (art && id === 'heartFloor') return;
       if (tilted && hasProp(id)) return;
       if (palette) {
         x.save();
@@ -526,15 +545,31 @@ export class BoardPainter {
       x.restore();
     };
     for (const id of TERRAIN_IDS) this.atlas.set(id, make((x, cx, cy) => (fill(x, cx, cy, id), lines(x, cx, cy, id))));
-    this.heartFill = make((x, cx, cy) => fill(x, cx, cy, 'heartFloor'));
+    this.floorAtlas.clear();
+    if (art) for (const id of TERRAIN_IDS) {
+      if (!hasFloorArt(id)) continue;
+      this.floorAtlas.set(id, Array.from({ length: 12 }, (_, variant) => make((x, cx, cy) => {
+        fill(x, cx, cy, id, variant);
+        lines(x, cx, cy, id);
+      })));
+    }
+    this.heartFill = Array.from({ length: art ? 12 : 1 }, (_, variant) =>
+      make((x, cx, cy) => fill(x, cx, cy, 'heartFloor', variant)));
     this.heartLines = make((x, cx, cy) => lines(x, cx, cy, 'heartFloor'));
   }
 
   private drawGround(scene: Scene) {
-    const { g, h, dpr } = this;
+    const { b, g, h, dpr } = this;
     const { pan, zoom, tilt } = this.cam;
     const size = scene.hexSize * zoom;
-    if (!this.atlasSize) this.buildAtlas(size);
+    if (!this.atlasSize) this.buildAtlas(size, scene.art);
+    if (this.surroundDirty) {
+      this.surroundDirty = false;
+      b.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawSurround(b, this.width, this.height, {
+        pan, size, tilt, site: scene.art?.site ?? 'overland', seed: scene.art?.seed ?? 0,
+      });
+    }
     const stretch = size / this.atlasSize;
     for (const [x, c] of [[g, this.ground], [h, this.heart]] as const) {
       x.setTransform(1, 0, 0, 1, 0, 0);
@@ -554,17 +589,20 @@ export class BoardPainter {
       const x = pan.x + c[i * 2] * zoom;
       const y = pan.y + c[i * 2 + 1] * zoom * tilt;
       if (x < -mx || y < -mx || x > this.width + mx || y > this.height + mx) continue;
-      if (this.relief && scene.vision && !seen(scene.explored, hexKey(layout.hexes[i]))) continue;
+      if ((scene.art || this.relief) && scene.vision && !seen(scene.explored, hexKey(layout.hexes[i]))) continue;
       const code = board.terrain[i];
+      const id = TERRAIN_IDS[code];
+      const variant = this.variants?.[i] ?? 0;
       if (code === heart && !this.still && seen(scene.explored, hexKey(layout.hexes[i]))) {
         beatOnScreen = true;
-        h.drawImage(this.heartFill!, x - iw / 2, y - ih / 2, iw, ih);
+        h.drawImage(this.heartFill[variant], x - iw / 2, y - ih / 2, iw, ih);
         g.drawImage(this.heartLines!, x - iw / 2, y - ih / 2, iw, ih);
         continue;
       }
-      g.drawImage(this.atlas.get(TERRAIN_IDS[code])!, x - iw / 2, y - ih / 2, iw, ih);
+      const image = this.floorAtlas.get(id)?.[variant] ?? this.atlas.get(id)!;
+      g.drawImage(image, x - iw / 2, y - ih / 2, iw, ih);
     }
-    this.relief?.draw(g, board, c, pan, zoom, size, this.atlasSize * dpr, this.palette ?? 'belly', scene.explored, this.sheets);
+    this.relief?.draw(g, board, c, pan, zoom, size, this.atlasSize * dpr, 'belly', scene.explored, this.sheets);
     this.heart.classList.toggle('is-beating', beatOnScreen);
     if (scene.features.length || scene.finds.length || scene.tracks.length || scene.places.length) {
       g.setTransform(dpr * zoom, 0, 0, dpr * zoom * tilt, dpr * pan.x, dpr * pan.y);
@@ -608,8 +646,8 @@ export class BoardPainter {
       for (let j = 1; j < 6; j++) path.lineTo(pts[j].x, pts[j].y);
       // No closePath: a fill closes each hex anyway, and closePath on a long Path2D is slow in Chromium.
     }
-    // In the angled view unexplored hexes are omitted, leaving the canopy behind the map.
-    x.globalAlpha = this.relief && explored ? 0 : deepFog;
+    // Unexplored dungeon tiles show the same undergrowth as the terrain beyond the map.
+    x.globalAlpha = (scene.art || this.relief) && explored ? 0 : deepFog;
     x.fillStyle = colors.fogDeep;
     x.fill(deep, 'nonzero');
     x.globalAlpha = fightTheme.fogOpacity;
@@ -774,7 +812,7 @@ export class BoardPainter {
         const n = u.party.length;
         const scale = n === 1 ? 0.72 : n === 2 ? 0.5 : 0.42;
         u.party.forEach((k: KindId, i) => drawSprite(t, k, { x: (i - (n - 1) / 2) * r * (n === 2 ? 0.75 : 0.62), y: -1 }, r * scale, colors.ink));
-      } else if (this.palette) {
+      } else if (scene.art) {
         let image = this.portraits.get(u.kind);
         if (!image) {
           const diameter = this.atlasSize * fightTheme.tokenScale * 2;

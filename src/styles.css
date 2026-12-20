@@ -129,7 +129,7 @@ h2 {
   cursor: grabbing;
 }
 
-/* The board's three canvases (engine steps 2 to 4): the heart floor's beat, the hexes and fog, then marks and tokens. */
+/* The board layers scenery, the heart floor's beat, hexes and fog, then marks and tokens. */
 .hexboard > canvas {
   position: absolute;
   inset: 0;
@@ -1995,13 +1995,6 @@ span.item-chip.is-empty {
   position: absolute;
   right: 10px;
   top: 10px;
-}
-
-.hexboard.is-tilted {
-  background:
-    radial-gradient(ellipse at 50% 45%, #efd99292 15%, #314939a8 98%),
-    url('../docs/proposals/visual-style/mossback-zoomed-out.png') center 55% / cover,
-    #646e50;
 }
 
 .fight .stage > .view-button {

@@ -8,9 +8,9 @@ import { enterGarden, finishGarden, gardenRestored, harvestBeds } from './garden
 import { freshSeed } from './lab/lab';
 import { WORLD } from './overworld/map';
 import { enterCorpse, newCorpse, walkOut, type Inside } from './corpse/corpse';
-import { MOSSBACK_MAP, itemDef } from './corpse/mossback';
+import { MOSSBACK_MAP, mossbackMap, itemDef } from './corpse/mossback';
 import { costText, type Cost, type ResourceId } from './camp/items';
-import { buryFallen, clearGame, fightSeed, freshSnapshot, loadGame, saveGame, browserStore, type Snapshot } from './save/save';
+import { buryFallen, clearGame, freshSnapshot, loadGame, saveGame, browserStore, type Snapshot } from './save/save';
 import { ENTRY_KINDS, addToBestiary, hasSeen, linesFor, markSeen, type StoryState } from './story/story';
 import { LOG_KEY, addPlayMs, endRun, loadLog, logFight, markEnded, newLog, saveLog, startGame, startRun, type BalanceLog } from './log/log';
 import { reportFight, type FightInfo } from './log/report';
@@ -60,8 +60,9 @@ export function App() {
   const fallen = useRef<string[]>([]);
   const { camp, world, out, inside, corpse, story } = game;
   const farmReady = gardenRestored(game);
-  const gardenSeed = corpse?.site === 'garden' ? corpse.seed : undefined;
-  const map = useMemo(() => gardenSeed === undefined ? MOSSBACK_MAP : gardenMap(gardenSeed), [gardenSeed]);
+  const seed = corpse?.seed;
+  const site = corpse?.site;
+  const map = useMemo(() => seed === undefined ? MOSSBACK_MAP : site === 'garden' ? gardenMap(seed) : mossbackMap(seed), [site, seed]);
   // The field journal (milestone 11): opened from the top bar, with a short toast when a creature is first written up.
   const [journalOpen, setJournalOpen] = useState(false);
   const [toast, setToast] = useState('');
@@ -198,7 +199,8 @@ export function App() {
   /** The squad walks in at the belly mouth. Saved. */
   const enter = useCallback(() => {
     const g = live.current;
-    const c = enterCorpse(g.world, g.corpse ?? newCorpse(fightSeed(g.fights) + 7));
+    const state = g.corpse ?? newCorpse(freshSeed());
+    const c = enterCorpse(g.world, state, mossbackMap(state.seed));
     updateLog((l) => startRun(l, Date.now()));
     commit({ inside: true, corpse: c });
   }, [commit, updateLog]);

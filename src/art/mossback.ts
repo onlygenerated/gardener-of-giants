@@ -1,11 +1,6 @@
 import type { TerrainId } from '../board/terrain';
-import type { ZoneId } from '../corpse/mossback';
 
-export function paletteFor(zone?: ZoneId) {
-  return zone === 'hump' ? 'ribs' : zone ?? 'belly';
-}
-
-export type Palette = ReturnType<typeof paletteFor>;
+export type Palette = 'belly' | 'flank' | 'ribs' | 'heart';
 
 // Each column follows the same terrain from the mouth to the heart.
 type Swatches = Record<Palette, string>;

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { withTerrain } from '../src/board/board';
+import { TERRAIN } from '../src/board/terrain';
 import { leaveCamp } from '../src/camp/camp';
 import { walkOut, type Inside } from '../src/corpse/corpse';
 import { autoLeaderChoice, ensureDungeon, inFight, leaderTurn, playTurn, stepInside } from '../src/corpse/dungeon';
@@ -39,6 +41,20 @@ function playGarden(seed: number, defend = true) {
 }
 
 describe('the wilting garden', () => {
+  it('has wide and connected approaches with rooted patches and open ground across seeds', () => {
+    for (const seed of [1, 7, 29, 42, 81, 101, 871, 9953]) {
+      const map = gardenMap(seed);
+      expect(gardenMap(seed).board.terrain).toEqual(map.board.terrain);
+      expect(new Set(map.board.cells.map((cell) => cell.terrain))).toEqual(new Set(['meadow', 'roots', 'thicket']));
+      const open = map.board.cells.filter((cell) => !TERRAIN[cell.terrain].blocksMove);
+      expect(walkFrom(map.mouth, map.board).size).toBe(open.length);
+      for (const door of map.doors) {
+        const reach = walkFrom(map.mouth, withTerrain(map.board, door, 'thicket'));
+        for (const chamber of map.chambers) expect(reach.has(hexKey(chamber.at!)), `${seed} ${chamber.id}`).toBe(true);
+      }
+    }
+  });
+
   it('marks only explored steps and restores the same map and creatures on reload', () => {
     const game = start(42);
     const map = gardenMap(42);

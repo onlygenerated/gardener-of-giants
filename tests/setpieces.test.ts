@@ -8,7 +8,7 @@ import type { Stance } from '../src/fight/autoplay';
 import { planFoes } from '../src/fight/ai';
 import { driftPollen, pollenNext } from '../src/fight/resolve';
 import { ACTIONS, AI, ARENA, FIGHT, LIVING, UNIT_KINDS, type KindId } from '../src/fight/rules';
-import { isConcealed } from '../src/fight/sight';
+import { lineOfSight, isConcealed } from '../src/fight/sight';
 import { cloneFight, living, unitById, type FightState } from '../src/fight/state';
 import { actorOf, autoTurn, foeChoice, foeTurn, heroChoice, takeTurn, type TurnChoice } from '../src/fight/turns';
 import { visibleFoes } from '../src/fight/plan';
@@ -16,7 +16,7 @@ import { hexDistance, hexEquals, hexKey, type Hex } from '../src/hex/hex';
 import { battleOf, reachFight, winNow } from './mossbackWalk';
 
 // Milestone 10: the moss lynx and the strangler orchid. Every test here plays on the corpse map, in turn order: the lynx's
-// moss and the orchid's roots and pollen are the Mossback's own ground, with no arena. Since milestone 16 the squad walks up
+// moss and the orchid's roots are on the map, and its pollen appears at the start of the encounter. The squad walks up
 // in the open dungeon until the creatures wake, and the chamber's fight is then played on its own (battleOf).
 
 /** The chamber's fight as it starts in the open dungeon, the squad having walked up to it. */
@@ -194,9 +194,12 @@ describe('the strangler orchid', () => {
   it('draws a vine back a turn ahead, then lashes the hexes round its target, and rests after', () => {
     const s = nextUp(fightOf('j', ['hunter']), 'orchid');
     const hunter = unitById(s, 'hunter')!;
-    // From the doorway the hunter is in lash range, out of thorn range.
-    expect(hexDistance(hunter.hex, orchidOf(s).hex)).toBeLessThanOrEqual(AI.orchid.lashRange);
-    expect(hexDistance(hunter.hex, orchidOf(s).hex)).toBeGreaterThan(AI.orchid.thornRange);
+    const orchidHex = orchidOf(s).hex;
+    hunter.hex = chamberById('j')!.hexes.find((hex) => {
+      const distance = hexDistance(hex, orchidHex);
+      return distance > AI.orchid.thornRange && distance <= AI.orchid.lashRange &&
+        lineOfSight(s.board, orchidHex, hex) && !clouds(s).some((cloud) => hexEquals(cloud, hex));
+    })!;
     const drawn = foeTurn(s);
     expect(drawn.choice).toBe('drawBack');
     const orchid = orchidOf(drawn.state);
@@ -257,13 +260,12 @@ describe('the strangler orchid', () => {
     expect(roots(won).every((u) => !u.alive)).toBe(true);
   });
 
-  it('lays its pollen where the map draws it, and drifts it one hex south-east a round, showing where it goes next', () => {
+  it('spreads pollen from the encounter’s start positions and drifts it south-east a hex each round', () => {
     const s = fightOf('j');
-    const drawn = MOSSBACK_MAP.board.cells.filter((c) => c.terrain === 'pollen').map((c) => hexKey(c.hex)).sort();
+    const drawn = MOSSBACK_MAP.pollen!.map(hexKey).sort();
     expect(clouds(s).map(hexKey).sort()).toEqual(drawn);
     expect(clouds(s)).toHaveLength(ARENA.pollenClouds);
     expect(s.wind).toEqual(POLLEN_WIND);
-    for (const h of clouds(s)) expect(s.units.some((u) => hexEquals(u.hex, h))).toBe(false);
     const next = pollenNext(s);
     expect(next).toHaveLength(ARENA.pollenClouds);
     const t = cloneFight(s);
@@ -350,14 +352,15 @@ describe('the strangler orchid', () => {
     for (const seed of seeds.slice(0, 5)) expect(playTurns(fightOf('j', ['hunter'], seed), 'careful').phase).not.toBe('plan');
   });
 
-  it('frees a glowing cutting, which the stockpile keeps as a story item', () => {
+  it('yields resin and fibres for the stockpile', () => {
     const r = winNow(reachFight('j'));
     const won = r.events.find((e) => e.kind === 'won');
     expect(won?.kind === 'won' && won.chamber.id).toBe('j');
     const loot = won?.kind === 'won' ? won.loot.map((l) => l.item) : [];
-    expect(loot).toEqual(['j-resin', 'j-cutting']);
+    expect(loot).toEqual(['j-resin', 'j-fibre']);
     const camp = bank(newCamp(), loot);
-    expect(camp.artifacts).toContain('Glowing cutting');
+    expect(camp.artifacts).toEqual([]);
+    expect(camp.resources.sinew).toBe(newCamp().resources.sinew + 2);
     expect(MOSSBACK_MAP.chambers.find((c) => c.id === 'j')!.fight!.foes).toEqual(['orchid']);
   });
 

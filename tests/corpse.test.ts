@@ -1,3 +1,4 @@
+import { mossbackMap, itemDef } from '../src/corpse/mossback';
 import { describe, expect, it } from 'vitest';
 import { cellAt } from '../src/board/board';
 import { TERRAIN } from '../src/board/terrain';
@@ -8,12 +9,10 @@ import {
   bank,
   chamberAt,
   chamberById,
-  corpseBoard,
   corpsePath,
   corpseSight,
   corpseTracks,
   enterCorpse,
-  groundAt,
   holderOf,
   isSeen,
   knownChambers,
@@ -21,13 +20,12 @@ import {
   pathOut,
   slotsOf,
   stow,
-  touchBloom,
   walkOut,
   walkable,
   type CorpseState,
   type Inside,
 } from '../src/corpse/corpse';
-import { awakeFoes, dungeonVision, ensureDungeon, fightOf, homeOf, inFight, leaderTurn, playOthers, playTurn, stepChoiceTo, stepInside, turnStrip, type DungeonEvent } from '../src/corpse/dungeon';
+import { awakeFoes, dungeonVision, fightOf, homeOf, inFight, leaderTurn, playOthers, playTurn, stepChoiceTo, stepInside, turnStrip, type DungeonEvent } from '../src/corpse/dungeon';
 import { MOSSBACK, ROOM_TYPES, ZONES, herbId } from '../src/corpse/mossback';
 import { ARENA, FIGHT, UNIT_KINDS } from '../src/fight/rules';
 import { newArena } from '../src/fight/testFight';
@@ -54,11 +52,11 @@ function reachable(): Set<string> {
 }
 
 describe('the Mossback map', () => {
-  it('has about 10 chambers in the five zones, with every MVP room type', () => {
+  it('has about 10 chambers in the five zones, with the active area types', () => {
     expect(map.chambers.length).toBeGreaterThanOrEqual(8);
     expect(map.chambers.length).toBeLessThanOrEqual(12);
     expect(new Set(map.chambers.map((c) => c.zone))).toEqual(new Set(Object.keys(ZONES)));
-    for (const t of ['grove', 'thicket', 'bloom', 'vent', 'memory', 'heart'] as const) expect(map.chambers.some((c) => c.type === t), ROOM_TYPES[t]).toBe(true);
+    for (const t of ['grove', 'thicket', 'heart'] as const) expect(map.chambers.some((c) => c.type === t), ROOM_TYPES[t]).toBe(true);
   });
 
   it('holds 4 or 5 fights including the heart', () => {
@@ -86,9 +84,9 @@ describe('the Mossback map', () => {
 
   it('gets deeper as it goes: plain jungle at the belly, ribs, veins and a beating floor further in', () => {
     const ground = (id: string) => new Set(chamberById(id)!.hexes.map((h) => cellAt(map.board, h)!.terrain));
-    expect([...ground('a')].every((t) => ['meadow', 'fern', 'moss', 'vines'].includes(t))).toBe(true);
+    expect([...ground('a')].every((t) => ['meadow', 'moss'].includes(t))).toBe(true);
     expect(map.board.cells.some((c) => c.terrain === 'rib')).toBe(true);
-    expect(ground('i').has('vein')).toBe(true);
+    expect(ground('i').has('meadow')).toBe(true);
     expect(ground('j').has('heartFloor')).toBe(true);
   });
 
@@ -133,18 +131,25 @@ describe('the reshaped Mossback (milestone 14)', () => {
     expect(open('j').length).toBeGreaterThan(Math.max(...['b', 'd', 'f'].map((id) => open(id).length)));
   });
 
-  it('keeps the vein tunnels and the rib ridge narrow', () => {
-    // The rib ridge got a longer neck when the map doubled (Bigger maps and sight); it is still narrow.
-    for (const [id, most] of [['i', 12], ['g', 16]] as const) {
-      expect(open(id).length, chamberById(id)!.name).toBeLessThanOrEqual(most);
-      expect(interior(id), chamberById(id)!.name).toBeLessThanOrEqual(2);
-    }
-    // The vein tunnels are one hex wide: no tunnel hex has more than two tunnel hexes next to it.
-    const tunnels = new Set(open('i').map(hexKey));
-    for (const h of open('i')) expect(neighbors(h).filter((n) => tunnels.has(hexKey(n))).length).toBeLessThanOrEqual(2);
+  it('varies terrain with the run seed while keeping the area boundaries and features', () => {
+    const first = mossbackMap(72);
+    const next = mossbackMap(73);
+    expect(first.board.terrain).toEqual(mossbackMap(72).board.terrain);
+    expect(first.board.terrain).not.toEqual(next.board.terrain);
+    expect(first.chamberOf).toEqual(next.chamberOf);
+    expect(first.chambers.map((chamber) => chamber.at)).toEqual(next.chambers.map((chamber) => chamber.at));
+    expect(new Set(first.board.cells.filter((cell) => !TERRAIN[cell.terrain].blocksMove).map((cell) => cell.terrain)))
+      .toEqual(new Set(['meadow', 'roots', 'moss', 'heartFloor']));
   });
 
-  it('joins chambers by doorways one hex wide', () => {
+  it('keeps the vein passage and ridge tighter than the battle clearings', () => {
+    for (const id of ['i', 'g']) {
+      expect(open(id).length).toBeLessThan(open('b').length);
+      expect(interior(id)).toBeLessThan(interior('b'));
+    }
+  });
+
+  it('keeps the same neighboring areas and gives each connection room to pass', () => {
     const touching = (a: string, b: string) => open(a).filter((h) => neighbors(h).some((n) => map.chamberOf.get(hexKey(n)) === b && walkable(n))).length;
     const pairs = new Set<string>();
     for (const ch of map.chambers) for (const h of open(ch.id)) for (const n of neighbors(h)) {
@@ -152,7 +157,7 @@ describe('the reshaped Mossback (milestone 14)', () => {
       if (o && o !== ch.id && walkable(n)) pairs.add([ch.id, o].sort().join(''));
     }
     expect([...pairs].sort()).toEqual(['ab', 'ac', 'bd', 'de', 'df', 'fg', 'gh', 'hi', 'ij', 'jk']);
-    for (const p of pairs) expect(Math.min(touching(p[0], p[1]), touching(p[1], p[0])), p).toBe(1);
+    for (const p of pairs) expect(Math.min(touching(p[0], p[1]), touching(p[1], p[0])), p).toBeGreaterThanOrEqual(2);
   });
 
   it('keeps a thicket out of sight behind its doorway until the squad comes in', () => {
@@ -176,42 +181,32 @@ describe('the reshaped Mossback (milestone 14)', () => {
     }
   });
 
-  it('puts the lynx in moss and the orchid\'s roots and pollen on the map itself', () => {
+  it('seeds the lynx bed and orchid feeding roots without leaving permanent pollen on the floor', () => {
     const ground = (id: string) => chamberById(id)!.hexes.map((h) => cellAt(map.board, h)!.terrain);
     expect(ground('f').filter((t) => t === 'moss').length).toBeGreaterThanOrEqual(6);
     expect(cellAt(map.board, chamberById('f')!.at!)!.terrain).toBe('moss');
     expect(ground('j').filter((t) => t === 'roots').length).toBe(ARENA.rootCount);
-    expect(ground('j').filter((t) => t === 'pollen').length).toBe(ARENA.pollenClouds);
     for (const h of chamberById('j')!.hexes.filter((x) => cellAt(map.board, x)!.terrain === 'roots')) expect(hexDistance(h, chamberById('j')!.at!)).toBe(1);
-    // Pollen lies nowhere else.
-    expect(map.board.cells.filter((c) => c.terrain === 'pollen').every((c) => chamberAt(c.hex)?.id === 'j')).toBe(true);
+    expect(map.board.cells.some((c) => c.terrain === 'pollen')).toBe(false);
+    expect(map.pollen).toHaveLength(ARENA.pollenClouds);
+    expect(map.pollen!.every((hex) => chamberAt(hex)?.id === 'j')).toBe(true);
   });
 
-  it('settles the pollen once the heart hollow is cleared, so walking it does not hurt', () => {
-    const cloud = map.board.cells.find((c) => c.terrain === 'pollen')!.hex;
-    const i = goIn();
-    expect(groundAt(i.corpse, cloud)).toBe('pollen');
-    const cleared = { ...i.corpse, cleared: ['j'] };
-    expect(groundAt(cleared, cloud)).toBe('heartFloor');
-    expect(cellAt(corpseBoard(cleared), cloud)!.terrain).toBe('heartFloor');
-    expect(cellAt(corpseBoard(i.corpse), cloud)!.terrain).toBe('pollen');
-    const next = neighbors(cloud).find((n) => chamberAt(n)?.id === 'j' && cellAt(map.board, n)!.terrain === 'heartFloor')!;
-    const standing = ensureDungeon({ ...i, corpse: { ...cleared, at: next, trail: [next], chamber: 'j', entered: ['a', 'j'], explored: map.board.cells.map((c) => hexKey(c.hex)), dungeon: undefined } });
-    const r = stepInside(standing, cloud);
-    expect(hexEquals(r.inside.corpse.at, cloud)).toBe(true);
-    expect(r.events.some((e) => e.kind === 'vent')).toBe(false);
-    expect(r.inside.world.squad.every((m) => m.hp === m.maxHp)).toBe(true);
+  it('releases the clouds when the orchid wakes and clears them when the fight ends', () => {
+    const i = reachFight('j');
+    const pollen = (inside: Inside) => fightOf(inside.corpse).board.cells.filter((cell) => cell.terrain === 'pollen');
+    expect(pollen(i)).toHaveLength(ARENA.pollenClouds);
+    expect(pollen(winNow(i).inside)).toHaveLength(0);
   });
 });
 
 describe('fog', () => {
-  it('shows only the entry chamber at first, and the vine curtain at its edge', () => {
+  it('reveals a few steps into the next area through broad openings', () => {
     const { corpse } = goIn();
-    expect(chamberById('a')!.hexes.every((h) => isSeen(corpse, h))).toBe(true);
-    for (const ch of map.chambers.filter((c) => c.id !== 'a')) {
-      const seen = ch.hexes.filter((h) => isSeen(corpse, h));
-      expect(seen.every((h) => cellAt(map.board, h)!.terrain === 'vines'), ch.name).toBe(true);
-    }
+    expect(isSeen(corpse, map.mouth)).toBe(true);
+    expect(chamberById('b')!.hexes.some((h) => isSeen(corpse, h))).toBe(true);
+    expect(chamberById('b')!.hexes.every((h) => isSeen(corpse, h))).toBe(false);
+    expect(isSeen(corpse, chamberById('k')!.at!)).toBe(false);
   });
 
   it('lifts the fog only by sight when the leader walks into a chamber, and what was seen stays lifted (step F1)', () => {
@@ -432,7 +427,7 @@ describe('the open dungeon (milestone 16)', () => {
 describe('finds, slots and the run pack', () => {
   it('fills the leader first, then the others, then the pack', () => {
     let { world, corpse } = goIn();
-    const items = ['c-resin', 'c-sap', 'g-tool', 'g-bone', 'h-spores', 'i-moss', 'k-moss'];
+    const items = ['c-resin', 'c-sap', 'g-bark', 'g-bone', 'h-spores', 'i-moss', 'k-moss'];
     const where = items.map((id) => {
       const r = stow(world, corpse, id);
       corpse = r.corpse;
@@ -444,7 +439,7 @@ describe('finds, slots and the run pack', () => {
 
   it('moves finds between heroes and the pack, never past three slots', () => {
     const { world } = goIn();
-    let corpse: CorpseState = { ...goIn().corpse, slots: { hunter: ['c-resin', 'c-sap', 'g-tool'] }, pack: ['g-bone'] };
+    let corpse: CorpseState = { ...goIn().corpse, slots: { hunter: ['c-resin', 'c-sap', 'g-bark'] }, pack: ['g-bone'] };
     expect(moveItem(world, corpse, 'g-bone', 'hunter')).toBe(corpse);
     corpse = moveItem(world, corpse, 'g-bone', 'brewer');
     expect(slotsOf(corpse, 'brewer')).toEqual(['g-bone']);
@@ -483,40 +478,27 @@ describe('finds, slots and the run pack', () => {
     expect(slotsOf(brewer.inside.corpse, 'brewer').filter((x) => x !== 'c-sap')).toEqual(['c-resin', herbId('c-resin')]);
   });
 
-  it('banks resources and story items in the stockpile on the way out', () => {
+  it('banks raw resources in the stockpile on the way out', () => {
     const camp = newCamp();
-    const next = bank(camp, ['c-resin', herbId('c-resin'), 'g-tool', 'b-sinew']);
-    expect(next.resources.resin).toBe(camp.resources.resin + 3);
+    const next = bank(camp, ['c-resin', herbId('c-resin'), 'g-bark', 'b-sinew']);
+    expect(next.resources.resin).toBe(camp.resources.resin + 4);
     expect(next.resources.sinew).toBe(camp.resources.sinew + 1);
-    expect(next.artifacts).toEqual(['Bone tool']);
+    expect(next.artifacts).toEqual([]);
   });
 });
 
-describe('hazards, blooms and leader perks', () => {
-  it('stings everyone in a spore vent, never below 1, and walks round vents when it can', () => {
-    const vent = map.board.cells.find((c) => c.terrain === 'spores')!.hex;
-    let i = goIn();
-    const by = neighbors(vent).find((n) => chamberAt(n)?.id === 'h' && cellAt(map.board, n)!.terrain !== 'spores')!;
-    i = ensureDungeon({ world: { ...i.world, squad: i.world.squad.map((m) => ({ ...m, hp: 1 })) }, corpse: { ...i.corpse, explored: map.board.cells.map((c) => hexKey(c.hex)), cleared: ['b', 'd', 'f', 'j'], at: by, trail: [by], chamber: 'h', dungeon: undefined } });
-    const r = stepInside(i, vent);
-    expect(hexEquals(r.inside.corpse.at, vent)).toBe(true);
-    expect(r.events.some((e) => e.kind === 'vent')).toBe(true);
-    expect(r.inside.world.squad.every((m) => m.hp === 1)).toBe(true);
-    // From the rib ridge to the vein tunnels, the path crosses as few vents as it can: one.
-    const from = chamberById('g')!.hexes[0];
-    const to = chamberById('i')!.hexes[chamberById('i')!.hexes.length - 1];
-    const path = corpsePath({ ...i.corpse, at: from }, to)!;
-    expect(path.filter((h) => cellAt(map.board, h)!.terrain === 'spores').length).toBe(1);
-  });
-
-  it('gives the same bloom outcome for the same run, once', () => {
-    const i = goIn();
-    const a = touchBloom(i, 'e');
-    const b = touchBloom(goIn(), 'e');
-    expect(a.outcome.id).toBe(b.outcome.id);
-    expect(a.inside.corpse.done).toContain('e');
-    const again = touchBloom(a.inside, 'e');
-    expect(again.inside).toBe(a.inside);
+describe('foraging and leader perks', () => {
+  it('scatters raw materials reproducibly without one-off story rooms', () => {
+    const a = mossbackMap(72);
+    expect(a.finds).toEqual(mossbackMap(72).finds);
+    expect(a.finds).not.toEqual(mossbackMap(73).finds);
+    expect(new Set(a.finds.map(f => hexKey(f.hex))).size).toBe(a.finds.length);
+    for (const f of a.finds) {
+      expect(walkable(f.hex, a)).toBe(true);
+      expect(chamberAt(f.hex, a)?.id).toBe(f.chamber);
+      expect(itemDef(f.id).gives).toBeDefined();
+    }
+    expect(a.chambers.some(c => c.card || c.type === 'bloom' || c.type === 'memory')).toBe(false);
   });
 
   it('shows a Hunter leader tracks of creatures just past the fog, and nobody else', () => {
@@ -537,7 +519,7 @@ describe('hazards, blooms and leader perks', () => {
 });
 
 describe('a whole run', () => {
-  it('explores every chamber, sees every card, and walks out with the finds', () => {
+  it('explores every chamber, skips lore cards, and walks out with the finds', () => {
     let i = goIn();
     const cards: string[] = [];
     const moments: string[] = [];
@@ -565,10 +547,9 @@ describe('a whole run', () => {
     for (const f of map.finds) if (!i.corpse.taken.includes(f.id)) i = walk(i, f.hex).inside;
     expect(allEntered(i.corpse)).toBe(true);
     expect(knownChambers(i.corpse).length).toBe(map.chambers.length);
-    expect(cards.sort()).toEqual(['g']);
-    // Every story pause comes once: four on the way in, and the seed after the boss.
+    expect(cards).toEqual([]);
     expect(moments.sort()).toEqual(['heartbeat', 'hump', 'moss', 'ribs']);
-    expect(won).toEqual(['seed']);
+    expect(won).toEqual([]);
     expect(i.corpse.taken.length).toBe(map.finds.length);
 
     const path = pathOut(i.corpse)!;
@@ -580,7 +561,7 @@ describe('a whole run', () => {
     expect(out.corpse.slots).toEqual({});
     expect(out.corpse.pack).toEqual([]);
     expect(out.camp.resources.resin).toBeGreaterThan(camp.resources.resin);
-    expect(out.camp.artifacts).toContain('Bone tool');
+    expect(out.camp.artifacts).toEqual([]);
     // Coming back in keeps the cleared chambers and the fog, and starts at the mouth with nothing.
     const again = enterCorpse(out.world, out.corpse);
     expect(again.cleared).toEqual(i.corpse.cleared);

@@ -663,7 +663,7 @@ function battleReport(s: FightState, d: DungeonState, home: string, phase: Fight
 
 /**
  * A creature gives up the hunt: it licks its wounds (full health again) and, on its next turns, walks back to its place.
- * The orchid's pollen goes back to where the map has it.
+ * The orchid's pollen clears when the fight ends.
  */
 function giveUp(s: FightState, u: Unit, c: CorpseState, map: Corpse): void {
   Object.assign(u, { hp: u.maxHp, pending: null, marked: false, exposed: false, burning: 0, plan: [] });
@@ -847,7 +847,10 @@ export function playTurn(inside: Inside, choice?: TurnChoice, map: Corpse = MOSS
         dn.awake = [...dn.awake, id];
         dn.battles[id] = { since: now, heroes: heroes.map((u) => u.id) };
       }
-      if (fresh.some((x) => unitById(s, x)?.kind === 'orchid')) s.wind = { ...POLLEN_WIND };
+      if (fresh.some((x) => unitById(s, x)?.kind === 'orchid')) {
+        s.wind = { ...POLLEN_WIND };
+        s.board = withGround(s.board, (map.pollen ?? []).map((hex) => [hex, 'pollen'] as const));
+      }
       events.push({ kind: 'wake', chamber: ch, creatures: fresh, opens: !was });
     }
   }

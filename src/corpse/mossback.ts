@@ -1,32 +1,17 @@
 import type { SpriteId } from '../art/sprites';
-import { makeBoard, type Board, type Cell } from '../board/board';
+import { makeBoard, withGround, type Board, type Cell } from '../board/board';
 import type { TerrainId } from '../board/terrain';
 import { CAMP, type Cost } from '../camp/items';
 import { rectangleHexes } from '../fight/state';
 import type { KindId } from '../fight/rules';
-import { hexKey, type Hex } from '../hex/hex';
+import { hexKey, neighbors, type Hex } from '../hex/hex';
 import type { MomentId } from '../story/story';
+import { terrainPatches, type TerrainMix } from '../gen/terrain';
+import { scatterFinds } from './forage';
 
-// The Mossback (milestone 8): one top-down hex map of a small dead giant, 11 chambers in five zones, explored
-// room by room under fog. It is drawn as two text grids of the same size, so it is easy to edit: one gives
-// each hex its chamber, the other its ground. Every number the corpse uses is in MOSSBACK.
-//
-// The body is the map. The belly is at the bottom, where the squad walks in. The flank climbs the left side,
-// the ribs cross the middle, vein tunnels narrow up to the heart, and a last climb reaches the hump lookout.
-//
-// Milestone 14 reshaped it for fights played in place: the four fight chambers (fern hollow, log slope, lynx run and
-// heart hollow) are wide rooms of 25 to 50 hexes, while the way between chambers is a single doorway hex, most of
-// them a curtain of vines, and the vein tunnels and the rib ridge stay narrow. What a set-piece needs lies on the map
-// itself: moss in the lynx run for the lynx to lie in, and in the heart hollow the orchid's feeding roots (roots
-// ground round the heart) and its pollen clouds (pollen ground, which settles once the orchid falls).
-//
-// Bigger maps and sight redrew it about twice as big again, 27 by 64, with nothing more inside the rooms. The fight rooms
-// are 60 to 100 hexes, a door or a short neck of tunnel joins each pair of chambers, and each fight room's creatures lie
-// toward its far side, about 6 to 10 hexes in from the way in, so all three heroes are inside before anything stirs.
-//
-// Flat-top hexes (Dec 18) redrew it once more on a grid of 31 straight columns by 56 rows, the same size on screen with
-// the same rooms, creatures and finds. Odd columns sit half a hex lower, so a column of hexes runs straight up and down:
-// the vein tunnels and most necks are straight columns, and the rib ridge runs across as a gentle zigzag.
+// The Mossback spans the giant's body. The belly is at the bottom, the flank climbs the left side,
+// the rib ridge crosses the middle, and the vein passage leads to the heart and the hump above.
+// The chamber grid preserves the route and features. Seeded terrain batches give each area its character.
 
 export const MOSSBACK = {
   cols: 31,
@@ -65,9 +50,9 @@ const CHAMBER_GRID = [
   '...........kkkkkkkkkk..........',
   '...........kkkkkkkkkk..........',
   '............kkkkkkk............',
-  '................k..............',
-  '...............jkj.............',
-  '.............jjjjjjj...........',
+  '..............kkkkk............',
+  '.............jjjkjj............',
+  '............jjjjjjjj...........',
   '...........jjjjjjjjjj..........',
   '..........jjjjjjjjjjjj.........',
   '.........jjjjjjjjjjjjj.........',
@@ -75,60 +60,59 @@ const CHAMBER_GRID = [
   '..........jjjjjjjjjjjj.........',
   '..........jjjjjjjjjjj..........',
   '...........jjjjjjjjjj..........',
-  '............jjjjjjj............',
-  '.................i.............',
-  '.................i.............',
-  '.................i.............',
-  '................i..............',
-  '................i..............',
-  '................ii.............',
-  '.................i.............',
-  '.................i.............',
-  '...............h.hhhhhhh.h.....',
-  '..gggg.g.g.g..hhhhhhhhhhhhh....',
-  '...gg.g.g.g.gghhhhhhhhhhhhh....',
-  '......ff.f......h.hhhhh.h......',
-  '.....fffffff...................',
+  '............jjjjjjjj...........',
+  '...............iiiii...........',
+  '...............iiiii...........',
+  '...............iiii............',
+  '...............iii.............',
+  '...............iii.............',
+  '...............iiii............',
+  '................iiii...........',
+  '................iiiii..........',
+  '...............hhhhhhhhhhh.....',
+  '..gggggggggggghhhhhhhhhhhhh....',
+  '...ggggggggggghhhhhhhhhhhhh....',
+  '.....fffffffgg..hhhhhhhhh......',
+  '....fffffffff..................',
   '....ffffffffff.................',
   '...fffffffffff.................',
   '...fffffffffff.................',
   '...fffffffffff.................',
   '....fffffffff..................',
   '.....ffffffff..................',
-  '......f.d.f....................',
-  '........d......................',
-  '.....d.ddd.d...................',
+  '......ffdfff...................',
+  '......dddddd...................',
+  '.....dddddddd..................',
   '...ddddddddddd.......e.........',
-  '..dddddddddddddd...eeeee.......',
+  '..ddddddddddddddeeeeeeee.......',
   '..ddddddddddddddddeeeeee.......',
-  '..ddddddddddddd...eeeee........',
+  '..ddddddddddddd.eeeeeee........',
   '...bddddddddd.......e..........',
-  '...b...........................',
-  '...b.b.b.b.b...................',
+  '...bbbbb.......................',
+  '...bbbbbbbbb...................',
   '...bbbbbbbbbbb.................',
   '..bbbbbbbbbbbb.................',
   '..bbbbbbbbbbbb.................',
-  '..bbbbbbbbbbbb.......c.c.c.....',
+  '..bbbbbbbbbbbb.......ccccc.....',
   '....bbbbbbbbbb......cccccccc...',
-  '......b.b.....b....ccccccccc...',
-  '..............b...c.ccccccc....',
-  '..............b...c............',
-  '..............ba.ac............',
+  '......b.b..bbbbbb.cccccccccc...',
+  '............bbbbb.ccccccccc....',
+  '.............bbbb.cccc.........',
+  '.............bbabaccc..........',
   '.............aaaaaaa...........',
   '.............aaaaaaa...........',
   '..............aaaaa............',
 ];
 
-// Ground. Walls: # dense growth, R rib ridge, W glistening wall. Floors: . meadow, f fern, m moss, v vines,
-// r roots, x spore vent, o sap pool, u vein tunnel floor, h beating floor, p pollen over the beating floor.
+// Wall material and fixed encounter markers. Ordinary floor terrain is seeded below.
 const GROUND_GRID = [
-  '#############m..fm#.###########',
-  '###########..mmfmmfmm##########',
-  '###########....ff.m..##########',
-  '############..fmm..############',
-  '################.##############',
-  'WWWWWWWWWWWWWWWh.hWWWWWWWWWWWWW',
-  'WWWWWWWWWWWWWhhhhhhhWWWWWWWWWWW',
+  '#############.....#.###########',
+  '###########..........##########',
+  '###########..........##########',
+  '############.......############',
+  '##############.....############',
+  'WWWWWWWWWWWWW..h.h.WWWWWWWWWWWW',
+  'WWWWWWWWWWWW.hhhhhhhWWWWWWWWWWW',
   'WWWWWWWWWWWhhhrhhhhhhWWWWWWWWWW',
   'WWWWWWWWWWhhhhrhrhhhhhWWWWWWWWW',
   'WWWWWWWWWhhhhhhphhhhhhWWWWWWWWW',
@@ -136,48 +120,48 @@ const GROUND_GRID = [
   'WWWWWWWWWWhhhhhhhhhhhhWWWWWWWWW',
   'WWWWWWWWWWhhphhhhhhhhWWWWWWWWWW',
   'WWWWWWWWWWWhhhhhhhhhhWWWWWWWWWW',
-  'WWWWWWWWWWWWhhhhhhhWWWWWWWWWWWW',
-  'WWWWWWWWWWWWWWWWWuWWWWWWWWWWWWW',
-  'WWWWWWWWWWWWWWWWWuWWWWWWWWWWWWW',
-  'WWWWWWWWWWWWWWWWWuWWWWWWWWWWWWW',
-  'WWWWWWWWWWWWWWWWuWWWWWWWWWWWWWW',
-  'WWWWWWWWWWWWWWWWuWWWWWWWWWWWWWW',
-  'WWWWWWWWWWWWWWWWuuWWWWWWWWWWWWW',
-  'WWWWWWWWWWWWWWWWWuWWWWWWWWWWWWW',
-  'RRRRRRRRRRRRRRRRRuRRRRRRRRRRRRR',
-  'RRRRRRRRRRRRRRRxR......mR.RRRRR',
-  'RR....RfRmRmRR.xx..m.......RRRR',
-  'RRR.fR.RmRmR..m.x.......m..RRRR',
-  'RRRRRRvmRmRRRRRRxR.....R.RRRRRR',
-  'R#R#Rm...vvmR#R#R#R#R#R#R#R#R#R',
-  '####.vvmfmmffm#################',
-  '###f.mmmmm.mmm#################',
-  '###.ffm.....ff#################',
-  '###.ffmm...fff#################',
-  '####fff.m..vf##################',
-  '#####mffm..fv##################',
-  '######m#v#f####################',
-  '########.######################',
-  '#####.#r..#f###################',
-  '###..r.ff.ff.f#######m#########',
-  '##...rrf.f......###mmmmm#######',
-  '##rrrrfffffr.....vmmmmmm#######',
-  '##.rrrrff..f...###mmmmm########',
-  '###vrrfff..r.#######m##########',
-  '###.###########################',
-  '###.#f#f#f#f###################',
-  '###f..f.f.f.ff#################',
-  '##fff.......ff#################',
-  '##ff.f..f..ff.#################',
-  '##fff.....f.ff#######.#.#f#####',
-  '####..fm.fffm.######ffffof..###',
-  '######f#.#####.####...ffof..###',
-  '##############.###.#..f.f.f####',
-  '##############.###.############',
-  '##############v.#mv############',
-  '#############m..mmf.###########',
-  '#############...fff.###########',
-  '##############....f############',
+  'WWWWWWWWWWWWhhhhhhh.WWWWWWWWWWW',
+  'WWWWWWWWWWWWWWW.....WWWWWWWWWWW',
+  'WWWWWWWWWWWWWWW.....WWWWWWWWWWW',
+  'WWWWWWWWWWWWWWW....WWWWWWWWWWWW',
+  'WWWWWWWWWWWWWWW...WWWWWWWWWWWWW',
+  'WWWWWWWWWWWWWWW...WWWWWWWWWWWWW',
+  'WWWWWWWWWWWWWWW....WWWWWWWWWWWW',
+  'WWWWWWWWWWWWWWWW....WWWWWWWWWWW',
+  'RRRRRRRRRRRRRRRR.....RRRRRRRRRR',
+  'RRRRRRRRRRRRRRR...........RRRRR',
+  'RR.........................RRRR',
+  'RRR........................RRRR',
+  'RRRRR.........RR.........RRRRRR',
+  'R#R#.........#R#R#R#R#R#R#R#R#R',
+  '####..........#################',
+  '###...........#################',
+  '###...........#################',
+  '###...........#################',
+  '####.........##################',
+  '#####........##################',
+  '######......###################',
+  '######......###################',
+  '#####..r.....##################',
+  '###..r........#######.#########',
+  '##...rr.................#######',
+  '##rrrr.....r............#######',
+  '##.rrrr........#.......########',
+  '###.rr.....r.#######.##########',
+  '###.....#######################',
+  '###.........###################',
+  '###...........#################',
+  '##............#################',
+  '##............#################',
+  '##............#######.....#####',
+  '####..........######........###',
+  '######.#.##......#..........###',
+  '############.....#.........####',
+  '#############....#....#########',
+  '#############........##########',
+  '#############.......###########',
+  '#############.......###########',
+  '##############.....############',
 ];
 
 const GROUND: Record<string, TerrainId> = {
@@ -185,15 +169,9 @@ const GROUND: Record<string, TerrainId> = {
   R: 'rib',
   W: 'flesh',
   '.': 'meadow',
-  f: 'fern',
-  m: 'moss',
-  v: 'vines',
   r: 'roots',
-  x: 'spores',
-  o: 'pool',
-  u: 'vein',
   h: 'heartFloor',
-  p: 'pollen',
+  p: 'heartFloor',
 };
 
 export type ZoneId = 'belly' | 'flank' | 'ribs' | 'heart' | 'hump';
@@ -260,7 +238,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     name: 'Belly mouth',
     zone: 'belly',
     type: 'entry',
-    line: 'A warm, damp clearing behind a curtain of vines, loud with birdsong. The ground is springy underfoot. Step back onto the mouth to walk out.',
+    line: 'A warm, damp clearing edged by hanging leaves, loud with birdsong. The ground is springy underfoot. Step back onto the mouth to walk out.',
     feature: [16, 55],
   },
   {
@@ -292,17 +270,16 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     id: 'e',
     name: 'Moss shelf',
     zone: 'flank',
-    type: 'bloom',
-    line: 'A shelf of thick moss, and in the middle a single flower the size of a shield, slowly opening and closing.',
-    feature: [21, 39],
+    type: 'grove',
+    line: 'Thick mats of moss hold the damp.',
   },
   {
     id: 'f',
     name: 'Lynx run',
     zone: 'flank',
     type: 'thicket',
-    line: 'Past a curtain of vines the climb opens into a wide hollow, patched with deep moss. Something keeps pace in the moss, seen only when it moves.',
-    feature: [10, 28],
+    line: 'The climb opens into a wide hollow, patched with deep moss. Something keeps pace in the moss, seen only when it moves.',
+    feature: [10, 29],
     enterMoment: 'moss',
     // The moss lynx (milestone 10): lying in the run's moss (on this map since milestone 14), seen only when it moves. Manual.
     fight: { foes: ['mossLynx'], intro: 'The moss that kept pace with you stops, and a moss lynx steps out of it.', loot: ['f-sinew', 'f-pelt'] },
@@ -311,21 +288,16 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     id: 'g',
     name: 'Rib ridge',
     zone: 'ribs',
-    type: 'memory',
-    line: 'The slope curves into a long ridge beside a second and a third, evenly spaced. The first daylight breaks through between them.',
-    feature: [3, 24],
+    type: 'grove',
+    line: 'Pale ridges curve out of the earth.',
     enterMoment: 'ribs',
-    card: {
-      title: 'A memory node',
-      text: 'A pale web of fungus clings to the ridge. When you touch it, it hums, and for a heartbeat you see small figures, thin as twigs, planting something in a much larger body. Then it is only moss again.',
-    },
   },
   {
     id: 'h',
     name: 'Vent gap',
     zone: 'ribs',
-    type: 'vent',
-    line: 'Between two ribs the floor breathes out yellow spores. Each vent hex hurts everyone who walks through it. The narrowest crossing is at the bottom.',
+    type: 'grove',
+    line: 'Loose spores cling to the underside of the leaves.',
   },
   {
     id: 'i',
@@ -342,10 +314,7 @@ export const CHAMBER_DEFS: ChamberDef[] = [
     type: 'heart',
     line: 'A round chamber, glowing soft green. The floor beats in a slow, steady rhythm.',
     feature: [15, 7],
-    winMoment: 'seed',
-    // The strangler orchid (milestone 10): the boss. Its feeding roots grip the roots ground round the heart and its pollen
-    // lies on the floor, both drawn in GROUND_GRID (milestone 14). Manual. Beating it frees the glowing cutting.
-    fight: { foes: ['orchid'], intro: 'A huge orchid grips the heart with thick roots. Pale pollen drifts over the floor, and a vine begins to draw back.', loot: ['j-resin', 'j-cutting'] },
+    fight: { foes: ['orchid'], intro: 'A vine draws back to strike. Thick roots anchor the orchid.', loot: ['j-resin', 'j-fibre'] },
   },
   {
     id: 'k',
@@ -375,10 +344,11 @@ export interface ItemDef {
 export const ITEMS: Record<string, ItemDef> = {
   'c-resin': { name: 'Amber resin', note: 'A lump of sap, hardening. Makes salves.', gives: { resin: 2 } },
   'c-sap': { name: 'Sweet sap', note: `Use it to heal the hero carrying it by ${MOSSBACK.sapHeal}. Carried out unused, it keeps as 1 amber resin.`, gives: { resin: 1 }, heal: MOSSBACK.sapHeal },
-  'g-tool': { name: 'Bone tool', note: 'A small blade of polished bone, buried in the moss. Someone made it.', artifact: 'Bone tool' },
+  'e-moss': { name: 'Moss', note: 'Soft fibres ready to dry.', gives: { moss: 1 } },
+  'g-bark': { name: 'Resin flakes', note: 'Brittle chips of dried sap.', gives: { resin: 1 } },
   'g-bone': { name: 'Bone shard', note: 'A chip off the ridge. It is bone, not stone.', gives: { bone: 1 } },
-  'h-spores': { name: 'Spore sacs', note: 'Puffed pods from the far side of the vents.', gives: { sporeSacs: 1 } },
-  'i-glow': { name: 'Glowing fungus', note: `Carried in a slot, it lights the way: the leader sees ${MOSSBACK.glowSight} hexes farther.`, artifact: 'Glowing fungus', sight: MOSSBACK.glowSight },
+  'h-spores': { name: 'Spore sacs', note: 'Dry pods packed with spores.', gives: { sporeSacs: 1 } },
+  'i-glow': { name: 'Glowing fungus', note: `Carried in a slot, it lights the way: the leader sees ${MOSSBACK.glowSight} hexes farther.`, gives: { sporeSacs: 1 }, sight: MOSSBACK.glowSight },
   'i-moss': { name: 'Vein moss', note: 'Dark, damp moss from the tunnel walls.', gives: { moss: 1 } },
   'k-moss': { name: 'Hump moss', note: 'Dry moss from the top of the hump. Burns well.', gives: { moss: 1 } },
   'b-sinew': { name: 'Boar sinew', note: 'From the moss boar.', gives: { sinew: 1 } },
@@ -386,8 +356,8 @@ export const ITEMS: Record<string, ItemDef> = {
   'd-spores': { name: 'Puffcap sacs', note: 'What is left of the puffcaps.', gives: { sporeSacs: 2 } },
   'f-sinew': { name: 'Lynx sinew', note: 'Long and tough.', gives: { sinew: 1 } },
   'f-pelt': { name: 'Lynx claw', note: 'Curved and pale, with moss still caught in it.', gives: { bone: 1 } },
-  'j-resin': { name: 'Heart sap', note: 'Thick amber sap from the heart hollow.', gives: { resin: 3 } },
-  'j-cutting': { name: 'Glowing cutting', note: 'A cutting from the orchid that keeps glowing in your hand. It does nothing yet.', artifact: 'Glowing cutting' },
+  'j-resin': { name: 'Amber resin', note: 'Thick sap collected from the roots.', gives: { resin: 3 } },
+  'j-fibre': { name: 'Tough fibres', note: 'Strong enough to use as sinew.', gives: { sinew: 2 } },
   'e-seeds': { name: 'Bloom seeds', note: 'They rattle like spore sacs.', gives: { sporeSacs: 2 } },
 };
 
@@ -402,7 +372,8 @@ export interface FindDef {
 export const FIND_DEFS: FindDef[] = [
   { id: 'c-resin', at: [26, 49], herb: true },
   { id: 'c-sap', at: [23, 48] },
-  { id: 'g-tool', at: [2, 24] },
+  { id: 'e-moss', at: [21, 39] },
+  { id: 'g-bark', at: [2, 24] },
   { id: 'g-bone', at: [4, 25] },
   { id: 'h-spores', at: [24, 24] },
   { id: 'i-glow', at: [16, 18] },
@@ -461,6 +432,8 @@ export interface Corpse {
   /** The way in and out. */
   mouth: Hex;
   finds: Find[];
+  /** Starting positions of the orchid encounter’s drifting clouds. */
+  pollen?: Hex[];
 }
 
 export const FEATURE_SPRITE: Partial<Record<RoomType, SpriteId>> = { entry: 'mouth', bloom: 'bloom', memory: 'memory', heart: 'heart', lookout: 'lookout' };
@@ -471,6 +444,7 @@ export function buildCorpse(chambers: string[] = CHAMBER_GRID, ground: string[] 
   if (chambers.length !== rows || ground.length !== rows) throw new Error('Mossback grids have the wrong number of rows');
   const at = (col: number, row: number): Hex => hexes[row * cols + col];
   const cells: Cell[] = [];
+  const pollen: Hex[] = [];
   const chamberOf = new Map<string, string>();
   for (let row = 0; row < rows; row++) {
     if (chambers[row].length !== cols || ground[row].length !== cols) throw new Error(`Mossback row ${row} is not ${cols} wide`);
@@ -478,8 +452,9 @@ export function buildCorpse(chambers: string[] = CHAMBER_GRID, ground: string[] 
       const h = at(col, row);
       const terrain = GROUND[ground[row][col]];
       if (!terrain) throw new Error(`Unknown ground '${ground[row][col]}' at ${col},${row}`);
-      cells.push({ hex: h, terrain });
       const ch = chambers[row][col];
+      cells.push({ hex: h, terrain });
+      if (ground[row][col] === 'p') pollen.push(h);
       if (ch !== '.') chamberOf.set(hexKey(h), ch);
     }
   }
@@ -493,7 +468,49 @@ export function buildCorpse(chambers: string[] = CHAMBER_GRID, ground: string[] 
     return { ...f, hex, chamber: chamberOf.get(hexKey(hex)) ?? '' };
   });
   const mouth = list.find((c) => c.type === 'entry')!.at!;
-  return { board: makeBoard(cells), chambers: list, chamberOf, mouth, finds };
+  return { board: makeBoard(cells), chambers: list, chamberOf, mouth, finds, pollen };
 }
 
-export const MOSSBACK_MAP: Corpse = buildCorpse();
+const REGION_TERRAIN: Readonly<Record<string, TerrainMix>> = {
+  a: { moss: 0.12 },
+  b: { roots: 0.12, moss: 0.18 },
+  c: { roots: 0.12, moss: 0.28 },
+  d: { roots: 0.27, moss: 0.12 },
+  e: { moss: 0.42 },
+  f: { moss: 0.28 },
+  g: { roots: 0.14, moss: 0.20 },
+  h: { roots: 0.18, moss: 0.26 },
+  i: { moss: 0.12 },
+  k: { moss: 0.18 },
+};
+
+const MOSSBACK_LAYOUT = buildCorpse();
+
+function paintMossback(seed: number): Corpse {
+  const map = MOSSBACK_LAYOUT;
+  const changes: [Hex, TerrainId][] = [];
+  for (const [index, chamber] of map.chambers.entries()) {
+    const interior = chamber.hexes.filter((hex) =>
+      neighbors(hex).every((neighbor) => {
+        const owner = map.chamberOf.get(hexKey(neighbor));
+        return !owner || owner === chamber.id;
+      }),
+    );
+    const patches = terrainPatches(seed ^ Math.imul(index + 1, 0x9e3779b1), interior, REGION_TERRAIN[chamber.id] ?? {});
+    for (const hex of chamber.hexes) {
+      const key = hexKey(hex);
+      let terrain = patches.get(key) ?? 'meadow';
+      if (chamber.id === 'f' && chamber.at && key === hexKey(chamber.at)) terrain = 'moss';
+      if (chamber.id === 'j') terrain = map.board.byKey.get(key)?.terrain === 'roots' ? 'roots' : 'heartFloor';
+      changes.push([hex, terrain]);
+    }
+  }
+  return { ...map, board: withGround(map.board, changes) };
+}
+
+export const MOSSBACK_MAP: Corpse = paintMossback(0);
+
+export function mossbackMap(seed: number): Corpse {
+  const map = paintMossback(seed);
+  return { ...map, finds: scatterFinds(map, seed, MOSSBACK.cols) };
+}

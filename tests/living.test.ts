@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isEdge } from '../src/board/board';
 import { TERRAIN, type TerrainId } from '../src/board/terrain';
-import { chamberAt, chamberById } from '../src/corpse/corpse';
+import { chamberById } from '../src/corpse/corpse';
 import { MOSSBACK_MAP } from '../src/corpse/mossback';
 import { hexDistance, hexKey, hexesInRange, type Hex } from '../src/hex/hex';
 import { planFoes } from '../src/fight/ai';
@@ -439,13 +439,11 @@ describe('living terrain in the Mossback, in place (milestone 14)', () => {
     const ground = (id: string) => chamberById(id)!.hexes.map((h) => MOSSBACK_MAP.board.byKey.get(hexKey(h))!.terrain);
     const count = (id: string, t: TerrainId) => ground(id).filter((x) => x === t).length;
     expect(count('d', 'roots')).toBeGreaterThanOrEqual(5);
-    expect(count('b', 'fern')).toBeGreaterThanOrEqual(8);
-    expect(count('f', 'vines')).toBeGreaterThanOrEqual(3);
+    expect(count('b', 'roots')).toBeGreaterThan(0);
     expect(count('f', 'moss')).toBeGreaterThanOrEqual(6);
-    expect(count('h', 'spores')).toBeGreaterThanOrEqual(4);
-    expect(count('j', 'pollen')).toBe(3);
-    // A fight's board takes that ground as it is.
-    for (const id of ['b', 'd', 'f', 'j']) {
+    expect(count('j', 'roots')).toBeGreaterThan(0);
+    // Ordinary fights use the same ground as exploration.
+    for (const id of ['b', 'd', 'f']) {
       const s = fightOf(id);
       for (const c of s.board.cells) expect(c.terrain, `${id} ${hexKey(c.hex)}`).toBe(MOSSBACK_MAP.board.byKey.get(hexKey(c.hex))!.terrain);
     }
@@ -468,17 +466,5 @@ describe('living terrain in the Mossback, in place (milestone 14)', () => {
     expect(get(r.state, 'hunter').hex).toEqual(root);
   });
 
-  it('lets a hero next to the lynx run vines cut them, opening the view in place', () => {
-    const s = fightOf('f');
-    const hunter = get(s, 'hunter');
-    const vine = s.board.cells.find((c) => c.terrain === 'vines' && free(s, c.hex) && chamberAt(c.hex)?.id === 'f')!.hex;
-    const next = s.board.cells.map((c) => c.hex).find((h) => free(s, h) && hexDistance(h, vine) === 1 && s.board.byKey.get(hexKey(h))!.terrain !== 'vines')!;
-    hunter.hex = { ...next };
-    nextUp(s, 'hunter');
-    const c = heroChoice(s, { type: 'cut', at: vine });
-    expect('choice' in c).toBe(true);
-    const after = takeTurn(s, (c as { choice: TurnChoice }).choice).state;
-    expect(after.board.byKey.get(hexKey(vine))!.terrain).toBe('cutVines');
-    expect(TERRAIN[after.board.byKey.get(hexKey(vine))!.terrain].blocksSight).toBe(false);
-  });
+
 });
