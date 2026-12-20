@@ -370,7 +370,7 @@ export function drawUnderTokens(x: Ctx, size: number, o: UnderTokens, now: numbe
       x.fill();
       stroke(x, colors.danger, 2, [5, 3]);
       const c = px(h);
-      text(x, String(m.damage), { x: c.x + size * 0.42, y: c.y - size * 0.38 }, colors.danger, 12);
+      text(x, String(m.damage), { x: c.x + size * 0.42, y: c.y - size * 0.38 }, colors.danger, 12, 3);
     }
   }
 

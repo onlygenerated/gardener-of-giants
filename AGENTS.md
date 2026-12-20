@@ -7,6 +7,7 @@
 - Never use em dashes in docs, code comments, commit messages or UI text.
 - Build mobile-first, and make it work in desktop browsers too.
 - Keep changes small. Run `npm test` before opening a PR, and state in the PR what you could not check in a browser.
+- For every implementation, open or update a pull request and give the user its review link before merging. Leave the PR open unless the user explicitly asks you to merge it.
 
 ## Ship something playable first
 

@@ -1,3 +1,4 @@
+import { paletteFor } from '../art/mossback';
 import type { FightInfo } from '../log/report';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cellAt } from '../board/board';
@@ -702,6 +703,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     ? { id: show.played, from: show.from, end: show.end, tickMs: FIGHT.replayTickMs, at: replayAt, onTick: (tick) => setShow((cur) => (cur && cur.played === show.played ? { ...cur, tick: Math.max(cur.tick, tick) } : cur)) }
     : null;
   const layers: CanvasLayers = {
+    palette: paletteFor(here?.zone),
     explored,
     vision,
     deepFog: 0.97,

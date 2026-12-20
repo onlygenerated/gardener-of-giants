@@ -239,13 +239,17 @@ Change palette when a move into another zone finishes. Walking back restores the
 
 #### Readability
 
-Use broad vector shapes with soft edges. Keep open ground quiet. Put stepped markings on rocks, fallen logs, plants and creature masks. At the smallest zoom the boar's tusks, lynx's ears and moth's wings should still separate them. Keep the heroes' adult proportions and distinct weapon shapes. Drop interior detail before shrinking a silhouette.
+Use broad vector shapes with soft edges. Keep open ground quiet. Put stepped markings on rocks, fallen logs, plants and creature masks. At the smallest zoom the boar's tusks, lynx's ears and glow beetle's split shell should still separate them. Keep the heroes' adult proportions and distinct weapon shapes. Drop interior detail before shrinking a silhouette.
 
-Keep team markers, health bars, target outlines, damage numbers, wind-up hatching and fog independent of the terrain palette. Check a magenta heart tile with a danger mark on it. A player should still be able to count the threatened hexes without relying on red.
+Keep team markers, health bars, target outlines, damage numbers, wind-up hatching and fog independent of the terrain palette. Check danger marks over the magenta veins and pale jade heart floor. A player should still be able to count the threatened hexes without relying on red.
 
 Bake terrain colors into the canvas atlas when the palette changes. Cache creature images by pose and settled zoom. Reuse images during drags, replay ticks and idle frames. Keep pinch stretching and reduced motion working.
 
 **Done when** the hand-drawn Mossback and Lab both restore the right colors on backtracking and reload. Compare the same Fern hollow fight in Belly and Heart colors at normal and minimum zoom. On phone and desktop, check that the leader, enemies, walkable route, target and threatened hexes stay distinct through planning and replay.
+
+#### Step 5 built defaults
+
+The Mossback and Lab share the four palettes in `src/art/mossback.ts`. The heart floor pulses pale jade, with magenta markings and golden pollen. Each of the three heroes and nine enemy kinds has one pose in `src/art/portraits.ts`. Slides move the whole token. The painter drops small details below a token diameter of 24 CSS pixels. The overland and test boards retain their original symbols.
 
 ## Balance targets
 
