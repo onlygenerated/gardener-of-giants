@@ -242,7 +242,7 @@ function nearestFree(c: CorpseState, from: Hex, used: Set<string>, map: Corpse):
 export function openDungeon(world: OverworldState, c: CorpseState, map: Corpse = MOSSBACK_MAP): DungeonState {
   const foes = map.chambers.filter((ch) => fightWaits(c, ch)).flatMap((ch) => chamberCreatures(ch, map));
   const heroes = heroUnits(world, heroPlaces(world, c, foes.map((u) => u.hex), map));
-  const s = startTurns({ board: map.board, units: [...heroes, ...foes], round: 1, phase: 'plan', rng: (c.seed * 7919 + 13) >>> 0, explored: [] });
+  const s = startTurns({ board: corpseBoard(c, map), units: [...heroes, ...foes], round: 1, phase: 'plan', rng: (c.seed * 7919 + 13) >>> 0, explored: [] });
   return { units: s.units, turns: s.turns!, round: 1, rng: s.rng, ground: {}, awake: [], hunting: [], lastSeen: {}, battles: {} };
 }
 
@@ -833,6 +833,8 @@ export function playTurn(inside: Inside, choice?: TurnChoice, map: Corpse = MOSS
         moments.push(ch.winMoment);
       }
       if (ch.fight?.foes.includes('orchid')) {
+        // Release the neck in the same turn, before storing terrain deltas.
+        if (map.sealed) s.board = map.board;
         // The orchid is beaten and its pollen settles.
         s.board = withGround(s.board, s.board.cells.filter((cell) => cell.terrain === 'pollen').map((cell) => [cell.hex, 'heartFloor'] as const));
         delete s.wind;

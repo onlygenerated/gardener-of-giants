@@ -88,9 +88,9 @@ export const MOMENTS: Record<MomentId, Moment> = {
   },
   // From the hump lookout: the reveal.
   hump: {
-    title: 'The view from the hump',
+    title: 'Between the horns',
     lines: [
-      { who: 'hunter', text: 'Look at the shape of it. A long back, a ridge of ribs, and that could almost be a head, half buried. We have been walking on a body.' },
+      { who: 'hunter', text: 'Those ridges we crossed are ribs. And these two hills curve like horns. We’re standing on its head.' },
       { who: 'brewer', text: 'A giant. The jungle grew over a giant. And look past the trees: a pale patch, spreading toward home.' },
       { who: 'spotter', text: 'I can see the patch from here. It is creeping toward camp, slowly, the way a stain spreads.' },
     ],

@@ -160,6 +160,7 @@ const FLOAT_MS = 3800;
 const FLOAT_MAX = 3;
 
 interface Props {
+  initialOverview?: boolean;
   isDesktop: boolean;
   switcher: ReactNode;
   inside: Inside;
@@ -176,7 +177,7 @@ interface Props {
   onLost(i: Inside): void;
   /** Creatures the squad can see, for the journal. */
   onSeen(kinds: KindId[]): void;
-  /** The map being played: the hand-made Mossback unless the room lab hands in a generated one. */
+  /** The campaign or Lab board for this run. */
   map?: Corpse;
 }
 
@@ -199,7 +200,7 @@ function eventful(p: Played): boolean {
   return p.turn.frames.some((f) => f.shots.length || f.strikes.length || f.windups.length || f.marks.length || f.heals.length || f.cuts.length || f.spores.length || f.burns.length || f.fell.length);
 }
 
-export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP }: Props) {
+export function CorpseScreen({ initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP }: Props) {
   // A save from before milestone 16 has no dungeon: it is made here, once.
   const inside = useMemo(() => (given.corpse.dungeon ? given : ensureDungeon(given, map)), [given, map]);
   useEffect(() => {
@@ -210,6 +211,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const garden = corpse.site === 'garden';
   const restored = gardenCleared(corpse);
   const exitName = garden ? 'gate' : 'entrance';
+  const [overview, setOverview] = useState<'preview' | 'lookout' | null>(initialOverview ? 'preview' : null);
   const [currentPhase, setPhase] = useState<Phase>('map');
   const phase = restored ? 'restored' : currentPhase;
   const [queue, setQueue] = useState<Hex[]>([]);
@@ -256,7 +258,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const hunted = inFight(corpse);
   const actor = actorOf(fight);
   const myTurn = !!actor && actor.id === world.leader;
-  const ready = phase === 'map' && !show;
+  const ready = !overview && phase === 'map' && !show;
   const canAct = ready && myTurn && !queue.length;
 
   const explored = useMemo(() => new Set(corpse.explored), [corpse.explored]);
@@ -309,7 +311,11 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
         if (e.kind === 'find') lines.push(`Found ${itemLine(e.item)}. It goes to ${whereName(e.to)}.`);
         if (e.kind === 'moment') {
           const t = { title: MOMENTS[e.moment].title, lines: linesFor(e.moment, squadKinds) };
-          if (e.moment === 'hump') talks.push(t);
+          if (e.moment === 'hump' && map.outline) {
+            setOverview('lookout');
+            go = false;
+            save = true;
+          } else if (e.moment === 'hump') talks.push(t);
           else if (t.lines.length) {
             const { who, text } = t.lines[0];
             const remark = UNIT_KINDS[who].name + ': ' + text;
@@ -350,6 +356,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
           onFightEnd({ where: garden ? 'Garden' : 'Mossback', inside: true, auto: false }, e.report);
           const got = e.loot.map((l) => `${itemLine(l.item)} to ${whereName(l.to)}`);
           lines.push(`The last foe falls.${got.length ? ` Taken: ${got.join('; ')}.` : ''}`);
+          if (map.sealed && e.chamber.type === 'heart') lines.push('The roots part. A trail leads north.');
           for (const m of e.moments) {
             const t = { title: MOMENTS[m].title, lines: linesFor(m, squadKinds) };
             if (t.lines.length) talks.push(t);
@@ -393,7 +400,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
       }
       return go;
     },
-    [garden, leaving, onFightEnd, onCheckpoint, setInside, onFallen, onLost, onWalkOut, addLog],
+    [map, garden, leaving, onFightEnd, onCheckpoint, setInside, onFallen, onLost, onWalkOut, addLog],
   );
 
   /**
@@ -721,22 +728,22 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     : null;
   const art = useMemo((): DungeonArt => {
     const finale = map.chambers.filter((ch) => garden ? ch.fight : ch.type === 'heart').at(-1);
-    return { site: garden ? 'garden' : 'mossback', seed: corpse.seed, entry: map.mouth, end: finale?.at ?? map.mouth };
+    return { site: garden ? 'garden' : 'mossback', floorBoard: map.board, seed: corpse.seed, entry: map.mouth, end: finale?.at ?? map.mouth };
   }, [map, garden, corpse.seed]);
   const layers: CanvasLayers = {
     art,
-    explored,
-    vision,
+    explored: overview ? map.outline : explored,
+    vision: overview ? map.outline : vision,
     deepFog: 0.97,
-    units,
+    units: overview ? units.filter(u => u.side === 'hero') : units,
     leaderId: world.leader,
     activeId: show?.played.turn.by ?? null,
     targetId,
     orderingId: orderFor,
     slide: { ms: MOSSBACK.stepMs + MOSSBACK.slideOverlapMs, ease: 'linear' },
     features,
-    finds: findHexes,
-    tracks,
+    finds: overview ? [] : findHexes,
+    tracks: overview ? [] : tracks,
     path: queue,
     marks,
     picks,
@@ -1205,6 +1212,21 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     ? `${restored ? 'Restored garden' : 'Garden'} · ${corpse.cleared.length}/3 clear`
     : 'The Mossback';
 
+  if (overview) {
+    const resume = () => {
+      if (overview === 'lookout') {
+        setCard({ title: MOMENTS.hump.title, lines: linesFor('hump', world.squad.map(m => m.kind)) });
+        setPhase('card');
+      }
+      setOverview(null);
+    };
+    return (
+      <MapShell className="corpse" title={title} menu={menu} hint={{ text: '', n: 0 }}
+        dock={<button className="map-resume" onClick={resume}>{overview === 'preview' ? 'Explore from entrance' : 'Look closer'}</button>}>
+        <HexBoard key="overview" overview board={map.board} hexSize={hexSize} selected={null} onTap={() => {}} onLongPress={() => {}} noHover scene={layers} />
+      </MapShell>
+    );
+  }
   return (
     <MapShell className={`corpse ${isDesktop ? 'is-wide' : ''}`} title={title} menu={menu} hint={showCaption && show ? { text: showCaption, n: -1 - show.played.turn.at } : hint} above={matePanel || (log.length ? logStrip : undefined)} tools={bagButton} dock={dock}>
       <HexBoard ref={boardRef} board={drawnBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={(h) => setHint(describeHex(h))} noHover={!canAct} follow={leadFollow} scene={layers} />

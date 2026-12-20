@@ -15,6 +15,7 @@ export interface HexBoardHandle {
 }
 
 interface HexBoardProps {
+  overview?: boolean;
   board: Board;
   hexSize: number;
   selected: Hex | null;
@@ -48,7 +49,7 @@ export interface Follow {
  * wheel scrolls the board, two fingers, ctrl or cmd and the wheel, or a trackpad pinch zoom, a long press or right click
  * asks for details. Pan and zoom live in refs and go straight to the painter, so scrolling never re-renders anything.
  */
-export function HexBoard({ board, hexSize: baseSize, selected, onTap, onLongPress, noHover, follow, scene, ref }: HexBoardProps) {
+export function HexBoard({ overview, board, hexSize: baseSize, selected, onTap, onLongPress, noHover, follow, scene, ref }: HexBoardProps) {
   const { tilted } = useMapView();
   const tilt = tilted ? TILT : 1;
   const hexSize = tilted ? baseSize * TILTED_SCALE : baseSize;
@@ -194,6 +195,12 @@ export function HexBoard({ board, hexSize: baseSize, selected, onTap, onLongPres
   // A layout effect, so the glide starts in the same frame as the token's slide; after the one above, which measures the
   // view and centers the board when it first shows.
   useLayoutEffect(() => {
+    if (overview) {
+      stopGlide();
+      zoom.current = minimum.current;
+      applyPan(pan.current);
+      return;
+    }
     if (!follow) {
       followed.current = null;
       return;
