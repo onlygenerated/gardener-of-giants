@@ -41,7 +41,7 @@ export interface PathDef {
 export const PATHS: Record<string, PathDef> = {
   tracker: { id: 'tracker', name: 'Tracker', hero: 'hunter', bonus: '+2 hit points. Mark adds 1 more to every hit on the marked foe.', hp: 2, markBonus: 1 },
   salvemaker: { id: 'salvemaker', name: 'Salvemaker', hero: 'brewer', bonus: 'Salves restore 2 more. Carries 1 more flask.', healBonus: 2, flasks: 1 },
-  lookout: { id: 'lookout', name: 'Lookout', hero: 'spotter', bonus: 'Sees 2 hexes farther on the maps. Every shot does 1 more.', sight: 2, shotBonus: 1 },
+  lookout: { id: 'lookout', name: 'Lookout', hero: 'spotter', bonus: 'Every shot does 1 more damage.', sight: 2, shotBonus: 1 },
 };
 
 /** The one path each hero kind can take. */

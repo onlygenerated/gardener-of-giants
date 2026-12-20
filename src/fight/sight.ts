@@ -90,6 +90,39 @@ function traceSight(board: Board, a: Hex, b: Hex): boolean {
   return clear({ x: nx, y: ny }) || clear({ x: -nx, y: -ny });
 }
 
+const lighting = new WeakMap<Board, Map<number, readonly string[]>>();
+
+// Explore outward through lit neighbors. Include the first wall, but never expand from it.
+// Reuse the same center-to-center sight test as combat, including its corner rule.
+export function lightFrom(board: Board, from: Hex): readonly string[] {
+  const { layout } = board;
+  const start = layout.index(from.q, from.r);
+  if (start < 0) return [];
+  let byOrigin = lighting.get(board);
+  if (!byOrigin) lighting.set(board, (byOrigin = new Map()));
+  const cached = byOrigin.get(start);
+  if (cached) return cached;
+  const visited = new Uint8Array(layout.size);
+  const queue = [start];
+  visited[start] = 1;
+  const lit: string[] = [];
+  for (let i = 0; i < queue.length; i++) {
+    const index = queue[i];
+    const hex = layout.hexes[index];
+    if (!lineOfSight(board, from, hex)) continue;
+    lit.push(hexKey(hex));
+    if (index !== start && terrainAt(board, hex)?.blocksSight) continue;
+    for (let d = 0; d < 6; d++) {
+      const n = layout.neighbors[index * 6 + d];
+      if (n < 0 || visited[n]) continue;
+      visited[n] = 1;
+      queue.push(n);
+    }
+  }
+  byOrigin.set(start, lit);
+  return lit;
+}
+
 /** Hexes a unit sees: within its sight range and with a clear sight line. */
 export function visibleFrom(board: Board, from: Hex, range: number): Hex[] {
   return hexesInRange(from, range).filter((h) => terrainAt(board, h) && lineOfSight(board, from, h));

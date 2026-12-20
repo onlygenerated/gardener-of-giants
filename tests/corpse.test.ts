@@ -27,13 +27,14 @@ import {
 } from '../src/corpse/corpse';
 import { awakeFoes, dungeonVision, fightOf, homeOf, inFight, leaderTurn, playOthers, playTurn, stepChoiceTo, stepInside, turnStrip, type DungeonEvent } from '../src/corpse/dungeon';
 import { MOSSBACK, ROOM_TYPES, ZONES, herbId } from '../src/corpse/mossback';
+import { lineOfSight } from '../src/fight/sight';
 import { ARENA, FIGHT, UNIT_KINDS } from '../src/fight/rules';
 import { newArena } from '../src/fight/testFight';
 import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../src/hex/hex';
 import { WORLD } from '../src/overworld/map';
 import { canEnterHill } from '../src/overworld/world';
 import { buryFallen, decode, encode, freshSnapshot, loadGame, memoryStore, saveGame, type Snapshot } from '../src/save/save';
-import { fightOut, goIn, goalToward, heroAt, map, reachFight, squad, walk, winNow } from './mossbackWalk';
+import { fightOut, goIn, heroAt, map, reachFight, squad, walk, winNow } from './mossbackWalk';
 
 // The squad, the walk and a won fight are shared with the other tests that need a squad inside (tests/mossbackWalk.ts).
 /** Walkable hexes reachable from the mouth, fog ignored. */
@@ -160,25 +161,14 @@ describe('the reshaped Mossback (milestone 14)', () => {
     for (const p of pairs) expect(Math.min(touching(p[0], p[1]), touching(p[1], p[0])), p).toBeGreaterThanOrEqual(2);
   });
 
-  it('keeps a thicket out of sight behind its doorway until the squad comes in', () => {
-    // Walk to each fight chamber's feature, winning the fights before it, and look at the fog just before its creatures wake.
-    let i = goIn();
-    for (const id of ['b', 'd', 'f']) {
-      const ch = chamberById(id)!;
-      let woke = false;
-      for (let guard = 0; guard < 80 && !woke; guard++) {
-        const path = corpsePath(i.corpse, goalToward(i, ch.at!))!;
-        expect(path?.length, ch.name).toBeGreaterThan(0);
-        const r = stepInside(i, path[0]);
-        woke = r.events.some((e) => e.kind === 'wake' && e.chamber.id === id);
-        // Until the leader steps through the doorway, the creatures' corner stays in fog (since step F1 a sleeper may
-        // notice the squad only later, so the doorway is what counts).
-        if (!r.inside.corpse.entered.includes(id)) expect(isSeen(r.inside.corpse, ch.at!), ch.name).toBe(false);
-        i = r.inside;
-      }
-      expect(woke, ch.name).toBe(true);
-      i = winNow(i).inside;
-    }
+  it('lights distant terrain through openings up to the first wall for each living hero', () => {
+    const i = goIn();
+    const heroes = i.corpse.dungeon!.units.filter(u => u.side === 'hero' && u.alive);
+    const lit = dungeonVision(i);
+    const expected = map.board.cells.filter(({hex}) => heroes.some(u => lineOfSight(map.board, u.hex, hex)));
+    expect(lit).toEqual(new Set(expected.map(({hex}) => hexKey(hex))));
+    expect(expected.some(({hex}) => heroes.every(u => hexDistance(u.hex, hex) > UNIT_KINDS[u.kind].sight))).toBe(true);
+    for (const key of lit) expect(i.corpse.explored).toContain(key);
   });
 
   it('seeds the lynx bed and orchid feeding roots without leaving permanent pollen on the floor', () => {
@@ -230,7 +220,7 @@ describe('fog', () => {
     for (const k of seen) expect(i.corpse.explored).toContain(k);
   });
 
-  it('sees farther with a Spotter leading, or a glowing fungus in a slot', () => {
+  it('keeps the underlying sight stats for tracking and equipment', () => {
     const hunter = goIn(['hunter', 'brewer']);
     const spotter = goIn(['spotter', 'brewer'], 'spotter');
     expect(corpseSight(spotter.world, spotter.corpse)).toBeGreaterThan(corpseSight(hunter.world, hunter.corpse));
@@ -502,19 +492,13 @@ describe('foraging and leader perks', () => {
   });
 
   it('shows a Hunter leader tracks of creatures just past the fog, and nobody else', () => {
-    // Since the map doubled the boar lies too far in to read from the mouth: walk toward it until its tracks show.
     const boar = chamberById('b')!.at!;
-    let hunter = goIn(['hunter', 'brewer'], 'hunter');
-    let read = false;
-    for (let guard = 0; guard < 40 && !read && !isSeen(hunter.corpse, boar); guard++) {
-      const tracks = corpseTracks(hunter.world, hunter.corpse);
-      for (const h of tracks) expect(isSeen(hunter.corpse, h)).toBe(false);
-      read = tracks.some((h) => hexEquals(h, boar));
-      hunter = stepInside(hunter, corpsePath(hunter.corpse, goalToward(hunter, boar))![0]).inside;
-    }
-    expect(read).toBe(true);
-    const brewer = goIn(['hunter', 'brewer'], 'brewer');
-    expect(corpseTracks(brewer.world, brewer.corpse)).toEqual([]);
+    const hunter = goIn(['hunter', 'brewer'], 'hunter');
+    const at = map.board.layout.hexes.find(h => walkable(h) && hexDistance(h, boar) <= UNIT_KINDS.hunter.sight + MOSSBACK.trackReach && !lineOfSight(map.board, h, boar))!;
+    const behindWall = { ...hunter.corpse, at, explored: [hexKey(at)] };
+    expect(corpseTracks(hunter.world, behindWall)).toContainEqual(boar);
+    expect(corpseTracks(hunter.world, { ...behindWall, explored: [hexKey(boar)] })).not.toContainEqual(boar);
+    expect(corpseTracks(goIn(['brewer']).world, behindWall)).toEqual([]);
   });
 });
 

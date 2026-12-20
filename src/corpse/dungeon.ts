@@ -7,13 +7,13 @@ import { cutHexes, pickTarget, stockLeft, visibleFoes } from '../fight/plan';
 import { autoHeroChoice, foeChoice, heroChoice, actorOf, startTurns, takeTurn, turnOrder, type OrderEntry, type TurnChoice, type TurnResult } from '../fight/turns';
 import { nextRand } from '../fight/rng';
 import { ACTIONS, FIGHT, SPEEDS, TURNS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
-import { lineOfSight, squadVision, visibleFrom } from '../fight/sight';
+import { lineOfSight, squadVision, lightFrom } from '../fight/sight';
 import { cloneFight, makeUnit, unitById, walkable as fightWalkable, type FightState, type TurnClock, type Unit } from '../fight/state';
 import { arenaRoster, outfit } from '../fight/testFight';
 import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, parseHexKey, type Hex } from '../hex/hex';
 import type { OverworldState } from '../overworld/world';
 import type { MomentId } from '../story/story';
-import { chamberAt, chamberById, corpseBoard, corpseSight, dropFallen, fightWaits, foePlaces, momentFlag, POLLEN_WIND, reveal, stow, arrive, type CorpseState, type Inside, type StepEvent } from './corpse';
+import { chamberAt, chamberById, corpseBoard, dropFallen, fightWaits, foePlaces, momentFlag, POLLEN_WIND, stow, arrive, type CorpseState, type Inside, type StepEvent } from './corpse';
 import { MOSSBACK, MOSSBACK_MAP, type Chamber, type Corpse } from './mossback';
 
 // The open dungeon (milestone 16). Inside a corpse there is no fight lock and no separate fight: the whole map runs on one
@@ -249,7 +249,11 @@ export function openDungeon(world: OverworldState, c: CorpseState, map: Corpse =
 /** The dungeon of a corpse, made fresh when it has none (a save from before milestone 16), with the squad reconciled. */
 export function ensureDungeon(inside: Inside, map: Corpse = MOSSBACK_MAP): Inside {
   const { world, corpse: c } = inside;
-  if (!c.dungeon) return { world, corpse: { ...c, dungeon: openDungeon(world, c, map) } };
+  if (!c.dungeon) {
+    const corpse = { ...c, dungeon: openDungeon(world, c, map) };
+    const lit = dungeonVision({ world, corpse }, map);
+    return { world, corpse: { ...corpse, explored: [...new Set([...c.explored, ...lit])] } };
+  }
   // Heroes who fell since the save (a death is saved at once) are down; anyone missing from the units is added by the leader.
   const units = c.dungeon.units.map((u) => (isHero(u) && u.alive && !world.squad.some((m) => m.kind === u.kind) ? { ...u, alive: false } : u));
   const missing = world.squad.filter((m) => !units.some((u) => u.id === m.kind && u.alive));
@@ -615,13 +619,16 @@ export function autoLeaderChoice(inside: Inside, map: Corpse = MOSSBACK_MAP): Tu
 
 // ---- seeing and waking ----
 
-/** Hexes the squad sees now: the leader by its sight (items included) and every hero by its own. */
+function squadLight(s: FightState): Set<string> {
+  const lit = new Set<string>();
+  for (const u of s.units) {
+    if (u.alive && isHero(u)) for (const key of lightFrom(s.board, u.hex)) lit.add(key);
+  }
+  return lit;
+}
+
 export function dungeonVision(inside: Inside, map: Corpse = MOSSBACK_MAP): Set<string> {
-  const s = fightOf(inside.corpse, map);
-  const out = squadVision(s);
-  const lead = leaderUnit(inside);
-  if (lead) for (const h of visibleFrom(s.board, lead.hex, corpseSight(inside.world, inside.corpse))) out.add(hexKey(h));
-  return out;
+  return squadLight(fightOf(inside.corpse, map));
 }
 
 /** How close a hero must come, with a clear line, before a creature that is not hunting notices it. */
@@ -759,8 +766,8 @@ export function playTurn(inside: Inside, choice?: TurnChoice, map: Corpse = MOSS
   }
   // What the squad sees now stays seen.
   const seen = new Set(c.explored);
-  for (const k of squadVision(s)) seen.add(k);
-  c = reveal({ world, corpse: { ...c, explored: [...seen] } }, map);
+  for (const k of squadLight(s)) seen.add(k);
+  if (seen.size !== c.explored.length) c = { ...c, explored: [...seen] };
 
   // Each creature on its own (step F1): hunters that lost the squad give up, others that notice it or are hurt hunt.
   const heroes = s.units.filter((u) => isHero(u) && u.alive);

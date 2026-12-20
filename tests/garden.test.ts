@@ -4,6 +4,7 @@ import { TERRAIN } from '../src/board/terrain';
 import { leaveCamp } from '../src/camp/camp';
 import { walkOut, type Inside } from '../src/corpse/corpse';
 import { autoLeaderChoice, ensureDungeon, inFight, leaderTurn, playTurn, stepInside } from '../src/corpse/dungeon';
+import { lineOfSight } from '../src/fight/sight';
 import { enterGarden, finishGarden, gardenRestored, harvestBeds } from '../src/garden';
 import { gardenCleared, gardenMap, gardenTracks } from '../src/gen/garden';
 import { walkFrom } from '../src/gen/generate';
@@ -41,6 +42,12 @@ function playGarden(seed: number, defend = true) {
 }
 
 describe('the wilting garden', () => {
+  it('lights every clear line from the gate and stops at hedges', () => {
+    const map = gardenMap(7);
+    const expected = map.board.layout.hexes.filter(h => lineOfSight(map.board, map.mouth, h));
+    expect(new Set(start(7).corpse!.explored)).toEqual(new Set(expected.map(hexKey)));
+  });
+
   it('has wide and connected approaches with rooted patches and open ground across seeds', () => {
     for (const seed of [1, 7, 29, 42, 81, 101, 871, 9953]) {
       const map = gardenMap(seed);
