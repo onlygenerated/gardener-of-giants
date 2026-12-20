@@ -70,15 +70,33 @@ export function hornedMossback(seed: number, definitions: ChamberDef[]): Corpse 
   trail('d', 4.5, log);
   trail('a', 1.8, entry);
 
-  // Curved ribs, shoulder and foreleg converge below the heart.
-  trail('g', 1.9, lynx, [23,44], [30,43], [36,38], [38,32]);
-  trail('h', 2.3, [37,39], [39,32], [37,25], [32,20], [28,18], [23,20], [19,25]);
-  trail('h', 2.55, [32,22], [28,20]);
-  trail('g', 1.55, [16,38], [23,39], [30,37], [34,34], [38,30]);
-  trail('i', 1.7, [16,33], [24,34], [29,32], [33,27], [36,26]);
-  trail('i', 1.7, [14,30], [22,29], [26,26], [28,21]);
-  trail('i', 2.3, lynx, [11,38], [13,32]);
-  trail('g', 1.8, [12,32], [8,36], [4,37], [2,40]);
+  // A continuous outer flank and breastbone keep both ends of every rib reachable.
+  const crest: Point = [roll(27,30), roll(18,20)];
+  const shoulder: Point = [roll(35,38), roll(24,27)];
+  const flank: Point = [roll(36,39), roll(31,34)];
+  const haunch: Point = [roll(29,33), roll(41,44)];
+  const breast: Point = [roll(10,14), 38];
+  trail('g', trailWidth(), lynx, [roll(20,24),roll(42,46)], haunch, [roll(34,37),38], flank);
+  trail('h', 2.3, flank, shoulder, crest, [roll(23,25),21], [21,roll(24,26)]);
+  trail('h', 2.55, [32,22], crest);
+  trail('i', 2.3, lynx, breast, [13,32]);
+  trail('g', 1.8, [12,32], [8,roll(34,37)], [4,37], [2,roll(39,42)]);
+
+  // Break one or two ribs near the breastbone or flank to change which crossings work.
+  const crossings: [Point, Point, Point, Point][] = [
+    [breast, [roll(19,23),roll(38,40)], [roll(27,30),roll(36,38)], flank],
+    [[13,32], [roll(20,24),roll(33,35)], [roll(28,31),roll(30,33)], shoulder],
+    [[14,30], [roll(20,23),roll(27,29)], [26,roll(24,26)], crest],
+  ];
+  const open = roll(0,2);
+  const broken = (open + roll(1,2)) % 3;
+  crossings.forEach((points, index) => {
+    if (index === broken || (index !== open && rng() < .5)) {
+      if (rng() < .5) points.shift();
+      else points.pop();
+    }
+    trail(index === 0 ? 'g' : 'i', 1.35 + rng() * .55, ...points);
+  });
   trail('f', 4.6, lynx);
   const heart: Point = [13,32];
   trail('j', 5.1, heart);

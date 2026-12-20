@@ -11,11 +11,14 @@ it('joins every path, keeps the horns stable and seals the neck until victory', 
   const first = mossbackMap(1);
   const mask = (map: typeof first) => map.board.cells.map(c => TERRAIN[c.terrain].blocksMove ? c.terrain : '.');
   const initial = mask(first);
+  const chests = new Set<string>();
   const routes = new Set<string>();
   for (let seed=1; seed<=60; seed++) {
     const map = mossbackMap(seed);
     const walls = mask(map);
-    expect(walls.slice(0,43*30)).toEqual(initial.slice(0,43*30));
+    const head = (cells: string[]) => cells.slice(0,43*24).filter((_, i) => i % 43 < 19 || i < 43*15);
+    expect(head(walls)).toEqual(head(initial));
+    chests.add(walls.slice(43*26,43*40).join(''));
     routes.add(walls.slice(43*48).join(''));
     const full = walkFrom(map.mouth,map.board);
     const before = walkFrom(map.mouth,map.sealed!);
@@ -28,6 +31,7 @@ it('joins every path, keeps the horns stable and seals the neck until victory', 
     }
     for (const f of map.finds) expect(before.has(hexKey(f.hex)), f.id+seed).toBe(f.id!=='k-amber');
   }
+  expect(chests.size).toBe(60);
   expect(routes.size).toBe(60);
 });
 

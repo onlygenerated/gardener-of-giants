@@ -14,7 +14,7 @@ Current implementation of the [design doc](mvp-prd.md). Update the affected rows
 | Overworld | Built | Milestone 19: small hex map with marked places, one squad token, no fights. |
 | The hook and the Brewer joining | Built | Clearing the three garden encounters recruits the Brewer and restores the farm. |
 | Corpse map and fog | Built | Branching paths on the 43 by 78 Mossback, full squad sightlines and darker explored ground in both dungeons, seeded deposits and patches of roots and moss. Garden introduces roots. The fully generated Mossback remains in the Lab. |
-| [Mossback silhouette and final climb](mvp-prd.md#mossback-silhouette-and-final-climb) | Built | Seeded lower trails converge on a ribbed chest. The orchid unlocks the climb to Sun amber and a panoramic lookout between fixed horns. |
+| [Mossback silhouette and final climb](mvp-prd.md#mossback-silhouette-and-final-climb) | Built | Seeded lower trails converge on a chest with shifting ribs and crossings. The orchid unlocks the climb to Sun amber and a panoramic lookout between fixed horns. |
 | Leader and followers | Built | Milestones 16 to 18: open dungeon, orders, stances, take the lead. |
 | Fights | Built | Open dungeon with F1 to F3, two weapon slots, bump, Fire, Reach, bag and message log. The rounds and turn-order modes and automatic fights are still in the code, test arena only (milestone 23 removes them). |
 | The strangler orchid | Built | |
