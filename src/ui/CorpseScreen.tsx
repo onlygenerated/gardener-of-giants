@@ -160,6 +160,7 @@ const FLOAT_MS = 3800;
 const FLOAT_MAX = 3;
 
 interface Props {
+  prototypeTitle?: string;
   initialOverview?: boolean;
   isDesktop: boolean;
   switcher: ReactNode;
@@ -200,7 +201,7 @@ function eventful(p: Played): boolean {
   return p.turn.frames.some((f) => f.shots.length || f.strikes.length || f.windups.length || f.marks.length || f.heals.length || f.cuts.length || f.spores.length || f.burns.length || f.fell.length);
 }
 
-export function CorpseScreen({ initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP }: Props) {
+export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP }: Props) {
   // A save from before milestone 16 has no dungeon: it is made here, once.
   const inside = useMemo(() => (given.corpse.dungeon ? given : ensureDungeon(given, map)), [given, map]);
   useEffect(() => {
@@ -1169,7 +1170,7 @@ export function CorpseScreen({ initialOverview = false, isDesktop, switcher, ins
         <div className="fight-end" role="dialog" aria-label="Walk out">
           <h2>The {exitName}</h2>
           <p>
-            Walk out of the {garden ? 'garden' : 'Mossback'}? {carried ? `The squad carries ${carried} ${carried === 1 ? 'find' : 'finds'}, and they go to the stockpile.` : 'The squad carries nothing yet.'} Cleared areas
+            Walk out of the {garden ? 'garden' : prototypeTitle ?? 'Mossback'}? {carried ? `The squad carries ${carried} ${carried === 1 ? 'find' : 'finds'}, and they go to the stockpile.` : 'The squad carries nothing yet.'} Cleared areas
             stay cleared.
           </p>
           <div className="setup-go">
@@ -1210,11 +1211,11 @@ export function CorpseScreen({ initialOverview = false, isDesktop, switcher, ins
   const showCaption = view && view.captionTick !== null ? view.caption.join(' ') : '';
   const title = garden
     ? `${restored ? 'Restored garden' : 'Garden'} · ${corpse.cleared.length}/3 clear`
-    : 'The Mossback';
+    : prototypeTitle ?? 'The Mossback';
 
   if (overview) {
     const resume = () => {
-      if (overview === 'lookout') {
+      if (overview === 'lookout' && !prototypeTitle) {
         setCard({ title: MOMENTS.hump.title, lines: linesFor('hump', world.squad.map(m => m.kind)) });
         setPhase('card');
       }
