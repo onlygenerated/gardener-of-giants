@@ -141,10 +141,10 @@ describe('traits (hooks, not given to any hero yet)', () => {
     const orchid = unit(i, 'j:orchid');
     const [a, b] = ring(i, 'j', orchid.hex, 3);
     i = place(i, { hunter: a, brewer: b });
-    const plain = dungeonVision(i).size;
+    const plain = dungeonVision(i);
     const d = i.corpse.dungeon!;
     i = { ...i, corpse: { ...i.corpse, dungeon: { ...d, units: d.units.map((u) => (u.id === 'brewer' ? { ...u, traits: ['keenEye' as const] } : u)) } } };
-    expect(dungeonVision(i).size).toBeGreaterThan(plain);
+    expect(dungeonVision(i)).toEqual(plain);
   });
 
   it('Light Step walks right up to a sleeper without waking it', () => {

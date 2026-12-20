@@ -5,7 +5,7 @@ import type { CampState } from '../camp/camp';
 import type { ResourceId } from '../camp/items';
 import { createRng } from '../rng';
 import { UNIT_KINDS, type KindId } from '../fight/rules';
-import { visibleFrom } from '../fight/sight';
+import { lightFrom } from '../fight/sight';
 import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import type { OverworldState } from '../overworld/world';
 import type { MomentId } from '../story/story';
@@ -148,10 +148,10 @@ export function bank(camp: CampState, items: string[]): CampState {
 
 /** Lifts fog: everything the leader sees from where it stands. */
 export function reveal(inside: Inside, map: Corpse): CorpseState {
-  const { world, corpse: c } = inside;
+  const c = inside.corpse;
   const seen = new Set(c.explored);
   // Sight only (step F1): walking into a chamber no longer shows its whole floor, only what the leader can see.
-  for (const h of visibleFrom(map.board, c.at, corpseSight(world, c))) seen.add(hexKey(h));
+  for (const key of lightFrom(map.board, c.at)) seen.add(key);
   return seen.size === c.explored.length ? c : { ...c, explored: [...seen] };
 }
 

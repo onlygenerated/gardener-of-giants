@@ -348,7 +348,7 @@ export const ITEMS: Record<string, ItemDef> = {
   'g-bark': { name: 'Resin flakes', note: 'Brittle chips of dried sap.', gives: { resin: 1 } },
   'g-bone': { name: 'Bone shard', note: 'A chip off the ridge. It is bone, not stone.', gives: { bone: 1 } },
   'h-spores': { name: 'Spore sacs', note: 'Dry pods packed with spores.', gives: { sporeSacs: 1 } },
-  'i-glow': { name: 'Glowing fungus', note: `Carried in a slot, it lights the way: the leader sees ${MOSSBACK.glowSight} hexes farther.`, gives: { sporeSacs: 1 }, sight: MOSSBACK.glowSight },
+  'i-glow': { name: 'Glowing fungus', note: `Carried in a slot, it helps the Hunter read tracks ${MOSSBACK.glowSight} hexes farther.`, gives: { sporeSacs: 1 }, sight: MOSSBACK.glowSight },
   'i-moss': { name: 'Vein moss', note: 'Dark, damp moss from the tunnel walls.', gives: { moss: 1 } },
   'k-moss': { name: 'Hump moss', note: 'Dry moss from the top of the hump. Burns well.', gives: { moss: 1 } },
   'b-sinew': { name: 'Boar sinew', note: 'From the moss boar.', gives: { sinew: 1 } },

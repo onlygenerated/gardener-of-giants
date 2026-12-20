@@ -335,6 +335,7 @@ export class BoardPainter {
     if (!scene.replay) this.useUnits(scene.units, scene);
     if (old?.hexSize !== scene.hexSize || old?.art !== scene.art) this.surroundDirty = true;
     if (old?.art !== scene.art || old?.board.layout !== scene.board.layout) {
+      this.fogFor = null;
       this.variants = scene.art ? floorVariants(scene.board, scene.art) : undefined;
       this.atlasSize = 0;
       this.groundDirty = true;
@@ -650,8 +651,8 @@ export class BoardPainter {
     x.globalAlpha = (scene.art || this.relief) && explored ? 0 : deepFog;
     x.fillStyle = colors.fogDeep;
     x.fill(deep, 'nonzero');
-    x.globalAlpha = fightTheme.fogOpacity;
-    x.fillStyle = colors.fog;
+    x.globalAlpha = scene.art ? 0.62 : fightTheme.fogOpacity;
+    x.fillStyle = scene.art ? '#101e20' : colors.fog;
     x.fill(light, 'nonzero');
     x.globalAlpha = 1;
     this.fog = fog;

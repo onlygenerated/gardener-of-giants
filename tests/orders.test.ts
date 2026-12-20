@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Inside } from '../src/corpse/corpse';
 import { autoLeaderChoice, clearOrders, fightOf, heroTargets, homeOf, inFight, leaderTurn, orderOf, playOthers, playTurn, sendTo, setAim, type Refused } from '../src/corpse/dungeon';
 import { isMarked } from '../src/fight/ai';
+import { lineOfSight } from '../src/fight/sight';
 import { visibleFoes } from '../src/fight/plan';
 import { unitById } from '../src/fight/state';
 import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../src/hex/hex';
@@ -63,7 +64,7 @@ function freeHexNear(i: Inside, from: Hex, n: number): Hex {
       }
     ring = next;
   }
-  const free = ring.find((h) => !s.units.some((u) => u.alive && hexEquals(u.hex, h)) && TERRAIN[cellAt(s.board, h)!.terrain].name !== 'Spore vent');
+  const free = ring.find((h) => lineOfSight(s.board, from, h) && !s.units.some((u) => u.alive && hexEquals(u.hex, h)) && TERRAIN[cellAt(s.board, h)!.terrain].name !== 'Spore vent');
   expect(free).toBeDefined();
   return free!;
 }
@@ -148,7 +149,7 @@ describe('one-tap orders', () => {
       i = r.inside;
       const now = heroAt(i, 'brewer');
       if (!now) break;
-      if (arrived && before && !hexEquals(before, now)) {
+      if (before && hexEquals(before, spot) && !hexEquals(before, now)) {
         // Only to dodge a strike.
         expect(isMarked(fightOf(r.inside.corpse), before) || r.by !== 'brewer').toBe(true);
       }
