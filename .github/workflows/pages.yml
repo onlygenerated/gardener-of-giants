@@ -4,37 +4,116 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+# A Pages deployment replaces the entire site. Queue one refresh behind an
+# active deployment and look up the current heads when the refresh starts.
+concurrency:
+  group: >-
+    ${{ github.event_name == 'workflow_run' &&
+        (github.event.workflow_run.event != 'pull_request' ||
+         github.event.workflow_run.head_repository.full_name != github.repository)
+        && 'pages-skip' || 'pages' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
-  build:
+  plan:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      previews: ${{ steps.list.outputs.result }}
+    steps:
+      - id: list
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const prs = await github.paginate(github.rest.pulls.list, {
+              ...context.repo, state: 'open', per_page: 100
+            });
+            return prs
+              .filter(pr => pr.head.repo?.full_name === process.env.GITHUB_REPOSITORY)
+              .map(pr => ({ number: pr.number, sha: pr.head.sha }));
+
+  preview:
+    needs: plan
+    if: needs.plan.outputs.previews != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.previews) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Run PR code on its own runner with no deployment credentials or shared cache.
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+      - run: npm ci
+      - run: npm run build -- --assetsInlineLimit 100000000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pr-${{ matrix.number }}
+          path: dist/assets/
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    needs: [plan, preview]
+    if: "!cancelled() && needs.plan.result == 'success'"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - run: npm ci
       - run: npm run build
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.previews != '[]'
+        with:
+          pattern: pr-*
+          path: ${{ runner.temp }}/previews
+      - name: Assemble previews alongside the main build
+        env:
+          PREVIEWS: ${{ needs.plan.outputs.previews }}
+        run: node tools/assemble-previews.mjs "$RUNNER_TEMP/previews" dist
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy:
     needs: build
+    if: "!cancelled() && needs.build.result == 'success'"
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+      - name: Link to playable previews
+        env:
+          PAGE: ${{ steps.deployment.outputs.page_url }}
+        run: echo "[Open the PR previews](${PAGE%/}/previews/)" >> "$GITHUB_STEP_SUMMARY"
