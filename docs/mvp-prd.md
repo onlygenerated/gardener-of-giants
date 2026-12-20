@@ -203,7 +203,7 @@ Steps, each its own PR:
 - Terrain is painted once per zoom level into one image per terrain, and again 160 ms after a zoom settles. Only hexes on screen are drawn, and only when the camera, the board, sight or the explored hexes change.
 - Fog is one mask at a quarter of the board's pixels, made again only when sight or the explored hexes change, and drawn smoothed so its edges are soft.
 - The heart floor's pulse: its fill sits on the bottom canvas, and that whole canvas beats by opacity (the same 1.6 s beat as before), so the pulse never redraws anything. It stops with reduced motion.
-- Zoom: pinch, ctrl or cmd plus wheel, and trackpad pinch, from 0.6 to 2.2 (`BOARD.zoomMin`, `zoomMax`, `wheelZoom` in theme.ts). Taps, drag and the camera follow all work at any zoom.
+- Zoom: pinch, ctrl or cmd plus wheel, and trackpad pinch, from 0.6 to 2.2 on standard boards. The Garden and Mossback allow zooming farther out to center the entire map between the controls. Refit the overview on rotation or camera changes. Keep fog intact. At small scales use gold for the leader, mint for companions and red diamonds for visible foes. Taps, drag and the camera follow all work at any zoom.
 - Heart hollow, phone-sized Chromium, CPU slowed 4x, drawn at 1x pixels (this container has no graphics chip, so 3x canvas painting can't be judged here): idle work went from about 960 to 560 ms per 2 s with no slow frames, a step's work from about 470 to 175 ms with its worst frame from about 130 to 17 ms, and a wait's from about 1,020 to 490 ms. Style and layout work while dragging fell from about 400 to 80 ms; the drag's remaining cost is painting, which a phone does on its graphics chip.
 
 ### Engine step 3 built defaults

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PressTracker } from '../src/input/press';
-import { clampPan, panToCenter, screenToBoard } from '../src/input/view';
+import { clampPan, overviewZoom, panToCenter, screenToBoard } from '../src/input/view';
 
 const opts = { dragThreshold: 8, longPressMs: 450 };
 
@@ -69,4 +69,22 @@ describe('board view', () => {
   it('maps a screen point back through the pan', () => {
     expect(screenToBoard({ x: 210, y: 160 }, { x: 200, y: 150 })).toEqual({ x: 10, y: 10 });
   });
+});
+
+describe('whole-map overview', () => {
+  for (const tilt of [1, 0.68]) {
+    for (const view of [{ width: 390, height: 790 }, { width: 790, height: 390 }]) {
+      it(`fits and centers a tall map at tilt ${tilt} and width ${view.width}`, () => {
+        const bounds = { minX: -800, maxX: 1000, minY: -2000 * tilt, maxY: 1600 * tilt };
+        const z = overviewZoom(view, bounds, 0.6);
+        expect(z).toBeLessThan(0.6);
+        const scaled = { minX: bounds.minX * z, maxX: bounds.maxX * z, minY: bounds.minY * z, maxY: bounds.maxY * z };
+        const pan = clampPan({ x: 900, y: -1200 }, view, scaled, 0);
+        expect(pan.x + scaled.minX).toBeCloseTo(view.width - pan.x - scaled.maxX);
+        expect(pan.y + scaled.minY).toBeCloseTo(view.height - pan.y - scaled.maxY);
+        expect(pan.x + scaled.minX).toBeGreaterThan(0);
+        expect(pan.y + scaled.minY).toBeGreaterThanOrEqual(83.99);
+      });
+    }
+  }
 });

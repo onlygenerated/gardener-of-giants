@@ -23,7 +23,7 @@ Current implementation of the [design doc](mvp-prd.md). Update the affected rows
 | Recruiting, permadeath and game over | Built | |
 | Story moments | Built | Short first-time observations, the lookout and journal. Bloom, memory node and unique story finds deferred. |
 | Saving | Built | |
-| Platform and controls, Look and feel | Built | Full-screen map, world-anchored growth around the edges and stable tile details that intensify with depth. |
+| Platform and controls, Look and feel | Built | Pinch to fit the Garden or Mossback in both camera views, world-anchored growth around the edges and stable tile details that intensify with depth. |
 | Balance targets | In progress | Not re-measured since the fight redesign (milestone 22). |
 
 ## Milestones after the first twelve

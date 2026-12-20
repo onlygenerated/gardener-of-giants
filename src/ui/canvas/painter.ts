@@ -706,6 +706,26 @@ export class BoardPainter {
       const x = pan.x + p.x * size * zoom;
       const y = pan.y + p.y * size * zoom * tilt;
       if (x < -size * 3 || y < -size * 3 || x > this.width + size * 3 || y > this.height + size * 3) continue;
+      // Tiny sprites lose their silhouettes. Keep the party and visible foes readable.
+      if (scene.art && size * zoom < 12) {
+        const leader = u.id === scene.leaderId;
+        const radius = Math.max(leader ? 4 : 2.5, size * zoom * (leader ? 0.63 : 0.46));
+        t.setTransform(dpr, 0, 0, dpr, dpr * x, dpr * y);
+        t.beginPath();
+        if (u.side === 'foe') {
+          t.moveTo(0, -radius);
+          t.lineTo(radius, 0);
+          t.lineTo(0, radius);
+          t.lineTo(-radius, 0);
+          t.closePath();
+        } else t.arc(0, 0, radius, 0, Math.PI * 2);
+        t.fillStyle = u.side === 'foe' ? '#ff6947' : leader ? '#ffce47' : '#9df7e4';
+        t.fill();
+        t.strokeStyle = '#241e14';
+        t.lineWidth = 1.5;
+        t.stroke();
+        continue;
+      }
       t.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * x, dpr * y);
       if (tilt !== 1) {
         t.beginPath();

@@ -15,12 +15,25 @@ export interface Size {
   height: number;
 }
 
-/** Keeps the board in view: any hex can be scrolled to the middle of the screen, no farther. */
-export function clampPan(pan: Point, view: Size, bounds: Bounds): Point {
-  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+// Bounds already include the hex corners and the camera's vertical projection.
+// Leave space for the top bar and bottom controls, even in landscape.
+export function overviewZoom(view: Size, bounds: Bounds, normalMin: number): number {
+  if (!view.width || !view.height) return normalMin;
+  const inset = Math.min(84, view.height / 4);
+  return Math.min(normalMin, view.width * 0.92 / (bounds.maxX - bounds.minX),
+    (view.height - 2 * inset) / (bounds.maxY - bounds.minY));
+}
+
+/** Normally any hex can reach screen center. Narrow the pan limits near overview. */
+export function clampPan(pan: Point, view: Size, bounds: Bounds, freedom = 1): Point {
+  const axis = (value: number, size: number, lo: number, hi: number) => {
+    const center = (size - lo - hi) / 2;
+    const limit = (hi - lo) * freedom / 2;
+    return Math.min(center + limit, Math.max(center - limit, value));
+  };
   return {
-    x: clamp(pan.x, view.width / 2 - bounds.maxX, view.width / 2 - bounds.minX),
-    y: clamp(pan.y, view.height / 2 - bounds.maxY, view.height / 2 - bounds.minY),
+    x: axis(pan.x, view.width, bounds.minX, bounds.maxX),
+    y: axis(pan.y, view.height, bounds.minY, bounds.maxY),
   };
 }
 

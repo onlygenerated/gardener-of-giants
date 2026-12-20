@@ -59,6 +59,10 @@ export function drawSurround(c: CanvasRenderingContext2D, width: number, height:
   }
   c.fillStyle = colors[site][0];
   c.fillRect(0, 0, width, height);
+  // Fade out fine canopy detail at overview scale without moving the patches.
+  if (size <= 4) return;
+  c.save();
+  c.globalAlpha = Math.min(1, (size - 4) / 10);
   const stepX = size * patchRadius;
   const stepY = stepX * tilt;
   const minX = Math.floor(-pan.x / stepX) - 2;
@@ -73,4 +77,5 @@ export function drawSurround(c: CanvasRenderingContext2D, width: number, height:
       c.drawImage(stamp, px, py, stepX * 1.5, stepY * 1.5);
     }
   }
+  c.restore();
 }
