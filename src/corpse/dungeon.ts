@@ -146,7 +146,12 @@ function isHero(u: Unit): boolean {
 function chamberCreatures(ch: Chamber, map: Corpse): Unit[] {
   const roster = arenaRoster({ heroes: [], foes: ch.fight!.foes });
   const at = foePlaces(ch, roster, [], undefined, map);
-  return roster.map((r, i) => makeUnit(`${ch.id}:${r.id}`, r.kind, at[i], r.name));
+  const cap = ch.fight!.healthCap;
+  return roster.map((r, i) => {
+    const unit = makeUnit(`${ch.id}:${r.id}`, r.kind, at[i], r.name);
+    if (cap) unit.hp = unit.maxHp = Math.min(cap, unit.maxHp);
+    return unit;
+  });
 }
 
 const homes = new WeakMap<Corpse, Map<string, Hex>>();

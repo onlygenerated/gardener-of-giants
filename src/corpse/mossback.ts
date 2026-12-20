@@ -219,6 +219,8 @@ export const ROOM_TYPES: Record<RoomType, string> = {
  * creatures start round the chamber's feature hex and the squad where it stands (src/corpse/corpse.ts, startChamberFight).
  */
 export interface ChamberFight {
+  /** Health cap for young or weakened creatures in the opening encounters. */
+  healthCap?: number;
   foes: KindId[];
   /**
    * Runs on its own (milestone 9): the squad plays it by a stance and the player watches, steps in or takes over.

@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { addXp, harvest, isGameOver, leaveCamp, progressOf, returnHome, wakeGarden, type CampState } from './camp/camp';
 import { XP, canLevelUp, xpForFoes } from './camp/levels';
 import { UNIT_KINDS, type KindId } from './fight/rules';
-import { withHeroes, withMember, type OverworldState } from './overworld/world';
+import { withHeroes, type OverworldState } from './overworld/world';
+import { gardenMap } from './gen/garden';
+import { enterGarden, finishGarden, gardenRestored, harvestBeds } from './garden';
+import { freshSeed } from './lab/lab';
 import { WORLD } from './overworld/map';
 import { enterCorpse, newCorpse, walkOut, type Inside } from './corpse/corpse';
 import { MOSSBACK_MAP, itemDef } from './corpse/mossback';
 import { costText, type Cost, type ResourceId } from './camp/items';
 import { buryFallen, clearGame, fightSeed, freshSnapshot, loadGame, saveGame, browserStore, type Snapshot } from './save/save';
-import { ENTRY_KINDS, addToBestiary, hasSeen, joinBrewer, linesFor, markSeen, type StoryState } from './story/story';
+import { ENTRY_KINDS, addToBestiary, hasSeen, linesFor, markSeen, type StoryState } from './story/story';
 import { LOG_KEY, addPlayMs, endRun, loadLog, logFight, markEnded, newLog, saveLog, startGame, startRun, type BalanceLog } from './log/log';
 import { reportFight, type FightInfo } from './log/report';
 import type { FightState } from './fight/state';
@@ -25,7 +28,7 @@ import { StoryCard } from './ui/StoryCard';
 import { OverworldScreen } from './ui/OverworldScreen';
 import { useMediaQuery } from './ui/useMediaQuery';
 
-// The game is camp, the overland and the Mossback (milestones 5, 6 and 8), saved by itself (milestone 7). Camp is home: the game opens there, the squad leaves
+// The game is camp, the overland, the garden and the Mossback, saved by itself (milestone 7). Camp is home: the game opens there, the squad leaves
 // it with the loadouts chosen there, and every way back from the overland lands there. Nothing on the overland fights since milestone 19. Fight and Board are the
 // test screens from earlier milestones, and Lab is the room lab: a chosen squad straight into the Mossback, never saved.
 
@@ -56,6 +59,9 @@ export function App() {
   /** Names of heroes who fell on this outing, for camp's welcome-home line. */
   const fallen = useRef<string[]>([]);
   const { camp, world, out, inside, corpse, story } = game;
+  const farmReady = gardenRestored(game);
+  const gardenSeed = corpse?.site === 'garden' ? corpse.seed : undefined;
+  const map = useMemo(() => gardenSeed === undefined ? MOSSBACK_MAP : gardenMap(gardenSeed), [gardenSeed]);
   // The field journal (milestone 11): opened from the top bar, with a short toast when a creature is first written up.
   const [journalOpen, setJournalOpen] = useState(false);
   const [toast, setToast] = useState('');
@@ -113,12 +119,6 @@ export function App() {
     },
     [commit],
   );
-  /** The scene at the wilting garden is over: the Brewer joins the roster and the squad at level 1. Saved at once. */
-  const brewerJoins = useCallback(() => {
-    const g = live.current;
-    commit({ camp: joinBrewer(g.camp), world: withMember(g.world, 'brewer'), story: markSeen(g.story, 'hook') });
-  }, [commit]);
-
   /** A fight is over: it goes in the balance log, and a win hands experience to every hero still standing. */
   const fightDone = useCallback(
     (info: FightInfo, final: FightState) => {
@@ -182,17 +182,19 @@ export function App() {
       const home = returnHome(c, back.squad.map((m) => ({ kind: m.kind, stock: m.gear?.stock })));
       // The garden yields once each time the squad comes home (milestone 12).
       const crop = back.squad.length ? harvest(home) : { camp: home, resin: 0 };
-      const next = crop.camp;
+      const pickedMoss = back.squad.length > 0 && gardenRestored(live.current);
+      const next = pickedMoss ? harvestBeds(crop.camp) : crop.camp;
       const lost = [...fallen.current, ...c.roster.filter((h) => !next.roster.includes(h)).map((h) => UNIT_KINDS[h].name)];
       fallen.current = [];
-      const garden = crop.resin ? ` The garden yields ${crop.resin} amber resin.` : '';
+      const garden = (pickedMoss ? ' The garden yields 1 moss.' : '') +
+        (crop.resin ? ` The Mossback yields ${crop.resin} amber resin.` : '');
       setNote(lost.length ? `${line} ${lost.join(' and ')} did not come back and is gone for good.${garden}` : `${line}${garden}`);
       commit({ camp: next, world: back, out: false, inside: false });
     },
     [commit],
   );
 
-  // ---- the Mossback ----
+  // ---- the garden and the Mossback ----
   /** The squad walks in at the belly mouth. Saved. */
   const enter = useCallback(() => {
     const g = live.current;
@@ -200,11 +202,32 @@ export function App() {
     updateLog((l) => startRun(l, Date.now()));
     commit({ inside: true, corpse: c });
   }, [commit, updateLog]);
+  const visitGarden = () => {
+    const game = live.current;
+    const next = enterGarden(game, game.corpse?.seed ?? freshSeed());
+    if (next === game) return;
+    updateLog((l) => startRun(l, Date.now()));
+    commit(next);
+  };
   const setInside = useCallback((i: Inside) => commit({ world: i.world, corpse: i.corpse }, false), [commit]);
   const insideCheckpoint = useCallback((i: Inside) => commit({ world: i.world, corpse: i.corpse }), [commit]);
-  /** The squad walks out onto the hill, and what it carried goes to the stockpile. Saved. */
+  /** Leave through the entrance, or return directly to camp after recruiting the Brewer. */
   const leaveCorpse = useCallback(
     (i: Inside) => {
+      if (i.corpse.site === 'garden') {
+        const game = { ...live.current, ...i };
+        const finished = finishGarden(game);
+        updateLog((l) => endRun(l, Date.now(), 'walkedOut', i.corpse.entered.length));
+        if (finished !== game) {
+          setNote('The Brewer joins you at camp. The garden yields 1 moss. Equip the pair for the Mossback.');
+          commit(finished);
+        } else {
+          const back = walkOut(i.world, i.corpse, game.camp, i.world.at);
+          setOutNote('Back at the gate. Tap the garden to return or head home to heal.');
+          commit({ world: back.world, corpse: back.corpse, camp: back.camp, inside: false });
+        }
+        return;
+      }
       const r = walkOut(i.world, i.corpse, live.current.camp, WORLD.hill);
       const total: Cost = {};
       for (const id of r.items) for (const [k, n] of Object.entries(itemDef(id).gives ?? {}) as [ResourceId, number][]) total[k] = (total[k] ?? 0) + n;
@@ -226,7 +249,7 @@ export function App() {
   const lostInside = useCallback(
     (i: Inside) => {
       updateLog((l) => endRun(l, Date.now(), 'lost', i.corpse.entered.length));
-      home({ ...i.world, squad: [] }, 'The squad was lost inside the Mossback, with everything it carried.');
+      home({ ...i.world, squad: [] }, i.corpse.site === 'garden' ? 'The Hunter fell in the garden.' : 'The squad was lost inside the Mossback, with everything it carried.');
     },
     [home, updateLog],
   );
@@ -295,6 +318,7 @@ export function App() {
       <CorpseScreen
         isDesktop={isDesktop}
         switcher={switcher}
+        map={map}
         inside={{ world, corpse }}
         setInside={setInside}
         onCheckpoint={insideCheckpoint}
@@ -315,12 +339,12 @@ export function App() {
         setWorld={setWorld}
         onHome={home}
         onEnter={enter}
-        beenInside={!!corpse?.entered.length}
+        beenInside={corpse?.site !== 'garden' && !!corpse?.entered.length}
         note={outNote}
         story={story}
-        roster={camp.roster}
+        farmReady={farmReady}
         onStory={setStory}
-        onJoinBrewer={brewerJoins}
+        onGarden={visitGarden}
       />,
     );
 
@@ -347,6 +371,7 @@ export function App() {
       onLog={() => setScreen('log')}
       switcher={switcher}
       camp={camp}
+      farmReady={farmReady}
       setCamp={setCamp}
       note={note}
       onLeave={leave}

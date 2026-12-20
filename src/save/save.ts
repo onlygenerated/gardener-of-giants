@@ -33,9 +33,9 @@ export interface Snapshot {
   out: boolean;
   /** How many overland fights had begun (before milestone 19 removed them). It still seeds the Mossback, so a game keeps its corpse. */
   fights: number;
-  /** Is the squad inside the Mossback? Only while it is out. */
+  /** Is the squad inside the garden or the Mossback? Only while it is out. */
   inside: boolean;
-  /** The Mossback as the squad left it: fog, cleared chambers, finds taken, and while inside, where it stands and what it carries. Null until first entered. */
+  /** The active site as the squad left it: fog, cleared chambers, finds taken, and while inside, where it stands and what it carries. Null until first entered. */
   corpse: CorpseState | null;
   /** The story so far: which moments were shown and which creatures are in the journal. Saves from before milestone 11 have none and start it empty. */
   story: StoryState;
@@ -183,7 +183,7 @@ export function decode(text: string | null): Snapshot | null {
   };
   const read = readCorpse(r.corpse);
   // A corpse saved on an older drawing of the map (before milestone 14) is moved to the mouth of this one.
-  const corpse = read && reshapeCorpse(read);
+  const corpse = read && read.site !== 'garden' ? reshapeCorpse(read) : read;
   return settle({ version: SAVE_VERSION, camp, world, out: r.out, fights: isNum(r.fights) ? r.fights : 0, inside: r.inside === true && !!corpse, corpse, story: readStory(r.story) });
 }
 

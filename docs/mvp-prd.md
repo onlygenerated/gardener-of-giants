@@ -23,13 +23,13 @@ What the player should feel:
 The MVP is one straight run through these beats, played once. Later builds repeat the middle with more corpses.
 
 1. **Camp:** the game opens in your base with only the Hunter. You see the stockpile and the Hunter's loadout.
-2. **Overworld:** you step out onto a small hex map around camp. Your garden and the Mossback are marked hexes on it. No beasts roam it (milestone 19). (Planned, milestone 20: the first place you explore is the wilting garden, a small generated map with the easiest monsters, in a manual fight.)
-3. **The hook:** your own garden starts to wilt. The Brewer notices, traces the sickness to a nearby hill, and joins you. (Planned: clearing the garden is how the Brewer joins, and new party members are the reward.)
+2. **Overworld:** leave camp with the Hunter. The garden and the Mossback are marked on the map. Walk to the garden and enter at the gate.
+3. **The hook:** follow tracks through the wilting garden and clear three encounters. The Brewer traces the sickness uphill and joins you on the way home.
 4. **Prepare:** back at camp you pick a leader and loadouts for the Hunter and the Brewer.
 5. **The Mossback:** entering the hill opens a new map, one fogged body explored room by room: belly, flank, ribs, heart, hump lookout. Most rooms are discoveries. A few hold fights, including the moss lynx.
 6. **The heart:** a full manual battle against the strangler orchid. Beating it frees a glowing cutting.
 7. **The reveal:** from the hump lookout the squad sees the jungle is a giant body, and a pale patch spreading toward home.
-8. **Home:** loot goes to the shared stockpile, heroes level up, and the cleared Mossback becomes your first garden.
+8. **Home:** loot goes to the shared stockpile, heroes level up, and the cleared Mossback produces amber resin.
 9. **Build:** you spend the harvest on the first garden upgrade, then spend garden resin on the guest hut. You can also craft the one weapon.
 10. **End:** the Spotter walks into camp, the squad trades a few lines, and an end screen closes the first chapter.
 
@@ -54,20 +54,20 @@ Camp is the home screen: heroes, loadouts, the shared stockpile, and what you ca
 A small hex map round camp. Since milestone 19 nothing on it fights.
 
 - [ ] Camp, your wilting garden and the Mossback sit on one hex map of about 60 hexes (**Default**). Each is one hex.
-- [ ] Every hex with something to do is clearly marked, so it stands apart from plain ground. A place asking for a visit (the garden while its scene is due) is marked more strongly still.
+- [ ] Every hex with something to do is clearly marked, so it stands apart from plain ground. A place asking for a visit (the garden until it is restored) is marked more strongly still.
 - [ ] Tapping a hex walks the squad there by the shortest path. The squad is one token.
 - [ ] No beasts roam the map and nothing on it fights. Roaming surface beasts return later with the unwoven giants, on maps at a bigger scale; the hex map code is kept general for that.
 - [ ] Stepping onto the Mossback asks to enter, then opens the corpse map.
 
 ### The hook and the Brewer joining
 
-- [ ] The first walk to the wilting garden hex triggers a short scene there (**Default**, milestone 19; milestone 20 replaces it with the garden win).
+- [ ] Enter the wilting garden from its overland hex. The Brewer scene plays once all three encounters are clear.
 - [ ] The Brewer appears, names the sickness, points to the hill, and joins the squad at level 1.
 - [ ] The Mossback cannot be entered until the Brewer has joined.
 
 ### Corpse map and fog
 
-The Mossback is one top-down hex map of about 10 chambers, grouped into five zones: belly, flank, ribs, heart and hump lookout (**Default** for the count).
+The Mossback is one hex map of about 10 chambers, grouped into five zones: belly, flank, ribs, heart and hump lookout (**Default** for the count).
 
 - [ ] Only the entry chamber is visible at first; each chamber reveals when the leader enters or sees into it.
 - [ ] Early chambers look like plain jungle. Deeper chambers show ribs, narrowing vein tunnels and a beating floor.
@@ -253,7 +253,7 @@ The Mossback and Lab share the four palettes in `src/art/mossback.ts`. The heart
 
 ### Optional three-quarter camera experiment
 
-Overhead stays the default. The **¾** button tilts the overland, Mossback, Lab, Board and Fight views. **Top** brings the camera back overhead. The choice lasts while the page is open. Try `?lab=camera&view=3q` to start a disposable Lab run on the hand-drawn Mossback beside Lynx run. Entering the garden or leaving camp in Game still uses the campaign save.
+Maps open in three-quarter view. Tap **Top** for overhead and **¾** to return to three-quarter. The choice lasts while the page is open. Try `?lab=camera&view=3q` to start a disposable Lab run on the hand-drawn Mossback beside Lynx run. Entering the garden or leaving camp in Game still uses the campaign save.
 
 - The flat-top grid projects to 68% of its height. Widening the hex radius by 40% keeps a phone hex about 45 CSS pixels tall at normal zoom. Follow, fog, paths, aim and replay use the same projection. Tap and long press use the inverse projection of the ground.
 - Figures stand on gold (leader), mint (companion) or red (enemy) bases. Enemy bases are diamonds. Health bars, figures and labels stay upright. Open ground keeps its center visible. Unexplored ground shows the canopy.
@@ -768,13 +768,17 @@ Second half of Phil's Dec 17 ask, after "Two weapon slots and targeting". The ba
 
 ### Milestone 20: the wilting garden as the first place to explore
 
-Phil's idea, Dec 16. Uses 19, F1 to F3, and the generator from G1 (G1 is merged). Done when a new game starts at camp, the first place you explore is the wilting garden, and clearing it adds new party members to the roster.
+The Hunter starts alone. Entering the garden opens a short generated map with sight fog, the usual movement and fight controls, and a path back to the gate. Tracks mark up to two explored steps toward the next encounter.
 
-- The wilting garden (the one by camp) becomes an explorable place like the Mossback: one fogged map, open dungeon rules, the same leader, companions, stances and turn strip. It is smaller than the Mossback and holds the easiest, learning-to-play monsters. It is built with the map generator, with its own short list of recipes.
-- It comes first. The Mossback comes after it.
-- **Reward:** clearing the garden recruits new party members, and the garden win replaces the first overland win as the story hook (Phil, Dec 16). The Brewer is the first recruit, and his joining scene moves into the garden. The Spotter does not come from the garden: he is still recruited from the guest hut, as before. Where the story moments of the old hook go (the three garden lines, the walk to the hill) is worked out in this milestone.
-- The cleared garden also becomes a farm, the same way a cleared giant does (Phil, Dec 17; see [Camp economy](#camp-economy)). This replaces the old line that it does not.
-- **Tests that will need rewriting:** the hook and story tests, and any test that starts a new game with the Hunter alone and expects an overland fight first.
+- **Wilted beds.** A young moss-backed boar (4 HP) introduces Fire and close attacks.
+- **Drying pond.** A hollow deer (5 HP) teaches the Hunter to shoot from beyond its three-hex range.
+- **Tangled spring.** A larger boar (8 HP) guards the water among roots that slow movement.
+
+Each win brightens the garden and marks the cleared bed with a flower. Walking out preserves the layout, fog and victories. Return home to heal. A fallen Hunter follows the existing game-over rule.
+
+Clearing all three encounters triggers the Brewer's three-line scene. The pair returns to camp together. The farm yields one moss immediately and on each surviving return home. Visiting the hill with the Brewer opens the Mossback. Its resin harvest and the Spotter's guest hut remain separate rewards.
+
+A save with the Brewer, the completed joining scene or an existing Mossback already has a restored farm. The garden saves its seed and dungeon until the pair comes home, then releases that slot for the Mossback.
 
 ### Milestone 21: test presets rewritten for the new rules
 

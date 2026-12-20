@@ -19,6 +19,8 @@ import { BLOOM, BLOOM_OUTCOMES, MOSSBACK, MOSSBACK_MAP, herbId, itemDef, type Bl
 // they are between visits; what the squad carries is banked at camp's stockpile the moment it walks out.
 
 export interface CorpseState {
+  /** The garden uses this slot until the Brewer joins. Older runs belong to the Mossback. */
+  site?: 'garden';
   at: Hex;
   /** Where the squad stands: the leader first (the same hex as `at`), then the other heroes in squad order. */
   trail: Hex[];

@@ -50,7 +50,7 @@ describe('the lines', () => {
 describe('the hook', () => {
   const story = newStory();
 
-  it('is due from the start of a new game, with no fight needed first (milestone 19)', () => {
+  it('keeps the garden open until the Hunter clears it', () => {
     expect(hookPending(story, ['hunter'])).toBe(true);
   });
 

@@ -12,8 +12,8 @@ What the design doc ([mvp-prd.md](mvp-prd.md)) has built, as of `main` on Dec 17
 |---|---|---|
 | Camp | Built | Heroes, loadouts, stockpile, crafting goal, build menu. |
 | Overworld | Built | Milestone 19: small hex map with marked places, one squad token, no fights. |
-| The hook and the Brewer joining | In progress | Scene plays at the garden hex. Milestone 20 moves it into the garden win. |
-| Corpse map and fog | Built | Hand-made Mossback, redrawn about twice as big and then on flat-top hexes (31 by 56), sight-only fog, short wake ranges. The generator (G1 to G3) exists but new runs do not use it yet (G4). |
+| The hook and the Brewer joining | Built | Clearing the three garden encounters recruits the Brewer and restores the farm. |
+| Corpse map and fog | Built | Hand-made Mossback, redrawn about twice as big and then on flat-top hexes (31 by 56), sight-only fog, short wake ranges. The garden uses the generator. Generated Mossbacks are next (G4). |
 | Leader and followers | Built | Milestones 16 to 18: open dungeon, orders, stances, take the lead. |
 | Fights | Built | Open dungeon with F1 to F3, two weapon slots, bump, Fire, Reach, bag and message log. The rounds and turn-order modes and automatic fights are still in the code, test arena only (milestone 23 removes them). |
 | The strangler orchid | Built | |
@@ -34,12 +34,12 @@ What the design doc ([mvp-prd.md](mvp-prd.md)) has built, as of `main` on Dec 17
 | Milestones 13 to 19 | Built |
 | One fight mode, F1 to F3 | Built |
 | UI cleanup, two weapon slots, bag and message log | Built |
-| Milestone 20, the wilting garden as the first place to explore | On paper (next) |
+| Milestone 20, the wilting garden as the first place to explore | Built |
 | Milestone 21, test presets rewritten | In progress (the room lab exists, old arena presets remain) |
 | Milestone 22, rebalance | On paper |
 | Milestone 23, remove old fight modes | On paper |
 | Side track G1 to G3, generator, lab, fairness check | Built |
-| Side track G4, switch to generated maps | On paper |
+| Side track G4, switch the Mossback to generated maps | On paper (next) |
 
 ## Planned order
 
@@ -47,8 +47,8 @@ The next build steps. Each is its own PR with a test build.
 
 1. Accept the proposals. Done Dec 17: all six are accepted and folded into the design doc.
 2. Sight range and a smaller wake range, and maps about twice as big, so the party gets into a room before a fight ([maps-and-sight](proposals/maps-and-sight.md)). Built Dec 17.
-3. The wilting garden as the first place to explore (milestone 20).
-4. Switch runs to generated maps, garden and Mossback (G4).
+3. The wilting garden as the first place to explore (milestone 20). Built.
+4. Switch the Mossback to generated maps (G4).
 5. The 1 to 5 speed scale and weapon speed modifiers, with fixed hero speeds for now ([speed-and-weapons](proposals/speed-and-weapons.md)).
 6. Roles and fight stats: the bow moves to the Spotter; Strength, Agility, Toughness plus one Trait ([stats-and-roles](proposals/stats-and-roles.md)).
 7. First items: moss salve, burr bomb, resin torch, and loot from the giant's body. Torch parts come from the garden and the torch burns vines in the Mossback ([loot-and-items](proposals/loot-and-items.md)).
@@ -86,7 +86,7 @@ Design doc section "Engine: a faster board". Plain canvas decided after Phil's p
 | 4. Overland and test arena, SVG board removed | Built (Dec 19, PR #29) |
 | 5. Art and color journey | Built. [Four palettes and illustrated tokens](mvp-prd.md#engine-step-5-art-and-color-inside-the-mossback) in the Mossback and Lab. |
 
-The [three-quarter camera](mvp-prd.md#optional-three-quarter-camera-experiment) is available for playtesting. Overhead remains the default.
+The [three-quarter camera](mvp-prd.md#optional-three-quarter-camera-experiment) is the default. Tap **Top** for the overhead view.
 
 ## Proposals
 
