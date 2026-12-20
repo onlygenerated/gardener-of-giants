@@ -24,11 +24,11 @@ export interface Moment {
 }
 
 export const MOMENTS: Record<MomentId, Moment> = {
-  // At the wilting garden, the first time the squad walks there (milestone 19; milestone 20 moves it into the garden). The Brewer is not in the squad yet, so every line shows.
+  // At the wilting garden, after the last encounter. The Brewer is not in the squad yet, so every line shows.
   hook: {
     title: 'The wilting garden',
     lines: [
-      { who: 'brewer', text: 'Stop. Do not water that. The leaves are not dying from the tips, they are dying from the root. Something is drinking this ground dry.' },
+      { who: 'brewer', text: 'You freed the spring. See those new shoots? But uphill, something is drinking the ground dry.' },
       { who: 'hunter', text: 'Who are you? ...Never mind. You know plants. What is it?' },
       { who: 'brewer', text: 'Not a blight. The sickness runs uphill. Follow the warm ground north and it ends at that green hill. Take me with you and I will show you.' },
     ],
@@ -137,8 +137,7 @@ export function markSeen(s: StoryState, id: StoryMark): StoryState {
 }
 
 /**
- * The hook is due until the Brewer has joined: the first walk to the wilting garden plays it (milestone 19, a stand-in
- * until milestone 20 makes clearing the garden the way he joins). A game that already has the Brewer never sees it.
+ * The garden is complete once the Brewer has joined, including older saves that recruited him on arrival.
  */
 export function hookPending(s: StoryState, roster: KindId[]): boolean {
   return !hasSeen(s, 'hook') && !roster.includes('brewer');
@@ -167,8 +166,8 @@ export const ENTRY_KINDS: KindId[] = ['boar', 'deer', 'mossBoar', 'vineSnake', '
 
 /** A field note for each creature: where it lives and what the squad noticed. The numbers and the tactic come from UNIT_KINDS. */
 export const FIELD_NOTES: Record<string, { where: string; note: string }> = {
-  boar: { where: 'The meadows round camp, and the hill\'s foot', note: 'A boar that has let moss grow on its back. It is not afraid of people.' },
-  deer: { where: 'The forest edge', note: 'Walks softly. The insects nesting in its antlers do the fighting.' },
+  boar: { where: 'The wilting garden', note: 'A boar that has let moss grow on its back. It is not afraid of people.' },
+  deer: { where: 'The drying pond in the garden', note: 'Walks softly. The insects nesting in its antlers do the fighting.' },
   mossBoar: { where: 'The belly of the Mossback', note: 'A boar that has lived inside the body so long its moss has toughened like bark.' },
   vineSnake: { where: 'Hanging vines', note: 'Looks like one more vine until it moves.' },
   puffcap: { where: 'Rotten logs and damp ground', note: 'A mushroom that has learned to walk. Do not stand next to it when it goes.' },

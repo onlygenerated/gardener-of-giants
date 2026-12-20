@@ -53,9 +53,9 @@ export function checkRecipes(recipes: RoomRecipe[]): void {
   for (const r of recipes) {
     if (seen.has(r.id)) throw new Error(`Recipe '${r.id}' is listed twice`);
     if (r.from && !seen.has(r.from)) throw new Error(`Recipe '${r.id}' hangs off '${r.from}', which is not laid before it`);
-    if (r.foes?.length && !r.feature) throw new Error(`Recipe '${r.id}' has creatures but no feature for them to wait round`);
+    if ((r.foes?.length || r.definition?.fight) && !r.feature) throw new Error(`Recipe '${r.id}' has creatures but no feature for them to wait round`);
     if (r.size[0] < 1 || r.size[0] > r.size[1]) throw new Error(`Recipe '${r.id}' has a bad size`);
-    chamberDef(r.id);
+    if (!r.definition) chamberDef(r.id);
     seen.add(r.id);
   }
 }
@@ -142,7 +142,7 @@ function layout(rng: Rng, recipes: RoomRecipe[]): Omit<GenMap, 'seed' | 'tries'>
     if (room.door) for (const n of neighbors(room.door)) if (owner.get(hexKey(n)) === room.recipe.id) keep.add(hexKey(n));
     // Doorways out of this room keep their inner hexes open too.
     for (const other of rooms.values()) if (other.door && other !== room) for (const n of neighbors(other.door)) if (owner.get(hexKey(n)) === room.recipe.id) keep.add(hexKey(n));
-    for (const f of findsOf(room.recipe.id)) {
+    for (const f of room.recipe.definition ? [] : findsOf(room.recipe.id)) {
       const open = room.hexes.filter((h) => !keep.has(hexKey(h)));
       if (!open.length) return null;
       const hex = open[Math.floor(rng() * open.length)];
@@ -177,10 +177,12 @@ function layout(rng: Rng, recipes: RoomRecipe[]): Omit<GenMap, 'seed' | 'tries'>
   for (const room of rooms.values()) for (const h of room.hexes) chamberOf.set(hexKey(h), room.recipe.id);
   const chambers: Chamber[] = recipes.map((r) => {
     const room = rooms.get(r.id)!;
-    const { feature: _drop, fight: baseFight, ...def } = chamberDef(r.id);
     const at = features.get(r.id);
+    const location = at ? { feature: place.get(hexKey(at))!, at } : {};
+    if (r.definition) return { id: r.id, ...r.definition, ...location, hexes: room.hexes };
+    const { feature: _drop, fight: baseFight, ...def } = chamberDef(r.id);
     const fight: ChamberFight | undefined = r.foes?.length && baseFight ? { ...baseFight, foes: rollFoes(r, rng) } : undefined;
-    return { ...def, ...(at ? { feature: place.get(hexKey(at))!, at } : {}), ...(fight ? { fight } : {}), hexes: room.hexes };
+    return { ...def, ...location, ...(fight ? { fight } : {}), hexes: room.hexes };
   });
   const depth: Record<string, number> = {};
   for (const room of rooms.values()) depth[room.recipe.id] = room.depth;

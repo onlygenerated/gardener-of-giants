@@ -67,6 +67,7 @@ import { board as boardTheme } from '../theme';
 import type { Replay, ReplayFrame } from './canvas/painter';
 import { withCuts, type AimView, type FeatureView, type MarkView, type PickView, type TargetView, type UnitView } from './canvas/views';
 import { HexBoard, type CanvasLayers, type HexBoardHandle } from './HexBoard';
+import { gardenCleared, gardenTracks } from '../gen/garden';
 import { StoryCard } from './StoryCard';
 import { Icon, type IconId } from './icons';
 import { MapShell, RoundButton, type Hint } from './MapShell';
@@ -132,6 +133,10 @@ interface Floater {
   id: number;
   text: string;
   tone: Tone;
+}
+
+function roomHint(room: Chamber, garden: boolean) {
+  return garden ? room.line : `${ZONES[room.zone]}: ${room.name}. ${room.line}`;
 }
 
 const START_HINT = 'Tap a hex to walk there, walk into a creature to strike it, tap a companion for orders. Fire and the other buttons ask you to tap a target. Drag to look around. Long press for details.';
@@ -207,12 +212,16 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   }, [inside, given, setInside]);
   const { world, corpse } = inside;
 
-  const [phase, setPhase] = useState<Phase>('map');
+  const garden = corpse.site === 'garden';
+  const restored = gardenCleared(corpse);
+  const exitName = garden ? 'garden gate' : 'belly mouth';
+  const [currentPhase, setPhase] = useState<Phase>('map');
+  const phase = restored ? 'restored' : currentPhase;
   const [queue, setQueue] = useState<Hex[]>([]);
   /** Walking to the mouth to leave: arriving there walks out without asking. */
   const [leaving, setLeaving] = useState(false);
   const here = chamberById(corpse.chamber, map);
-  const [hint, setHintNow] = useState<Hint>(() => ({ text: here ? `${ZONES[here.zone]}: ${here.name}. ${here.line}` : START_HINT, n: 0 }));
+  const [hint, setHintNow] = useState<Hint>(() => ({ text: here ? roomHint(here, garden) : START_HINT, n: 0 }));
   const setHint = useCallback((text: string) => setHintNow((h) => ({ text, n: h.n + 1 })), []);
   /** When the leader last took a step: the next one comes a steady stepMs later, even when a tap mid-walk changes course. */
   const lastStep = useRef(0);
@@ -257,7 +266,10 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const canAct = ready && myTurn && !queue.length;
 
   const explored = useMemo(() => new Set(corpse.explored), [corpse.explored]);
-  const tracks = useMemo(() => corpseTracks(world, corpse, map), [world, corpse, map]);
+  const tracks = useMemo(() => {
+    if (garden) return hunted ? [] : gardenTracks(corpse, map);
+    return corpseTracks(world, corpse, map);
+  }, [garden, hunted, world, corpse, map]);
   const finds = useMemo(() => visibleFinds(corpse, map), [corpse, map]);
   const onMouth = hexEquals(corpse.at, map.mouth);
 
@@ -297,7 +309,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
       addLog(eventMessages(events));
       for (const e of events) {
         if (e.kind === 'enter') {
-          lines.push(`${ZONES[e.chamber.zone]}: ${e.chamber.name}. ${e.chamber.line}`);
+          lines.push(roomHint(e.chamber, garden));
           save = true;
         }
         if (e.kind === 'vent') lines.push(`Spores sting for ${e.damage}.`);
@@ -382,7 +394,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
       }
       return go;
     },
-    [leaving, onFightEnd, onCheckpoint, setInside, onFallen, onLost, onWalkOut, addLog],
+    [garden, leaving, onFightEnd, onCheckpoint, setInside, onFallen, onLost, onWalkOut, addLog],
   );
 
   /**
@@ -509,7 +521,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     if (find) return `${itemLine(find.id)}. ${itemDef(find.id).note}`;
     const mark = fight.units.find((u) => u.alive && u.pending?.hexes.some((x) => hexEquals(x, h)));
     if (ch?.at && hexEquals(ch.at, h)) {
-      if (ch.type === 'entry') return 'The belly mouth: the way out.';
+      if (ch.type === 'entry') return `The ${exitName}: the way out.`;
       if (ch.type === 'bloom') return corpse.done.includes(ch.id) ? 'The bloom, closed now.' : 'A strange bloom. Step on it to decide whether to touch it.';
       if (ch.featureMoment) return corpse.done.includes(ch.id) ? `${MOMENTS[ch.featureMoment].title}, seen.` : 'The lookout. Step on it to look out over the land.';
       if (ch.card) return corpse.done.includes(ch.id) ? `${ch.card.title}, seen.` : `${ch.card.title}. Step on it to look.`;
@@ -625,9 +637,9 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const walkOutNow = () => {
     if (phase !== 'map' || hunted) return;
     const path = pathOut(corpse, map);
-    if (!path) return setHint('No way back to the mouth that the squad has seen.');
+    if (!path) return setHint(`No known path back to the ${exitName}.`);
     if (!path.length) return onWalkOut(inside);
-    setHint('Heading back to the belly mouth to walk out.');
+    setHint(`Heading back to the ${exitName} to walk out.`);
     setLeaving(true);
     walkSeen.current = new Set(units.filter((u) => u.side === 'foe' && seenFoe(u.id)).map((u) => u.id));
     setQueue(path);
@@ -684,8 +696,14 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   // turn itself. Vines cut so far in a shown turn are part of the ground it draws.
   const drawnBoard = withCuts(fight.board, view?.cuts ?? []);
   const features = useMemo(
-    () => map.chambers.flatMap((ch): FeatureView[] => (ch.at && explored.has(hexKey(ch.at)) && FEATURE_SPRITE[ch.type] ? [{ hex: ch.at, sprite: FEATURE_SPRITE[ch.type]! }] : [])),
-    [map, explored],
+    () => map.chambers.flatMap((ch): FeatureView[] => {
+      if (!ch.at || !explored.has(hexKey(ch.at))) return [];
+      if (garden && ch.type === 'entry') return [{ hex: ch.at, sprite: 'garden' }];
+      if (garden && corpse.cleared.includes(ch.id)) return [{ hex: ch.at, sprite: 'bloom' }];
+      const sprite = FEATURE_SPRITE[ch.type];
+      return sprite ? [{ hex: ch.at, sprite }] : [];
+    }),
+    [map, explored, garden, corpse.cleared],
   );
   const findHexes = useMemo(() => finds.map((f) => f.hex), [finds]);
   // A shown turn, frame by frame, for the canvas board's draw loop.
@@ -703,7 +721,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
     ? { id: show.played, from: show.from, end: show.end, tickMs: FIGHT.replayTickMs, at: replayAt, onTick: (tick) => setShow((cur) => (cur && cur.played === show.played ? { ...cur, tick: Math.max(cur.tick, tick) } : cur)) }
     : null;
   const layers: CanvasLayers = {
-    palette: paletteFor(here?.zone),
+    palette: garden ? (['belly', 'flank', 'ribs', 'heart'] as const)[corpse.cleared.length] : paletteFor(here?.zone),
     explored,
     vision,
     deepFog: 0.97,
@@ -855,7 +873,7 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   const dock = (
     <>
       {walking && <RoundButton icon="stop" label="Stop walking" onClick={() => (setQueue([]), setLeaving(false))} />}
-      {!walking && !hunted && phase === 'map' && <RoundButton icon="out" label="Walk out: back to the belly mouth, and out with what the squad carries." onClick={walkOutNow} />}
+      {!walking && !hunted && phase === 'map' && <RoundButton icon="out" label={`Walk out: back to the ${exitName}, and out with what the squad carries.`} onClick={walkOutNow} />}
       {bar.map((b, i) => (stateOf(b).shown ? <RoundButton key={b.key} icon={b.icon} label={b.label} badge={b.badge} busy={busy} off={stateOf(b).off} on={aiming === b.key} keyName={String(i + 1)} onClick={b.run} /> : null))}
     </>
   );
@@ -1129,11 +1147,19 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
           )}
         </div>
       )}
+      {restored && (
+        <StoryCard title="The spring runs clear" lines={linesFor('hook', ['hunter', 'brewer'])}>
+          <p className="story-join">The beds are flowering again. The Brewer joins you. Each trip home brings 1 moss.</p>
+          <div className="setup-go">
+            <button type="button" className="act-go" onClick={() => onWalkOut(inside)}>Go home together</button>
+          </div>
+        </StoryCard>
+      )}
       {phase === 'mouth' && (
         <div className="fight-end" role="dialog" aria-label="Walk out">
-          <h2>The belly mouth</h2>
+          <h2>The {exitName}</h2>
           <p>
-            Walk out of the Mossback? {carried ? `The squad carries ${carried} ${carried === 1 ? 'find' : 'finds'}, and they go to the stockpile.` : 'The squad carries nothing yet.'} Cleared chambers
+            Walk out of the {garden ? 'garden' : 'Mossback'}? {carried ? `The squad carries ${carried} ${carried === 1 ? 'find' : 'finds'}, and they go to the stockpile.` : 'The squad carries nothing yet.'} Cleared chambers
             stay cleared.
           </p>
           <div className="setup-go">
@@ -1172,7 +1198,9 @@ export function CorpseScreen({ isDesktop, switcher, inside: given, setInside, on
   );
 
   const showCaption = view && view.captionTick !== null ? view.caption.join(' ') : '';
-  const title = `${here ? here.name : 'The Mossback'} · ${corpse.entered.length} of ${map.chambers.length}`;
+  const title = garden
+    ? `${restored ? 'Restored garden' : here?.name ?? 'Garden'} · ${corpse.cleared.length}/3 clear`
+    : `${here ? here.name : 'The Mossback'} · ${corpse.entered.length} of ${map.chambers.length}`;
 
   return (
     <MapShell className={`corpse ${isDesktop ? 'is-wide' : ''}`} title={title} menu={menu} hint={showCaption && show ? { text: showCaption, n: -1 - show.played.turn.at } : hint} above={matePanel || (log.length ? logStrip : undefined)} tools={bagButton} dock={dock}>

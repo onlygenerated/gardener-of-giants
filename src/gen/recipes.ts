@@ -47,7 +47,9 @@ export type Heading = 'up' | 'side';
 export type FeatureRule = 'mouth' | 'center' | 'far';
 
 export interface RoomRecipe {
-  /** The chamber this recipe rolls: its id, name, zone, type, lines and story beats come from CHAMBER_DEFS. */
+  /** Sites with their own chambers supply the description and fixed encounters here. */
+  definition?: Omit<ChamberDef, 'id'>;
+  /** A room with no local definition uses the Mossback chamber and finds for this id. */
   id: string;
   /** The room it hangs off, by id. The first recipe is the mouth and hangs off nothing; others default to the one before. */
   from?: string;

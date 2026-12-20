@@ -47,6 +47,7 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 interface Props {
+  farmReady: boolean;
   isDesktop: boolean;
   switcher: ReactNode;
   camp: CampState;
@@ -85,7 +86,7 @@ function CostList({ camp, cost }: { camp: CampState; cost: Cost }) {
   );
 }
 
-export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave, onNewGame, onLog, overlay }: Props) {
+export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note, onLeave, onNewGame, onLog, overlay }: Props) {
   const [tab, setTab] = useState<Tab>('squad');
   const [pick, setPick] = useState<{ hero: KindId; what: 'melee' | 'ranged' | 'armor' } | null>(null);
   const [askNew, setAskNew] = useState(false);
@@ -427,6 +428,10 @@ export function CampScreen({ isDesktop, switcher, camp, setCamp, note, onLeave, 
   const hutAffordable = canAfford(camp, hut.cost);
   const buildPanel = (
     <div className="camp-panel">
+      <section className="camp-card" aria-label="Home garden">
+        <h3>{farmReady ? 'Restored garden' : 'Wilting garden'}</h3>
+        <p className="camp-detail">{farmReady ? 'The spring feeds the beds. Each return home yields 1 moss.' : 'The leaves are curling. Leave camp and follow the garden marker to find the spring.'}</p>
+      </section>
       <section className="camp-card" aria-label="Mossback garden">
         <h3>{garden.name}</h3>
         <p className="camp-detail">{garden.note}</p>
