@@ -3,7 +3,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 const MapView = createContext({ tilted: false, toggle: () => {} });
 
 export function MapViewProvider({ children }: { children: ReactNode }) {
-  const [tilted, setTilted] = useState(() => new URLSearchParams(location.search).get('view') === '3q');
+  const [tilted, setTilted] = useState(true);
   const toggle = () => setTilted(!tilted);
   return <MapView.Provider value={{ tilted, toggle }}>{children}</MapView.Provider>;
 }
