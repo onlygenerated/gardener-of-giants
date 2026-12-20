@@ -1,3 +1,4 @@
+import { ViewButton } from './MapView';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TERRAIN } from '../board/terrain';
 import { cellAt, withTerrain } from '../board/board';
@@ -854,6 +855,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
       </header>
       <main className="stage">
         <HexBoard ref={boardRef} board={shownBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} scene={scene} noHover={!planning} />
+        <ViewButton />
         {notStarted(fight) && !replay && !setupOpen && (
           <button type="button" className={`mode-btn${turnsMode ? ' is-on' : ''}`} aria-pressed={turnsMode} title="Switch between simultaneous rounds and turn order. Only before anyone acts." onClick={switchMode}>
             Turn order: {turnsMode ? 'on' : 'off'}
