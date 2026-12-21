@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Layout } from '../src/board/board';
 import { hexFootprint, hexToPixel, pixelToHex } from '../src/hex/hex';
-import { panToCenter, project, screenToBoard, TILT, TILTED_SCALE, unproject } from '../src/input/view';
+import { walkFocus, walkGlide, panToCenter, project, screenToBoard, TILT, TILTED_SCALE, unproject } from '../src/input/view';
 import { board } from '../src/theme';
 import { backToFront } from '../src/ui/canvas/relief';
 
@@ -38,5 +38,23 @@ describe('board projection', () => {
     const order = backToFront(layout);
     expect(order).toEqual([2, 1, 0]);
     expect(backToFront(layout)).toBe(order);
+  });
+});
+
+describe('walking camera', () => {
+  it('removes alternating sideways steps and settles exactly on interruption', () => {
+    const path = Array.from({ length: 7 }, (_, i) => hexToPixel({ q: i, r: -Math.floor(i / 2) }, 32));
+    const focus = path.slice(1, -1).map((p, i) => walkFocus(path[i], p, path[i+2]));
+    for (const p of focus) expect(p.y).toBeCloseTo(focus[0].y);
+    expect(walkFocus(path[1], path[2])).toEqual(path[2]);
+  });
+
+  it('carries velocity into a bend and brakes to a stop', () => {
+    const zero = { x: 0, y: 0 };
+    const end = { x: 42, y: 12 };
+    const halfway = walkGlide(zero, end, zero, { x: .2, y: .1 }, 190, .7);
+    const turn = (t: number) => walkGlide(halfway.pan, end, halfway.speed, zero, 190, t);
+    expect(turn(0)).toEqual(halfway);
+    expect(turn(1)).toEqual({ pan: end, speed: zero });
   });
 });

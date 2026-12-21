@@ -277,8 +277,8 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   const units = drawn.units;
   const leadHex = units.find((u) => u.id === world.leader && u.alive)?.hex;
   const leadFollow = useMemo(
-    () => (leadHex ? { hex: leadHex, ms: MOSSBACK.stepMs + MOSSBACK.slideOverlapMs, ease: 'linear' as const } : null),
-    [leadHex?.q, leadHex?.r], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (leadHex ? { hex: leadHex, route: hunted || show ? undefined : queue, stepMs: MOSSBACK.stepMs, ms: MOSSBACK.stepMs + MOSSBACK.slideOverlapMs, ease: 'linear' as const } : null),
+    [leadHex?.q, leadHex?.r, queue, hunted, show], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const seenFoe = (id: string): boolean => {
     const v = units.find((u) => u.id === id);
