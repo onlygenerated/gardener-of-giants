@@ -19,3 +19,4 @@ Ideas for changing the game that are not agreed yet. The design doc ([mvp-prd.md
 | [Visual style and camera](visual-style.md) | draft |
 | [Engine: a faster board](engine.md) | accepted |
 | [Engine step 5: color inside the Mossback](engine-art.md) | accepted |
+| [Five fallen giants](corpse-atlas/) | draft |

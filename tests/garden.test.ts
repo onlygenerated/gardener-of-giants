@@ -8,7 +8,7 @@ import { lineOfSight } from '../src/fight/sight';
 import { enterGarden, finishGarden, gardenRestored, harvestBeds } from '../src/garden';
 import { gardenCleared, gardenMap, gardenTracks } from '../src/gen/garden';
 import { walkFrom } from '../src/gen/generate';
-import { hexKey, neighbors } from '../src/hex/hex';
+import { hexDistance, hexKey, neighbors } from '../src/hex/hex';
 import { WORLD } from '../src/overworld/map';
 import { canEnterHill, withHeroes } from '../src/overworld/world';
 import { buryFallen, decode, encode, freshSnapshot } from '../src/save/save';
@@ -42,9 +42,9 @@ function playGarden(seed: number, defend = true) {
 }
 
 describe('the wilting garden', () => {
-  it('lights every clear line from the gate and stops at hedges', () => {
+  it('lights up to eight hexes from the gate and stops at hedges', () => {
     const map = gardenMap(7);
-    const expected = map.board.layout.hexes.filter(h => lineOfSight(map.board, map.mouth, h));
+    const expected = map.board.layout.hexes.filter(h => hexDistance(map.mouth,h) <= 8 && lineOfSight(map.board, map.mouth, h));
     expect(new Set(start(7).corpse!.explored)).toEqual(new Set(expected.map(hexKey)));
   });
 

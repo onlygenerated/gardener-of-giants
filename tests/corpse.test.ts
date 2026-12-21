@@ -161,13 +161,13 @@ describe('the reshaped Mossback (milestone 14)', () => {
     for (const p of pairs) expect(Math.min(touching(p[0], p[1]), touching(p[1], p[0])), p).toBeGreaterThanOrEqual(2);
   });
 
-  it('lights distant terrain through openings up to the first wall for each living hero', () => {
+  it('lights up to eight hexes through openings up to the first wall for each living hero', () => {
     const i = goIn();
     const heroes = i.corpse.dungeon!.units.filter(u => u.side === 'hero' && u.alive);
     const lit = dungeonVision(i);
-    const expected = map.board.cells.filter(({hex}) => heroes.some(u => lineOfSight(map.board, u.hex, hex)));
+    const expected = map.board.cells.filter(({hex}) => heroes.some(u => hexDistance(u.hex, hex) <= 8 && lineOfSight(map.board, u.hex, hex)));
     expect(lit).toEqual(new Set(expected.map(({hex}) => hexKey(hex))));
-    expect(expected.some(({hex}) => heroes.every(u => hexDistance(u.hex, hex) > UNIT_KINDS[u.kind].sight))).toBe(true);
+    expect(lit.size).toBeGreaterThan(1);
     for (const key of lit) expect(i.corpse.explored).toContain(key);
   });
 

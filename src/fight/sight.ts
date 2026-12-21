@@ -90,6 +90,7 @@ function traceSight(board: Board, a: Hex, b: Hex): boolean {
   return clear({ x: nx, y: ny }) || clear({ x: -nx, y: -ny });
 }
 
+export const DUNGEON_SIGHT = 8;
 const lighting = new WeakMap<Board, Map<number, readonly string[]>>();
 
 // Explore outward through lit neighbors. Include the first wall, but never expand from it.
@@ -109,6 +110,7 @@ export function lightFrom(board: Board, from: Hex): readonly string[] {
   for (let i = 0; i < queue.length; i++) {
     const index = queue[i];
     const hex = layout.hexes[index];
+    if (hexDistance(from, hex) > DUNGEON_SIGHT) continue;
     if (!lineOfSight(board, from, hex)) continue;
     lit.push(hexKey(hex));
     if (index !== start && terrainAt(board, hex)?.blocksSight) continue;

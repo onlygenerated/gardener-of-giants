@@ -1,10 +1,11 @@
+import { makeBoard } from '../src/board/board';
 import { describe, expect, it } from 'vitest';
 import { chamberAt, chamberById, walkable, type Inside } from '../src/corpse/corpse';
 import { DUNGEON, dungeonVision, fightOf, huntingIds, playOthers, playTurn, wakeRange } from '../src/corpse/dungeon';
 import { TRAITS, UNIT_KINDS } from '../src/fight/rules';
-import { lineOfSight, sightOf } from '../src/fight/sight';
+import { lightFrom, lineOfSight, sightOf } from '../src/fight/sight';
 import type { Unit } from '../src/fight/state';
-import { hexDistance, hexEquals } from '../src/hex/hex';
+import { hexKey, hexDistance, hexEquals } from '../src/hex/hex';
 import { goIn, heroAt, map, reachFight } from './mossbackWalk';
 
 // Bigger maps and sight (docs/mvp-prd.md): the map is about twice as big, the squad sees a few hexes as it walks, and a
@@ -156,4 +157,14 @@ describe('traits (hooks, not given to any hero yet)', () => {
     i = waitTurn(i);
     expect(huntingIds(i.corpse.dungeon!)).not.toContain('j:orchid');
   });
+});
+
+it('lights the eighth clear hex and stops at the first wall in the opposite direction', () => {
+  const hex = (q: number) => ({ q, r: 0 });
+  const board = makeBoard(Array.from({ length: 21 }, (_, i) => ({
+    hex: hex(i - 10), terrain: i === 7 ? 'thicket' : 'meadow',
+  })));
+  expect(new Set(lightFrom(board, hex(0)))).toEqual(
+    new Set(Array.from({ length: 12 }, (_, i) => hexKey(hex(i - 3)))),
+  );
 });

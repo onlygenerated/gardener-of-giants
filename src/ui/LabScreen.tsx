@@ -2,7 +2,9 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { sprites } from '../art/sprites';
 import { PATHS, pathFor } from '../camp/levels';
 import { dropFallen, type Inside } from '../corpse/corpse';
-import { MOSSBACK_MAP, mossbackMap } from '../corpse/mossback';
+import { giants } from '../gen/giants';
+import { hornedMossback } from '../gen/horned';
+import { CHAMBER_DEFS, MOSSBACK_MAP, mossbackMap } from '../corpse/mossback';
 import type { FairMap } from '../gen/fair';
 import { DEFAULT_LAB, LAB_SEEDS, fairLine, freshSeed, labFairMap, labMap, labStart, labStarts, rerollSeed, type LabSetup } from '../lab/lab';
 import { HERO_KINDS, UNIT_KINDS, type KindId } from '../fight/rules';
@@ -31,9 +33,10 @@ const noop = () => {};
 
 export function LabScreen({ isDesktop, switcher }: Props) {
   const query = new URLSearchParams(location.search);
-  const preview = query.get("lab") === "mossback";
+  const giant = giants.find(name => name.toLowerCase() === query.get('lab'));
+  const preview = !!giant || query.get('lab') === 'mossback';
   const [setup, setSetup] = useState<LabSetup>(() => ({ ...DEFAULT_LAB, seed: (preview && Number(query.get('seed'))) || freshSeed() }));
-  const campaign = useMemo(() => preview ? mossbackMap(setup.seed) : null, [preview, setup.seed]);
+  const campaign = useMemo(() => giant ? hornedMossback(setup.seed, CHAMBER_DEFS, giant) : preview ? mossbackMap(setup.seed) : null, [giant, preview, setup.seed]);
   // A repeatable camera comparison on the campaign board, in the Lab's throwaway squad.
   const [inside, setInside] = useState<Inside | null>(() =>
     campaign ? labStart({ ...setup, start: 'a' }, campaign) : query.get('lab') === 'camera'
@@ -91,6 +94,7 @@ export function LabScreen({ isDesktop, switcher }: Props) {
           </>
         }
         map={fair?.map ?? campaign ?? MOSSBACK_MAP}
+        prototypeTitle={giant && !fair ? giant + " · " + setup.seed : undefined}
         initialOverview={!!campaign && !fair && query.has('overview')}
         inside={inside}
         setInside={setInside}
