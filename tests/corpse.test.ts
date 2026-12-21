@@ -284,6 +284,13 @@ describe('the open dungeon (milestone 16)', () => {
     expect(hexDistance(heroAt(i, 'spotter')!, lead)).toBeLessThanOrEqual(3);
   });
 
+  it('reuses unchanged terrain and exploration across a quiet turn', () => {
+    const i = goIn();
+    const next = playTurn(i, { type: 'wait' }).inside;
+    expect(next.corpse.dungeon!.ground).toBe(i.corpse.dungeon!.ground);
+    expect(next.corpse.explored).toBe(i.corpse.explored);
+  });
+
   it('lets the leader swap places with a companion in the way', () => {
     const i = goIn();
     const lead = heroAt(i, 'hunter')!;
