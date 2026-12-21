@@ -59,3 +59,23 @@ export function project(p: Point, tilt: number): Point {
 export function unproject(p: Point, tilt: number, zoom: number): Point {
   return { x: p.x / zoom, y: p.y / (zoom * tilt) };
 }
+
+// Average out alternating diagonal steps. The final point stays exact so a stop
+// or encounter always brings the camera back to the leader.
+export function walkFocus(previous: Point, here: Point, next?: Point): Point {
+  if (!next) return here;
+  return { x: (previous.x + 2 * here.x + next.x) / 4, y: (previous.y + 2 * here.y + next.y) / 4 };
+}
+
+// Cubic Hermite interpolation carries velocity across hex boundaries. Tangents
+// are in pixels per millisecond. A zero end velocity brakes at the destination.
+export function walkGlide(from: Point, to: Point, start: Point, end: Point, ms: number, t: number) {
+  const position = (a: number, b: number, u: number, v: number) =>
+    a + (b-a)*t*t*(3-2*t) + ms*t*(1-t)*((1-t)*u-t*v);
+  const velocity = (a: number, b: number, u: number, v: number) =>
+    (b-a)*6*t*(1-t)/ms + (1-t)*(1-3*t)*u + t*(3*t-2)*v;
+  return {
+    pan: { x: position(from.x,to.x,start.x,end.x), y: position(from.y,to.y,start.y,end.y) },
+    speed: { x: velocity(from.x,to.x,start.x,end.x), y: velocity(from.y,to.y,start.y,end.y) },
+  };
+}

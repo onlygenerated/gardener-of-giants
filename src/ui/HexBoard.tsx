@@ -4,7 +4,7 @@ import { cellAt, type Board } from '../board/board';
 import { boardBounds, hexEquals, hexKey, hexToPixel, pixelToHex, type Hex, type Point } from '../hex/hex';
 import { PressTracker } from '../input/press';
 import { BoardPainter, type CanvasScene } from './canvas/painter';
-import { clampPan, overviewZoom, panToCenter, project, screenToBoard, TILT, TILTED_SCALE, unproject, type Size } from '../input/view';
+import { walkFocus, walkGlide, clampPan, overviewZoom, panToCenter, project, screenToBoard, TILT, TILTED_SCALE, unproject, type Size } from '../input/view';
 import { board as boardTheme } from '../theme';
 
 export interface HexBoardHandle {
@@ -40,6 +40,8 @@ export type CanvasLayers = Omit<CanvasScene, 'board' | 'hexSize' | 'hover' | 'se
 /** The hex the camera follows, and how its token slides there. */
 export interface Follow {
   hex: Hex;
+  route?: Hex[];
+  stepMs?: number;
   ms: number;
   ease: 'linear' | 'ease-out';
 }
@@ -118,9 +120,14 @@ export function HexBoard({ overview, board, hexSize: baseSize, selected, onTap, 
   const centerOnPoint = (p: Point) => applyPan(panToCenter({ x: p.x * zoom.current, y: p.y * zoom.current }, view.current));
 
   // The camera glide: from where the view is now to the target, linear, so a glide started mid-glide carries on smoothly.
-  const stopGlide = () => painter.current?.setGlide();
+  const speed = useRef<Point>({ x: 0, y: 0 });
+  const stopGlide = () => {
+    speed.current = { x: 0, y: 0 };
+    painter.current?.setGlide();
+  };
   useEffect(() => stopGlide, []);
-  const glideTo = (target: Point, ms: number, ease: Follow['ease'] = 'linear') => {
+  const glideTo = (target: Point, ms: number, ease: Follow['ease'] = 'linear', endSpeed?: Point) => {
+    const startSpeed = speed.current;
     stopGlide();
     const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const to = clampPan(target, view.current, zoomed());
@@ -131,6 +138,12 @@ export function HexBoard({ overview, board, hexSize: baseSize, selected, onTap, 
     const t0 = typeof frame === 'number' ? frame : performance.now();
     const step = (now: number) => {
       const t = Math.min(1, (now - t0) / ms);
+      if (endSpeed) {
+        const sample = walkGlide(from, to, startSpeed, endSpeed, ms, t);
+        speed.current = t < 1 ? sample.speed : { x: 0, y: 0 };
+        applyPan(sample.pan);
+        return t < 1;
+      }
       // Close to CSS ease-out, the curve the tokens slide on in a fight replay.
       const k = ease === 'ease-out' ? 1 - (1 - t) * (1 - t) : t;
       applyPan({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k });
@@ -189,7 +202,8 @@ export function HexBoard({ overview, board, hexSize: baseSize, selected, onTap, 
 
   // Following the leader: a glide each time its hex changes, and nothing at all in between (engine step 1). The old way
   // read the token's drawn position from the page every frame, which kept a phone busy even standing still.
-  const followed = useRef<{ key: string; size: number; tilt: number; bounds: typeof bounds } | null>(null);
+  const followed = useRef<{ hex: Hex; walking: boolean; key: string; size: number; tilt: number; bounds: typeof bounds } | null>(null);
+  const walking = !!follow?.route?.length;
   const followKey = follow ? hexKey(follow.hex) : '';
   // A layout effect, so the glide starts in the same frame as the token's slide; after the one above, which measures the
   // view and centers the board when it first shows.
@@ -205,14 +219,20 @@ export function HexBoard({ overview, board, hexSize: baseSize, selected, onTap, 
       return;
     }
     const z = zoom.current;
-    const p = center(follow.hex);
+    const was = followed.current;
+    // Enqueuing a destination alone must not move the camera. Clearing a
+    // route mid-step must settle it even when the leader hasn't moved again.
+    if (was?.key === followKey && was.bounds === bounds && was.size === hexSize && walking) return;
+    const smooth = was && (walking || was.walking);
+    const here = center(follow.hex);
+    const next = follow.route?.[0];
+    const p = smooth && next ? walkFocus(center(was.hex), here, center(next)) : here;
     // Per axis: a board that fits stays centered; otherwise the token stays in the middle.
     const { width, height } = view.current;
     const b = zoomed();
     const axis = (lo: number, hi: number, at: number, size: number) => (hi - lo <= size ? size / 2 - (lo + hi) / 2 : size / 2 - at);
     const target = { x: axis(b.minX, b.maxX, p.x * z, width), y: axis(b.minY, b.maxY, p.y * z, height) };
-    const was = followed.current;
-    followed.current = { key: followKey, size: hexSize, tilt, bounds };
+    followed.current = { hex: follow.hex, walking, key: followKey, size: hexSize, tilt, bounds };
     if (was && was.tilt !== tilt && was.key === followKey) return;
     if (!was || was.size !== hexSize || was.bounds !== bounds) {
       stopGlide();
@@ -220,8 +240,22 @@ export function HexBoard({ overview, board, hexSize: baseSize, selected, onTap, 
     } else if (Math.hypot(target.x - pan.current.x, target.y - pan.current.y) > hexSize * 4) {
       // A new leader, or the token jumped: glide over rather than cut.
       glideTo(target, 320);
+    } else if (smooth) {
+      const ms = follow.stepMs ?? follow.ms;
+      const end = { x: 0, y: 0 };
+      if (next) {
+        // Use the next two planned steps for the outgoing direction.
+        const ahead = center(follow.route?.[1] ?? next);
+        const scale = z / (follow.route?.[1] ? 2 * ms : ms);
+        // A large sideways tangent on a shallow bend can start the camera backwards.
+        const limit = (v: number, delta: number) =>
+          Math.sign(delta) * Math.min(Math.abs(delta) * 2 / follow.ms, Math.max(0, Math.sign(delta) * v));
+        if (b.maxX - b.minX > width) end.x = limit((here.x - ahead.x) * scale, target.x - pan.current.x);
+        if (b.maxY - b.minY > height) end.y = limit((here.y - ahead.y) * scale, target.y - pan.current.y);
+      }
+      glideTo(target, follow.ms, 'linear', end);
     } else glideTo(target, follow.ms, follow.ease);
-  }, [followKey, hexSize, bounds]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [followKey, walking, hexSize, bounds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hexAtClient = (clientX: number, clientY: number): Hex | null => {
     const box = boxRef.current;

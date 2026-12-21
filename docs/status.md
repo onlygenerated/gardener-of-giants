@@ -100,7 +100,7 @@ Compare the same tap from the Rootstag entrance on seed 5 between builds. Check 
 1. **Rendering and lighting.** Limit party sight to eight hexes. Cache explored ground and sight shapes, skip transparent unknown fog, and move a low-resolution neutral gradient with each sprite. Test a lower canvas pixel density. Keep the first four hexes bright. Review edge softness and any need for subtle irregularity on a phone.
 2. **Camera and mobile rendering.** Dungeon terrain, heart and foliage layers reuse a 64-pixel margin on short pans. Zoom, tilt, resizing or crossing the margin triggers a fresh view. Keep the approved 1.5 pixel ratio cap.
 3. **Simulation.** Quiet turns reuse saved terrain changes and skip redundant exploration work. Keep turn order, creature movement and random draws intact.
-4. **Motion.** The camera and tokens share a draw loop and frame timestamp. Drag or pinch cancels following. Resume on the next step.
+4. **Motion.** The camera and tokens share a draw loop and frame timestamp. The camera smooths exploration paths using the next two steps and recenters on stops. Tokens still visit each hex center. Drag or pinch cancels following. Resume on the next step.
 
 In two Rootstag seed 5 walks in Chromium at 4x CPU throttling, the same tap reached the boar with 7 and 8 terrain redraws, down from 12 each. The longest frame gaps were 96 and 112 ms. Repeat on a physical phone before judging the 50 ms target.
 

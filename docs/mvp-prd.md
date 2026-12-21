@@ -208,7 +208,7 @@ Steps, each its own PR:
 - The same ground gives the same board object: `corpseBoard` and the dungeon's board are kept per settled pollen and per dungeon ground, so the hex layer is not rebuilt and sight lines are not traced again each turn.
 - Sight lines are kept per map and per pattern of sight-blocking hexes (`Board.sightKey`), up to 16 patterns, so drifting pollen keeps them and cutting a vine starts a new set.
 - `distanceField` walks hex numbers and the neighbor list.
-- The camera follows the leader's hex (`HexBoard` `follow`): a glide on the same timing as the token's slide each time the hex changes, and nothing between steps. It no longer reads the page every frame.
+- During exploration the camera averages the previous, current and next hex centers, giving the current one double weight. The next two queued steps guide its direction through a bend. Carry velocity between glides and brake to center on arrival or interruption. It no longer reads the page every frame.
 - Heart hollow, phone-sized Chromium, CPU slowed 4x: a step's JavaScript went from 573 to 247 ms, its longest stall from 161 to 77 ms and its worst frame from 217 to 117 ms; a wait's JavaScript from 405 to 124 ms. Drag and pinch are unchanged (that is drawing, step 2). Found: the heart floor's pulse (a CSS animation on about 90 hexes) costs most of the heart hollow's idle and drag time while it shows.
 
 ### Engine step 2 built defaults
@@ -753,7 +753,7 @@ Phil asked for this before milestone 20, from a mockup he picked (layout A, a bo
 - **No turn strip anywhere**, the Lab and the test arena included. The amber ring on the leader and the ring on whoever acts in a shown turn say whose turn it is.
 - **Health only on the tokens:** thin bars under each token, and on the overland one bar per hero under the squad token. The squad list is gone; tap a companion on the map for its stances and the lead (they float above the dock).
 - **Hints** show as a small pill under the top line that fades after a few seconds. Plain walking says nothing.
-- **The camera follows the leader** by itself, frame by frame, so the leader stays in the middle while it walks; Find squad is gone. Drag to look around; the next step brings the view back. Along an axis the whole board fits (the overland), the board stays centered instead. Tapping the map while a turn is shown plays it to the end (the Skip button is gone).
+- **The camera follows the leader** near the center, allowing small deviations during exploration so alternating steps do not shake the view. Combat retains precise tracking. Drag to look around; the next step brings the view back. Along an axis the whole board fits (the overland), the board stays centered instead. Tapping the map while a turn is shown plays it to the end (the Skip button is gone).
 - **Smooth walking, after Unfolding:** tokens slide from hex to hex at a steady, linear pace (`stepMs` 150, each slide 40 ms longer so a token never stops between steps), steps keep a steady beat, and a tap mid-walk changes course from where the leader is without a pause.
 
 ### Two weapon slots and targeting (Phil, Dec 17)
