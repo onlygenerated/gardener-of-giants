@@ -151,10 +151,10 @@ export class Relief {
   private images = new Map<string, HTMLCanvasElement>();
 
   draw(c: Ctx, board: Board, centers: Float64Array, pan: Point, zoom: number, size: number,
-    pixels: number, zone: Palette, explored: Set<string> | null | undefined, sheets?: Sheets) {
+    pixels: number, zone: Palette, explored: Set<string> | null | undefined, sheets?: Sheets, known?: number[]) {
     const width = c.canvas.width / c.getTransform().a;
     const height = c.canvas.height / c.getTransform().d;
-    for (const i of backToFront(board.layout)) {
+    for (const i of known ?? backToFront(board.layout)) {
       const x = pan.x + centers[2 * i] * zoom;
       const y = pan.y + centers[2 * i + 1] * zoom * TILT;
       if (x < -size || x > width + size || y < -size || y > height + size) continue;

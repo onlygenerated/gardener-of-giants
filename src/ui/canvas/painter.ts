@@ -1,5 +1,6 @@
 import { figure, loadSheets, type Sheets } from '../../art/standees';
-import { hasProp, Relief } from './relief';
+import { DungeonLight } from './light';
+import { backToFront, hasProp, Relief } from './relief';
 import { groundColor, paintGrowth, type Palette } from '../../art/mossback';
 import { floorVariants, hasFloorArt, paintFloor, type DungeonArt } from '../../art/terrain';
 import { drawSurround } from './surround';
@@ -212,6 +213,8 @@ export class BoardPainter {
   private readonly t: CanvasRenderingContext2D;
   private readonly h: CanvasRenderingContext2D;
   private dpr = 1;
+  private light?: DungeonLight;
+  private known?: number[];
   private width = 0;
   private height = 0;
   private scene: Scene | null = null;
@@ -273,7 +276,7 @@ export class BoardPainter {
   }
 
   resize(width: number, height: number) {
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     if (width === this.width && height === this.height && dpr === this.dpr) return;
     this.width = width;
     this.height = height;
@@ -323,6 +326,12 @@ export class BoardPainter {
     const old = this.scene;
     const scene = filled(given);
     this.scene = scene;
+    if (old?.board.layout !== scene.board.layout || old?.explored !== scene.explored || old?.art !== scene.art) {
+      const { explored, board } = scene;
+      this.known = scene.art && explored
+        ? backToFront(board.layout).filter(i => explored.has(hexKey(board.layout.hexes[i])))
+        : undefined;
+    }
     if (!old || old.board !== scene.board || old.hexSize !== scene.hexSize) {
       this.groundDirty = true;
       if (!old || old.hexSize !== scene.hexSize) this.atlasSize = 0;
@@ -586,7 +595,9 @@ export class BoardPainter {
     const heart = TERRAIN_IDS.indexOf('heartFloor');
     let beatOnScreen = false;
     const mx = size * 1.2;
-    for (let i = 0; i < layout.size; i++) {
+    const count = this.known?.length ?? layout.size;
+    for (let n = 0; n < count; n++) {
+      const i = this.known ? this.known[n] : n;
       const x = pan.x + c[i * 2] * zoom;
       const y = pan.y + c[i * 2 + 1] * zoom * tilt;
       if (x < -mx || y < -mx || x > this.width + mx || y > this.height + mx) continue;
@@ -603,7 +614,7 @@ export class BoardPainter {
       const image = this.floorAtlas.get(id)?.[variant] ?? this.atlas.get(id)!;
       g.drawImage(image, x - iw / 2, y - ih / 2, iw, ih);
     }
-    this.relief?.draw(g, board, c, pan, zoom, size, this.atlasSize * dpr, 'belly', scene.explored, this.sheets);
+    this.relief?.draw(g, board, c, pan, zoom, size, this.atlasSize * dpr, 'belly', scene.explored, this.sheets, this.known);
     this.heart.classList.toggle('is-beating', beatOnScreen);
     if (scene.features.length || scene.finds.length || scene.tracks.length || scene.places.length) {
       g.setTransform(dpr * zoom, 0, 0, dpr * zoom * tilt, dpr * pan.x, dpr * pan.y);
@@ -611,7 +622,7 @@ export class BoardPainter {
       drawPlaces(g, scene.hexSize, scene.places, tilt !== 1);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    if (scene.vision) this.drawFog(scene, scene.vision);
+    if (scene.vision && !scene.art) this.drawFog(scene, scene.vision);
   }
 
   // ---- fog ----
@@ -693,6 +704,16 @@ export class BoardPainter {
     const shots = shown?.shots ?? scene.shots;
     const floaters = shown?.floaters ?? scene.floaters;
     this.fxNow = now;
+    // The lookout and Lab panoramas pass the same set for explored and vision.
+    if (scene.art && scene.explored && scene.vision && scene.explored !== scene.vision) {
+      const lights = units.filter(u => u.alive && u.side === 'hero').map(u => {
+        const slide = this.slides.get(u.id);
+        return { hex: u.hex, position: slide ? this.at(slide, now) : hexToPixel(u.hex, 1) };
+      });
+      t.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.light ??= new DungeonLight();
+      this.light.draw(t, shown?.board ?? scene.board, scene.explored, lights, this.width, this.height, pan, size * zoom, tilt);
+    }
     t.setTransform(dpr * zoom, 0, 0, dpr * zoom * tilt, dpr * pan.x, dpr * pan.y);
     drawHoverAndSelected(t, size, scene.hover ?? null, scene.selected ?? null);
     drawArenaUnder(t, size, { board: scene.board, rim: scene.rim, moves: scene.moves, plans: scene.plans, activeId: scene.activeId, blasts: scene.blasts, cutting: scene.cutting, drift: scene.drift, hazards: scene.hazards });

@@ -71,7 +71,7 @@ The Mossback has a continuous floor. Its eleven internal regions organize encoun
 
 - [ ] Reveal individual hexes by sight. Use broad, irregular openings between patches of growth.
 - [ ] Use seeded clusters of roots and moss in varying proportions. Ordinary floor stays dominant. Vary deposit locations by run and keep them stable on return.
-- [ ] In the Garden and Mossback, light every unobstructed hex from any living hero, including the first wall. Darken previously explored ground outside all current sightlines. Leave unknown ground concealed. Keep enemy wake distances, concealment and weapon ranges independent of lighting.
+- [x] In the Garden and corpse maps each living hero sees up to eight hexes, including the first blocking wall. Brightness is continuous across tiles. Keep full light through four hexes, fade to explored darkness by eight, and follow the sliding sprites. Share vision, keep unknown ground hidden, and preserve the full lookout panorama. Weapon reach and wake ranges remain independent.
 - [ ] The Garden introduces slowing roots. The Mossback adds moss that hides the lynx. The orchid releases pollen during the fight. Save vents, bloom gambles, memory cards and other terrain rules for later.
 - [ ] Each hero has 3 item slots (**Default**). Finds beyond that go to a run pack that is lost if the whole crew falls.
 - [ ] The squad can walk back out the belly at any time and keep what it carries. Cleared chambers stay cleared.
