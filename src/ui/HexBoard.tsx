@@ -118,8 +118,7 @@ export function HexBoard({ overview, board, hexSize: baseSize, selected, onTap, 
   const centerOnPoint = (p: Point) => applyPan(panToCenter({ x: p.x * zoom.current, y: p.y * zoom.current }, view.current));
 
   // The camera glide: from where the view is now to the target, linear, so a glide started mid-glide carries on smoothly.
-  const glide = useRef(0);
-  const stopGlide = () => cancelAnimationFrame(glide.current);
+  const stopGlide = () => painter.current?.setGlide();
   useEffect(() => stopGlide, []);
   const glideTo = (target: Point, ms: number, ease: Follow['ease'] = 'linear') => {
     stopGlide();
@@ -135,9 +134,9 @@ export function HexBoard({ overview, board, hexSize: baseSize, selected, onTap, 
       // Close to CSS ease-out, the curve the tokens slide on in a fight replay.
       const k = ease === 'ease-out' ? 1 - (1 - t) * (1 - t) : t;
       applyPan({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k });
-      if (k < 1) glide.current = requestAnimationFrame(step);
+      return k < 1;
     };
-    glide.current = requestAnimationFrame(step);
+    painter.current?.setGlide(step);
   };
 
   useImperativeHandle(ref, () => ({
@@ -363,7 +362,7 @@ export function HexBoard({ overview, board, hexSize: baseSize, selected, onTap, 
   // The painter: made once, handed the scene on every render; it draws only when something changed.
   useLayoutEffect(() => {
     if (!backdropRef.current || !heartRef.current || !groundRef.current || !topRef.current) return;
-    const p = new BoardPainter(backdropRef.current, heartRef.current, groundRef.current, topRef.current);
+    const p = new BoardPainter(backdropRef.current, heartRef.current, groundRef.current, topRef.current, dungeon ? 64 : 0);
     painter.current = p;
     const box = boxRef.current;
     if (box) p.resize(box.clientWidth, box.clientHeight);

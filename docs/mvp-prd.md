@@ -191,7 +191,7 @@ Accepted Dec 18 ([proposals/engine.md](proposals/engine.md) has the measurements
 
 - **Drawing:** one plain canvas (Canvas 2D) for the board, drawing only hexes on screen, drawn only when something changed. Terrain and creature art stays vector, rasterized once per zoom level. Fog is one soft mask, made again only when sight changes. The depth color journey is baked into the terrain images. React keeps the HUD only. PixiJS only if a later phone test stutters.
 - **Board state:** every hex has a number; terrain is a numbered list; neighbors are worked out once; a change of ground copies only the terrain list instead of rebuilding the board; saved sight lines are kept until ground that blocks sight changes. Saves keep their shape.
-- **Camera and replay:** the camera follows the leader from the numbers that draw it, never by reading the page. A shown turn plays in the draw loop.
+- **Camera and replay:** the camera follows the leader from the numbers that draw it, never by reading the page. The camera and moving tokens sample the same animation frame. Keep a 64-pixel margin of scenery and terrain for short dungeon pans. A shown turn plays in the draw loop. Reuse terrain changes on quiet turns and update exploration when a hero moves or the board changes.
 
 Steps, each its own PR:
 

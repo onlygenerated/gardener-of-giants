@@ -329,8 +329,16 @@ export function fightOf(c: CorpseState, map: Corpse = MOSSBACK_MAP): FightState 
 /** Puts a played fight state back into the dungeon. */
 function store(c: CorpseState, s: FightState, d: DungeonState, map: Corpse): DungeonState {
   const base = corpseBoard(c, map);
-  const ground: Record<string, TerrainId> = {};
-  for (const cell of s.board.cells) if (cellAt(base, cell.hex)?.terrain !== cell.terrain) ground[hexKey(cell.hex)] = cell.terrain;
+  // Boards are immutable. Ordinary movement leaves the saved terrain changes intact.
+  let ground = d.ground;
+  if (s.board !== dungeonBoard(c, d, map)) {
+    ground = {};
+    for (let i = 0; i < base.layout.size; i++) {
+      if (base.terrain[i] === s.board.terrain[i]) continue;
+      const cell = s.board.cells[i];
+      ground[hexKey(cell.hex)] = cell.terrain;
+    }
+  }
   return { ...d, units: s.units, turns: s.turns!, round: s.round, rng: s.rng, wind: s.wind, ground };
 }
 
@@ -765,9 +773,16 @@ export function playTurn(inside: Inside, choice?: TurnChoice, map: Corpse = MOSS
     events.push(...r.events.filter((e) => e.kind !== 'vent'));
   }
   // What the squad sees now stays seen.
-  const seen = new Set(c.explored);
-  for (const k of squadLight(s)) seen.add(k);
-  if (seen.size !== c.explored.length) c = { ...c, explored: [...seen] };
+  // A sleeping creature's turn cannot uncover ground. Recheck on hero movement or a terrain change.
+  if (s.board !== s0.board || s.units.some((u, i) => {
+    if (!isHero(u) || !u.alive) return false;
+    const before = s0.units[i];
+    return !before || u.id !== before.id || !before.alive || !hexEquals(u.hex, before.hex);
+  })) {
+    const seen = new Set(c.explored);
+    for (const k of squadLight(s)) seen.add(k);
+    if (seen.size !== c.explored.length) c = { ...c, explored: [...seen] };
+  }
 
   // Each creature on its own (step F1): hunters that lost the squad give up, others that notice it or are hurt hunt.
   const heroes = s.units.filter((u) => isHero(u) && u.alive);

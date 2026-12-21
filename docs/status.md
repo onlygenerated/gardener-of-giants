@@ -98,8 +98,10 @@ See the [proposal index](proposals/README.md) for design decisions and the table
 Compare the same tap from the Rootstag entrance on seed 5 between builds. Check long walks through explored areas, opening fog, companions crossing walls, and the full panorama. Include the Garden, ¾ and overhead views. Aim for steady 60 fps, at least 30 on slower phones, and no stalls above 50 ms during ordinary walking.
 
 1. **Rendering and lighting.** Limit party sight to eight hexes. Cache explored ground and sight shapes, skip transparent unknown fog, and move a low-resolution neutral gradient with each sprite. Test a lower canvas pixel density. Keep the first four hexes bright. Review edge softness and any need for subtle irregularity on a phone.
-2. **Camera and mobile rendering.** Measure scrolling after the first pass. Cache terrain and surrounding foliage in padded sections if redrawing them is still expensive. Check distant detail and canvas resolution against small text and fine artwork.
-3. **Simulation.** Skip unchanged terrain comparisons and redundant visibility work. Profile inactive turns before batching them. Preserve turn order and seeded outcomes.
-4. **Motion.** Synchronize camera and sprite timing through direction changes, combat and pinch zoom. Repeat the same walks on mobile hardware.
+2. **Camera and mobile rendering.** Dungeon terrain, heart and foliage layers reuse a 64-pixel margin on short pans. Zoom, tilt, resizing or crossing the margin triggers a fresh view. Keep the approved 1.5 pixel ratio cap.
+3. **Simulation.** Quiet turns reuse saved terrain changes and skip redundant exploration work. Keep turn order, creature movement and random draws intact.
+4. **Motion.** The camera and tokens share a draw loop and frame timestamp. Drag or pinch cancels following. Resume on the next step.
+
+In two Rootstag seed 5 walks in Chromium at 4x CPU throttling, the same tap reached the boar with 7 and 8 terrain redraws, down from 12 each. The longest frame gaps were 96 and 112 ms. Repeat on a physical phone before judging the 50 ms target.
 
 After review, keep all five Lab species alongside Mossback as candidates for a random draw per new game. Persist the chosen species and seed across visits.

@@ -250,6 +250,10 @@ export class BoardPainter {
   private replayCaption: number | null = null;
   private shown: ReplayFrame | null = null;
 
+  // Keep a border of terrain in the existing canvases so short pans only move the layers.
+  private readonly pad: number;
+  private origin: Point = { x: 0, y: 0 };
+  private glide?: (now: number) => boolean;
   private surroundDirty = true;
   private groundDirty = true;
   private topDirty = true;
@@ -258,7 +262,8 @@ export class BoardPainter {
   /** Frames drawn, for tools/perf. */
   frames = 0;
 
-  constructor(backdrop: HTMLCanvasElement, heart: HTMLCanvasElement, ground: HTMLCanvasElement, top: HTMLCanvasElement) {
+  constructor(backdrop: HTMLCanvasElement, heart: HTMLCanvasElement, ground: HTMLCanvasElement, top: HTMLCanvasElement, pad = 0) {
+    this.pad = pad;
     this.backdrop = backdrop;
     this.b = backdrop.getContext('2d')!;
     this.heart = heart;
@@ -282,10 +287,11 @@ export class BoardPainter {
     this.height = height;
     this.dpr = dpr;
     for (const c of [this.backdrop, this.heart, this.ground, this.top]) {
-      c.width = Math.max(1, Math.round(width * dpr));
-      c.height = Math.max(1, Math.round(height * dpr));
-      c.style.width = `${width}px`;
-      c.style.height = `${height}px`;
+      const extra = c === this.top ? 0 : 2 * this.pad;
+      c.width = Math.max(1, Math.round((width + extra) * dpr));
+      c.height = Math.max(1, Math.round((height + extra) * dpr));
+      c.style.width = `${width + extra}px`;
+      c.style.height = `${height + extra}px`;
     }
     this.atlasSize = 0;
     this.surroundDirty = true;
@@ -307,7 +313,7 @@ export class BoardPainter {
         }).catch(() => { /* Keep the vector art if the reference sheets are unavailable. */ });
       }
     }
-    if (zoomed || cam.tilt !== this.cam.tilt || cam.pan.x !== this.cam.pan.x || cam.pan.y !== this.cam.pan.y) {
+    if (!this.pad || zoomed || cam.tilt !== this.cam.tilt) {
       this.surroundDirty = true;
     }
     this.cam = { ...cam, pan: { ...cam.pan } };
@@ -319,7 +325,27 @@ export class BoardPainter {
         this.invalidate();
       }, SETTLE_MS);
     }
-    this.invalidate();
+    this.topDirty = true;
+    this.kick();
+  }
+
+  setGlide(step?: (now: number) => boolean) {
+    this.glide = step;
+    if (step) this.kick();
+  }
+
+  private positionLayers() {
+    const { pan } = this.cam;
+    if (Math.abs(pan.x - this.origin.x) > this.pad || Math.abs(pan.y - this.origin.y) > this.pad) {
+      this.surroundDirty = true;
+    }
+    if (this.surroundDirty) {
+      this.origin = pan;
+      this.groundDirty = true;
+    }
+    if (!this.pad) return;
+    const offset = `translate3d(${pan.x - this.origin.x - this.pad}px,${pan.y - this.origin.y - this.pad}px,0)`;
+    for (const layer of [this.backdrop, this.heart, this.ground]) layer.style.transform = offset;
   }
 
   setScene(given: CanvasScene) {
@@ -439,12 +465,15 @@ export class BoardPainter {
   }
 
   private frame = (now: number) => {
+    // Advance the camera before sampling the token slides, with the same frame timestamp.
+    if (this.glide && !this.glide(now)) this.glide = undefined;
     this.raf = 0;
     const scene = this.scene;
     if (!scene || !this.width) return;
     const replaying = this.playReplay(scene, now);
     const slidingNow = this.sliding(now);
-    let more = replaying || slidingNow;
+    this.positionLayers();
+    let more = replaying || slidingNow || !!this.glide;
     if (more) this.topDirty = true;
     if (this.groundDirty) {
       this.groundDirty = false;
@@ -570,13 +599,15 @@ export class BoardPainter {
 
   private drawGround(scene: Scene) {
     const { b, g, h, dpr } = this;
-    const { pan, zoom, tilt } = this.cam;
+    const { zoom, tilt } = this.cam;
+    const pan = { x: this.origin.x + this.pad, y: this.origin.y + this.pad };
+    const width = this.width + 2 * this.pad, height = this.height + 2 * this.pad;
     const size = scene.hexSize * zoom;
     if (!this.atlasSize) this.buildAtlas(size, scene.art);
     if (this.surroundDirty) {
       this.surroundDirty = false;
       b.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawSurround(b, this.width, this.height, {
+      drawSurround(b, width, height, {
         pan, size, tilt, site: scene.art?.site ?? 'overland', seed: scene.art?.seed ?? 0,
       });
     }
@@ -600,7 +631,7 @@ export class BoardPainter {
       const i = this.known ? this.known[n] : n;
       const x = pan.x + c[i * 2] * zoom;
       const y = pan.y + c[i * 2 + 1] * zoom * tilt;
-      if (x < -mx || y < -mx || x > this.width + mx || y > this.height + mx) continue;
+      if (x < -mx || y < -mx || x > width + mx || y > height + mx) continue;
       if ((scene.art || this.relief) && scene.vision && !seen(scene.explored, hexKey(layout.hexes[i]))) continue;
       const code = board.terrain[i];
       const id = TERRAIN_IDS[code];
