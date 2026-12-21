@@ -6,6 +6,27 @@ Current implementation of the [design doc](mvp-prd.md). Update the affected rows
 - **In progress:** partly built, or built but the design doc says it changes.
 - **On paper:** in the design doc only, no code.
 
+## Campaign roadmap
+
+**Next up is random corpse selection.** As of [PR #44](https://github.com/onlygenerated/gardener-of-giants/pull/44), the campaign uses Mossback. The other five species are playable in the Lab. See the [species lore](concept.md#the-beasts) and [15 seeded map renderings](proposals/corpse-atlas/README.md).
+
+### 1. Choose one corpse per new game
+
+The agreed direction is to draw one of **Mossback, Rootstag, Mireback, Burrowback, Puffwarden or Skywhale** at the start of a new game. This supersedes the earlier assumption that the first corpse is always Mossback. Keep the Garden opening and reuse the current encounters and rewards for this first pass.
+
+- Record the selection rule in the [campaign design](mvp-prd.md#corpse-map-and-fog) when implementing it. Start with the existing [Lab selection](../src/ui/LabScreen.tsx) and [campaign map loading](../src/App.tsx).
+- Save the species and layout seed together. Returning from camp or reloading a save must restore the same paths, explored ground, cleared fights and collected deposits. Only a new game rolls again.
+- Check map labels and dialogue for Mossback-specific references. Keep the Heart Vine as the last fight, then allow a quiet climb to the rare resource and lookout. Let players see the silhouette before dialogue.
+- Verify all six species can be selected and completed. Keep explicit species and seed selection in the Lab for repeatable comparisons.
+
+### Suggested follow-ups
+
+2. **Encounter distribution.** Vary monster placement and spacing across seeds. Check what the party can see from the entrance and how often neighboring groups wake together. Leave room to explore between fights.
+3. **Species-specific environments.** Give each corpse a subtle palette and terrain mix inspired by its anatomy. Preserve gradual color progression, readable gameplay tiles and the transition from unpredictable entrances to recognizable final landmarks. Introduce new mechanics one at a time.
+4. **Combat and progression.** Compare difficulty, equipment choices, resource yields and replayability across the six layouts before tuning the economy.
+
+Keep the approved ¾ default, overhead option, fading shared sight and smoothed camera. Leave character movement on hex centers unless further playtesting calls for a change. For each implementation, share a public playable preview without a login and wait for approval before merging.
+
 ## Feature sections
 
 | Design doc section | State | Note |
@@ -40,11 +61,11 @@ Current implementation of the [design doc](mvp-prd.md). Update the affected rows
 | Milestone 22, rebalance | On paper |
 | Milestone 23, remove old fight modes | On paper |
 | Side track G1 to G3, generator, lab, fairness check | Built |
-| Side track G4, switch the Mossback to generated maps | On paper (next) |
+| Side track G4, switch the Mossback to generated maps | On paper |
 
-## Planned order
+## Earlier planned order
 
-The next build steps. Each is its own PR with a test build.
+This list preserves the earlier milestone plan. For the current priority, see the [campaign roadmap](#campaign-roadmap).
 
 1. Accept the proposals. Done Dec 17: all six are accepted and folded into the design doc.
 2. Sight range and a smaller wake range, and maps about twice as big, so the party gets into a room before a fight ([maps-and-sight](proposals/maps-and-sight.md)). Built Dec 17.
@@ -103,5 +124,3 @@ Compare the same tap from the Rootstag entrance on seed 5 between builds. Check 
 4. **Motion.** The camera and tokens share a draw loop and frame timestamp. The camera smooths exploration paths using the next two steps and recenters on stops. Tokens still visit each hex center. Drag or pinch cancels following. Resume on the next step.
 
 In two Rootstag seed 5 walks in Chromium at 4x CPU throttling, the same tap reached the boar with 7 and 8 terrain redraws, down from 12 each. The longest frame gaps were 96 and 112 ms. Repeat on a physical phone before judging the 50 ms target.
-
-After review, keep all five Lab species alongside Mossback as candidates for a random draw per new game. Persist the chosen species and seed across visits.
