@@ -114,6 +114,8 @@ export interface PlaceView {
   sprite: SpriteId;
   label: string;
   calling: boolean;
+  /** A giant's corpse: drawn in flesh colors, so it stands out from ordinary places. */
+  giant?: boolean;
 }
 
 /** Where the active hero can move next (the test arena): solid for a Step, a ring for a Dash. */

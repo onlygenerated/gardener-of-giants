@@ -148,17 +148,37 @@ export function drawGroundMarks(x: Ctx, size: number, features: FeatureView[], f
   }
 }
 
+/** Dirt roads: lists of hexes, drawn as one worn track with its bends rounded off. */
+export function drawRoads(x: Ctx, size: number, roads: Hex[][]) {
+  const track = new Path2D();
+  for (const road of roads) {
+    const pts = road.map((h) => hexToPixel(h, size));
+    track.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) track.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
+    track.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+  }
+  x.save();
+  x.lineCap = 'round';
+  x.lineJoin = 'round';
+  for (const [color, width] of [[colors.roadEdge, 0.44], [colors.road, 0.32]] as const) {
+    x.strokeStyle = color;
+    x.lineWidth = size * width;
+    x.stroke(track);
+  }
+  x.restore();
+}
+
 /** Overland places: an amber hex with the place's glyph and its name under it. Their call rings are drawn on top. */
 export function drawPlaces(x: Ctx, size: number, places: PlaceView[], tilted = false) {
   for (const p of places) {
     const c = hexToPixel(p.hex, size);
     hexAt(x, p.hex, size, size * 0.96);
-    x.fillStyle = colors.amber;
+    x.fillStyle = p.giant ? colors.flesh : colors.amber;
     x.fill();
     x.lineJoin = 'round';
     stroke(x, colors.ink, 2.5);
     hexAt(x, p.hex, size, size * 0.78);
-    x.fillStyle = colors.amberSoft;
+    x.fillStyle = p.giant ? colors.dangerSoft : colors.amberSoft;
     x.fill();
     drawSprite(x, p.sprite, { x: c.x, y: c.y - size * 0.08 }, size * 0.48, colors.ink, 2);
     text(x, p.label, { x: c.x, y: c.y + size * (tilted ? 1.4 : 0.98) }, colors.ink, tilted ? 12 : 10, tilted ? 4 : 3);

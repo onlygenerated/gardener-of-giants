@@ -25,9 +25,9 @@ const LAYOUT = ['ffsMsff', 'fmfmfmf', 'ff.f.fs', 'mfff..m', 'pp...m.', '.p....f'
 
 export type PlaceId = 'camp' | 'garden' | 'mossback';
 
-/** A hex with something to do. Another map (the Lab's economy sandbox) can have places of its own. */
-export interface Place<Id extends string = PlaceId> {
-  id: Id;
+/** A hex with something to do. */
+export interface Place {
+  id: PlaceId;
   name: string;
   /** The short name drawn on the map. */
   label: string;
@@ -38,9 +38,9 @@ export interface Place<Id extends string = PlaceId> {
 }
 
 /** A hex map with places on it. */
-export interface HexMap<Id extends string = PlaceId> {
+export interface HexMap {
   board: Board;
-  places: Place<Id>[];
+  places: Place[];
 }
 
 /** The overland: the hex map, and where camp and the Mossback are. */
@@ -52,7 +52,7 @@ export interface World extends HexMap {
 const GROUND: Record<string, TerrainId> = { '.': 'meadow', f: 'fern', m: 'moss', s: 'stone', p: 'pool' };
 
 /** What a place letter in a layout stands for, and the ground under it. */
-export interface PlaceKey<Id extends string = PlaceId> extends Omit<Place<Id>, 'hex'> {
+export interface PlaceKey extends Omit<Place, 'hex'> {
   ground: TerrainId;
 }
 
@@ -63,14 +63,12 @@ const PLACES: Record<string, PlaceKey> = {
 };
 
 /** A hex map from a text layout, `cols` wide: ground letters from GROUND, place letters from `places`. */
-export function buildHexMap(layout: string[], cols: number, rows: number): HexMap;
-export function buildHexMap<Id extends string>(layout: string[], cols: number, rows: number, places: Record<string, PlaceKey<Id>>): HexMap<Id>;
-export function buildHexMap(layout: string[], cols: number, rows: number, places: Record<string, PlaceKey<string>> = PLACES): HexMap<string> {
+export function buildHexMap(layout: string[], cols: number, rows: number, places: Record<string, PlaceKey> = PLACES): HexMap {
   const hexes = rectangleHexes(cols, rows);
   const chars = layout.join('');
   if (chars.length !== hexes.length) throw new Error(`Map layout has ${chars.length} hexes, expected ${hexes.length}`);
   const cells: Cell[] = [];
-  const found: Place<string>[] = [];
+  const found: Place[] = [];
   hexes.forEach((hex, i) => {
     const ch = chars[i];
     const place = places[ch];

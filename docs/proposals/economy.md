@@ -1,80 +1,109 @@
 # Camp economy: days, upkeep and expansion
 
-Status: draft (Dec 22, 2026)
+Status: draft (Dec 22, 2026, second version)
 
-Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). Phil asked for a test version first, so there is a sandbox in the Lab (`?lab=economy`) where places are cleared without a fight. The campaign does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
+Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). There is a sandbox in the Lab (`?lab=economy`) where places are cleared without a fight. The campaign does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
 
-**What would change in the design doc:** cleared places pay per day, not per trip, and camp starts to cost something to run.
+**What would change in the design doc:** cleared places pay per day, not per trip; camp costs something to run; the overland becomes one large map under fog.
 
 ## The idea
 
-Each cleared giant feeds camp, then runs thin. Camp grows on what it gives, and a bigger camp eats more and can reach farther. So there is always a reason to clear the next place, and the land opens as fast as camp can support it.
+Ordinary places give the practical things a camp is built from. Giants' corpses give the strange materials and the unique items. Camp has to live off the ordinary places for a while before it can take on a corpse, and each corpse makes the next land reachable.
+
+## Decided by Phil
+
+- Corpses are dealt out at random each game. This fits the roadmap, which draws the first corpse from six species.
+- A corpse has no name until it is explored. The sandbox shows names for now, with a switch in the menu.
+- The first corpse takes less than a day to clear.
+- Every region has ordinary places next to its one or two corpses.
+- The world is 4 by 4 regions on one map, uncovered as you explore, with home in a corner.
+- Dirt roads run to cleared places. Outposts are built on the overland and extend the range.
+- Two gates before a corpse: what the trip costs, and how dangerous it is.
+
+## The land
+
+- One map of 52 by 52 hexes, made from tables in `src/econ/world.ts`. The ground is the same every game; which giant lies where is not.
+- Between two regions runs a ridge or a water, two hexes thick. Some have an open gap, some are closed, and some have a corpse lying in them that opens the way once it is cleared.
+- 18 corpses and 58 ordinary places. The six corpses nearest home are always six different giants.
+- The squad sees 3 hexes around it.
+
+| Place | Reward | Pays a day |
+|---|---|---|
+| Garden (home only) | 6 food, 2 fiber | 7 food, 1 fiber, with no hands and no tools |
+| Orchard | 8 food | 5 food |
+| Stream | 4 food, 2 fiber | 3 food, 1.5 fiber |
+| Thicket | 6 wood | 5 wood |
+| Reed bed | 6 fiber | 4 fiber |
+| Quarry | 5 stone | 3.5 stone |
+| Ruins | 8 wood, 8 stone, 1 silk | 1 wood, 1 stone |
+
+Ordinary places take a quarter of a day to clear, ruins half a day. They never thin.
+
+## The giants
+
+Each gives 6 of its own material and 3 silk when cleared, then 3 and 1 a day. A giant pays half as much after 4 days of full work, down to a tenth. The first of each kind also gives a unique item.
+
+| Giant | Material | Unique item |
+|---|---|---|
+| Mossback | sun amber | Sun amber lamp: see 1 hex farther |
+| Rootstag | heartwood | Antler staff: strength +1 |
+| Mireback | bog pearl | Pearl charm: a failed expedition costs no one |
+| Burrowback | shell plate | Digging claw: clearing takes a quarter less time |
+| Puffwarden | drift spores | Drift bladder: pack holds 5 more |
+| Skywhale | sky oil | Oilskin boots: walking takes a fifth less time |
+
+## The two gates
+
+- **Cost:** every corpse uses up an expedition kit (4 wood, 4 fiber, 2 stone), won or lost. Kits need a workshop. The pack must also hold the food to get there, clear it and get back.
+- **Danger:** a corpse has danger 2 near home, up to 9 in the far corner. Camp's strength starts at 1 and rises with the forge to 3, 5, 7 and 9. Each point of danger over strength is a 35% chance of failing, 95% at most.
+- **Failing** costs the kit, half the spare rations and one person. The squad of two always comes home.
 
 ## The clock
 
-- 100 turns make a day.
-- Walking one overland hex takes 20 turns. Walking through the cleared Mossback takes 50.
-- Clearing takes a set number of days. Resting at camp passes days. Camp menus take no turns.
+- 100 turns make a day. A hex takes 5 turns, so 20 hexes are a day's walk.
+- A corpse takes half a day plus a tenth for each point of danger: 0.7 days for the first, 1.4 for the last.
+- Resting passes days, at camp or at an outpost. Camp menus take no turns.
+
+## Reach
+
+- Everyone eats 2 food a day. The squad of two eats from its pack, which holds 5 rations at first and 20 with a full drying rack.
+- The squad can only step where the pack still gets it back to camp or an outpost, so it is never stranded. Ground out of reach is hazy on the map.
+- **Outposts** go up on a cleared place at least 6 hexes from any other base, for 10 wood and 8 stone, 2 more of each every time. They take a quarter of a day. The pack is filled there from camp's stores, and the crew tends the two nearest places.
+- **Later:** vehicles or pack animals, for ground too far for outposts alone.
 
 ## Upkeep
 
-- **Food:** everyone eats 1 a day. People at camp eat from the stores. The squad of two eats from its pack.
-- **Pack:** filled from the stores on leaving camp, 14 rations at first. With an empty pack, walking and clearing take twice as long. Nobody starves.
-- **Tools:** start at 100% and lose 2 points a day, a little more with each building. Under 50% cleared giants pay half. Fixing costs 3 bark and 3 moss.
-- **Hunger:** a camp short of food tends nothing. On the third hungry day in a row a guest leaves. The first three people never leave.
-
-## Cleared places
-
-- A place pays its reward once, then a daily amount.
-- **Hands:** each person at camp tends one giant. A giant nobody tends pays half and thins half as fast. The squad counts while it is home.
-- **Thinning:** a giant pays half as much after its half-life in days of full work, down to a floor.
-- **Caps:** camp holds 40 food and 20 of each material at first. A full store takes nothing more, and the giant does not thin.
-- **The garden is the safety net:** 3 food and 1 moss a day forever, with no hands and no tools. That feeds the first three people exactly.
-
-| Place | Days to clear | Reward | Pays a day at first | Half-life | Floor |
-|---|---|---|---|---|---|
-| Garden | 1 | 4 food, 2 moss | 3 food, 1 moss | never thins | |
-| Mossback | 3 | 8 bristle, 8 bark, 2 silk | 2 bristle, 2 bark, 0.25 silk | 12 days | 20% |
-| Rootstag | 3 | 6 heartwood, 6 food | 1.5 heartwood, 1 food | 14 days | 10% |
-| Mireback | 4 | 6 peat, 10 food | 1.5 peat, 2 food | 20 days | 10% |
-| Burrowback | 5 | 8 shell, 4 bark | 1.5 shell, 0.5 bark | 24 days | 10% |
-| Puffwarden | 4 | 10 spore sacs, 4 moss | 2 spore sacs, 1 moss | 10 days | 10% |
-| Skywhale | 6 | 6 sky oil, 6 silk | 1 sky oil, 0.5 silk | 30 days | 10% |
+- **Hands:** each person at camp tends one place, the best paying first. A place nobody tends pays half.
+- **Tools** lose 5 points a day. Under 50% cleared places pay half. Fixing costs 3 wood and 2 stone.
+- **Hunger:** a hungry camp tends nothing. After two hungry days guests start to leave, but never the first three people.
+- **Caps:** camp holds 30 food and 20 of each material at first. A full store takes nothing more, and a giant does not thin then.
+- **The garden** feeds the first three people forever, so a bare camp cannot die.
 
 ## Buildings
 
-First levels are paid for by the Mossback. Second levels need Region 2, and between them they use all five giants.
+The first level of each costs only wood, stone and fiber. The later ones need giant materials of any kind.
 
-| Building | Level 1 | Level 2 |
+| Building | Levels | What it does |
 |---|---|---|
-| Drying rack | 6 bark, 6 bristle: pack 22, food cap 70, garden +1 food | 8 peat, 4 heartwood: pack 28, food cap 100, garden +2 food |
-| Guest hut | 10 bark, 8 bristle, 6 moss: 5 beds, a guest every 4 days | 8 heartwood, 4 peat, 8 moss: 7 beds |
-| Workshop | 10 bark, 8 bristle, 2 silk: giants pay 25% more, material cap 30 | 8 shell, 6 spore sacs: 50% more, cap 40 |
-| Outpost | 12 bark, 6 bristle, 3 silk: half travel time in Region 2, pack filled there | 6 sky oil, 4 heartwood, 4 shell: its crew tends two giants in Region 2 |
-
-The outpost stands on the far side of the Mossback but is bought at camp.
+| Workshop | 3 | Squad carries 1, 2, 3 kits. Material cap 30, 45, 60 |
+| Forge | 4 | Strength 3, 5, 7, 9 |
+| Drying rack | 3 | Pack 9, 14, 20. Food cap 50, 75, 100 |
+| Guest hut | 3 | Beds 5, 7, 10, with a guest every 2 days |
 
 ## How it expands
 
-Days are from a scripted run that rests only when it needs food or its first building. A person will take a different path.
+Days are from two games by a scripted player that waits until a corpse is safe. A person will take a different path.
 
-1. **Bare camp, days 1 to 9.** The garden (day 2), then the Mossback (day 7). Food breaks even.
-2. **Living off the Mossback, days 9 to 23.** Drying rack, guest hut, first guests. Rootstag (day 20) needs more rations than the first pack holds.
-3. **Region 2, days 23 to 51.** Outpost, Mireback, Burrowback, Puffwarden, second levels. Seven people at camp.
-4. **The far end, days 51 to 67.** Skywhale and the last building.
-5. **After that** the giants thin. Food income settles near 5.5 a day, enough for five people, so guests come and go. A third region would answer this.
-
-## Maps
-
-Two placeholders in `src/econ/maps.ts`, drawn as text:
-
-- **Home valley**, 9 by 11: camp, the garden 3 hexes away and the Mossback 8 away, closing the valley.
-- **Region 2**, 13 by 13: entered at the bottom through the Mossback. Rootstag is 5 hexes in, Mireback 6, Burrowback 8, Puffwarden 9 and Skywhale 12.
+1. **The valley, days 1 to 13.** Ordinary places, then the workshop on day 8, the first forge, rack and outpost by day 13.
+2. **The first corpses, days 14 to 30.** One on day 14, five by about day 30.
+3. **Spreading out, days 30 to 50.** Every building is finished between days 43 and 51.
+4. **The far regions, days 50 to 110.** All 76 places cleared, with 22 or 23 outposts.
 
 ## Open questions
 
-- Does waiting at camp feel like a choice or like a chore?
-- Is thinning the right push to explore, or does it feel like losing something you earned?
-- Should you choose who tends what? The sandbox sends people to the best paying giants.
-- Materials pile up once everything is built. Weapons, trade and visitors should use them. None are in the sandbox.
-- The roadmap picks one of six species as the first corpse. This plan assumes the Mossback comes first and is the way through.
+- Is two weeks of ordinary places before the first corpse the right amount of grind?
+- Are the two gates both felt, or does the forge do all the work?
+- 22 outposts is a lot. Should each reach farther, so there are fewer?
+- After about day 50 materials pile up with nothing to buy. Vehicles, weapons, trade and visitors could use them.
+- Should you choose who tends what?
+- The ground is the same every game. Should it be drawn from the seed as well?
