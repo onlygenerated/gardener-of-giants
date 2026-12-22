@@ -1,13 +1,14 @@
-import { type BuildingId } from '../src/econ/data';
+import { type BuildingId, type ResId } from '../src/econ/data';
 import {
   atCamp, build, buildOutpost, canPay, canRepair, clearHere, field, foodLasts, homeField, isCleared, nextLevel, outpostBlock, outpostCost,
-  repair, rest, riskOf, route, step, type Econ,
+  canMake, forgeMakes, makeWeapon, repair, rest, riskOf, route, step, strengthOf, type Econ,
 } from '../src/econ/economy';
+import { WEAPONS } from '../src/econ/gear';
 import { hexOf, nearOf, worldOf, type Place } from '../src/econ/world';
 import { hexDistance } from '../src/hex/hex';
 
 // A plain scripted player for the economy sandbox: it clears what is near, builds what it can pay for, puts outposts
-// far from the last one and only goes where it is sure to win. It reads the exact numbers, which a player does not see.
+// far from the last one and only goes where it is sure to win while there is such a place. It reads the exact numbers, which a player does not see.
 // It checks that the game can be played through.
 
 export function walkTo(s: Econ, to: number): Econ {
@@ -27,8 +28,14 @@ export function shop(s: Econ): Econ {
   if (!atCamp(s)) return s;
   if (s.tools < 70 && canRepair(s)) s = repair(s);
   for (let pass = 0; pass < 3; pass++) {
-    const id = [...ORDER].filter((b) => nextLevel(s, b)).sort((a, b) => s.built[a] - s.built[b])[0];
+    // The least built first. One that waits for a giant part camp has never had does not hold up the others.
+    const id = [...ORDER].filter((b) => nextLevel(s, b) && Object.keys(nextLevel(s, b)!.cost).every((r) => s.stores[r as ResId] > 0)).sort((a, b) => s.built[a] - s.built[b])[0];
     if (id) s = build(s, id);
+    // Only what makes the squad stronger than it is.
+    for (const w of WEAPONS) {
+      const next = canMake(s, w) ? makeWeapon(s, w.id) : s;
+      if (strengthOf(next) > strengthOf(s)) s = next;
+    }
   }
   return s;
 }
@@ -45,9 +52,10 @@ export function turn(s: Econ): Econ {
     const there = walkTo(s, p.at);
     return there.at === p.at && foodLasts(there, p) ? there : null;
   };
-  // Home for the next forge as soon as it can be paid for.
+  // Home for the next forge or weapon as soon as it can be paid for.
   const forge = nextLevel(s, 'forge');
-  if (!atCamp(s) && forge && canPay(s, forge.cost)) {
+  const arm = WEAPONS.some((w) => forgeMakes(s, w) && !s.weapons.includes(w.id) && canPay(s, w.cost!) && strengthOf({ ...s, weapons: [...s.weapons, w.id] }) > strengthOf(s));
+  if (!atCamp(s) && (arm || (forge && canPay(s, forge.cost)))) {
     const home = walkTo(s, worldOf(s.seed).camp);
     if (home.at === worldOf(s.seed).camp) return shop(home);
   }
@@ -83,6 +91,14 @@ export function turn(s: Econ): Econ {
     if (r && !r.far) {
       const there = walkTo(s, i);
       if (there.at === i && there.at !== s.at) return there;
+    }
+  }
+  // Nothing safe is left in reach and nothing more can be built: take the smallest risk there is.
+  if (!ORDER.some((b) => nextLevel(s, b))) {
+    const bold = worldOf(s.seed).places.filter((p) => seen(s, p) && !isCleared(s, p)).sort((a, b) => riskOf(s, a) - riskOf(s, b));
+    for (const p of bold.slice(0, 4)) {
+      const there = fits(p);
+      if (there) return clearHere(there);
     }
   }
   const home = walkTo(s, worldOf(s.seed).camp);

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ECON, amountsText, spotDef, SIZES, type Cost, type ResId } from '../econ/data';
 import { chanceWords, estimateOf, knownOf, lossWords, rationWords, titleOf, warningsOf, whereOf } from '../econ/advisor';
 import {
-  clearTurns, dailyOf, giantAt, haveOf, isCleared, nameOf, outpostBlock, outpostCost, packNow, payOf, rationsFor, rewardOf, richness, riskOf, spareRations,
+  clearTurns, dailyOf, findName, findOf, giantAt, isCleared, nameOf, outpostBlock, outpostCost, packNow, payOf, rationsFor, rewardOf, richness, riskOf, spareRations,
   strengthOf, tended, walkHomeRations, type Econ,
 } from '../econ/economy';
 import type { Place } from '../econ/world';
@@ -13,10 +13,10 @@ import { TestBox } from './EconStores';
 
 export const CostLine = ({ s, a }: { s: Econ; a: Cost }) => (
   <small>
-    {(Object.entries(a) as [ResId | 'any', number][]).map(([r, n], i) => (
-      <span key={r} className={haveOf(s, r) < n ? 'tone-bad' : ''}>
+    {(Object.entries(a) as [ResId, number][]).map(([r, n], i) => (
+      <span key={r} className={s.stores[r] < n ? 'tone-bad' : ''}>
         {i > 0 && ', '}
-        {amountsText({ [r]: n })} ({haveOf(s, r)})
+        {amountsText({ [r]: n })} ({s.stores[r]})
       </span>
     ))}
   </small>
@@ -74,7 +74,7 @@ function ExactBox({ s, p, here }: { s: Econ; p: Place; here: boolean }) {
       )}
       <br />
       reward {amountsText(rewardOf(s, p))}
-      {giant && !s.items.includes(giant.item.id) && ` + ${giant.item.name}`} · daily {amountsText(dailyOf(s, p))}
+      {findOf(s, p) && ` + ${findName(findOf(s, p)!).name}`} · daily {amountsText(dailyOf(s, p))}
       {giant && ` · halves every ${ECON.halfLife} d, floor ${ECON.floor * 100}%`}
     </TestBox>
   );
@@ -200,7 +200,7 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
       <Row name="You get">
         {giant ? (
           <>
-            Strange materials, of a kind you learn once inside. The first giant of each kind also holds a find. After that it gives a little each day, less as it thins.
+            Giant parts, of a kind you learn once inside. The first giant of each kind also holds a find. After that it gives a little each day, less as it thins.
             {p.beyond !== undefined && ' It lies across the ridge, so clearing it opens a way through.'}
           </>
         ) : (
