@@ -68,17 +68,19 @@ export function withoutFallen(s: OverworldState, fallen: KindId[]): OverworldSta
 }
 
 /** The place on a hex, if there is one. */
-export function placeAt(h: Hex, map: HexMap = WORLD): Place | undefined {
+export function placeAt(h: Hex): Place | undefined;
+export function placeAt<Id extends string>(h: Hex, map: HexMap<Id>): Place<Id> | undefined;
+export function placeAt(h: Hex, map: HexMap<string> = WORLD): Place<string> | undefined {
   return map.places.find((p) => hexEquals(p.hex, h));
 }
 
-export function walkable(h: Hex, map: HexMap = WORLD): boolean {
+export function walkable(h: Hex, map: HexMap<string> = WORLD): boolean {
   const cell = cellAt(map.board, h);
   return !!cell && !TERRAIN[cell.terrain].blocksMove;
 }
 
 /** The shortest walk from `from` to `to` over ground that can be walked, not counting `from`, or null if there is none. */
-export function findPath(from: Hex, to: Hex, map: HexMap = WORLD): Hex[] | null {
+export function findPath(from: Hex, to: Hex, map: HexMap<string> = WORLD): Hex[] | null {
   if (hexEquals(from, to) || !walkable(to, map)) return null;
   const prev = new Map<string, Hex | null>([[hexKey(from), null]]);
   const queue: Hex[] = [from];

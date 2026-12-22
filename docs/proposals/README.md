@@ -14,6 +14,7 @@ Ideas for changing the game that are not agreed yet. The design doc ([mvp-prd.md
 | [Loot and items](loot-and-items.md) | accepted |
 | [World lore: the Unweaving](world-lore.md) | accepted |
 | [Camp economy and party](camp-and-party.md) | accepted |
+| [Camp economy: days, upkeep and expansion](economy.md) | draft |
 | [Stats, traits and roles](stats-and-roles.md) | accepted |
 | [Maps and sight](maps-and-sight.md) | accepted |
 | [Visual style and camera](visual-style.md) | draft |
