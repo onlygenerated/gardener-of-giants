@@ -3,7 +3,7 @@ import {
   atCamp, build, buildOutpost, canPay, canRepair, clearBlock, clearHere, homeField, isCleared, makeKit, nextLevel, outpostBlock, outpostCost,
   repair, rest, riskOf, route, step, type Econ,
 } from '../src/econ/economy';
-import { OPEN, WORLD, hexOf, nearOf, type Place } from '../src/econ/world';
+import { hexOf, nearOf, worldOf, type Place } from '../src/econ/world';
 import { hexDistance } from '../src/hex/hex';
 
 // A plain scripted player for the economy sandbox: it clears what is near, builds what it can pay for, puts outposts
@@ -47,13 +47,13 @@ export function turn(s: Econ): Econ {
     return there.at === p.at && !clearBlock(there, p) ? there : null;
   };
   // Home for a kit when a corpse it could win is known, or for the next forge when none is.
-  const known = WORLD.places.filter((p) => p.corpse !== undefined && seen(s, p) && !isCleared(s, p));
+  const known = worldOf(s.seed).places.filter((p) => p.corpse !== undefined && seen(s, p) && !isCleared(s, p));
   const forge = nextLevel(s, 'forge');
   if (!atCamp(s) && s.built.workshop && ((!s.kits && canPay(s, ECON.kitCost) && known.some((p) => riskOf(s, p) === 0)) || (forge && canPay(s, forge.cost)))) {
-    const home = walkTo(s, WORLD.camp);
-    if (home.at === WORLD.camp) return shop(home);
+    const home = walkTo(s, worldOf(s.seed).camp);
+    if (home.at === worldOf(s.seed).camp) return shop(home);
   }
-  const open = WORLD.places.filter((p) => seen(s, p) && !isCleared(s, p) && (p.corpse === undefined || (s.kits > 0 && riskOf(s, p) === 0)));
+  const open = worldOf(s.seed).places.filter((p) => seen(s, p) && !isCleared(s, p) && (p.corpse === undefined || (s.kits > 0 && riskOf(s, p) === 0)));
   const near = open.map((p) => ({ p, d: steps(p.at)?.path.length ?? 999 })).sort((a, b) => (b.p.corpse !== undefined ? 1 : 0) - (a.p.corpse !== undefined ? 1 : 0) || a.d - b.d);
   for (const { p } of near.slice(0, 6)) {
     const there = fits(p);
@@ -64,7 +64,7 @@ export function turn(s: Econ): Econ {
   }
   // An outpost on a cleared place far from any base.
   if (canPay(s, outpostCost(s))) {
-    const spot = WORLD.places.filter((p) => isCleared(s, p)).map((p) => ({ p, d: homeField(s).dist[p.at] })).filter((x) => x.d >= 9).sort((a, b) => b.d - a.d)[0];
+    const spot = worldOf(s.seed).places.filter((p) => isCleared(s, p)).map((p) => ({ p, d: homeField(s).dist[p.at] })).filter((x) => x.d >= 9).sort((a, b) => b.d - a.d)[0];
     if (spot) {
       const there = walkTo(s, spot.p.at);
       if (there.at === spot.p.at && !outpostBlock(there)) return buildOutpost(there);
@@ -72,12 +72,12 @@ export function turn(s: Econ): Econ {
   }
   // Once the valley is cleared, wait at camp for the first buildings.
   if (Object.keys(s.holdings).length >= 5 && ORDER.slice(0, 3).some((b) => !s.built[b])) {
-    const home = walkTo(s, WORLD.camp);
-    if (home.at === WORLD.camp) return rest(shop(home), 1);
+    const home = walkTo(s, worldOf(s.seed).camp);
+    if (home.at === worldOf(s.seed).camp) return rest(shop(home), 1);
   }
   // The edge of what is known, nearest first.
   const edges: number[] = [];
-  for (let i = 0; i < OPEN.length; i++) if (OPEN[i] && s.explored[i] && [...nearOf(i)].some((n) => n >= 0 && !s.explored[n])) edges.push(i);
+  for (let i = 0; i < worldOf(s.seed).open.length; i++) if (worldOf(s.seed).open[i] && s.explored[i] && [...nearOf(i)].some((n) => n >= 0 && !s.explored[n])) edges.push(i);
   edges.sort((a, b) => hexDistance(hexOf(a), hexOf(s.at)) - hexDistance(hexOf(b), hexOf(s.at)));
   for (const i of edges.filter((_, n) => n < 12 || n % 9 === 0).slice(0, 30)) {
     const r = steps(i);
@@ -86,7 +86,7 @@ export function turn(s: Econ): Econ {
       if (there.at === i && there.at !== s.at) return there;
     }
   }
-  const home = walkTo(s, WORLD.camp);
-  return home.at === WORLD.camp ? rest(shop(home), 1) : rest(home, 1);
+  const home = walkTo(s, worldOf(s.seed).camp);
+  return home.at === worldOf(s.seed).camp ? rest(shop(home), 1) : rest(home, 1);
 }
 

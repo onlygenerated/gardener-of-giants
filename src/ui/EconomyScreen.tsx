@@ -6,7 +6,7 @@ import {
   haveOf, inReach, income, isCleared, isWorn, makeKit, nameOf, newEcon, nextLevel, outpostBlock, outpostCost, packNow, packSize, payOf, peopleAtCamp, placeHere,
   rationsFor, reachLeft, repair, rest, rewardOf, richness, riskOf, roads, route, step, strengthOf, tended, type Econ,
 } from '../econ/economy';
-import { CORPSES, OPEN, WORLD, hexOf, nearOf, type Place } from '../econ/world';
+import { LAYOUT, hexOf, nearOf, worldOf, type Place } from '../econ/world';
 import { hexKey, type Hex } from '../hex/hex';
 import { freshSeed } from '../lab/lab';
 import { OVERWORLD } from '../overworld/map';
@@ -30,7 +30,7 @@ interface Props {
   onLab(): void;
 }
 
-const KEYS = WORLD.board.layout.hexes.map(hexKey);
+const KEYS = LAYOUT.hexes.map(hexKey);
 const ALL = new Set(KEYS);
 const round = (n: number, places = 1) => String(Math.round(n * 10 ** places) / 10 ** places);
 const days = (turns: number) => {
@@ -42,6 +42,7 @@ const startSeed = () => Math.floor(Number(new URLSearchParams(location.search).g
 
 export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const [s, setS] = useState<Econ>(() => kept ?? newEcon(startSeed()));
+  const world = worldOf(s.seed);
   const [goal, setGoal] = useState<number | null>(null);
   const [card, setCard] = useState<Card | null>(null);
   // Test switches: giants' names before they are explored, and the map without fog.
@@ -80,7 +81,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         return;
       }
       setS(next);
-      const found = WORLD.places.filter((p) => next.explored[p.at] && !s.explored[p.at]);
+      const found = world.places.filter((p) => next.explored[p.at] && !s.explored[p.at]);
       if (found.length) setHint(`Found: ${found.map((p) => title(p, next)).join(', ')}.`);
       if (next.at === goal) {
         setGoal(null);
@@ -107,14 +108,14 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   };
   const onTap = (hex: Hex) => {
     if (card) return;
-    const i = WORLD.board.layout.index(hex.q, hex.r);
+    const i = LAYOUT.index(hex.q, hex.r);
     if (s.explored[i]) go(i);
     else setHint('Nobody has seen that yet.');
   };
   const onLongPress = (hex: Hex) => {
-    const i = WORLD.board.layout.index(hex.q, hex.r);
-    const p = WORLD.places[WORLD.placeAt[i]];
-    if (reveal || s.explored[i]) setHint(`${p ? `${title(p)}, ` : ''}${WORLD.regions[WORLD.regionOf[i]].name}.`);
+    const i = LAYOUT.index(hex.q, hex.r);
+    const p = world.places[world.placeAt[i]];
+    if (reveal || s.explored[i]) setHint(`${p ? `${title(p)}, ` : ''}${world.regions[world.regionOf[i]].name}.`);
   };
 
   // ---- the map ----
@@ -123,14 +124,14 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const vision = useMemo(() => {
     if (reveal) return ALL;
     const reach = inReach(s);
-    return new Set(KEYS.filter((_, i) => s.explored[i] && (reach[i] || (!OPEN[i] && nearOf(i).some((n) => n >= 0 && reach[n] === 1)))));
+    return new Set(KEYS.filter((_, i) => s.explored[i] && (reach[i] || (!world.open[i] && nearOf(i).some((n) => n >= 0 && reach[n] === 1)))));
   }, [reveal, s]);
   const tracks = useMemo(() => roads(s), [s.holdings, s.outposts, s.explored]); // eslint-disable-line react-hooks/exhaustive-deps
   const roadHexes = useMemo(() => tracks.map((t) => t.map(hexOf)), [tracks]);
-  const board = useMemo(() => withGround(WORLD.board, roadHexes.flat().map((h) => [h, 'meadow'] as const)), [roadHexes]);
+  const board = useMemo(() => withGround(world.board, roadHexes.flat().map((h) => [h, 'meadow'] as const)), [world, roadHexes]);
   const places = useMemo(() => {
-    const out: PlaceView[] = [{ hex: hexOf(WORLD.camp), sprite: 'camp', label: 'Camp', calling: false }];
-    for (const p of WORLD.places) {
+    const out: PlaceView[] = [{ hex: hexOf(world.camp), sprite: 'camp', label: 'Camp', calling: false }];
+    for (const p of world.places) {
       if (!shown(p)) continue;
       const cleared = isCleared(s, p);
       const giant = giantAt(s, p);
@@ -261,7 +262,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           );
         })}
         {s.items.map((id) => {
-          const item = CORPSES.map((p) => giantAt(s, p)!.item).find((x) => x.id === id)!;
+          const item = world.corpses.map((p) => giantAt(s, p)!.item).find((x) => x.id === id)!;
           return (
             <div key={id} className="econ-row">
               <div>
@@ -283,7 +284,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const placesCard = () => {
     const steps = field(s, [s.at]).dist;
     const reach = inReach(s);
-    const found = WORLD.places.filter((p) => s.explored[p.at]).sort((a, b) => Number(isCleared(s, a)) - Number(isCleared(s, b)) || steps[a.at] - steps[b.at]);
+    const found = world.places.filter((p) => s.explored[p.at]).sort((a, b) => Number(isCleared(s, a)) - Number(isCleared(s, b)) || steps[a.at] - steps[b.at]);
     return (
       <div className="fight-end" role="dialog" aria-label="Places">
         <h2>Places found</h2>
@@ -299,7 +300,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
                   {isCleared(s, p) ? ' ✓' : p.corpse !== undefined ? ` · danger ${p.danger}` : ''}
                 </strong>
                 <small>
-                  {WORLD.regions[p.region].name}
+                  {world.regions[p.region].name}
                   {s.outposts.includes(p.at) ? ', outpost' : ''}
                 </small>
                 {isCleared(s, p) && <small>{paysLine(p)}</small>}
@@ -324,7 +325,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const placeCard = (p: Place) => {
     const giant = giantAt(s, p);
     const known = !giant || names || isCleared(s, p);
-    const region = WORLD.regions[p.region].name;
+    const region = world.regions[p.region].name;
     if (isCleared(s, p)) {
       const outpost = s.outposts.includes(p.at);
       const block = outpostBlock(s);
@@ -441,7 +442,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
               Outpost
             </button>
           )}
-          <button type="button" className="act-go" onClick={() => go(WORLD.camp)}>
+          <button type="button" className="act-go" onClick={() => go(world.camp)}>
             Head home
           </button>
         </div>
@@ -469,7 +470,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           setGoal(null);
           setCard(null);
           setS(newEcon(freshSeed()));
-          setHint('A new camp, with the giants dealt out again.');
+          setHint('A new land, with the giants dealt out again.');
         }}
       >
         New game
@@ -493,7 +494,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     <RoundButton icon="stop" label="Stop walking" onClick={() => setGoal(null)} />
   ) : card ? null : (
     <>
-      <RoundButton icon="home" label={camp ? 'Camp' : 'Go home to camp'} onClick={() => go(WORLD.camp)} />
+      <RoundButton icon="home" label={camp ? 'Camp' : 'Go home to camp'} onClick={() => go(world.camp)} />
       {!camp && <RoundButton icon="bag" label="Camp stores" onClick={() => setCard({ kind: 'camp' })} />}
       {here && <RoundButton icon="reach" label={title(here)} onClick={() => setCard({ kind: 'place', place: here })} />}
       <RoundButton icon="mark" label="Places found" onClick={() => setCard({ kind: 'places' })} />
@@ -502,7 +503,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const strange = RES.filter((r) => r.strange).reduce((n, r) => n + s.stores[r.id], 0);
 
   return (
-    <MapShell className="economy" title={`Day ${dayOf(s)} · ${WORLD.regions[WORLD.regionOf[s.at]].name}`} menu={menu} hint={card ? { text: '', n: hint.n } : hint} dock={dock}>
+    <MapShell className="economy" title={`Day ${dayOf(s)} · ${world.regions[world.regionOf[s.at]].name}`} menu={menu} hint={card ? { text: '', n: hint.n } : hint} dock={dock}>
       <HexBoard
         wide
         board={board}

@@ -5,72 +5,49 @@ import { hexDistance } from '../hex/hex';
 import { createRng, type Rng } from '../rng';
 import { ECON, type SpotId } from './data';
 
-// The economy sandbox's overland: one hex map the size of 4 by 4 regions, with home in the bottom left corner. The
-// ground is a placeholder made from the tables below and always comes out the same; which giant lies where is drawn anew
-// for each game (economy.ts). Between two regions runs a ridge or a water two hexes thick, which is either open in the
-// middle, closed, or has a corpse lying in it that lets the squad through once it is cleared.
+// The economy sandbox's overland: one hex map the size of 4 by 4 regions, drawn from the game's seed. Home is in one of
+// the corners and the outer edge is closed all the way round. Between two regions runs a ridge or a water two hexes
+// thick, which has an open gap, is closed, or has a corpse lying in it that lets the squad through once it is cleared.
 // Hexes are handled by their number on the board: row * WORLD_SIZE + column.
 
 export const REGION_SIZE = 13;
 export const GRID = 4;
 export const WORLD_SIZE = REGION_SIZE * GRID;
-const GROUND_SEED = 1222;
 
 type Ground = 'meadow' | 'wood' | 'wet' | 'rock';
 
-interface RegionSpec {
-  name: string;
-  ground: Ground;
-  spots: SpotId[];
-  /** Corpses lying in the open, on top of any in its ridges. */
-  corpses: number;
-}
-
-/** By column, then by row counted up from home's. */
-const REGION_SPECS: RegionSpec[][] = [
-  [
-    { name: 'Home valley', ground: 'meadow', spots: ['garden', 'thicket', 'quarry', 'stream', 'orchard'], corpses: 0 },
-    { name: 'Fern rise', ground: 'wood', spots: ['thicket', 'quarry', 'stream'], corpses: 1 },
-    { name: 'High moor', ground: 'wet', spots: ['reeds', 'stream', 'ruins', 'quarry'], corpses: 1 },
-    { name: 'Cloud shelf', ground: 'rock', spots: ['quarry', 'thicket', 'ruins'], corpses: 0 },
-  ],
-  [
-    { name: 'Long meadow', ground: 'meadow', spots: ['orchard', 'reeds', 'thicket', 'ruins'], corpses: 0 },
-    { name: 'Stone steps', ground: 'rock', spots: ['quarry', 'thicket', 'ruins', 'stream'], corpses: 0 },
-    { name: 'Hollow woods', ground: 'wood', spots: ['thicket', 'orchard', 'reeds', 'ruins'], corpses: 1 },
-    { name: 'Grey terraces', ground: 'rock', spots: ['quarry', 'orchard', 'stream', 'ruins'], corpses: 1 },
-  ],
-  [
-    { name: 'Reed marsh', ground: 'wet', spots: ['reeds', 'stream', 'ruins'], corpses: 1 },
-    { name: 'Old orchards', ground: 'meadow', spots: ['orchard', 'orchard', 'thicket', 'stream'], corpses: 0 },
-    { name: 'Windy downs', ground: 'meadow', spots: ['orchard', 'reeds', 'quarry'], corpses: 0 },
-    { name: 'Silent grove', ground: 'wood', spots: ['thicket', 'reeds', 'orchard'], corpses: 0 },
-  ],
-  [
-    { name: 'Lake country', ground: 'wet', spots: ['stream', 'reeds', 'orchard', 'ruins'], corpses: 1 },
-    { name: 'Black pines', ground: 'wood', spots: ['thicket', 'thicket', 'quarry'], corpses: 1 },
-    { name: 'Drowned fields', ground: 'wet', spots: ['stream', 'reeds', 'ruins', 'orchard'], corpses: 1 },
-    { name: "World's edge", ground: 'rock', spots: ['ruins', 'quarry', 'stream'], corpses: 2 },
-  ],
-];
+/** What a kind of land is called, and the ordinary places found in it, the commoner ones listed more than once. */
+const LANDS: Record<Ground, { names: string[]; spots: SpotId[] }> = {
+  meadow: { names: ['Long meadow', 'Old orchards', 'Windy downs', 'Bee pastures', 'Sunny slopes'], spots: ['orchard', 'orchard', 'reeds', 'thicket', 'stream', 'quarry', 'ruins'] },
+  wood: { names: ['Fern rise', 'Hollow woods', 'Silent grove', 'Black pines', 'Tangle wood'], spots: ['thicket', 'thicket', 'orchard', 'reeds', 'stream', 'quarry', 'ruins'] },
+  wet: { names: ['High moor', 'Reed marsh', 'Lake country', 'Drowned fields', 'Mist fen'], spots: ['reeds', 'reeds', 'stream', 'stream', 'orchard', 'thicket', 'ruins'] },
+  rock: { names: ['Cloud shelf', 'Stone steps', 'Grey terraces', 'Broken hills', 'Goat crags'], spots: ['quarry', 'quarry', 'thicket', 'ruins', 'stream', 'orchard'] },
+};
+/** Home has one of everything the first buildings need. */
+const HOME_SPOTS: SpotId[] = ['garden', 'thicket', 'quarry', 'stream', 'orchard'];
 
 type Crossing = 'open' | 'pass' | 'shut';
 type Wall = 'stone' | 'pool';
-type Border = [Crossing, Wall];
 
-/** EAST[x][y]: between region (x, y) and (x + 1, y). */
-const EAST: Border[][] = [
-  [['open', 'stone'], ['shut', 'stone'], ['open', 'pool'], ['pass', 'stone']],
-  [['pass', 'stone'], ['open', 'stone'], ['shut', 'pool'], ['open', 'stone']],
-  [['open', 'pool'], ['pass', 'stone'], ['open', 'pool'], ['pass', 'stone']],
-];
-/** NORTH[x][y]: between region (x, y) and (x, y + 1). */
-const NORTH: Border[][] = [
-  [['pass', 'stone'], ['open', 'stone'], ['shut', 'stone']],
-  [['pass', 'stone'], ['pass', 'stone'], ['open', 'stone']],
-  [['shut', 'pool'], ['open', 'pool'], ['pass', 'stone']],
-  [['open', 'pool'], ['shut', 'stone'], ['open', 'pool']],
-];
+/** The border between region a and its neighbor b, to the east of it or to the north. */
+export interface Border {
+  a: number;
+  b: number;
+  east: boolean;
+  kind: Crossing;
+  wall: Wall;
+  /** Where along the border the way across is, from the middle, and how many hexes an open gap spreads to each side. */
+  shift: number;
+  spread: number;
+}
+
+/** Bounds on how many regions can be walked to before any corpse is cleared, home included. */
+const FREE_REGIONS = [3, 8] as const;
+/** Fewest hexes between two places, so none are crowded together. */
+const PLACE_GAP = 3;
+/** Most steps from camp to a place in the home region, so the first small pack gets to all of them, and to its corpse. */
+const HOME_WALK = 9;
+const HOME_CORPSE_WALK = 12;
 
 export interface Place {
   /** Its place in WORLD.places. */
@@ -89,26 +66,75 @@ export interface Place {
 export interface EconWorld {
   board: Board;
   camp: number;
-  /** Region of every hex: x * GRID + y. */
+  /** Region of every hex: x * GRID + y, with x counted from the left and y from the bottom. */
   regionOf: Uint8Array;
+  home: number;
   regions: { name: string; x: number; y: number }[];
   places: Place[];
+  borders: Border[];
+  /** The places that are corpses, in the order of the draw. */
+  corpses: Place[];
   /** The place on a hex, or -1. */
   placeAt: Int16Array;
+  /** 1 where the ground itself can be walked. */
+  open: Uint8Array;
 }
 
-const at = (c: number, w: number) => w * WORLD_SIZE + c;
+const HEXES = rectangleHexes(WORLD_SIZE, WORLD_SIZE);
+/** Every world has the same hexes, only the ground differs. */
+export const LAYOUT = makeBoard(HEXES.map((hex) => ({ hex, terrain: 'meadow' }))).layout;
+export const hexOf = (i: number) => HEXES[i];
+/** The six neighbors of a hex, -1 off the map. */
+export const nearOf = (i: number) => LAYOUT.neighbors.subarray(i * 6, i * 6 + 6);
 
-/** A border's sideways drift, a step at a time, held still round its middle so that a gap or a corpse sits in a straight piece. */
-function drift(rng: Rng, middles: number[]): number[] {
+const at = (c: number, w: number) => w * WORLD_SIZE + c;
+const roll = (rng: Rng, n: number) => Math.floor(rng() * n);
+function shuffle<T>(rng: Rng, list: readonly T[]): T[] {
+  const from = [...list];
+  return list.map(() => from.splice(roll(rng, from.length), 1)[0]);
+}
+
+/** A line's sideways drift, a step at a time, held still round the ways across so that each sits in a straight piece. */
+function drift(rng: Rng, least: number, most: number, held: number[]): number[] {
   const out: number[] = [];
-  let v = 0;
+  let v = Math.round((least + most) / 2);
   for (let i = 0; i < WORLD_SIZE; i++) {
-    const held = middles.some((m) => Math.abs(i - m) <= 4);
-    if (!held && rng() < 0.5) v = Math.max(-1, Math.min(1, v + (rng() < 0.5 ? -1 : 1)));
+    if (!held.some((m) => Math.abs(i - m) <= 4) && rng() < 0.5) v = Math.max(least, Math.min(most, v + (rng() < 0.5 ? -1 : 1)));
     out.push(v);
   }
   return out;
+}
+
+/**
+ * Deals out the borders until they make a good game: home has one open way out and one corpse in the way, every region
+ * can be got to, no region holds more than two corpses, and some of the land can only be reached through a corpse.
+ */
+function dealBorders(rng: Rng, home: number, away: (region: number) => number): Border[] {
+  for (;;) {
+    const borders: Border[] = [];
+    for (let x = 0; x < GRID; x++) for (let y = 0; y < GRID; y++) for (const east of [true, false]) {
+      if ((east ? x : y) === GRID - 1) continue;
+      const r = rng();
+      const spread = 1 + roll(rng, 3);
+      const kind = r < 0.4 ? 'open' : r < 0.75 ? 'pass' : 'shut';
+      const slack = kind === 'open' ? Math.min(2, 3 - spread) : 2;
+      borders.push({
+        a: x * GRID + y, b: east ? (x + 1) * GRID + y : x * GRID + y + 1, east, kind, spread, shift: roll(rng, slack * 2 + 1) - slack, wall: rng() < 0.7 ? 'stone' : 'pool',
+      });
+    }
+    const out = borders.filter((b) => b.a === home || b.b === home).map((b) => b.kind).sort();
+    if (out[0] !== 'open' || out[1] !== 'pass') continue;
+    const walk = (kinds: Crossing[]) => {
+      const met = new Set([home]);
+      for (const r of met) for (const b of borders) if (kinds.includes(b.kind) && (b.a === r || b.b === r)) met.add(b.a === r ? b.b : b.a);
+      return met.size;
+    };
+    const free = walk(['open']);
+    if (free < FREE_REGIONS[0] || free > FREE_REGIONS[1] || walk(['open', 'pass']) < GRID * GRID) continue;
+    const held = Array<number>(GRID * GRID).fill(0);
+    for (const b of borders) if (b.kind === 'pass') held[away(b.a) < away(b.b) ? b.a : b.b]++;
+    if (held.every((n) => n <= 2)) return borders;
+  }
 }
 
 function pickGround(kind: Ground, rng: Rng): TerrainId {
@@ -124,23 +150,49 @@ function pickGround(kind: Ground, rng: Rng): TerrainId {
   return 'fern';
 }
 
-export function buildWorld(seed = GROUND_SEED): EconWorld {
-  const rng = createRng(seed);
-  const hexes = rectangleHexes(WORLD_SIZE, WORLD_SIZE);
-  const { layout } = makeBoard(hexes.map((hex) => ({ hex, terrain: 'meadow' })));
-  const ground: TerrainId[] = hexes.map(() => 'meadow');
-  const wall = new Uint8Array(hexes.length);
-  const regionOf = new Uint8Array(hexes.length);
-  const near = (i: number) => Array.from(layout.neighbors.slice(i * 6, i * 6 + 6)).filter((n) => n >= 0);
-  const dist = (a: number, b: number) => hexDistance(hexes[a], hexes[b]);
+/** One try at a world, or null when places came out too close together, or home's too far from camp. */
+function tryWorld(rng: Rng): EconWorld | null {
+  const home = roll(rng, 2) * (GRID - 1) * GRID + roll(rng, 2) * (GRID - 1);
+  const [homeX, homeY] = [Math.floor(home / GRID), home % GRID];
+  const away = (region: number) => Math.abs(Math.floor(region / GRID) - homeX) + Math.abs((region % GRID) - homeY);
+  const dangerOf = (region: number) => ECON.danger[away(region)];
+  const borders = dealBorders(rng, home, away);
+
+  // The kinds of land are dealt four at a time, so a world has some of each.
+  const kinds = Object.keys(LANDS) as Ground[];
+  const deck = [0, 1, 2, 3].flatMap(() => shuffle(rng, kinds));
+  const names = Object.fromEntries(kinds.map((k) => [k, shuffle(rng, LANDS[k].names)])) as Record<Ground, string[]>;
+  const regions = deck.map((kind, region) => {
+    const passes = borders.filter((b) => b.kind === 'pass' && (away(b.a) < away(b.b) ? b.a : b.b) === region).length;
+    const last = away(region) === 2 * (GRID - 1);
+    const land: Ground = region === home ? 'meadow' : last ? 'rock' : kind;
+    const more = last ? 2 : passes === 0 ? (rng() < 0.25 ? 2 : 1) : passes === 1 && region !== home && rng() < 0.3 ? 1 : 0;
+    return {
+      name: region === home ? 'Home valley' : last ? "World's edge" : names[kind].pop()!,
+      x: Math.floor(region / GRID),
+      y: region % GRID,
+      land,
+      spots: region === home ? HOME_SPOTS : shuffle(rng, LANDS[land].spots).slice(0, 3 + roll(rng, 3)),
+      /** Corpses lying in the open, on top of any in its ridges. */
+      corpses: more,
+    };
+  });
+
+  const ground: TerrainId[] = HEXES.map(() => 'meadow');
+  const wall = new Uint8Array(HEXES.length);
+  const regionOf = new Uint8Array(HEXES.length);
+  const near = (i: number) => Array.from(nearOf(i)).filter((n) => n >= 0);
+  const dist = (a: number, b: number) => hexDistance(HEXES[a], HEXES[b]);
   /** The middle of region (x, y): column and row. */
   const midC = (x: number) => x * REGION_SIZE + 6;
   const midW = (y: number) => (GRID - 1 - y) * REGION_SIZE + 6;
-  const mids = [0, 1, 2, 3];
+  /** Where a border's way across is: a row for one to the east, a column for one to the north. */
+  const wayAt = (b: Border) => (b.east ? midW(b.a % GRID) : midC(Math.floor(b.a / GRID))) + b.shift;
 
-  // Borders: lineX[x][w] is the first column past the border east of region x, lineY[y][c] the first row below the one north of region y.
-  const lineX = [0, 1, 2].map((x) => drift(rng, mids.map(midW)).map((d) => (x + 1) * REGION_SIZE + d));
-  const lineY = [0, 1, 2].map((y) => drift(rng, mids.map(midC)).map((d) => (GRID - 1 - y) * REGION_SIZE + d));
+  // lineX[x][w] is the first column past the border east of column x of regions, lineY[y][c] the first row below the one north of row y.
+  const ways = (east: boolean, n: number) => borders.filter((b) => b.east === east && (east ? Math.floor(b.a / GRID) : b.a % GRID) === n).map(wayAt);
+  const lineX = [0, 1, 2].map((x) => drift(rng, -2, 2, ways(true, x)).map((d) => (x + 1) * REGION_SIZE + d));
+  const lineY = [0, 1, 2].map((y) => drift(rng, -2, 2, ways(false, y)).map((d) => (GRID - 1 - y) * REGION_SIZE + d));
   for (let w = 0; w < WORLD_SIZE; w++) {
     for (let c = 0; c < WORLD_SIZE; c++) {
       const x = lineX.filter((l) => c >= l[w]).length;
@@ -148,9 +200,6 @@ export function buildWorld(seed = GROUND_SEED): EconWorld {
       regionOf[at(c, w)] = x * GRID + y;
     }
   }
-  const gates: { i: number; regions: [number, number] }[] = [];
-  const places: Place[] = [];
-  const dangerOf = (region: number) => ECON.danger[Math.floor(region / GRID) + (region % GRID)];
   const setWall = (i: number, w: Wall) => {
     wall[i] = 1;
     ground[i] = w;
@@ -159,85 +208,105 @@ export function buildWorld(seed = GROUND_SEED): EconWorld {
     wall[i] = 0;
     ground[i] = 'meadow';
   };
-  for (let x = 0; x < GRID - 1; x++) for (let y = 0; y < GRID; y++) {
-    const w = EAST[x][y][1];
-    for (let row = 0; row < WORLD_SIZE; row++) for (const c of [lineX[x][row] - 1, lineX[x][row]]) if (regionOf[at(c, row)] % GRID === y) setWall(at(c, row), w);
+  // The outer edge, one or two hexes thick: water along wet land, rock along the rest.
+  const rim = [0, 1, 2, 3].map(() => drift(rng, 1, 2, []));
+  for (let w = 0; w < WORLD_SIZE; w++) for (let c = 0; c < WORLD_SIZE; c++) {
+    const last = WORLD_SIZE - 1;
+    if (c < rim[0][w] || last - c < rim[1][w] || w < rim[2][c] || last - w < rim[3][c]) setWall(at(c, w), regions[regionOf[at(c, w)]].land === 'wet' ? 'pool' : 'stone');
   }
-  for (let x = 0; x < GRID; x++) for (let y = 0; y < GRID - 1; y++) {
-    const w = NORTH[x][y][1];
-    for (let c = 0; c < WORLD_SIZE; c++) for (const row of [lineY[y][c] - 1, lineY[y][c]]) if (Math.floor(regionOf[at(c, row)] / GRID) === x) setWall(at(c, row), w);
+  const places: Place[] = [];
+  const gates: { i: number; region: number }[] = [];
+  for (const b of borders) {
+    const line = b.east ? lineX[Math.floor(b.a / GRID)] : lineY[b.a % GRID];
+    const own = b.east ? b.a % GRID : Math.floor(b.a / GRID);
+    for (let n = 0; n < WORLD_SIZE; n++) for (const across of [line[n] - 1, line[n]]) {
+      const i = b.east ? at(across, n) : at(n, across);
+      if ((b.east ? regionOf[i] % GRID : Math.floor(regionOf[i] / GRID)) === own) setWall(i, b.wall);
+    }
   }
   // The ways across. The corpse lies on the side nearer home, with one hex of tunnel behind it.
-  const cross = (kind: Crossing, inner: (k: number) => number, outer: (k: number) => number, a: number, b: number) => {
-    if (kind === 'shut') return;
-    if (kind === 'open') for (const k of [-3, -2, -1, 1, 2, 3]) [inner(k), outer(k)].forEach(open);
-    [inner(0), outer(0)].forEach(open);
-    if (kind === 'pass') places.push({ id: 0, at: inner(0), region: a, danger: dangerOf(a), pass: true, corpse: 0 });
-    gates.push({ i: inner(0), regions: [a, a] }, { i: outer(0), regions: [b, b] });
-  };
-  for (let x = 0; x < GRID - 1; x++) for (let y = 0; y < GRID; y++) {
-    const l = lineX[x][midW(y)];
-    cross(EAST[x][y][0], (k) => at(l - 1, midW(y) + k), (k) => at(l, midW(y) + k), x * GRID + y, (x + 1) * GRID + y);
-  }
-  for (let x = 0; x < GRID; x++) for (let y = 0; y < GRID - 1; y++) {
-    const l = lineY[y][midC(x)];
-    cross(NORTH[x][y][0], (k) => at(midC(x) + k, l), (k) => at(midC(x) + k, l - 1), x * GRID + y, x * GRID + y + 1);
+  for (const b of borders) {
+    if (b.kind === 'shut') continue;
+    const mid = wayAt(b);
+    const l = (b.east ? lineX[Math.floor(b.a / GRID)] : lineY[b.a % GRID])[mid];
+    const inA = (k: number) => (b.east ? at(l - 1, mid + k) : at(mid + k, l));
+    const inB = (k: number) => (b.east ? at(l, mid + k) : at(mid + k, l - 1));
+    const wide = b.kind === 'open' ? b.spread : 0;
+    for (let k = -wide; k <= wide; k++) [inA(k), inB(k)].forEach(open);
+    gates.push({ i: inA(0), region: b.a }, { i: inB(0), region: b.b });
+    if (b.kind === 'pass') {
+      const nearer = away(b.a) < away(b.b);
+      const region = nearer ? b.a : b.b;
+      places.push({ id: 0, at: nearer ? inA(0) : inB(0), region, danger: dangerOf(region), pass: true, corpse: 0 });
+    }
   }
 
   // Patches of ground, then places spread well apart, then a way between everything in a region.
-  const camp = at(5, 46);
-  for (let x = 0; x < GRID; x++) for (let y = 0; y < GRID; y++) {
-    const region = x * GRID + y;
-    const spec = REGION_SPECS[x][y];
-    const mine = hexes.map((_, i) => i).filter((i) => regionOf[i] === region && !wall[i]);
-    const crossings = gates.filter((g) => g.regions[0] === region).map((g) => g.i);
+  let camp = -1;
+  for (let region = 0; region < regions.length; region++) {
+    const spec = regions[region];
+    const mine = HEXES.map((_, i) => i).filter((i) => regionOf[i] === region && !wall[i]);
+    const taken = gates.filter((g) => g.region === region).map((g) => g.i);
     for (let n = 0; n < 13; n++) {
-      const center = mine[Math.floor(rng() * mine.length)];
-      const kind = pickGround(spec.ground, rng);
+      const center = mine[roll(rng, mine.length)];
+      const kind = pickGround(spec.land, rng);
       const reach = TERRAIN[kind].blocksMove ? 1 : 2;
       for (const i of mine) if (dist(i, center) <= reach && rng() < 0.7) ground[i] = kind;
     }
-    const taken = [...crossings, ...(region === 0 ? [camp] : [])];
-    const inner = mine.filter((i) => near(i).length === 6 && near(i).every((n) => !wall[n]));
-    const spots: (SpotId | 'corpse')[] = [...spec.spots, ...Array<'corpse'>(spec.corpses).fill('corpse')];
-    for (const spot of spots) {
-      // The garden is close to camp. Everything else goes where it is farthest from the rest, out of a few tries.
-      const wanted = spot === 'garden' ? inner.filter((i) => dist(i, camp) === 3) : inner;
-      let best = wanted[0];
+    const inner = mine.filter((i) => near(i).every((n) => !wall[n]));
+    const middle = at(midC(spec.x), midW(spec.y));
+    /** Where it is farthest from everything else in the region, out of a few tries. */
+    const spread = (wanted: number[]) => {
+      let best = -1;
       let far = -1;
-      for (let n = 0; n < 24; n++) {
-        const i = wanted[Math.floor(rng() * wanted.length)];
+      for (let n = 0; n < 24 && wanted.length; n++) {
+        const i = wanted[roll(rng, wanted.length)];
         const d = Math.min(...taken.map((t) => dist(t, i)));
         if (d > far) [best, far] = [i, d];
       }
+      if (far < PLACE_GAP) return -1;
       taken.push(best);
-      places.push(spot === 'corpse' ? { id: 0, at: best, region, danger: dangerOf(region), corpse: 0 } : { id: 0, at: best, region, danger: 0, spot });
+      return best;
+    };
+    if (region === home && (camp = spread(inner.filter((i) => dist(i, middle) <= 3))) < 0) return null;
+    for (const spot of [...spec.spots, ...Array<'corpse'>(spec.corpses).fill('corpse')]) {
+      const i = spread(spot === 'garden' ? inner.filter((n) => dist(n, camp) === 3) : inner);
+      if (i < 0) return null;
+      places.push(spot === 'corpse' ? { id: 0, at: i, region, danger: dangerOf(region), corpse: 0 } : { id: 0, at: i, region, danger: 0, spot });
     }
     // Join every crossing and place to the first by the shortest walk inside the region, clearing what is in the way.
     const from = new Map<number, number>([[taken[0], -1]]);
     for (const i of from.keys()) for (const n of near(i)) if (!from.has(n) && regionOf[n] === region && !wall[n]) from.set(n, i);
+    if (taken.some((t) => !from.has(t))) return null;
     for (const t of taken) for (let i = t; i >= 0; i = from.get(i)!) if (TERRAIN[ground[i]].blocksMove) ground[i] = 'meadow';
   }
 
   places.sort((a, b) => a.danger - b.danger || a.region - b.region || a.at - b.at);
-  let corpses = 0;
-  const placeAt = new Int16Array(hexes.length).fill(-1);
+  const corpses = places.filter((p) => p.corpse !== undefined);
+  corpses.forEach((p, n) => (p.corpse = n));
+  const placeAt = new Int16Array(HEXES.length).fill(-1);
   places.forEach((p, id) => {
     p.id = id;
-    if (p.corpse !== undefined) p.corpse = corpses++;
     placeAt[p.at] = id;
     ground[p.at] = 'moss';
   });
   ground[camp] = 'meadow';
-  const regions = REGION_SPECS.flatMap((column, x) => column.map((r, y) => ({ name: r.name, x, y })));
-  return { board: new Board(layout, Uint8Array.from(ground, terrainCode)), camp, regionOf, regions, places, placeAt };
+  const board = new Board(LAYOUT, Uint8Array.from(ground, terrainCode));
+  const walkable = Uint8Array.from(board.terrain, (code) => (TERRAIN[TERRAIN_IDS[code]].blocksMove ? 0 : 1));
+  const steps = new Map<number, number>([[camp, 0]]);
+  for (const [i, d] of steps) for (const n of near(i)) if (walkable[n] && regionOf[n] === home && !steps.has(n)) steps.set(n, d + 1);
+  if (places.some((p) => p.region === home && steps.get(p.at)! > (p.spot ? HOME_WALK : HOME_CORPSE_WALK))) return null;
+  return { board, camp, regionOf, home, regions, borders, places, corpses, placeAt, open: walkable };
 }
 
-export const WORLD: EconWorld = buildWorld();
-export const CORPSES = WORLD.places.filter((p) => p.corpse !== undefined);
-
-/** 1 where the ground itself can be walked. */
-export const OPEN = Uint8Array.from(WORLD.board.terrain, (code) => (TERRAIN[TERRAIN_IDS[code]].blocksMove ? 0 : 1));
-export const hexOf = (i: number) => WORLD.board.layout.hexes[i];
-/** The six neighbors of a hex, -1 off the map. */
-export const nearOf = (i: number) => WORLD.board.layout.neighbors.subarray(i * 6, i * 6 + 6);
+const worlds = new Map<number, EconWorld>();
+/** The world of a game: always the same one for a seed. */
+export function worldOf(seed: number): EconWorld {
+  let world = worlds.get(seed) ?? null;
+  if (!world) {
+    const rng = createRng(seed);
+    while (!world) world = tryWorld(rng);
+    worlds.set(seed, world);
+  }
+  return world;
+}

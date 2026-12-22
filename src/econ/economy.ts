@@ -4,7 +4,7 @@ import {
   ECON, GIANTS, RES, amountsText, buildingDef, spotDef,
   type Amounts, type BuildingId, type Cost, type GiantDef, type ItemId, type ResId,
 } from './data';
-import { CORPSES, OPEN, WORLD, hexOf, nearOf, type Place } from './world';
+import { hexOf, nearOf, worldOf, type Place } from './world';
 
 // The economy sandbox's rules (test-only), plain data with no drawing. Nothing is fought: clearing a place spends time
 // and hands over its reward. The clock is in game turns, 100 to a day. Walking, clearing, building outposts and resting
@@ -54,8 +54,9 @@ export interface Econ {
 
 export function newEcon(seed: number): Econ {
   const stores = Object.fromEntries(RES.map((r) => [r.id, (ECON.startStores as Amounts)[r.id] ?? 0])) as Record<ResId, number>;
+  const { camp, open } = worldOf(seed);
   return look({
-    seed, turn: 0, at: WORLD.camp, prev: WORLD.camp, explored: new Uint8Array(OPEN.length), people: ECON.startPeople, pack: 0, gathered: 0, stores, kits: 0, owed: {}, holdings: {},
+    seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), people: ECON.startPeople, pack: 0, gathered: 0, stores, kits: 0, owed: {}, holdings: {},
     outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], tools: 100, hungry: 0, waited: 0, tries: 0, log: [],
   });
 }
@@ -63,11 +64,11 @@ export function newEcon(seed: number): Econ {
 const note = (s: Econ, text: string): Econ => ({ ...s, log: [...s.log, { day: dayOf(s), text }] });
 /** Days are counted from 1. */
 export const dayOf = (s: Econ) => Math.floor(s.turn / ECON.turnsPerDay) + 1;
-export const atCamp = (s: Econ) => s.at === WORLD.camp;
-export const bases = (s: Econ) => [WORLD.camp, ...s.outposts];
+export const atCamp = (s: Econ) => s.at === worldOf(s.seed).camp;
+export const bases = (s: Econ) => [worldOf(s.seed).camp, ...s.outposts];
 export const atBase = (s: Econ) => atCamp(s) || s.outposts.includes(s.at);
 export const isCleared = (s: Econ, p: Place) => !!s.holdings[p.id];
-export const placeHere = (s: Econ): Place | undefined => WORLD.places[WORLD.placeAt[s.at]];
+export const placeHere = (s: Econ): Place | undefined => worldOf(s.seed).places[worldOf(s.seed).placeAt[s.at]];
 export const packSize = (s: Econ) => ECON.pack[s.built.rack] + (s.items.includes('bladder') ? ECON.bladderPack : 0);
 export const beds = (s: Econ) => ECON.beds[s.built.hut];
 export const capOf = (s: Econ, id: ResId) => (id === 'food' ? ECON.foodCap[s.built.rack] : ECON.materialCap[s.built.workshop]);
@@ -85,7 +86,7 @@ export function giantsOf(seed: number): GiantDef[] {
   if (!out) {
     const rng = createRng(seed);
     out = [];
-    while (out.length < CORPSES.length) {
+    while (out.length < worldOf(seed).corpses.length) {
       const deck = [...GIANTS];
       while (deck.length) out.push(deck.splice(Math.floor(rng() * deck.length), 1)[0]);
     }
@@ -118,7 +119,7 @@ function look(s: Econ): Econ {
 
 /** An uncleared corpse can be walked up to but not through. */
 function blocks(s: Econ, i: number): boolean {
-  const p = WORLD.places[WORLD.placeAt[i]];
+  const p = worldOf(s.seed).places[worldOf(s.seed).placeAt[i]];
   return !!p && p.corpse !== undefined && !isCleared(s, p);
 }
 
@@ -131,8 +132,9 @@ export interface Field {
 
 /** Steps from some hexes to every hex the squad knows a way to. */
 export function field(s: Econ, starts: number[]): Field {
-  const dist = new Int16Array(OPEN.length).fill(-1);
-  const from = new Int16Array(OPEN.length).fill(-1);
+  const { open, regionOf } = worldOf(s.seed);
+  const dist = new Int16Array(open.length).fill(-1);
+  const from = new Int16Array(open.length).fill(-1);
   const queue = [...starts];
   for (const i of starts) dist[i] = 0;
   for (let q = 0; q < queue.length; q++) {
@@ -141,8 +143,8 @@ export function field(s: Econ, starts: number[]): Field {
     // Off a corpse the squad can only step back to the side it came from.
     if (stuck && !(i === s.at && q === 0)) continue;
     for (const n of nearOf(i)) {
-      if (n < 0 || dist[n] >= 0 || !OPEN[n] || !s.explored[n]) continue;
-      if (stuck && WORLD.regionOf[n] !== WORLD.regionOf[s.prev]) continue;
+      if (n < 0 || dist[n] >= 0 || !open[n] || !s.explored[n]) continue;
+      if (stuck && regionOf[n] !== regionOf[s.prev]) continue;
       dist[n] = dist[i] + 1;
       from[n] = i;
       queue.push(n);
@@ -179,9 +181,9 @@ function backSteps(s: Econ): number {
 
 /** One step to a neighboring hex. The same state when the ground is closed or the pack would not get the squad back. */
 export function step(s: Econ, to: number): Econ {
-  if (!nearOf(s.at).includes(to) || !OPEN[to] || !s.explored[to]) return s;
-  if (blocks(s, s.at) && WORLD.regionOf[to] !== WORLD.regionOf[s.prev]) return s;
-  const base = to === WORLD.camp || s.outposts.includes(to);
+  if (!nearOf(s.at).includes(to) || !worldOf(s.seed).open[to] || !s.explored[to]) return s;
+  if (blocks(s, s.at) && worldOf(s.seed).regionOf[to] !== worldOf(s.seed).regionOf[s.prev]) return s;
+  const base = to === worldOf(s.seed).camp || s.outposts.includes(to);
   const home = homeField(s).dist;
   const back = base ? 0 : blocks(s, to) ? home[blocks(s, s.at) ? s.prev : s.at] + 1 : home[to];
   const pack = packNow(s);
@@ -212,7 +214,7 @@ function packLasts(s: Econ, path: number[]): boolean {
   let pack = packNow(s);
   let before = s.at;
   for (const i of path) {
-    const base = i === WORLD.camp || s.outposts.includes(i);
+    const base = i === worldOf(s.seed).camp || s.outposts.includes(i);
     const back = base ? 0 : blocks(s, i) ? home[before] + 1 : home[i];
     if (pack + EPS < (1 + back) * perHex(s)) return false;
     pack = base ? full : pack - perHex(s);
@@ -250,8 +252,8 @@ export const reachLeft = (s: Econ) => Math.max(0, Math.floor((packNow(s) / perHe
 /** Dirt roads: from each cleared place and each outpost to the nearest base, joined up on the way. Lists of hexes. */
 export function roads(s: Econ): number[][] {
   const near = homeField(s);
-  const out = WORLD.places.filter((p) => isCleared(s, p) && near.dist[p.at] > 0).map((p) => [near.from[p.at], p.at, near] as const);
-  const camp = s.outposts.length ? field({ ...s, at: WORLD.camp }, [WORLD.camp]) : near;
+  const out = worldOf(s.seed).places.filter((p) => isCleared(s, p) && near.dist[p.at] > 0).map((p) => [near.from[p.at], p.at, near] as const);
+  const camp = s.outposts.length ? field({ ...s, at: worldOf(s.seed).camp }, [worldOf(s.seed).camp]) : near;
   const lines = [...out, ...s.outposts.map((i) => [camp.from[i], i, camp] as const)];
   const drawn = new Set<string>();
   const found: number[][] = [];
@@ -287,7 +289,7 @@ export function richness(s: Econ, p: Place, res: ResId): number {
 }
 
 const selfTending = (p: Place) => !!p.spot && !!spotDef(p.spot).selfTending;
-export const clearedPlaces = (s: Econ) => WORLD.places.filter((p) => isCleared(s, p));
+export const clearedPlaces = (s: Econ) => worldOf(s.seed).places.filter((p) => isCleared(s, p));
 
 /**
  * The places with someone on them. Each outpost's crew takes the nearest ones, then everyone at camp takes the best
@@ -475,7 +477,7 @@ export function outpostBlock(s: Econ): string | null {
 export function buildOutpost(s: Econ): Econ {
   if (outpostBlock(s)) return s;
   const done = elapse(pay(s, outpostCost(s)), ECON.outpostDays * ECON.turnsPerDay);
-  return note(settle({ ...done, outposts: [...done.outposts, s.at] }), `Outpost built at the ${nameOf(s, placeHere(s)!).toLowerCase()} in ${WORLD.regions[WORLD.regionOf[s.at]].name}.`);
+  return note(settle({ ...done, outposts: [...done.outposts, s.at] }), `Outpost built at the ${nameOf(s, placeHere(s)!).toLowerCase()} in ${worldOf(s.seed).regions[worldOf(s.seed).regionOf[s.at]].name}.`);
 }
 
 /** Days at camp or an outpost, resting. */

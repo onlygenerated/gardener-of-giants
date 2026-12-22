@@ -24,7 +24,7 @@ npm run build          # static build in dist/
 
 ### Try the camp economy
 
-Open `/?lab=economy`, or Lab and then **Economy sandbox**. Walk to a place, clear it without a fight, and the days pass while camp grows. The overland is one big map under fog, 16 regions with the giants dealt out anew each game. Outposts take the squad farther, and a giant needs an expedition kit and enough strength. Nothing is saved, and `&seed=5` replays a game. The numbers are in `src/econ/data.ts` and the plan is the [economy draft](docs/proposals/economy.md).
+Open `/?lab=economy`, or Lab and then **Economy sandbox**. Walk to a place, clear it without a fight, and the days pass while camp grows. The overland is one big map under fog, 16 regions with closed edges, and both the land and the giants are new each game. Outposts take the squad farther, and a giant needs an expedition kit and enough strength. Nothing is saved, and `&seed=5` replays a game. The numbers are in `src/econ/data.ts` and the plan is the [economy draft](docs/proposals/economy.md).
 
 ### Compare map views
 

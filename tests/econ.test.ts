@@ -4,14 +4,17 @@ import {
   build, buildOutpost, canMakeKit, clearBlock, clearHere, clearTurns, clearedPlaces, dayOf, giantAt, giantsOf, homeField, inReach, income, isCleared, isWorn, makeKit, newEcon,
   nameOf, outpostBlock, outpostCost, packNow, packSize, payOf, reachLeft, repair, rest, richness, riskOf, roads, route, step, strengthOf, tended, type Econ,
 } from '../src/econ/economy';
-import { CORPSES, GRID, OPEN, WORLD, hexOf, nearOf, type Place } from '../src/econ/world';
+import { GRID, WORLD_SIZE, hexOf, nearOf, worldOf, type EconWorld, type Place } from '../src/econ/world';
 import { hexDistance } from '../src/hex/hex';
 import { turn, walkTo } from './econBot';
 
 // The economy sandbox's rules: the one big map, how far a pack goes, outposts, what cleared places pay, and what a
 // giant's corpse asks before it lets anyone in.
 
-const home = WORLD.places.filter((p) => p.region === 0 && p.spot);
+/** The rules are tested in the world of seed 1. */
+const WORLD = worldOf(1);
+const { corpses: CORPSES, open: OPEN } = WORLD;
+const home = WORLD.places.filter((p) => p.region === WORLD.home && p.spot);
 const spot = (id: string) => home.find((p) => p.spot === id)!;
 const all = new Uint8Array(OPEN.length).fill(1);
 const full = (n = 60) => Object.fromEntries(RES.map((r) => [r.id, n])) as Record<ResId, number>;
@@ -24,42 +27,73 @@ function on(p: Place, over: Partial<Econ> = {}): Econ {
   const prev = nearOf(p.at).find((n) => n >= 0 && OPEN[n] === 1 && homeField(s).dist[n] >= 0)!;
   return { ...s, at: p.at, prev };
 }
-/** Every hex that can be walked to from camp, with some corpses open. */
-function flood(open: (p: Place) => boolean): Set<number> {
-  const met = new Set([WORLD.camp]);
+/** Every hex that can be walked to from camp, with corpses in the way or not. */
+function flood(w: EconWorld, through: boolean): Set<number> {
+  const met = new Set([w.camp]);
   for (const i of met) {
-    const p = WORLD.places[WORLD.placeAt[i]];
-    if (p?.corpse !== undefined && !open(p)) continue;
-    for (const n of nearOf(i)) if (n >= 0 && OPEN[n]) met.add(n);
+    if (!through && w.places[w.placeAt[i]]?.corpse !== undefined) continue;
+    for (const n of nearOf(i)) if (n >= 0 && w.open[n]) met.add(n);
   }
   return met;
 }
 const near = CORPSES[0];
 
 describe('the overland', () => {
-  it('has 16 regions, each with one or two corpses and three to five ordinary places', () => {
-    expect(WORLD.regions).toHaveLength(GRID * GRID);
-    WORLD.regions.forEach((r, i) => {
-      const here = WORLD.places.filter((p) => p.region === i);
-      const corpses = here.filter((p) => p.corpse !== undefined).length;
-      expect(corpses, r.name).toBeGreaterThanOrEqual(1);
-      expect(corpses, r.name).toBeLessThanOrEqual(2);
-      expect(here.length - corpses, r.name).toBeGreaterThanOrEqual(3);
-      expect(here.length - corpses, r.name).toBeLessThanOrEqual(5);
-    });
+  const seeds = Array.from({ length: 120 }, (_, i) => i + 1);
+
+  it('is a new land for each seed, and the same one for the same seed', () => {
+    const lands = seeds.map((seed) => worldOf(seed).board.terrain.join(''));
+    expect(new Set(lands).size).toBe(seeds.length);
+    expect(new Set(seeds.map((seed) => worldOf(seed).home)).size).toBe(4);
+    expect(newEcon(9).at).toBe(worldOf(9).camp);
   });
 
-  it('has a way to every place once the corpses on the way are cleared, and some lands only through a corpse', () => {
-    const met = flood(() => true);
-    for (const p of WORLD.places) expect(met.has(p.at), `place ${p.id}`).toBe(true);
-    const free = flood(() => false);
-    const shut = WORLD.places.filter((p) => !free.has(p.at));
-    expect(shut.length).toBeGreaterThan(0);
-    expect(CORPSES.some((p) => p.pass)).toBe(true);
+  it('is closed all the way round its edge', () => {
+    for (const seed of seeds) {
+      const { open } = worldOf(seed);
+      for (let n = 0; n < WORLD_SIZE; n++) {
+        for (const i of [n, (WORLD_SIZE - 1) * WORLD_SIZE + n, n * WORLD_SIZE, n * WORLD_SIZE + WORLD_SIZE - 1]) expect(open[i], `seed ${seed}`).toBe(0);
+      }
+    }
   });
 
-  it('starts home in a corner, under fog', () => {
-    expect(WORLD.regionOf[WORLD.camp]).toBe(0);
+  it('has 16 regions, each with one or two corpses and three to five ordinary places, and home in a corner', () => {
+    for (const seed of seeds) {
+      const w = worldOf(seed);
+      expect(w.regions).toHaveLength(GRID * GRID);
+      expect(new Set(w.regions.map((r) => r.name)).size).toBe(GRID * GRID);
+      expect([0, GRID - 1, GRID * (GRID - 1), GRID * GRID - 1]).toContain(w.home);
+      expect(w.regionOf[w.camp]).toBe(w.home);
+      w.regions.forEach((r, i) => {
+        const here = w.places.filter((p) => p.region === i);
+        const corpses = here.filter((p) => p.corpse !== undefined).length;
+        const label = `seed ${seed}, ${r.name}`;
+        expect([1, 2], label).toContain(corpses);
+        expect([3, 4, 5], label).toContain(here.length - corpses);
+        for (const p of here) expect(w.regionOf[p.at], label).toBe(i);
+      });
+    }
+  });
+
+  it('has a way to every place, some of it only through a corpse, and no way across a closed border', () => {
+    for (const seed of seeds) {
+      const w = worldOf(seed);
+      const met = flood(w, true);
+      for (const p of w.places) expect(met.has(p.at), `seed ${seed}, place ${p.id}`).toBe(true);
+      const free = flood(w, false);
+      expect(w.places.some((p) => !free.has(p.at)), `seed ${seed}`).toBe(true);
+      // Steps from one region into another happen only where a border has a way across, and at a pass only by its corpse.
+      const ways = new Map(w.borders.map((b) => [`${b.a}-${b.b}`, b.kind]));
+      for (const i of met) for (const n of nearOf(i)) {
+        if (n < 0 || !w.open[n] || w.regionOf[i] >= w.regionOf[n]) continue;
+        const kind = ways.get(`${w.regionOf[i]}-${w.regionOf[n]}`);
+        expect(['open', 'pass'], `seed ${seed}, ${i} to ${n}`).toContain(kind);
+        if (kind === 'pass') expect([i, n].some((x) => w.places[w.placeAt[x]]?.pass), `seed ${seed}, ${i} to ${n}`).toBe(true);
+      }
+    }
+  });
+
+  it('starts under fog', () => {
     const s = newEcon(1);
     expect(s.explored.reduce((a, b) => a + b, 0)).toBeLessThan(40);
     expect(step(s, nearOf(WORLD.camp).find((n) => OPEN[n] === 1)!).explored).not.toEqual(s.explored);
@@ -75,7 +109,7 @@ describe('the overland', () => {
 describe('reach', () => {
   it('lets the pack decide how far the squad goes, and never strands it', () => {
     const s = rich();
-    const far = WORLD.places.find((p) => p.region === GRID * GRID - 1 && p.spot)!;
+    const far = WORLD.places.find((p) => p.region === GRID * GRID - 1 - WORLD.home && p.spot)!;
     expect(route({ ...s, holdings: holdings(CORPSES) }, far.at)!.far).toBe(true);
     // Straight away from camp until no step is allowed: there is still enough to get home.
     let at = s;
@@ -96,8 +130,7 @@ describe('reach', () => {
     const rack = { ...s, built: { ...s.built, rack: 1 } };
     expect(packSize(rack)).toBeGreaterThan(packSize(s));
     expect(count(rack)).toBeGreaterThan(count(s));
-    const spotFar = [...home].sort((a, b) => homeField(s).dist[b.at] - homeField(s).dist[a.at])[0];
-    expect(count({ ...s, outposts: [spotFar.at] })).toBeGreaterThan(count(s));
+    expect(Math.max(...home.map((p) => count({ ...s, outposts: [p.at] })))).toBeGreaterThan(count(s));
   });
 
   it('fills the pack from the stores, puts the rest back, and makes no food out of nothing', () => {
@@ -245,8 +278,8 @@ describe('camp', () => {
   });
 });
 
-it('can be played from a bare camp into the giants without a shortage', () => {
-  let s = newEcon(3);
+it.each([3, 4, 5])('can be played from a bare camp into the giants without a shortage (seed %i)', (seed) => {
+  let s = newEcon(seed);
   while (dayOf(s) < 40) {
     const next = turn(s);
     expect(next).not.toBe(s);
