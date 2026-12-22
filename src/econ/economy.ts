@@ -1,7 +1,7 @@
 import { hexDistance } from '../hex/hex';
 import { createRng } from '../rng';
 import {
-  ECON, GIANTS, RES, amountsText, buildingDef, spotDef,
+  ECON, GIANTS, RES, SIZES, amountsText, buildingDef, spotDef,
   type Amounts, type BuildingId, type Cost, type GiantDef, type ItemId, type ResId,
 } from './data';
 import { hexOf, nearOf, worldOf, type Place } from './world';
@@ -10,8 +10,9 @@ import { hexOf, nearOf, worldOf, type Place } from './world';
 // and hands over its reward. The clock is in game turns, 100 to a day. Walking, clearing, building outposts and resting
 // spend turns; camp menus do not. At the end of each day cleared places pay camp, camp eats, tools wear, guests come or go.
 //
-// The squad can only go where its pack lets it get back to camp or an outpost, so it is never stranded. A corpse takes a
-// kit, and the squad may fail when the corpse is more dangerous than camp is strong.
+// The squad can only go where its pack lets it get back to camp or an outpost, so it is never stranded. Nothing stops it
+// at an entrance: with too little strength it may fail, and with too little food it has to turn back.
+// Camp and every outpost know the places within a day there and back. What is known of a place is in advisor.ts.
 
 export interface Holding {
   /** Days of full work done on each thing it gives, which is what thins a giant. */
@@ -26,13 +27,15 @@ export interface Econ {
   prev: number;
   /** 1 for each hex seen. */
   explored: Uint8Array;
+  /** By place id: 1 for each place the scouts of camp or an outpost have found, and for each the squad has stood on. */
+  scouted: Uint8Array;
+  visited: Uint8Array;
   people: number;
   /** Rations the squad carries. 0 at camp and outposts, where it eats from the stores. */
   pack: number;
   /** Rations in the pack that were gathered on the way out of an empty camp. They do not go into the stores. */
   gathered: number;
   stores: Record<ResId, number>;
-  kits: number;
   /** Parts of a unit not paid or eaten yet, so small daily amounts add up. */
   owed: Record<string, number>;
   /** By place id. */
@@ -47,16 +50,16 @@ export interface Econ {
   hungry: number;
   /** Days waited for the next guest. */
   waited: number;
-  /** Corpse expeditions tried, so each roll of the dice is a new one and a run can be replayed. */
+  /** Dangerous places tried, so each roll of the dice is a new one and a run can be replayed. */
   tries: number;
   log: { day: number; text: string }[];
 }
 
 export function newEcon(seed: number): Econ {
   const stores = Object.fromEntries(RES.map((r) => [r.id, (ECON.startStores as Amounts)[r.id] ?? 0])) as Record<ResId, number>;
-  const { camp, open } = worldOf(seed);
-  return look({
-    seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), people: ECON.startPeople, pack: 0, gathered: 0, stores, kits: 0, owed: {}, holdings: {},
+  const { camp, open, places } = worldOf(seed);
+  return scout({
+    seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), scouted: new Uint8Array(places.length), visited: new Uint8Array(places.length), people: ECON.startPeople, pack: 0, gathered: 0, stores, owed: {}, holdings: {},
     outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], tools: 100, hungry: 0, waited: 0, tries: 0, log: [],
   });
 }
@@ -117,10 +120,38 @@ function look(s: Econ): Econ {
   return explored ? { ...s, explored } : s;
 }
 
+/** Steps out from a base that its scouts cover: half of what can be walked in the time they have. */
+export const SCOUT_STEPS = Math.floor((ECON.scoutDays * ECON.turnsPerDay) / ECON.hexTurns / 2);
+
+/** Scouts go out from the base the squad is at: every place they can walk to and back in a day is found, and the ground on the way is seen. */
+function scout(s: Econ): Econ {
+  const { open, placeAt } = worldOf(s.seed);
+  const explored = s.explored.slice();
+  const scouted = s.scouted.slice();
+  const steps = new Map([[s.at, 0]]);
+  for (const [i, d] of steps) {
+    explored[i] = 1;
+    if (placeAt[i] >= 0) scouted[placeAt[i]] = 1;
+    for (const n of nearOf(i)) {
+      if (n < 0) continue;
+      explored[n] = 1;
+      if (open[n] && d < SCOUT_STEPS && !blocks(s, i) && !steps.has(n)) steps.set(n, d + 1);
+    }
+  }
+  // A place just past the last step has been seen, not scouted.
+  return { ...s, explored, scouted };
+}
+
 /** An uncleared corpse can be walked up to but not through. */
 function blocks(s: Econ, i: number): boolean {
   const p = worldOf(s.seed).places[worldOf(s.seed).placeAt[i]];
   return !!p && p.corpse !== undefined && !isCleared(s, p);
+}
+
+/** Whether a hex is on the side of the corpse the squad stands on that it came from. */
+function sameSide(s: Econ, to: number): boolean {
+  const beyond = placeHere(s)?.beyond;
+  return beyond === undefined || (to === beyond) === (s.prev === beyond);
 }
 
 export interface Field {
@@ -132,7 +163,7 @@ export interface Field {
 
 /** Steps from some hexes to every hex the squad knows a way to. */
 export function field(s: Econ, starts: number[]): Field {
-  const { open, regionOf } = worldOf(s.seed);
+  const { open } = worldOf(s.seed);
   const dist = new Int16Array(open.length).fill(-1);
   const from = new Int16Array(open.length).fill(-1);
   const queue = [...starts];
@@ -144,7 +175,7 @@ export function field(s: Econ, starts: number[]): Field {
     if (stuck && !(i === s.at && q === 0)) continue;
     for (const n of nearOf(i)) {
       if (n < 0 || dist[n] >= 0 || !open[n] || !s.explored[n]) continue;
-      if (stuck && regionOf[n] !== regionOf[s.prev]) continue;
+      if (stuck && !sameSide(s, n)) continue;
       dist[n] = dist[i] + 1;
       from[n] = i;
       queue.push(n);
@@ -182,7 +213,7 @@ function backSteps(s: Econ): number {
 /** One step to a neighboring hex. The same state when the ground is closed or the pack would not get the squad back. */
 export function step(s: Econ, to: number): Econ {
   if (!nearOf(s.at).includes(to) || !worldOf(s.seed).open[to] || !s.explored[to]) return s;
-  if (blocks(s, s.at) && worldOf(s.seed).regionOf[to] !== worldOf(s.seed).regionOf[s.prev]) return s;
+  if (blocks(s, s.at) && !sameSide(s, to)) return s;
   const base = to === worldOf(s.seed).camp || s.outposts.includes(to);
   const home = homeField(s).dist;
   const back = base ? 0 : blocks(s, to) ? home[blocks(s, s.at) ? s.prev : s.at] + 1 : home[to];
@@ -192,7 +223,10 @@ export function step(s: Econ, to: number): Econ {
   const out: Econ = { ...s, prev: s.at, pack, gathered: atBase(s) ? pack - taken : s.gathered, stores: { ...s.stores, food: s.stores.food - taken } };
   // The squad is on the road for the whole step, so it eats from the pack.
   const walked = elapse(out, hexTurns(s), true);
-  return look(settle({ ...walked, at: to }));
+  const there = worldOf(s.seed).placeAt[to];
+  const visited = there < 0 || s.visited[there] ? s.visited : s.visited.slice();
+  if (there >= 0) visited[there] = 1;
+  return look(settle({ ...walked, at: to, visited }));
 }
 
 /** At a base whatever is left in the pack goes into the stores, whole rations only. */
@@ -272,15 +306,19 @@ export function roads(s: Econ): number[][] {
 
 // ---- what cleared places pay ----
 
+/** Amounts for an ordinary place of its size, rounded to whole units or to halves. */
+const scaled = (amounts: Amounts, p: Place, parts: number): Amounts =>
+  Object.fromEntries((Object.entries(amounts) as [ResId, number][]).map(([r, n]) => [r, Math.max(1, Math.round(n * SIZES[p.size].pays * parts)) / parts]));
+
 /** What a place gives on a full day before it thins. */
 export function dailyOf(s: Econ, p: Place): Amounts {
   const g = giantAt(s, p);
-  return g ? { [g.gives]: ECON.corpseDaily.own, silk: ECON.corpseDaily.silk } : spotDef(p.spot!).daily;
+  return g ? { [g.gives]: ECON.corpseDaily.own, silk: ECON.corpseDaily.silk } : scaled(spotDef(p.spot!).daily, p, 2);
 }
 
 export function rewardOf(s: Econ, p: Place): Amounts {
   const g = giantAt(s, p);
-  return g ? { [g.gives]: ECON.corpseReward.own, silk: ECON.corpseReward.silk } : spotDef(p.spot!).reward;
+  return g ? { [g.gives]: ECON.corpseReward.own, silk: ECON.corpseReward.silk } : scaled(spotDef(p.spot!).reward, p, 1);
 }
 
 /** How rich a giant still is in one thing, from 1 down to its floor. Ordinary places never thin. */
@@ -386,35 +424,47 @@ function elapse(s: Econ, turns: number, road = !atBase(s)): Econ {
 // ---- clearing ----
 
 export const clearTurns = (s: Econ, p: Place) =>
-  Math.round(ECON.turnsPerDay * (p.spot ? spotDef(p.spot).clearDays : ECON.corpseDays + p.danger * ECON.corpseDaysPerDanger) * (s.items.includes('claw') ? ECON.clawShare : 1));
+  Math.round(ECON.turnsPerDay * (p.spot ? spotDef(p.spot).clearDays * SIZES[p.size].time : ECON.corpseDays + p.danger * ECON.corpseDaysPerDanger) * (s.items.includes('claw') ? ECON.clawShare : 1));
 
-/** The chance that a corpse expedition fails. */
+/** The chance that the squad fails somewhere: more for each point of danger above its strength. */
 export const riskOf = (s: Econ, p: Place) => Math.min(ECON.maxRisk, Math.max(0, p.danger - strengthOf(s)) * ECON.riskPerPoint);
 
-/** What stands in the way of clearing the place the squad is on, or null when it can start. */
-export function clearBlock(s: Econ, p: Place): string | null {
-  if (s.at !== p.at || isCleared(s, p)) return 'The squad is not there.';
-  if (p.corpse !== undefined && s.kits < 1) return s.built.workshop ? 'It takes an expedition kit. The workshop at camp makes them.' : 'It takes an expedition kit. Build a workshop at camp to make them.';
-  const need = rationsFor(clearTurns(s, p)) + backSteps(s) * perHex(s);
-  if (packNow(s) + EPS < need) return `It takes ${Math.ceil(need * 10 - EPS) / 10} rations to clear this and get back. The pack has ${Math.floor(packNow(s) * 10) / 10}.`;
-  return null;
-}
+/** Rations left for the work where the squad stands, once the walk to the nearest base is set aside. */
+export const spareRations = (s: Econ) => Math.max(0, packNow(s) - backSteps(s) * perHex(s));
+export const walkHomeRations = (s: Econ) => backSteps(s) * perHex(s);
+/** Whether the spare rations last for clearing a place. */
+export const foodLasts = (s: Econ, p: Place) => spareRations(s) + EPS >= rationsFor(clearTurns(s, p));
 
-/** The mock clear: time passes, then the place is camp's and its reward is handed over. A corpse can go wrong. */
-export function clearHere(s: Econ): Econ {
+/** Someone lost on a failed corpse expedition: nobody with the charm, or when only the squad is left. */
+export const losesPerson = (s: Econ, p: Place) => p.corpse !== undefined && !s.items.includes('charm') && s.people > ECON.squad;
+
+/**
+ * The mock clear where the squad stands: time passes, then the place is camp's and its reward is handed over. The squad
+ * turns back when its food runs out, and can fail when the place is more dangerous than it is strong. `sure` is the
+ * playtest shortcut: no time, no food, no dice.
+ */
+export function clearHere(s: Econ, sure = false): Econ {
   const p = placeHere(s);
-  if (!p || clearBlock(s, p)) return s;
+  if (!p || isCleared(s, p)) return s;
   const giant = giantAt(s, p);
-  const name = nameOf(s, p);
-  let done = elapse(s, clearTurns(s, p));
-  if (giant) {
-    const roll = createRng(s.seed * 31 + s.tries * 7919 + 1)();
-    done = { ...done, kits: done.kits - 1, tries: done.tries + 1 };
-    if (roll < riskOf(s, p)) {
-      const back = backSteps(s) * perHex(s);
-      const safe = s.items.includes('charm') || done.people <= ECON.squad;
-      done = { ...done, people: done.people - (safe ? 0 : 1), pack: back + Math.max(0, done.pack - back) / 2 };
-      return note(done, `The expedition into the giant failed. The kit and half the spare rations are gone${safe ? '' : ', and one person did not come back'}.`);
+  const what = giant ? 'giant' : nameOf(s, p).toLowerCase();
+  let done = s;
+  if (!sure) {
+    if (!foodLasts(s, p)) {
+      const turns = Math.floor((spareRations(s) / rationsFor(1)) + EPS);
+      return note(elapse(s, turns), `The food ran low at the ${what}. The squad turned back with nothing.`);
+    }
+    done = elapse(s, clearTurns(s, p));
+    const risk = riskOf(s, p);
+    if (risk > 0) {
+      const dice = createRng(s.seed * 31 + s.tries * 7919 + 1)();
+      done = { ...done, tries: done.tries + 1 };
+      if (dice < risk) {
+        const lost = losesPerson(done, p);
+        const back = walkHomeRations(s);
+        done = { ...done, people: done.people - (lost ? 1 : 0), pack: back + Math.max(0, done.pack - back) / 2 };
+        return note(done, `The squad was driven out of the ${what}. Half the spare rations are gone${lost ? ', and one person did not come back' : ''}.`);
+      }
     }
   }
   const reward = rewardOf(s, p);
@@ -422,7 +472,7 @@ export function clearHere(s: Econ): Econ {
   for (const [r, n] of Object.entries(reward) as [ResId, number][]) stores[r] += n;
   const item = giant && !done.items.includes(giant.item.id) ? giant.item : null;
   done = { ...done, stores, holdings: { ...done.holdings, [p.id]: { worked: {} } }, items: item ? [...done.items, item.id] : done.items };
-  return look(note(done, `${name} cleared: ${amountsText(reward)}${item ? `, and the ${item.name}` : ''}.`));
+  return look(note(done, `${nameOf(s, p)} cleared: ${amountsText(reward)}${item ? `, and the ${item.name}` : ''}.`));
 }
 
 // ---- spending ----
@@ -455,9 +505,6 @@ export function build(s: Econ, id: BuildingId): Econ {
 export const canRepair = (s: Econ) => atCamp(s) && s.tools < 100 && canPay(s, ECON.repairCost);
 export const repair = (s: Econ): Econ => (canRepair(s) ? note({ ...pay(s, ECON.repairCost), tools: 100 }, 'The tools are fixed.') : s);
 
-export const canMakeKit = (s: Econ) => atCamp(s) && s.kits < ECON.kitsHeld[s.built.workshop] && canPay(s, ECON.kitCost);
-export const makeKit = (s: Econ): Econ => (canMakeKit(s) ? { ...pay(s, ECON.kitCost), kits: s.kits + 1 } : s);
-
 export function outpostCost(s: Econ): Cost {
   const n = s.outposts.length;
   return { wood: ECON.outpostCost.wood! + n * ECON.outpostMore.wood!, stone: ECON.outpostCost.stone! + n * ECON.outpostMore.stone! };
@@ -477,9 +524,13 @@ export function outpostBlock(s: Econ): string | null {
 export function buildOutpost(s: Econ): Econ {
   if (outpostBlock(s)) return s;
   const done = elapse(pay(s, outpostCost(s)), ECON.outpostDays * ECON.turnsPerDay);
-  return note(settle({ ...done, outposts: [...done.outposts, s.at] }), `Outpost built at the ${nameOf(s, placeHere(s)!).toLowerCase()} in ${worldOf(s.seed).regions[worldOf(s.seed).regionOf[s.at]].name}.`);
+  const out = scout(settle({ ...done, outposts: [...done.outposts, s.at] }));
+  const found = out.scouted.reduce((n, x, i) => n + (x && !s.scouted[i] ? 1 : 0), 0);
+  return note(out, `Outpost built at the ${nameOf(s, placeHere(s)!).toLowerCase()}. Its scouts found ${found === 0 ? 'nothing new' : `${found} new ${found === 1 ? 'place' : 'places'}`}.`);
 }
 
 /** Days at camp or an outpost, resting. */
 export const rest = (s: Econ, days: number): Econ => (atBase(s) ? elapse(s, days * ECON.turnsPerDay) : s);
 
+/** The playtest shortcut: every store filled to its cap. */
+export const fillStores = (s: Econ): Econ => ({ ...s, stores: Object.fromEntries(RES.map((r) => [r.id, Math.max(s.stores[r.id], capOf(s, r.id))])) as Econ['stores'] });

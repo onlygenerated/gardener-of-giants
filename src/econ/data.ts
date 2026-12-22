@@ -70,6 +70,13 @@ export const SPOTS: SpotDef[] = [
   { id: 'ruins', name: 'Ruins', sprite: 'mouth', note: 'Someone lived here once. Most of it is there to take.', clearDays: 0.5, reward: { wood: 8, stone: 8, silk: 1 }, daily: { wood: 1, stone: 1 } },
 ];
 
+/** How big an ordinary place is. Its clear time, reward and daily pay are all multiplied. */
+export const SIZES = [
+  { name: 'Small', time: 0.6, pays: 0.6 },
+  { name: 'Fair-sized', time: 1, pays: 1 },
+  { name: 'Large', time: 2, pays: 1.5 },
+];
+
 export type BuildingId = 'workshop' | 'forge' | 'rack' | 'hut';
 
 export interface BuildingDef {
@@ -84,9 +91,9 @@ export const BUILDINGS: BuildingDef[] = [
     id: 'workshop',
     name: 'Workshop',
     levels: [
-      { cost: { wood: 10, stone: 6 }, gives: 'Makes expedition kits. The squad carries 1. Camp stores 30 of each material.' },
-      { cost: { wood: 18, stone: 14, any: 4 }, gives: 'The squad carries 2 kits. Camp stores 45 of each material.' },
-      { cost: { wood: 30, stone: 24, silk: 4, any: 8 }, gives: 'The squad carries 3 kits. Camp stores 60 of each material.' },
+      { cost: { wood: 10, stone: 6 }, gives: 'Room for 30 of each material.' },
+      { cost: { wood: 18, stone: 14, any: 4 }, gives: 'Room for 45 of each material.' },
+      { cost: { wood: 30, stone: 24, silk: 4, any: 8 }, gives: 'Room for 60 of each material.' },
     ],
   },
   {
@@ -138,18 +145,21 @@ export const ECON = {
   /** The squad can always scrape this much together, so an empty camp is never stuck. */
   foragePack: 3,
   foodCap: [30, 50, 75, 100],
-  /** Both by the workshop's level. */
+  /** By the workshop's level. */
   materialCap: [20, 30, 45, 60],
-  kitsHeld: [0, 1, 2, 3],
-  /** One is used up by every corpse expedition, won or lost. */
-  kitCost: { wood: 4, fiber: 4, stone: 2 } as Cost,
   /** By the forge's level. */
   strength: [1, 3, 5, 7, 9],
   /** Chance of failing for each point of danger above strength, and the most it can be. */
   riskPerPoint: 0.35,
   maxRisk: 0.95,
-  /** Danger of a corpse by how many regions it is from home, counted along the grid. */
-  danger: [2, 3, 4, 5, 6, 8, 9],
+  /** Danger of a corpse: this much near the first camp, and one more for every so many steps from it, up to a most. */
+  corpseDangerNear: 2,
+  corpseDangerSteps: 9,
+  corpseDangerMost: 9,
+  /** Danger of an ordinary place: about one for every so many steps. */
+  placeDangerSteps: 30,
+  /** Days there and back from camp or a new outpost that its scouts cover. */
+  scoutDays: 1,
   /** Days to clear a corpse: a base and a bit for each point of danger. */
   corpseDays: 0.5,
   corpseDaysPerDanger: 0.1,

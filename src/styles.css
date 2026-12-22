@@ -2020,43 +2020,359 @@ span.item-chip.is-empty {
   max-width: 640px;
   margin: 0 auto;
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  pointer-events: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
   z-index: 12;
+  pointer-events: none;
 }
 
-.econ-strip span {
-  padding: 3px 8px;
+.econ-chips {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 3px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  pointer-events: auto;
+}
+
+.econ-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
   border: 1px solid var(--c-ink);
   border-radius: 10px;
   background: var(--c-panel);
-  font: 12px/1.3 var(--f-ui);
+  font: 600 13px/1.2 var(--f-ui);
+  color: var(--c-ink);
+  white-space: nowrap;
 }
 
-.econ-strip .is-low {
-  border-color: var(--c-danger);
+.econ-chip small {
+  font: 600 11px/1.2 var(--f-ui);
+}
+
+/* Late in a game the numbers have three digits, and the strip still fits a narrow phone. */
+@media (max-width: 420px) {
+  .econ-chip {
+    padding: 5px 4px;
+    font-size: 12px;
+  }
+
+  .econ-chip small {
+    font-size: 10px;
+  }
+
+  .econ-chip .econ-glyph {
+    width: 13px;
+  }
+}
+
+.econ-glyph {
+  flex: none;
+  fill: none;
+  stroke: var(--c-ink);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.economy .is-good {
+  color: #4d6441;
+}
+
+.economy .is-warn {
+  color: #7d5210;
+}
+
+.economy .is-bad {
   color: var(--c-danger);
 }
 
 .economy .hint-pill {
-  top: calc(env(safe-area-inset-top) + 144px);
+  top: calc(env(safe-area-inset-top) + 92px);
 }
 
-@media (min-width: 700px) {
-  .economy .hint-pill {
-    top: calc(env(safe-area-inset-top) + 116px);
-  }
+.economy.is-test .hint-pill {
+  top: auto;
+  bottom: calc(env(safe-area-inset-bottom) + 96px);
 }
 
 .economy .fight-end {
   width: min(440px, calc(100% - 20px));
+  max-height: calc(100% - 120px);
+  overflow-y: auto;
   padding: 14px;
+  z-index: 13;
 }
 
 .economy .setup-go button {
   padding: 0 8px;
   white-space: nowrap;
+}
+
+/* The playtest view: everything a player would not see is dashed blue with a tag. */
+.econ-test {
+  position: relative;
+  margin-top: 12px;
+  padding: 10px 8px 7px;
+  border: 1.5px dashed var(--c-aim);
+  border-radius: 12px;
+  background: var(--c-panel);
+  text-align: left;
+}
+
+.econ-strip .econ-test {
+  margin-top: 0;
+}
+
+.econ-tag {
+  position: absolute;
+  top: -9px;
+  right: 10px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: var(--c-aim);
+  color: #fff;
+  font: 700 10px/1 var(--f-ui);
+  letter-spacing: 0.08em;
+}
+
+.econ-mono {
+  font: 11.5px/1.5 ui-monospace, monospace;
+}
+
+.econ-row .econ-exact {
+  color: var(--c-aim);
+}
+
+.econ-test-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.econ-test-buttons button {
+  flex: 1;
+  min-height: 44px;
+  border: 1px solid var(--c-aim);
+  background: #fff;
+  color: var(--c-aim);
+  font-size: 13px;
+}
+
+.econ-toggle {
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1.5px dashed var(--c-aim);
+  border-radius: 8px;
+  background: none;
+  color: var(--c-aim);
+  font: 700 12px/1 var(--f-ui);
+}
+
+.economy .econ-toggle:hover {
+  background: none;
+}
+
+.economy .econ-toggle.is-on,
+.economy .econ-toggle.is-on:hover {
+  border-style: solid;
+  background: var(--c-aim);
+  color: #fff;
+}
+
+/* Camp's store shelves. */
+.econ-shelf-top {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  gap: 2px 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 0;
+  border: none;
+  background: none;
+  text-align: left;
+  color: var(--c-ink);
+}
+
+.econ-shelf-name {
+  font: 600 15px/1.2 var(--f-body);
+}
+
+.econ-shelf-name b {
+  font-family: var(--f-ui);
+}
+
+.econ-shelf-name small,
+.econ-note {
+  font: 12px/1.35 var(--f-ui);
+}
+
+.econ-shelf-name small,
+.econ-note.is-soft {
+  color: var(--c-inkSoft);
+}
+
+.econ-rate {
+  font: 600 13px/1.2 var(--f-ui);
+}
+
+.econ-bar {
+  position: relative;
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid var(--c-stone);
+  border-radius: 4px;
+  background: var(--c-paperDeep);
+}
+
+.econ-shelf .econ-bar,
+.econ-note {
+  grid-column: 2 / 4;
+}
+
+.econ-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--c-mossDeep);
+}
+
+.econ-bar .is-next {
+  background: var(--c-fern);
+}
+
+.econ-bar .is-loss {
+  background: var(--c-dangerSoft);
+}
+
+.econ-bar b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--c-danger);
+}
+
+.econ-from {
+  margin: 0 0 6px 30px;
+  padding: 0;
+  list-style: none;
+  font: 13px/1.5 var(--f-ui);
+  text-align: left;
+}
+
+.econ-from li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.econ-from small {
+  color: #7d5210;
+}
+
+.econ-camp {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--c-boneDeep);
+  font: 13px/1.35 var(--f-ui);
+  text-align: left;
+}
+
+.econ-camp .econ-bar {
+  min-width: 84px;
+  margin: 2px 0 6px;
+}
+
+.econ-dots {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 4px;
+}
+
+.econ-dots i {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 50%;
+}
+
+.econ-dots .is-on {
+  background: var(--c-ink);
+}
+
+.econ-dots.is-square i {
+  width: 6px;
+  border-width: 1px;
+  border-radius: 0;
+}
+
+.econ-dots.is-square .is-on {
+  background: var(--c-amber);
+}
+
+/* An outpost's row stands alone on a place card, so it sets its text to the left itself. */
+.econ-card .econ-row {
+  text-align: left;
+}
+
+/* Place cards: a name on the left, what it means on the right. */
+.econ-sec {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--c-boneDeep);
+  font: 14px/1.4 var(--f-ui);
+  text-align: left;
+}
+
+.econ-sec > span {
+  font: 700 11px/1.8 var(--f-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--c-inkSoft);
+}
+
+.econ-pips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 5px;
+  font-size: 13px;
+  color: var(--c-ink);
+}
+
+.econ-pips span {
+  width: 54px;
+}
+
+.econ-pips i {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--c-ink);
+  transform: rotate(45deg);
+}
+
+.econ-pips .is-danger {
+  background: var(--c-danger);
+}
+
+.econ-pips .is-you {
+  background: var(--c-mossDeep);
 }
 
 .econ-list {
@@ -2101,21 +2417,4 @@ span.item-chip.is-empty {
   flex: none;
   padding: 0 12px;
   font-size: 13px;
-}
-
-.econ-stores {
-  width: 100%;
-  margin-top: 10px;
-  border-collapse: collapse;
-  font: 13px/1.5 var(--f-ui);
-  text-align: right;
-}
-
-.econ-stores th {
-  font-weight: 600;
-  color: var(--c-inkSoft);
-}
-
-.econ-stores :is(td, th):first-child {
-  text-align: left;
 }

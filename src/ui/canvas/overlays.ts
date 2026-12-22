@@ -172,16 +172,21 @@ export function drawRoads(x: Ctx, size: number, roads: Hex[][]) {
 export function drawPlaces(x: Ctx, size: number, places: PlaceView[], tilted = false) {
   for (const p of places) {
     const c = hexToPixel(p.hex, size);
-    hexAt(x, p.hex, size, size * 0.96);
-    x.fillStyle = p.giant ? colors.flesh : colors.amber;
+    const big = p.scale ?? 1;
+    hexAt(x, p.hex, size, size * 0.96 * big);
+    x.fillStyle = p.unknown ? colors.stone : p.giant ? colors.flesh : colors.amber;
     x.fill();
     x.lineJoin = 'round';
     stroke(x, colors.ink, 2.5);
-    hexAt(x, p.hex, size, size * 0.78);
-    x.fillStyle = p.giant ? colors.dangerSoft : colors.amberSoft;
+    hexAt(x, p.hex, size, size * 0.78 * big);
+    x.fillStyle = p.unknown ? colors.bone : p.giant ? colors.dangerSoft : colors.amberSoft;
     x.fill();
-    drawSprite(x, p.sprite, { x: c.x, y: c.y - size * 0.08 }, size * 0.48, colors.ink, 2);
-    text(x, p.label, { x: c.x, y: c.y + size * (tilted ? 1.4 : 0.98) }, colors.ink, tilted ? 12 : 10, tilted ? 4 : 3);
+    if (p.unknown) text(x, '?', { x: c.x, y: c.y + size * 0.26 }, colors.ink, size * 0.8);
+    else drawSprite(x, p.sprite, { x: c.x, y: c.y - size * 0.08 }, size * 0.48 * big, colors.ink, 2);
+    const px = tilted ? 12 : 10;
+    const under = c.y + size * ((tilted ? 1.4 : 0.98) + (big - 1) * 0.8);
+    text(x, p.label, { x: c.x, y: under }, colors.ink, px, tilted ? 4 : 3);
+    if (p.test) text(x, p.test, { x: c.x, y: under + size * (tilted ? 0.62 : 0.4) }, colors.aim, px - 1, tilted ? 4 : 3);
   }
 }
 
