@@ -4,7 +4,8 @@ import {
   ECON, GIANTS, RES, SIZES, amountsText, buildingDef, spotDef,
   type Amounts, type BuildingId, type Cost, type GiantDef, type ItemId, type ResId,
 } from './data';
-import { START_WEAPONS, bestLoad, loadPower, weaponDef, type HeroId, type WeaponDef } from './gear';
+import { START_WEAPONS, bestLoad, loadPower, weaponDef, type WeaponDef } from './gear';
+import { GOODS, GUESTS, START_PEOPLE, VISITORS, visitorDef, type GoodId, type Job, type Person } from './people';
 import { hexOf, nearOf, worldOf, type Place } from './world';
 
 // The economy sandbox's rules (test-only), plain data with no drawing. Nothing is fought: clearing a place spends time
@@ -14,10 +15,25 @@ import { hexOf, nearOf, worldOf, type Place } from './world';
 // The squad can only go where its pack lets it get back to camp or an outpost, so it is never stranded. Nothing stops it
 // at an entrance: with too little strength it may fail, and with too little food it has to turn back.
 // Camp and every outpost know the places within a day there and back. What is known of a place is in advisor.ts.
+//
+// Everyone at camp has a job the player gave them: out with the squad, on a cleared place, crafting or trading. A cleared
+// place nobody is on pays half. Who is in the squad also decides how much it eats, how strong it is and how well it
+// sizes up what it finds.
 
 export interface Holding {
   /** Days of full work done on each thing it gives, which is what thins a giant. */
   worked: Amounts;
+}
+
+export interface Visitor {
+  id: string;
+  /** The day they leave. */
+  leaves: number;
+  want: ResId;
+  give: ResId;
+  /** Trades done, and still on offer. */
+  done: number;
+  left: number;
 }
 
 export interface Econ {
@@ -28,10 +44,15 @@ export interface Econ {
   prev: number;
   /** 1 for each hex seen. */
   explored: Uint8Array;
-  /** By place id: 1 for each place the scouts of camp or an outpost have found, and for each the squad has stood on. */
-  scouted: Uint8Array;
+  /** By place id: how well each found place was sized up, from 1 (vague) to 3 (clear). 0 for one not found. */
+  read: Uint8Array;
+  /** By place id: the name of who sized it up. None for the first places, which camp knows well. */
+  finder: Record<number, string>;
+  /** By place id: 1 for each place the squad has stood on. */
   visited: Uint8Array;
-  people: number;
+  people: Person[];
+  /** Who leads the squad, by id. The leader is never lost. */
+  lead: string;
   /** Rations the squad carries. 0 at camp and outposts, where it eats from the stores. */
   pack: number;
   /** Rations in the pack that were gathered on the way out of an empty camp. They do not go into the stores. */
@@ -47,6 +68,15 @@ export interface Econ {
   items: ItemId[];
   /** Weapons camp owns, by id. */
   weapons: string[];
+  /** Salves, bombs and torches camp owns, and how many of them the player wants in the bag. */
+  goods: Record<GoodId, number>;
+  bag: Record<GoodId, number>;
+  /** The part of a thing the Crafter has done. */
+  crafting: number;
+  /** Who is at camp to trade, days since the last one left, and how many have come. */
+  visitor: Visitor | null;
+  quiet: number;
+  visits: number;
   /** State of the tools, 100 to 0. */
   tools: number;
   /** Days in a row camp has gone short of food. */
@@ -62,9 +92,10 @@ export function newEcon(seed: number): Econ {
   const stores = Object.fromEntries(RES.map((r) => [r.id, (ECON.startStores as Amounts)[r.id] ?? 0])) as Record<ResId, number>;
   const { camp, open, places } = worldOf(seed);
   return scout({
-    seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), scouted: new Uint8Array(places.length), visited: new Uint8Array(places.length), people: ECON.startPeople, pack: 0, gathered: 0, stores, owed: {}, holdings: {},
-    outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], weapons: START_WEAPONS, tools: 100, hungry: 0, waited: 0, tries: 0, log: [],
-  });
+    seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), read: new Uint8Array(places.length), finder: {}, visited: new Uint8Array(places.length), people: START_PEOPLE, lead: START_PEOPLE[0].id, pack: 0, gathered: 0, stores, owed: {}, holdings: {},
+    outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], weapons: START_WEAPONS, goods: { salve: 0, bomb: 0, torch: 0 }, bag: { salve: 0, bomb: 0, torch: 0 },
+    crafting: 0, visitor: null, quiet: 0, visits: 0, tools: 100, hungry: 0, waited: 0, tries: 0, log: [],
+  }, true);
 }
 
 const note = (s: Econ, text: string): Econ => ({ ...s, log: [...s.log, { day: dayOf(s), text }] });
@@ -79,14 +110,65 @@ export const packSize = (s: Econ) => ECON.pack[s.built.rack] + (s.items.includes
 export const beds = (s: Econ) => ECON.beds[s.built.hut];
 export const capOf = (s: Econ, id: ResId) => (id === 'food' ? ECON.foodCap[s.built.rack] : ECON.materialCap[s.built.workshop]);
 export const isWorn = (s: Econ) => s.tools < ECON.wornAt;
-/** The heroes who go out. */
-export const squadOf = (_s: Econ): HeroId[] => ['hunter', 'brewer'];
-/** What a hero carries: the strongest of what camp owns. */
-export const loadOf = (s: Econ, hero: HeroId): WeaponDef[] => bestLoad(s.weapons, hero);
+
+// ---- people ----
+
+/** Who goes out, the leader first. */
+export const squadOf = (s: Econ): Person[] => s.people.filter((x) => x.job === 'trip').sort((a, b) => Number(b.id === s.lead) - Number(a.id === s.lead));
+export const personOn = (s: Econ, job: Job): Person | undefined => s.people.find((x) => x.job === job);
+/** The sharpest eye in the squad, who sizes up what it finds. */
+export const sharpest = (s: Econ): Person => squadOf(s).reduce((a, b) => (b.wits > a.wits ? b : a));
+
+/** What each of the squad carries: the strongest camp owns, the heroes choosing first. */
+export function loadsOf(s: Econ): { who: Person; load: WeaponDef[] }[] {
+  let owned = s.weapons;
+  const turnOf = (x: Person) => (x.hero ? ['hunter', 'brewer', 'spotter'].indexOf(x.hero) : 3);
+  const loads = squadOf(s).sort((a, b) => turnOf(a) - turnOf(b)).map((who) => {
+    const load = bestLoad(owned, who.hero);
+    owned = owned.filter((id) => !load.some((w) => w.id === id));
+    return { who, load };
+  });
+  return squadOf(s).map((x) => loads.find((l) => l.who === x)!);
+}
 /** The squad is as strong as the weapons it carries. */
-export const strengthOf = (s: Econ) => squadOf(s).reduce((n, h) => n + loadPower(loadOf(s, h)), 0);
-/** Everyone at camp now: the squad counts while it is home. */
-export const peopleAtCamp = (s: Econ) => s.people - (atCamp(s) ? 0 : ECON.squad);
+export const strengthOf = (s: Econ) => loadsOf(s).reduce((n, x) => n + loadPower(x.load), 0);
+
+/** Why someone cannot be given a job now, or null when they can. */
+export function jobBlock(s: Econ, id: string, job: Job): string | null {
+  const who = s.people.find((x) => x.id === id);
+  if (!who) return 'Nobody by that name is here.';
+  const squad = squadOf(s);
+  if (who.job === 'trip' || job === 'trip') {
+    if (!atCamp(s)) return 'Who goes out can only be changed at camp.';
+    if (job !== 'trip' && squad.length === 1) return 'Someone has to go out.';
+    if (job === 'trip' && who.job !== 'trip' && squad.length >= ECON.squadMost) return `The squad is full: ${ECON.squadMost} is the most.`;
+  }
+  if (typeof job === 'number' && (!s.holdings[job] || selfTending(worldOf(s.seed).places[job]))) return 'There is no work there.';
+  return null;
+}
+
+/** Gives someone a job. Whoever had it is free. */
+export function giveJob(s: Econ, id: string, job: Job): Econ {
+  if (jobBlock(s, id, job)) return s;
+  const one = job !== 'trip' && job !== 'free';
+  const people = s.people.map((x) => (x.id === id ? { ...x, job } : one && x.job === job ? { ...x, job: 'free' as const } : x));
+  const next = { ...s, people };
+  return squadOf(next).some((x) => x.id === s.lead) ? next : { ...next, lead: squadOf(next)[0].id };
+}
+export const setLead = (s: Econ, id: string): Econ => (s.people.some((x) => x.id === id && x.job === 'trip') ? { ...s, lead: id } : s);
+
+/** Cleared places that need someone and have nobody, the best paying first. */
+export function emptyPlaces(s: Econ): Place[] {
+  const hands = tended({ ...s, hungry: 0 });
+  return clearedPlaces(s).filter((p) => !selfTending(p) && !hands.has(p.id)).sort((a, b) => worthOf(s, b) - worthOf(s, a));
+}
+/** Sends everyone who is free to the best paying places that have nobody. */
+export function fillPlaces(s: Econ): Econ {
+  const empty = emptyPlaces(s);
+  let next = s;
+  for (const x of s.people.filter((p) => p.job === 'free')) if (empty.length) next = giveJob(next, x.id, empty.shift()!.id);
+  return next;
+}
 
 // ---- giants: which one lies where ----
 
@@ -125,29 +207,43 @@ function look(s: Econ): Econ {
     }
     ring = next;
   }
-  return explored ? { ...s, explored } : s;
+  return sizeUp(explored ? { ...s, explored } : s, [...met]);
+}
+
+/** The sharpest in the squad sizes up the places on these hexes. A sharper look than the last one replaces it. */
+function sizeUp(s: Econ, hexes: number[], first = false): Econ {
+  const { placeAt } = worldOf(s.seed);
+  const eye = sharpest(s);
+  const level = first ? 3 : eye.wits;
+  const found = hexes.map((i) => placeAt[i]).filter((id) => id >= 0 && s.read[id] < level);
+  if (!found.length) return s;
+  const read = s.read.slice();
+  const finder = { ...s.finder };
+  for (const id of found) {
+    read[id] = level;
+    if (!first) finder[id] = eye.name;
+  }
+  return { ...s, read, finder };
 }
 
 /** Steps out from a base that its scouts cover: half of what can be walked in the time they have. */
 export const SCOUT_STEPS = Math.floor((ECON.scoutDays * ECON.turnsPerDay) / ECON.hexTurns / 2);
 
-/** Scouts go out from the base the squad is at: every place they can walk to and back in a day is found, and the ground on the way is seen. */
-function scout(s: Econ): Econ {
-  const { open, placeAt } = worldOf(s.seed);
+/** Scouts go out from the base the squad is at: every place they can walk to and back in a day is found, and the ground on the way is seen. `first`: around camp, which everyone knows well. */
+function scout(s: Econ, first = false): Econ {
+  const { open } = worldOf(s.seed);
   const explored = s.explored.slice();
-  const scouted = s.scouted.slice();
   const steps = new Map([[s.at, 0]]);
   for (const [i, d] of steps) {
     explored[i] = 1;
-    if (placeAt[i] >= 0) scouted[placeAt[i]] = 1;
     for (const n of nearOf(i)) {
       if (n < 0) continue;
       explored[n] = 1;
       if (open[n] && d < SCOUT_STEPS && !blocks(s, i) && !steps.has(n)) steps.set(n, d + 1);
     }
   }
-  // A place just past the last step has been seen, not scouted.
-  return { ...s, explored, scouted };
+  // A place just past the last step has been seen, not sized up.
+  return sizeUp({ ...s, explored }, [...steps.keys()], first);
 }
 
 /** An uncleared corpse can be walked up to but not through. */
@@ -202,13 +298,13 @@ export function homeField(s: Econ): Field {
 
 const hexTurns = (s: Econ) => (s.items.includes('oilskin') ? ECON.oilskinHexTurns : ECON.hexTurns);
 /** Rations the squad eats over that many turns away from a base. */
-export const rationsFor = (turns: number) => (turns / ECON.turnsPerDay) * ECON.squad * ECON.eats;
-const perHex = (s: Econ) => rationsFor(hexTurns(s));
+export const rationsFor = (s: Econ, turns: number) => (turns / ECON.turnsPerDay) * squadOf(s).length * ECON.eats;
+const perHex = (s: Econ) => rationsFor(s, hexTurns(s));
 const EPS = 1e-6;
 
 /** What the pack would hold on leaving a base: full if the stores allow, keeping half a day of food for those at camp. */
 function filledPack(s: Econ): number {
-  const spare = s.stores.food - ((s.people - ECON.squad) * ECON.eats) / 2;
+  const spare = s.stores.food - ((s.people.length - squadOf(s).length) * ECON.eats) / 2;
   return Math.floor(Math.max(ECON.foragePack, Math.min(packSize(s), spare)));
 }
 /** Rations at hand: the pack, or what it would be filled with. */
@@ -340,20 +436,26 @@ export function richness(s: Econ, p: Place, res: ResId): number {
 const selfTending = (p: Place) => !!p.spot && !!spotDef(p.spot).selfTending;
 export const clearedPlaces = (s: Econ) => worldOf(s.seed).places.filter((p) => isCleared(s, p));
 
+/** What a place would pay a day with someone on it, all told. Stores that are full count for nothing. */
+const worthOf = (s: Econ, p: Place) => (Object.entries(dailyOf(s, p)) as [ResId, number][]).reduce((n, [r, v]) => n + (s.stores[r] < capOf(s, r) ? v * richness(s, p, r) : 0), 0);
+
 /**
- * The places with someone on them. Each outpost's crew takes the nearest ones, then everyone at camp takes the best
- * paying of the rest, one place each. A hungry camp sends nobody.
+ * The places with someone on them: those the player put someone on, and for each outpost the nearest of the rest, which
+ * its crew takes by itself. A hungry camp sends nobody.
  */
 export function tended(s: Econ): Set<number> {
+  const mine = new Set(s.people.flatMap((x) => (typeof x.job === 'number' && isCleared(s, worldOf(s.seed).places[x.job]) ? [x.job] : [])));
+  const crews = crewed(s, mine);
+  return s.hungry > 0 ? crews : new Set([...mine, ...crews]);
+}
+function crewed(s: Econ, taken: Set<number>): Set<number> {
   const out = new Set<number>();
-  const open = clearedPlaces(s).filter((p) => !selfTending(p));
+  if (!s.outposts.length) return out;
+  const open = clearedPlaces(s).filter((p) => !selfTending(p) && !taken.has(p.id));
   for (const o of s.outposts) {
     const near = open.filter((p) => !out.has(p.id)).sort((a, b) => hexDistance(hexOf(a.at), hexOf(o)) - hexDistance(hexOf(b.at), hexOf(o)));
     for (const p of near.slice(0, ECON.outpostCrew)) out.add(p.id);
   }
-  if (s.hungry > 0) return out;
-  const worth = (p: Place) => (Object.entries(dailyOf(s, p)) as [ResId, number][]).reduce((n, [r, v]) => n + (s.stores[r] < capOf(s, r) ? v * richness(s, p, r) : 0), 0);
-  for (const p of open.filter((x) => !out.has(x.id)).sort((a, b) => worth(b) - worth(a)).slice(0, peopleAtCamp(s))) out.add(p.id);
   return out;
 }
 
@@ -402,16 +504,50 @@ function endDay(s: Econ): Econ {
   next.stores.food = Math.max(0, next.stores.food - due);
   next.hungry = short ? next.hungry + 1 : 0;
   if (short && next.hungry === 1) next = note(next, 'Camp ran short of food. Nobody from camp tends anything until it eats.');
-  if (next.hungry >= ECON.guestLeavesAfter && next.people > ECON.startPeople) next = note({ ...next, people: next.people - 1, hungry: 1 }, 'A hungry guest left camp.');
+  const guest = next.people.filter((x) => !x.hero && x.job !== 'trip').at(-1);
+  if (next.hungry >= ECON.guestLeavesAfter && guest) next = note({ ...next, people: next.people.filter((x) => x !== guest), hungry: 1 }, `The ${guest.name} was hungry and left camp.`);
 
   next.tools = Math.max(0, s.tools - ECON.wearPerDay);
   if (isWorn(next) && !isWorn(s)) next = note(next, 'The tools are worn. Cleared places pay half until they are fixed.');
 
-  if (next.people < beds(next) && !short && next.stores.food >= next.people * ECON.eats) {
+  if (next.people.length < beds(next) && !short && next.stores.food >= next.people.length * ECON.eats) {
     next.waited += 1;
-    if (next.waited >= ECON.guestEvery) next = note({ ...next, waited: 0, people: next.people + 1 }, 'Someone new moved into camp.');
+    if (next.waited >= ECON.guestEvery) next = moveIn({ ...next, waited: 0 });
+  }
+  return visits(craft(next));
+}
+
+/** The next guest: the first from this game's own order who is not here already. */
+function moveIn(s: Econ): Econ {
+  const from = Math.floor(createRng(s.seed * 17 + 5)() * GUESTS.length);
+  const who = GUESTS.map((_, i) => GUESTS[(from + i * 3) % GUESTS.length]).find((g) => !s.people.some((x) => x.id === g.id));
+  return who ? note({ ...s, people: [...s.people, { ...who, job: 'free' }] }, `The ${who.name} moved into camp.`) : s;
+}
+
+/** The Crafter's day: whatever there is least of and camp can pay for. */
+function craft(s: Econ): Econ {
+  const who = personOn(s, 'crafter');
+  if (!who || s.hungry > 0) return s;
+  let next = { ...s, crafting: s.crafting + who.knack * ECON.craftPerKnack };
+  while (next.crafting + EPS >= 1) {
+    const what = GOODS.filter((g) => next.goods[g.id] < ECON.goodsKept && canPay(next, g.cost)).sort((a, b) => next.goods[a.id] - next.goods[b.id])[0];
+    // With nothing to make, the day's work is not saved up.
+    if (!what) return { ...next, crafting: 0 };
+    next = note({ ...pay(next, what.cost), crafting: next.crafting - 1, goods: { ...next.goods, [what.id]: next.goods[what.id] + 1 } }, `The ${who.name} made a ${what.name.toLowerCase()}.`);
   }
   return next;
+}
+
+/** Visitors leave and come. One who has moved in does not come again. */
+function visits(s: Econ): Econ {
+  if (s.visitor) return dayOf(s) >= s.visitor.leaves ? { ...s, visitor: null, quiet: 0 } : s;
+  const quiet = s.quiet + 1;
+  if (quiet < (personOn(s, 'trader') ? ECON.visitEveryTrader : ECON.visitEvery)) return { ...s, quiet };
+  const all = VISITORS.filter((v) => !s.people.some((x) => x.id === v.id));
+  const who = all[(Math.floor(createRng(s.seed * 13 + 7)() * VISITORS.length) + s.visits) % all.length];
+  const want = [...who.wants].sort((a, b) => s.stores[b] - s.stores[a])[0];
+  const give = who.gives.filter((r) => r !== want).sort((a, b) => s.stores[a] - s.stores[b])[0];
+  return note({ ...s, quiet, visits: s.visits + 1, visitor: { id: who.id, leaves: dayOf(s) + ECON.visitDays, want, give, done: 0, left: ECON.visitTrades } }, `${who.title} came to trade.`);
 }
 
 /** Lets turns pass. `road`: the squad is walking, so it eats from the pack even if it set out from a base. */
@@ -420,11 +556,11 @@ function elapse(s: Econ, turns: number, road = !atBase(s)): Econ {
   for (let left = Math.ceil(turns - EPS); left > 0; ) {
     const part = Math.min(left, ECON.turnsPerDay - (next.turn % ECON.turnsPerDay));
     left -= part;
-    const eaters = road ? next.people - ECON.squad : next.people;
+    const eaters = next.people.length - (road ? squadOf(next).length : 0);
     next = {
       ...next,
       turn: next.turn + part,
-      pack: road ? Math.max(0, next.pack - rationsFor(part)) : next.pack,
+      pack: road ? Math.max(0, next.pack - rationsFor(s, part)) : next.pack,
       owed: { ...next.owed, eat: (next.owed.eat ?? 0) + (part / ECON.turnsPerDay) * eaters * ECON.eats },
     };
     if (next.turn % ECON.turnsPerDay === 0) next = endDay(next);
@@ -444,10 +580,14 @@ export const riskOf = (s: Econ, p: Place) => Math.min(ECON.maxRisk, Math.max(0, 
 export const spareRations = (s: Econ) => Math.max(0, packNow(s) - backSteps(s) * perHex(s));
 export const walkHomeRations = (s: Econ) => backSteps(s) * perHex(s);
 /** Whether the spare rations last for clearing a place. */
-export const foodLasts = (s: Econ, p: Place) => spareRations(s) + EPS >= rationsFor(clearTurns(s, p));
+export const foodLasts = (s: Econ, p: Place) => spareRations(s) + EPS >= rationsFor(s, clearTurns(s, p));
 
-/** Someone lost on a failed corpse expedition: nobody with the charm, or when only the squad is left. */
-export const losesPerson = (s: Econ, p: Place) => p.corpse !== undefined && !s.items.includes('charm') && s.people > ECON.squad;
+/** Who would not come back from a failed corpse expedition: a guest before a hero, and never the leader. Nobody with the charm. */
+export function atStake(s: Econ, p: Place): Person | undefined {
+  if (p.corpse === undefined || s.items.includes('charm')) return undefined;
+  const [, ...others] = squadOf(s);
+  return others.filter((x) => !x.hero).at(-1) ?? others.at(-1);
+}
 
 /** The one-off find a place holds, or null when it has none left to give. */
 export function findOf(s: Econ, p: Place): GiantDef['item'] | null {
@@ -470,7 +610,7 @@ export function clearHere(s: Econ, sure = false): Econ {
   let done = s;
   if (!sure) {
     if (!foodLasts(s, p)) {
-      const turns = Math.floor((spareRations(s) / rationsFor(1)) + EPS);
+      const turns = Math.floor((spareRations(s) / rationsFor(s, 1)) + EPS);
       return note(elapse(s, turns), `The food ran low at the ${what}. The squad turned back with nothing.`);
     }
     done = elapse(s, clearTurns(s, p));
@@ -479,10 +619,10 @@ export function clearHere(s: Econ, sure = false): Econ {
       const dice = createRng(s.seed * 31 + s.tries * 7919 + 1)();
       done = { ...done, tries: done.tries + 1 };
       if (dice < risk) {
-        const lost = losesPerson(done, p);
+        const lost = atStake(done, p);
         const back = walkHomeRations(s);
-        done = { ...done, people: done.people - (lost ? 1 : 0), pack: back + Math.max(0, done.pack - back) / 2 };
-        return note(done, `The squad was driven out of the ${what}. Half the spare rations are gone${lost ? ', and one person did not come back' : ''}.`);
+        done = { ...done, people: done.people.filter((x) => x !== lost), pack: back + Math.max(0, done.pack - back) / 2 };
+        return note(done, `The squad was driven out of the ${what}. Half the spare rations are gone${lost ? `, and the ${lost.name} did not come back` : ''}.`);
       }
     }
   }
@@ -542,7 +682,7 @@ export function outpostBlock(s: Econ): string | null {
   if (!p || !isCleared(s, p)) return 'An outpost needs a cleared place.';
   if (bases(s).some((b) => hexDistance(hexOf(b), hexOf(s.at)) < ECON.outpostGap)) return `Too close to ${s.outposts.some((b) => hexDistance(hexOf(b), hexOf(s.at)) < ECON.outpostGap) ? 'another outpost' : 'camp'}.`;
   if (!canPay(s, outpostCost(s))) return `It costs ${amountsText(outpostCost(s))}.`;
-  if (packNow(s) + EPS < rationsFor(ECON.outpostDays * ECON.turnsPerDay)) return 'The pack is too empty to stay and build.';
+  if (packNow(s) + EPS < rationsFor(s, ECON.outpostDays * ECON.turnsPerDay)) return 'The pack is too empty to stay and build.';
   return null;
 }
 
@@ -551,8 +691,44 @@ export function buildOutpost(s: Econ): Econ {
   if (outpostBlock(s)) return s;
   const done = elapse(pay(s, outpostCost(s)), ECON.outpostDays * ECON.turnsPerDay);
   const out = scout(settle({ ...done, outposts: [...done.outposts, s.at] }));
-  const found = out.scouted.reduce((n, x, i) => n + (x && !s.scouted[i] ? 1 : 0), 0);
+  const found = out.read.reduce((n, x, i) => n + (x && !s.read[i] ? 1 : 0), 0);
   return note(out, `Outpost built at the ${nameOf(s, placeHere(s)!).toLowerCase()}. Its scouts found ${found === 0 ? 'nothing new' : `${found} new ${found === 1 ? 'place' : 'places'}`}.`);
+}
+
+// ---- visitors and the bag ----
+
+/** Someone has to be there to trade: the squad, or a Trader. */
+export const canDeal = (s: Econ) => !!s.visitor && (atCamp(s) || !!personOn(s, 'trader'));
+
+/** What the visitor takes and gives in one trade. A Trader with more Charm gets more. */
+export function offerOf(s: Econ, v: Visitor): { take: number; get: number } {
+  const kind = (r: ResId) => (RES.find((x) => x.id === r)!.kind === 'everyday' ? 'day' : 'part');
+  const table = ECON.barter[`${kind(v.want)}${v.give && kind(v.give) === 'day' ? 'Day' : 'Part'}`];
+  const [take, get] = table[personOn(s, 'trader')?.charm ?? 0];
+  return { take, get };
+}
+export const canTrade = (s: Econ) => canDeal(s) && s.visitor!.left > 0 && s.stores[s.visitor!.want] >= offerOf(s, s.visitor!).take;
+
+export function trade(s: Econ): Econ {
+  if (!canTrade(s)) return s;
+  const v = s.visitor!;
+  const { take, get } = offerOf(s, v);
+  const paid = pay(s, { [v.want]: take });
+  return note({ ...paid, stores: { ...paid.stores, [v.give]: paid.stores[v.give] + get }, visitor: { ...v, done: v.done + 1, left: v.left - 1 } }, `Traded ${amountsText({ [v.want]: take })} for ${amountsText({ [v.give]: get })}.`);
+}
+
+/** Offers the visitor a spare bed. The staying kind says yes after a trade. */
+export function offerBed(s: Econ): Econ {
+  const def = s.visitor && visitorDef(s.visitor.id);
+  if (!def?.stays || !canDeal(s) || !s.visitor!.done || s.people.length >= beds(s)) return s;
+  const { id, name, color, knack, wits, charm } = def;
+  return note({ ...s, visitor: null, quiet: 0, people: [...s.people, { id, name, color, knack, wits, charm, job: 'free' }] }, `${def.title} moved into camp.`);
+}
+
+/** How many of a thing go in the bag: no more than camp has, or than the bag holds. */
+export function packGood(s: Econ, id: GoodId, n: number): Econ {
+  const others = Object.entries(s.bag).reduce((sum, [k, v]) => sum + (k === id ? 0 : v), 0);
+  return { ...s, bag: { ...s.bag, [id]: Math.max(0, Math.min(n, s.goods[id], ECON.bag - others)) } };
 }
 
 /** Days at camp or an outpost, resting. */

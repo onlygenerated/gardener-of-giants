@@ -1,10 +1,10 @@
 # Camp economy: days, upkeep and expansion
 
-Status: draft (Dec 22, 2026, fifth version)
+Status: draft (Dec 22, 2026, sixth version)
 
 Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). There is a sandbox in the Lab (`?lab=economy`) where places are cleared without a fight. The campaign does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
 
-**What would change in the design doc:** cleared places pay per day, not per trip; camp costs something to run; the overland becomes one large map under fog, with no regions. Scouts and a camp advisor tell the player roughly what lies near a base.
+**What would change in the design doc:** cleared places pay per day, not per trip; camp costs something to run; the overland becomes one large map under fog, with no regions. People at camp have jobs the player gives them, and how well a new place is sized up depends on who found it.
 
 ## The idea
 
@@ -20,7 +20,9 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - **No clear time for a corpse,** anywhere the player can see.
 - Places within a day there and back of the starting camp start scouted. Building an outpost scouts the same ring around it.
 - Corpses in a ring are only "bigger and more dangerous", never how much.
-- A camp advisor makes rough guesses about ordinary places: size, danger and time.
+- **The player gives everyone a job:** out with the expedition, on a cleared place, or a camp job (Crafter, Trader).
+- **Visitors barter.** There is no money.
+- Places near the starting camp read clearly. Later finds depend on the best Wits in the party, and the sharpest person there makes the call.
 - Exact numbers are for testing and are kept apart from what the player sees.
 - Camp's stores are shown as shelves, with a slim strip on the map.
 - **The camp screens** follow the [13 mockups](https://claude.ai/artifact/8FMVJU3hoZHWFxeymkVee3), with tabs along the bottom. Build and Rest are led by pictures. The others balance pictures with short words.
@@ -89,25 +91,65 @@ The squad's strength is the power of what it carries: one weapon in each hand, o
 | Rib lance | Hunter | two | 7 | 4 | 10 bone, 6 amber resin, 6 silk |
 | Antler staff | Brewer | two | 3 | none | found in a Rootstag |
 
+The Spotter starts with a Sling (power 1) and takes any bow the Hunter leaves. Someone who is no hero takes whatever is left.
+
+## The people
+
+Camp starts with the Hunter, the Brewer and the Spotter. Guests move in while there are beds and food. Everyone has three stats from 1 to 3.
+
+| Stat | What it does | Best at the start |
+|---|---|---|
+| Knack | A Crafter makes half a thing a day for each point | Brewer, 2 |
+| Wits | Sizes up new places | Brewer, 3 |
+| Charm | A Trader gets better trades | Hunter, 2 |
+
+- **The expedition** is one to three people, chosen at camp. More people are stronger and eat more, so they reach less far. One of them leads, and the leader always comes home.
+- **A holding** takes one person. With nobody on it, it pays half. The garden needs no one, and each outpost's crew takes the two nearest places that have nobody.
+- **The Crafter** makes salves, bombs and torches from what camp has, up to 3 of each. They can be packed, 4 at most, but do nothing yet.
+- **The Trader** brings a visitor every 3 days in place of 5, gets better trades, and can trade while the expedition is out.
+- People at camp can be given a new job from anywhere. Someone new is free until they get one.
+
+## The visitors
+
+A visitor stays 2 days and trades up to 3 times. They ask for what camp has most of, out of what they take, and offer what it has least of. Three may stay for good if there is a spare bed and they have traded once.
+
+| Visitor | Takes | Gives | Best stat | Stays |
+|---|---|---|---|---|
+| Silk Picker | silk, fiber | bone, amber resin | Wits | yes |
+| Tusk Peddler | wood, stone, silk | amber resin, spore sacs, bone | Charm | yes |
+| Lost Gardener | food, fiber | moss, spore sacs | Knack | yes |
+| Rope Seller | wood, stone, fiber, bone, moss | wood, stone, fiber | none | no |
+
+| Trade | No Trader | Charm 1 | Charm 2 | Charm 3 |
+|---|---|---|---|---|
+| Giant part for giant part | 3 for 2 | 2 for 2 | 2 for 2 | 2 for 3 |
+| Everyday for giant part | 6 for 1 | 5 for 1 | 4 for 1 | 3 for 1 |
+| Giant part for everyday | 1 for 3 | 1 for 4 | 1 for 5 | 1 for 6 |
+| Everyday for everyday | 4 for 2 | 3 for 2 | 2 for 2 | 2 for 3 |
+
+Any of them can be asked about a curled quill or a bog pearl. None of them knows what it is for.
+
 ## What the player knows
 
 | The place is | Ordinary place | Corpse |
 |---|---|---|
 | Under fog | Nothing | Nothing |
-| Seen from afar | "Unknown place" | "Unknown place" |
-| In a scouted ring | Kind, rough size, danger and time | "Something huge": bigger and more dangerous than the rest |
-| Visited | The same, with what it gives | "Unknown giant", with the danger next to your strength |
+| Found, best Wits 1: Vague | What it gives, without amounts | "Something huge": bigger and more dangerous than the rest |
+| Found, best Wits 2: Rough | Also its size and how long it takes | The same |
+| Found, best Wits 3: Clear | Also its danger and what it pays | The same |
+| Visited | All of it | "Unknown giant", with the danger next to your strength |
 | Cleared | What it pays | Its name, and what it pays |
 
-- **The ring** is half a day's walk out, 10 steps over open ground, so ridges and water shorten it. The scouts also uncover that ground.
+- **The ring** around the starting camp is half a day's walk out, 10 steps over open ground, so ridges and water shorten it. Everything in it reads clearly. A new outpost finds the same ring, read by whoever in the party has the best Wits.
+- **On a trip** places are sized up as they come into sight. A sharper look later replaces a duller one.
+- **The Journal** lists the places near camp, those found on trips with who found them, and the cleared ones.
 - **The entrance card** has five parts: what you get, what it costs, whether you are ready, what you lose if it fails, and anything to watch out for. For a corpse it says that nobody can tell how long it takes.
 - **The playtest view** is the Test button in the sandbox. It names every place on the whole map with its exact danger and time, adds the sums behind each card and store, and has shortcuts to clear a place, rest and fill the stores. Everything it adds is dashed blue with a TEST tag. The player view is the default.
 
 ## Going in unprepared
 
-- **Too weak:** the squad starts with strength 3. The best weapons of each forge level bring it to 5, 7, 9 and 11. Each point of danger over strength is a 35% chance of failing, 95% at most. Failing costs half the spare rations and, at a corpse, one person.
+- **Too weak:** the squad starts with strength 3. The best weapons of each forge level bring it to 5, 7, 9 and 11. Each point of danger over strength is a 35% chance of failing, 95% at most. Failing costs half the spare rations and, at a corpse, one person who went: a guest before a hero, and never the leader.
 - **Too little food:** the squad turns back with nothing when only the food for the walk home is left.
-- The squad of two always comes home.
 
 ## The clock
 
@@ -117,24 +159,26 @@ The squad's strength is the power of what it carries: one weapon in each hand, o
 
 ## Reach
 
-- Everyone eats 2 food a day. The squad of two eats from its pack, which holds 5 rations at first and 20 with a full drying rack.
+- Everyone eats 2 food a day. The squad eats from its pack, which holds 5 rations at first and 20 with a full drying rack.
 - The squad can only step where the pack still gets it back to camp or an outpost, so it is never stranded. Ground out of reach is hazy on the map.
-- **Outposts** go up on a cleared place at least 6 hexes from any other base, for 10 wood and 8 stone, 2 more of each every time. They take a quarter of a day. The pack is filled there from camp's stores, the crew tends the two nearest places, and its scouts cover the ring around it.
+- **Outposts** go up on a cleared place at least 6 hexes from any other base, for 10 wood and 8 stone, 2 more of each every time. They take a quarter of a day. The pack is filled there from camp's stores, the crew tends the two nearest places that have nobody, and its scouts cover the ring around it.
 - **Later:** vehicles or pack animals, for ground too far for outposts alone.
 
 ## Upkeep
 
-- **Hands:** each person at camp tends one place, the best paying first. A place nobody tends pays half.
+- **Hands:** a cleared place pays in full with someone on it and half without.
 - **Tools** lose 5 points a day. Under 50% cleared places pay half. Fixing costs 3 wood and 2 stone.
-- **Hunger:** a hungry camp tends nothing. After two hungry days guests start to leave, but never the first three people.
+- **Hunger:** a hungry camp tends nothing. After two hungry days guests start to leave. The heroes never do.
 - **Caps:** camp holds 30 food and 20 of each material at first. A full store takes nothing more, and a giant does not thin then.
-- **The garden** feeds the first three people forever, so a bare camp cannot die.
+- **The garden** feeds three people forever, so a bare camp cannot die.
 
-## The stores
+## The camp screens
 
-- **Camp home** opens whenever the squad comes home. It starts with what needs you: food running low, tools wearing, a store about to be full. Under that is a shelf for each store: a bar filled against its cap, tomorrow's gain in a paler green, an amber end when it is nearly full, and a dashed person marked "half" when nobody is on a place that feeds it.
+- **Camp home** opens whenever the squad comes home. It starts with what needs you: food running low, a visitor, tools wearing, someone free while a place stands empty, a store about to be full. Under that is a shelf for each store: a bar filled against its cap, tomorrow's gain in a paler green, an amber end when it is nearly full, and a dashed person marked "half" when nobody is on a place that feeds it.
 - **Stores** opens from a shelf. One shelf at a time shows what comes in and what goes out. A short line appears only when something needs attention.
 - **Rest** shows tomorrow on the same bars, with what is used up in stripes, and rests one day or three.
+- **People** is where jobs are given. Tap a slot to fill it, or a person to move them.
+- **Set out** is the last look before leaving: who goes and who leads, what will pay half meanwhile, the bag and the pack.
 - **On the map** a slim strip shows food, wood, stone, fiber and the pack. A tap opens the shelves.
 
 ## Buildings
@@ -150,20 +194,21 @@ The first level of each costs only wood, stone and fiber. The later ones need gi
 
 ## How it expands
 
-Days are from 48 random maps by a scripted player that knows the exact numbers and waits until a corpse is safe. It finished every one. A person will take a different path.
+Days are from 36 random maps by a scripted player that knows the exact numbers and waits until a corpse is safe. It finished every one. A person will take a different path.
 
-1. **Around camp.** Ordinary places first, then the first building between days 1 and 7.
-2. **The first corpse,** most often between days 7 and 13. The earliest was day 5 and the latest day 17.
-3. **Spreading out.** Every building is finished between days 34 and 96.
-4. **The far lands.** Everything is cleared between days 86 and 118, with 15 to 27 outposts.
+1. **Around camp.** Ordinary places first, then the first building between days 2 and 7.
+2. **The first corpse,** most often between days 10 and 15. The earliest was day 6 and the latest day 18.
+3. **Spreading out.** Every building is finished between days 40 and 93.
+4. **The far lands.** Everything is cleared between days 85 and 123, with 18 to 27 outposts.
 
 ## Open questions
 
-- Is about 10 days of ordinary places before a safe first corpse the right amount of grind?
-- Each giant part comes from one or two kinds of giant, so an unlucky deal can hold up the Ember spear or the drying rack for weeks. Is that a good reason to explore, or should visitors trade parts?
+- Is about 13 days of ordinary places before a safe first corpse the right amount of grind?
+- Each giant part comes from one or two kinds of giant, so an unlucky deal can hold up the Ember spear or the drying rack for weeks. Visitors now trade parts. Is that enough, or too easy a way round?
 - Without kits the workshop only makes room for materials. Is that enough until there is gear?
 - Do the warnings say enough to make going in early a real choice?
 - About 22 outposts is a lot. Should each reach farther, so there are fewer?
 - After about day 50 materials pile up with nothing to buy. Vehicles, weapons, trade and visitors could use them.
-- Should you choose who tends what?
+- Is giving out jobs a real choice, or a chore once there are many places?
+- The expedition does nothing while it rests at camp. Should its people work then?
 - Some maps start slower than others. Is that good variety, or should the maps be more even?
