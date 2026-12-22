@@ -10,6 +10,7 @@ import { DEFAULT_LAB, LAB_SEEDS, fairLine, freshSeed, labFairMap, labMap, labSta
 import { HERO_KINDS, UNIT_KINDS, type KindId } from '../fight/rules';
 import { withoutFallen } from '../overworld/world';
 import { CorpseScreen } from './CorpseScreen';
+import { EconomyScreen } from './EconomyScreen';
 
 // The room lab (test tool): a setup card, then a generated Mossback's open dungeon with the chosen squad. The seed on the
 // card makes the map, so a map worth keeping can be typed back in. Before the squad goes in, the planner plays every fight
@@ -44,6 +45,8 @@ export function LabScreen({ isDesktop, switcher }: Props) {
       : null,
   );
   const [run, setRun] = useState(0);
+  // The economy sandbox: camp and two overland maps with mock clears, no fights.
+  const [economy, setEconomy] = useState(query.get('lab') === 'economy');
   const [note, setNote] = useState('');
   const [typed, setTyped] = useState(String(setup.seed));
   const [fair, setFair] = useState<FairMap | null>(null);
@@ -77,6 +80,8 @@ export function LabScreen({ isDesktop, switcher }: Props) {
     setInside(null);
     setNote(line);
   }, []);
+
+  if (economy) return <EconomyScreen isDesktop={isDesktop} switcher={switcher} onLab={() => setEconomy(false)} />;
 
   if (inside) {
     return (
@@ -126,6 +131,11 @@ export function LabScreen({ isDesktop, switcher }: Props) {
         <div className="fight-end fight-setup" role="dialog" aria-label="Room lab setup">
           <h2>Room lab (test)</h2>
           <p className="setup-lead">Straight into a generated Mossback with a squad of your choice. Nothing is saved, and nobody dies for good here.</p>
+          <div className="setup-go">
+            <button type="button" onClick={() => setEconomy(true)}>
+              Economy sandbox: camp and mock clears
+            </button>
+          </div>
           {note && <p className="setup-lead">{note}</p>}
           {note && fair && <p className="setup-lead">Seed {fair.map.seed}. {fairLine(fair)}</p>}
           <h3>Map</h3>

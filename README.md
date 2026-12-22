@@ -22,6 +22,10 @@ npm test               # rules and input logic, no browser needed
 npm run build          # static build in dist/
 ```
 
+### Try the camp economy
+
+Open `/?lab=economy`, or Lab and then **Economy sandbox**. Walk to a place, clear it without a fight, and the days pass while camp grows. Clear the Mossback to go through to Region 2 and its five giants. Nothing is saved. The numbers are in `src/econ/data.ts` and the plan is the [economy draft](docs/proposals/economy.md).
+
 ### Compare map views
 
 Open `/?lab=camera&view=3q` on the development server to try the three-quarter camera in an unsaved Lab run. Tap **Top** to look straight down or **¾** to tilt the map again. The same switch is available in the campaign, Board and Fight.
