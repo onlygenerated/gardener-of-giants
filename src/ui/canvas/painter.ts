@@ -11,7 +11,7 @@ import { TERRAIN, type TerrainId } from '../../board/terrain';
 import { hexCorners, hexKey, hexToPixel, type Hex, type Point } from '../../hex/hex';
 import { board as boardTheme, colors, fight as fightTheme } from '../../theme';
 import type { KindId } from '../../fight/rules';
-import { drawArenaUnder, drawCalls, drawGroundMarks, drawHoverAndSelected, drawOverTokens, drawPlaces, drawSprite, drawUnderTokens, spritePath } from './overlays';
+import { drawArenaUnder, drawCalls, drawGroundMarks, drawHoverAndSelected, drawOverTokens, drawPlaces, drawRoads, drawSprite, drawUnderTokens, spritePath } from './overlays';
 import type { AimView, BlastView, FeatureView, FloaterView, HazardView, MarkView, MoveView, PickView, PlaceView, PlanView, ShotView, StrikeView, TargetView, TokenView, UnitView } from './views';
 
 // The hex board, on canvas (engine steps 2 to 4): every screen's board, its terrain, fog, tokens and overlays, drawn on
@@ -51,6 +51,7 @@ export interface CanvasScene {
   finds?: Hex[];
   tracks?: Hex[];
   places?: PlaceView[];
+  roads?: Hex[][];
   /** The walk ahead, and whether its last hex gets an outline (the Mossback) or not (the overland). */
   path?: Hex[];
   pathEnd?: boolean;
@@ -95,6 +96,7 @@ function filled(s: CanvasScene): Scene {
     finds: s.finds ?? NONE,
     tracks: s.tracks ?? NONE,
     places: s.places ?? NONE,
+    roads: s.roads ?? NONE,
     path: s.path ?? NONE,
     pathEnd: s.pathEnd ?? true,
     marks: s.marks ?? NONE,
@@ -363,7 +365,7 @@ export class BoardPainter {
       if (!old || old.hexSize !== scene.hexSize) this.atlasSize = 0;
     }
     if (!old || !sameSet(old.explored, scene.explored) || !sameSet(old.vision, scene.vision) || old.deepFog !== scene.deepFog || old.board !== scene.board) this.groundDirty = true;
-    if (!old || old.features !== scene.features || old.finds !== scene.finds || old.tracks !== scene.tracks || old.places !== scene.places) this.groundDirty = true;
+    if (!old || old.features !== scene.features || old.finds !== scene.finds || old.tracks !== scene.tracks || old.places !== scene.places || old.roads !== scene.roads) this.groundDirty = true;
     // The overlays are cheap: any new scene draws the top again.
     this.topDirty = true;
     // While a turn is shown its own frames move the tokens.
@@ -647,13 +649,14 @@ export class BoardPainter {
     }
     this.relief?.draw(g, board, c, pan, zoom, size, this.atlasSize * dpr, 'belly', scene.explored, this.sheets, this.known);
     this.heart.classList.toggle('is-beating', beatOnScreen);
-    if (scene.features.length || scene.finds.length || scene.tracks.length || scene.places.length) {
+    if (scene.features.length || scene.finds.length || scene.tracks.length || scene.places.length || scene.roads.length) {
       g.setTransform(dpr * zoom, 0, 0, dpr * zoom * tilt, dpr * pan.x, dpr * pan.y);
+      if (scene.roads.length) drawRoads(g, scene.hexSize, scene.roads);
       drawGroundMarks(g, scene.hexSize, scene.features, scene.finds, scene.tracks);
       drawPlaces(g, scene.hexSize, scene.places, tilt !== 1);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    if (scene.vision && !scene.art) this.drawFog(scene, scene.vision);
+    if (scene.vision && !scene.art) this.drawFog(scene, scene.vision, pan);
   }
 
   // ---- fog ----
@@ -701,11 +704,11 @@ export class BoardPainter {
     this.fogFor = { board, explored, vision, deepFog, size };
   }
 
-  private drawFog(scene: Scene, vision: Set<string>) {
+  private drawFog(scene: Scene, vision: Set<string>, pan: Point) {
     const f = this.fogFor;
     if (!f || f.board.layout !== scene.board.layout || !sameSet(f.explored, scene.explored) || !sameSet(f.vision, vision) || f.deepFog !== scene.deepFog || f.size !== scene.hexSize) this.buildFog(scene, vision);
     const fog = this.fog!;
-    const { pan, zoom, tilt } = this.cam;
+    const { zoom, tilt } = this.cam;
     const g = this.g;
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';

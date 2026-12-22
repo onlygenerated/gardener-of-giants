@@ -21,6 +21,9 @@ export const colors = {
   root: '#c9a878',
   spore: '#d6d58f',
   vine: '#5f8a55',
+  /** Dirt roads on the overland. */
+  road: '#b08d5b',
+  roadEdge: '#75583a',
   /** Pollen clouds over the heart hollow (milestone 10). */
   pollen: '#e6d977',
   /** Inside a corpse (milestone 8): walls of dense growth, bone ridges, flesh, and the floors deeper in. */

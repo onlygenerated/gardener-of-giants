@@ -1,27 +1,27 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { cellAt } from '../board/board';
-import { TERRAIN } from '../board/terrain';
-import { BUILDINGS, ECON, RES, SITES, amountsText, siteDef, type Amounts, type ResId, type SiteId } from '../econ/data';
+import { withGround } from '../board/board';
+import { BUILDINGS, ECON, RES, amountsText, giantDef, resName, spotDef, type Amounts, type Cost, type ResId } from '../econ/data';
 import {
-  HOME_GOAL, atCamp, beds, build, canBuild, canClear, canRepair, capOf, clearSite, dayOf, income, isCleared, isWorn, moveToward, newEcon, nextLevel, outing,
-  packSize, pathToward, payOf, peopleAtCamp, placeHere, rationsFor, reached, repair, rest, richness, tended, tripTurns, turnsFor, type Econ, type Goal,
+  atBase, atCamp, beds, build, buildOutpost, canBuild, canMakeKit, canRepair, capOf, clearBlock, clearHere, clearTurns, clearedPlaces, dailyOf, dayOf, field, giantAt,
+  haveOf, inReach, income, isCleared, isWorn, makeKit, nameOf, newEcon, nextLevel, outpostBlock, outpostCost, packNow, packSize, payOf, peopleAtCamp, placeHere,
+  rationsFor, reachLeft, repair, rest, rewardOf, richness, riskOf, roads, route, step, strengthOf, tended, type Econ,
 } from '../econ/economy';
-import { REGIONS, whereIs, type EconPlaceId } from '../econ/maps';
-import { hexEquals, type Hex } from '../hex/hex';
+import { LAYOUT, hexOf, nearOf, worldOf, type Place } from '../econ/world';
+import { hexKey, type Hex } from '../hex/hex';
+import { freshSeed } from '../lab/lab';
 import { OVERWORLD } from '../overworld/map';
-import { findPath, placeAt } from '../overworld/world';
 import { board as boardTheme } from '../theme';
 import type { PlaceView } from './canvas/views';
 import { HexBoard, type CanvasLayers } from './HexBoard';
 import { MapShell, RoundButton, type Hint } from './MapShell';
 
-// The economy sandbox (test-only, from the Lab): camp, two placeholder overlands and mock clears. The squad walks to a
-// place, Clear spends the days and pays out as if it had been fought through, and the place then feeds camp. The rules
-// are in src/econ/. The run is kept while the page is open and never touches the save.
+// The economy sandbox (test-only, from the Lab): one big overland under fog, with camp, ordinary places and giants'
+// corpses to clear without a fight. The rules are in src/econ/. The run is kept while the page is open and never
+// touches the save.
 
 let kept: Econ | null = null;
 
-type Card = { kind: 'camp' | 'places' | 'pass' } | { kind: 'site'; id: SiteId } | { kind: 'done'; id: SiteId; before: Econ };
+type Card = { kind: 'camp' | 'places' } | { kind: 'place'; place: Place } | { kind: 'done'; place: Place; before: Econ };
 
 interface Props {
   isDesktop: boolean;
@@ -30,41 +30,60 @@ interface Props {
   onLab(): void;
 }
 
-const num = (n: number) => String(Math.round(n * 10) / 10);
-const days = (turns: number) => `${num(turns / ECON.turnsPerDay)} ${turns === ECON.turnsPerDay ? 'day' : 'days'}`;
-const perDay = (a: Amounts) => (Object.entries(a) as [ResId, number][]).map(([r, n]) => `${Math.round(n * 100) / 100} ${RES.find((x) => x.id === r)!.name.toLowerCase()}`).join(', ');
+const KEYS = LAYOUT.hexes.map(hexKey);
+const ALL = new Set(KEYS);
+const round = (n: number, places = 1) => String(Math.round(n * 10 ** places) / 10 ** places);
+const days = (turns: number) => {
+  const n = turns / ECON.turnsPerDay;
+  return n < 1 ? `${round(n, 2)} of a day` : `${round(n, 2)} ${n === 1 ? 'day' : 'days'}`;
+};
+const rations = (n: number) => `${round(n)} ${round(n) === '1' ? 'ration' : 'rations'}`;
+const startSeed = () => Math.floor(Number(new URLSearchParams(location.search).get('seed'))) || freshSeed();
 
 export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
-  const [s, setS] = useState<Econ>(() => kept ?? newEcon());
-  const [goal, setGoal] = useState<Goal | null>(null);
+  const [s, setS] = useState<Econ>(() => kept ?? newEcon(startSeed()));
+  const world = worldOf(s.seed);
+  const [goal, setGoal] = useState<number | null>(null);
   const [card, setCard] = useState<Card | null>(null);
-  const [hint, setHintNow] = useState<Hint>({ text: 'Walk to the garden and clear it. Nothing is fought here: the days pass and it pays.', n: 0 });
+  // Test switches: giants' names before they are explored, and the map without fog.
+  const [names, setNames] = useState(true);
+  const [reveal, setReveal] = useState(false);
+  const [hint, setHintNow] = useState<Hint>({ text: 'Your garden is close by. Walk there and clear it, then see what else is in the valley.', n: 0 });
   const setHint = useCallback((text: string) => setHintNow((h) => ({ text, n: h.n + 1 })), []);
   useEffect(() => {
     kept = s;
   }, [s]);
 
-  const region = REGIONS[s.region];
   const hands = useMemo(() => tended(s), [s]);
   const gains = useMemo(() => income(s), [s]);
-  const home = atCamp(s);
+  const camp = atCamp(s);
+  const base = atBase(s);
+  const here = placeHere(s);
+  const shown = useCallback((p: Place) => reveal || s.explored[p.at] === 1, [reveal, s.explored]);
+  /** What the player may know of a place's name. */
+  const title = (p: Place, at = s) => (p.corpse !== undefined && !names && !isCleared(at, p) ? 'Unknown giant' : nameOf(at, p));
 
   const arrive = (at: Econ) => {
-    const id = placeHere(at);
-    if (!id) return;
-    if (id === 'camp') setCard({ kind: 'camp' });
-    else if (id === 'gate' || (id === 'mossback' && isCleared(at, id))) setCard({ kind: 'pass' });
-    else if (isCleared(at, id)) setHint(`${siteDef(id).name} pays ${perDay(payOf(at, id))} a day.`);
-    else setCard({ kind: 'site', id });
+    const p = placeHere(at);
+    if (atCamp(at)) setCard({ kind: 'camp' });
+    else if (p) setCard({ kind: 'place', place: p });
   };
 
-  // One move at a time toward the goal, on a steady beat.
+  // One step at a time toward the goal, on a steady beat. The way is worked out again each step, as new ground shows.
   useEffect(() => {
-    if (!goal) return;
+    if (goal === null) return;
     const id = window.setTimeout(() => {
-      const next = moveToward(s, goal);
+      const way = s.at === goal ? null : route(s, goal);
+      const next = way && !way.far ? step(s, way.path[0]) : s;
+      if (next === s) {
+        setGoal(null);
+        if (s.at !== goal) setHint('The pack would not get the squad back from any farther.');
+        return;
+      }
       setS(next);
-      if (next === s || reached(next, goal)) {
+      const found = world.places.filter((p) => next.explored[p.at] && !s.explored[p.at]);
+      if (found.length) setHint(`Found: ${found.map((p) => title(p, next)).join(', ')}.`);
+      if (next.at === goal) {
         setGoal(null);
         arrive(next);
       }
@@ -72,62 +91,81 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     return () => window.clearTimeout(id);
   }, [goal, s]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const go = (to: Goal) => {
+  const go = (to: number) => {
     setCard(null);
     setHint('');
-    if (reached(s, to)) {
+    if (to === s.at) {
       setGoal(null);
       arrive(s);
-    } else setGoal(to);
+      return;
+    }
+    const way = route(s, to);
+    if (way && !way.far) setGoal(to);
+    else {
+      setGoal(null);
+      setHint(way ? `Too far: the pack holds ${rations(packNow(s))}, and the squad has to get back. Build an outpost or a better drying rack.` : 'No way there yet.');
+    }
   };
   const onTap = (hex: Hex) => {
     if (card) return;
-    if (!hexEquals(hex, s.at) && !findPath(s.at, hex, region.map)) {
-      const cell = cellAt(region.map.board, hex);
-      if (cell) setHint(`${TERRAIN[cell.terrain].name}. No way through.`);
-      return;
-    }
-    go({ region: s.region, hex });
+    const i = LAYOUT.index(hex.q, hex.r);
+    if (s.explored[i]) go(i);
+    else setHint('Nobody has seen that yet.');
   };
   const onLongPress = (hex: Hex) => {
-    const place = placeAt(hex, region.map);
-    const cell = cellAt(region.map.board, hex);
-    if (place) setHint(`${place.name}. ${place.note}`);
-    else if (cell) setHint(TERRAIN[cell.terrain].name);
+    const i = LAYOUT.index(hex.q, hex.r);
+    const p = world.places[world.placeAt[i]];
+    if (reveal || s.explored[i]) setHint(`${p ? `${title(p)}, ` : ''}${world.regions[world.regionOf[i]].name}.`);
   };
 
-  const label = (id: EconPlaceId, plain: string) => {
-    if (id === 'gate') return s.built.outpost ? 'Outpost' : plain;
-    return id !== 'camp' && isCleared(s, id) ? `${plain} ✓` : plain;
-  };
-  const places = useMemo(
-    () => region.map.places.map((p): PlaceView => {
-      const site = p.id === 'camp' || p.id === 'gate' ? null : siteDef(p.id);
-      return {
-        hex: p.hex,
-        sprite: p.id === 'gate' && s.built.outpost ? 'camp' : p.id === 'garden' && isCleared(s, 'garden') ? 'bloom' : p.sprite,
-        label: label(p.id, p.label),
-        calling: !!site && !isCleared(s, site.id) && (!site.needs || isCleared(s, site.needs)),
-      };
-    }),
-    [region, s.holdings, s.built.outpost], // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  // ---- the map ----
+  const explored = useMemo(() => (reveal ? ALL : new Set(KEYS.filter((_, i) => s.explored[i]))), [reveal, s.explored]);
+  // Ground the pack cannot reach lies under a light haze. Rock and water clear with the ground next to them.
+  const vision = useMemo(() => {
+    if (reveal) return ALL;
+    const reach = inReach(s);
+    return new Set(KEYS.filter((_, i) => s.explored[i] && (reach[i] || (!world.open[i] && nearOf(i).some((n) => n >= 0 && reach[n] === 1)))));
+  }, [reveal, s]);
+  const tracks = useMemo(() => roads(s), [s.holdings, s.outposts, s.explored]); // eslint-disable-line react-hooks/exhaustive-deps
+  const roadHexes = useMemo(() => tracks.map((t) => t.map(hexOf)), [tracks]);
+  const board = useMemo(() => withGround(world.board, roadHexes.flat().map((h) => [h, 'meadow'] as const)), [world, roadHexes]);
+  const places = useMemo(() => {
+    const out: PlaceView[] = [{ hex: hexOf(world.camp), sprite: 'camp', label: 'Camp', calling: false }];
+    for (const p of world.places) {
+      if (!shown(p)) continue;
+      const cleared = isCleared(s, p);
+      const giant = giantAt(s, p);
+      const known = !giant || names || cleared;
+      out.push({
+        hex: hexOf(p.at),
+        sprite: s.outposts.includes(p.at) ? 'camp' : giant ? (known ? giant.sprite : 'heart') : spotDef(p.spot!).sprite,
+        label: s.outposts.includes(p.at) ? 'Outpost' : `${p.spot === 'garden' ? 'Garden' : title(p)}${cleared ? ' ✓' : giant ? ` · ${p.danger}` : ''}`,
+        calling: false,
+        giant: !!giant && !cleared,
+      });
+    }
+    return out;
+  }, [shown, names, s.holdings, s.outposts, s.seed]); // eslint-disable-line react-hooks/exhaustive-deps
   const slideMs = OVERWORLD.stepMs + OVERWORLD.slideOverlapMs;
   const scene: CanvasLayers = {
-    units: [{ id: 'squad', kind: 'hunter', side: 'hero', name: 'Hunter, Brewer', hex: s.at, hp: 1, maxHp: 1, alive: true, party: ['hunter', 'brewer'], bars: [1, 1] }],
+    explored,
+    vision,
+    deepFog: 1,
+    units: [{ id: 'squad', kind: 'hunter', side: 'hero', name: 'Hunter, Brewer', hex: hexOf(s.at), hp: 1, maxHp: 1, alive: true, party: ['hunter', 'brewer'], bars: [1, 1] }],
     slide: { ms: slideMs, ease: 'linear' },
     places,
-    path: goal ? [s.at, ...pathToward(s, goal)] : [],
+    roads: roadHexes,
+    path: goal !== null ? [s.at, ...(route(s, goal)?.path ?? [])].map(hexOf) : [],
     pathEnd: false,
   };
 
   // ---- the cards ----
-  const cost = (a: Amounts) => (
+  const cost = (a: Cost) => (
     <small>
-      {(Object.entries(a) as [ResId, number][]).map(([r, n], i) => (
-        <span key={r} className={s.stores[r] < n ? 'tone-bad' : ''}>
+      {(Object.entries(a) as [ResId | 'any', number][]).map(([r, n], i) => (
+        <span key={r} className={haveOf(s, r) < n ? 'tone-bad' : ''}>
           {i > 0 && ', '}
-          {n} {RES.find((x) => x.id === r)!.name.toLowerCase()} ({s.stores[r]})
+          {n} {resName(r)} ({haveOf(s, r)})
         </span>
       ))}
     </small>
@@ -137,14 +175,19 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
       {text}
     </button>
   );
-  const eaten = peopleAtCamp(s) * ECON.eats;
+  const restButtons = [1, 5].map((n) => (
+    <button key={n} type="button" onClick={() => setS(rest(s, n))}>
+      Rest {n} {n === 1 ? 'day' : 'days'}
+    </button>
+  ));
+  const eaten = (base ? s.people : s.people - ECON.squad) * ECON.eats;
 
   const campCard = () => (
     <div className="fight-end" role="dialog" aria-label="Camp">
-      <h2>{home ? 'Camp' : 'Camp stores'}</h2>
+      <h2>{camp ? 'Camp' : 'Camp stores'}</h2>
       <p className="setup-lead">
-        Day {dayOf(s)}. {s.people} people, {beds(s)} beds. {peopleAtCamp(s)} at camp eat {num(eaten)} food a day, and each tends one cleared giant.
-        {s.hungry > 0 && ' Camp is hungry, so nobody tends anything.'}
+        Day {dayOf(s)}. {s.people} people, {beds(s)} beds. {peopleAtCamp(s)} at camp, and each tends one cleared place. Strength {strengthOf(s)}.
+        {s.hungry > 0 && ' Camp is hungry, so nobody from camp tends anything.'}
       </p>
       <table className="econ-stores">
         <thead>
@@ -156,7 +199,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           </tr>
         </thead>
         <tbody>
-          {RES.filter((r) => s.stores[r.id] > 0 || gains[r.id] || r.id === 'food').map((r) => {
+          {RES.filter((r) => s.stores[r.id] > 0 || gains[r.id] || (!r.strange && r.id !== 'silk')).map((r) => {
             const net = (gains[r.id] ?? 0) - (r.id === 'food' ? eaten : 0);
             return (
               <tr key={r.id}>
@@ -165,7 +208,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
                 <td>{capOf(s, r.id)}</td>
                 <td className={net < 0 ? 'tone-bad' : ''}>
                   {net > 0 ? '+' : ''}
-                  {Math.round(net * 100) / 100}
+                  {round(net)}
                 </td>
               </tr>
             );
@@ -175,8 +218,20 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
       <div className="econ-list">
         <div className="econ-row">
           <div>
+            <strong>
+              Expedition kits {s.kits}/{ECON.kitsHeld[s.built.workshop]}
+            </strong>
+            <small>{s.built.workshop ? 'Each giant takes one, whether the expedition works out or not.' : 'Needs a workshop.'}</small>
+            {cost(ECON.kitCost)}
+          </div>
+          <button type="button" disabled={!canMakeKit(s)} onClick={() => setS(makeKit(s))}>
+            Make
+          </button>
+        </div>
+        <div className="econ-row">
+          <div>
             <strong>Tools {Math.round(s.tools)}%</strong>
-            <small className={isWorn(s) ? 'tone-bad' : ''}>{isWorn(s) ? 'Worn: cleared giants pay half.' : `Under ${ECON.wornAt}% cleared giants pay half.`}</small>
+            <small className={isWorn(s) ? 'tone-bad' : ''}>{isWorn(s) ? 'Worn: cleared places pay half.' : `Under ${ECON.wornAt}% cleared places pay half.`}</small>
             {cost(ECON.repairCost)}
           </div>
           <button type="button" disabled={!canRepair(s)} onClick={() => setS(repair(s))}>
@@ -193,9 +248,8 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
                   {b.name}
                   {now > 0 && ` · level ${now}`}
                 </strong>
-                <small>{(next ?? b.levels[now - 1]).gives}</small>
+                <small>{next ? next.gives : b.levels[now - 1].gives}</small>
                 {next && cost(next.cost)}
-                {b.id === 'outpost' && !isCleared(s, 'mossback') && <small>Needs the Mossback cleared.</small>}
               </div>
               {next ? (
                 <button type="button" disabled={!canBuild(s, b.id)} onClick={() => setS(build(s, b.id))}>
@@ -207,130 +261,188 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
             </div>
           );
         })}
-      </div>
-      <div className="setup-go">
-        {home && [1, 5].map((n) => (
-          <button key={n} type="button" onClick={() => setS(rest(s, n))}>
-            Rest {n} {n === 1 ? 'day' : 'days'}
-          </button>
-        ))}
-        {close()}
-      </div>
-      {!home && <p className="setup-lead">Go home to build, fix or rest.</p>}
-    </div>
-  );
-
-  const placesCard = () => (
-    <div className="fight-end" role="dialog" aria-label="Places">
-      <h2>Places</h2>
-      <p className="setup-lead">Outings are counted from camp and back. The pack holds {packSize(s)} rations, and the squad eats {ECON.squad * ECON.eats} a day.</p>
-      <div className="econ-list">
-        {SITES.map((d) => {
-          const trip = outing(s, d.id);
-          const to = whereIs(d.id);
-          const away = tripTurns(s, to);
-          const cleared = isCleared(s, d.id);
+        {s.items.map((id) => {
+          const item = world.corpses.map((p) => giantAt(s, p)!.item).find((x) => x.id === id)!;
           return (
-            <div key={d.id} className="econ-row">
+            <div key={id} className="econ-row">
               <div>
-                <strong>
-                  {d.name}
-                  {cleared ? ' ✓' : ''}
-                </strong>
-                {cleared ? (
-                  <>
-                    <small>Pays {perDay(payOf(s, d.id, hands))} a day.</small>
-                    <small>
-                      {d.selfTending
-                        ? 'Looks after itself and never thins.'
-                        : `${hands.has(d.id) ? 'Tended' : 'Nobody tends it, so it pays half'}. Left: ${(Object.keys(d.daily) as ResId[]).map((r) => `${RES.find((x) => x.id === r)!.name.toLowerCase()} ${Math.round(richness(s, d, r) * 100)}%`).join(', ')}.`}
-                    </small>
-                  </>
-                ) : (
-                  <>
-                    <small>{d.note}</small>
-                    <small>
-                      {d.clearDays} {d.clearDays === 1 ? 'day' : 'days'} to clear. Pays {perDay(d.daily)} a day at first.
-                    </small>
-                    {trip ? (
-                      <small className={trip.rations > packSize(s) ? 'tone-bad' : ''}>
-                        Whole outing {days(trip.turns)}, {trip.rations} rations.{trip.rations > packSize(s) ? ' More than the pack holds, so the end goes at half pace.' : ''}
-                      </small>
-                    ) : (
-                      <small>Behind the Mossback. Clear that first.</small>
-                    )}
-                  </>
-                )}
+                <strong>{item.name}</strong>
+                <small>{item.does}</small>
               </div>
-              {away !== null && (
-                <button type="button" onClick={() => go(to)}>
-                  {away === 0 ? 'Here' : `Go, ${days(away)}`}
-                </button>
-              )}
             </div>
           );
         })}
       </div>
-      <div className="setup-go">{close()}</div>
+      <div className="setup-go">
+        {camp && restButtons}
+        {close()}
+      </div>
+      {!camp && <p className="setup-lead">Go to camp to build, fix or make kits.</p>}
     </div>
   );
 
-  const siteCard = (id: SiteId) => {
-    const d = siteDef(id);
-    const effort = d.clearDays * ECON.turnsPerDay;
-    const turns = turnsFor(s, effort);
+  const placesCard = () => {
+    const steps = field(s, [s.at]).dist;
+    const reach = inReach(s);
+    const found = world.places.filter((p) => s.explored[p.at]).sort((a, b) => Number(isCleared(s, a)) - Number(isCleared(s, b)) || steps[a.at] - steps[b.at]);
     return (
-      <div className="fight-end" role="dialog" aria-label={d.name}>
-        <h2>{d.name}</h2>
-        <p>{d.note}</p>
+      <div className="fight-end" role="dialog" aria-label="Places">
+        <h2>Places found</h2>
+        <p className="setup-lead">
+          {clearedPlaces(s).length} cleared, {found.length} found. The pack has {round(packNow(s))} of {packSize(s)} rations: {reachLeft(s)} hexes out and back.
+        </p>
+        <div className="econ-list">
+          {found.map((p) => (
+            <div key={p.id} className="econ-row">
+              <div>
+                <strong>
+                  {title(p)}
+                  {isCleared(s, p) ? ' ✓' : p.corpse !== undefined ? ` · danger ${p.danger}` : ''}
+                </strong>
+                <small>
+                  {world.regions[p.region].name}
+                  {s.outposts.includes(p.at) ? ', outpost' : ''}
+                </small>
+                {isCleared(s, p) && <small>{paysLine(p)}</small>}
+              </div>
+              <button type="button" disabled={steps[p.at] < 0} onClick={() => go(p.at)}>
+                {p.at === s.at ? 'Here' : steps[p.at] < 0 ? 'No way' : reach[p.at] ? `Go, ${steps[p.at]}` : `Far, ${steps[p.at]}`}
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="setup-go">{close()}</div>
+      </div>
+    );
+  };
+
+  const paysLine = (p: Place) => {
+    const left = (Object.keys(dailyOf(s, p)) as ResId[]).map((r) => `${resName(r)} ${Math.round(richness(s, p, r) * 100)}%`).join(', ');
+    const tending = p.spot === 'garden' ? 'It looks after itself.' : hands.has(p.id) ? 'Tended.' : 'Nobody tends it, so it pays half.';
+    return `Pays ${amountsText(payOf(s, p, hands))} a day. ${tending}${p.corpse !== undefined ? ` Left: ${left}.` : ''}`;
+  };
+
+  const placeCard = (p: Place) => {
+    const giant = giantAt(s, p);
+    const known = !giant || names || isCleared(s, p);
+    const region = world.regions[p.region].name;
+    if (isCleared(s, p)) {
+      const outpost = s.outposts.includes(p.at);
+      const block = outpostBlock(s);
+      return (
+        <div className="fight-end" role="dialog" aria-label={title(p)}>
+          <h2>{outpost ? 'Outpost' : title(p)}</h2>
+          <p>
+            {outpost ? `At the ${title(p).toLowerCase()}, ` : ''}
+            {region}. {paysLine(p)}
+          </p>
+          {outpost ? (
+            <p>
+              The pack is filled here from camp's stores, and the crew tends the {ECON.outpostCrew} nearest places.
+            </p>
+          ) : (
+            <div className="econ-list">
+              <div className="econ-row">
+                <div>
+                  <strong>Outpost</strong>
+                  <small>Fills the pack here, so the squad can go farther. Its crew tends the {ECON.outpostCrew} nearest places. Takes {days(ECON.outpostDays * ECON.turnsPerDay)}.</small>
+                  {cost(outpostCost(s))}
+                  {block && <small className="tone-bad">{block}</small>}
+                </div>
+                <button
+                  type="button"
+                  disabled={!!block}
+                  onClick={() => {
+                    setS(buildOutpost(s));
+                  }}
+                >
+                  Build
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="setup-go">
+            {outpost && restButtons}
+            {close()}
+          </div>
+        </div>
+      );
+    }
+    const turns = clearTurns(s, p);
+    const risk = riskOf(s, p);
+    const block = clearBlock(s, p);
+    return (
+      <div className="fight-end" role="dialog" aria-label={title(p)}>
+        <h2>{title(p)}</h2>
         <p>
-          Clearing takes {days(effort)} and {num(rationsFor(effort))} rations. The pack has {num(s.pack)}.{turns > effort ? ` It will run out, so this takes ${days(turns)}.` : ''}
+          {region}. {giant ? (p.pass ? 'A dead giant lying across the ridge. Clearing it opens a way through.' : 'A dead giant.') : spotDef(p.spot!).note}
+        </p>
+        {giant && (
+          <p className={risk > 0 ? 'tone-bad' : ''}>
+            Danger {p.danger}, your strength {strengthOf(s)}.{' '}
+            {risk > 0
+              ? `The chance of failing is ${Math.round(risk * 100)}%. That costs the kit, half the spare rations${s.items.includes('charm') || s.people <= ECON.squad ? '' : ' and one person'}.`
+              : 'You are ready for this one.'}
+          </p>
+        )}
+        <p>
+          Takes {days(turns)}, {rations(rationsFor(turns))}{giant ? ` and a kit (you have ${s.kits})` : ''}. The pack has {round(packNow(s))}.
         </p>
         <p>
-          You get {amountsText(d.reward)}. Then it pays {perDay(d.daily)} a day{d.halfLife ? ', thinning over time' : ''}.
+          {known
+            ? `You get ${amountsText(rewardOf(s, p))}${giant && !s.items.includes(giant.item.id) ? `, and the ${giant.item.name}` : ''}. Then ${amountsText(dailyOf(s, p))} a day${giant ? ', thinning fast' : ''}.`
+            : 'Nobody knows what fell here, or what is in it.'}
         </p>
-        {d.needs && !isCleared(s, d.needs) && <p>Clear {siteDef(d.needs).name.toLowerCase()} first.</p>}
+        {block && <p className="tone-bad">{block}</p>}
         <div className="setup-go">
           {close('Not yet')}
           <button
             type="button"
             className="act-go"
-            disabled={!canClear(s, id)}
+            disabled={!!block}
             onClick={() => {
-              setS(clearSite(s, id));
-              setCard({ kind: 'done', id, before: s });
+              setS(clearHere(s));
+              setCard({ kind: 'done', place: p, before: s });
             }}
           >
-            Clear it
+            {risk > 0 ? 'Risk it' : 'Clear it'}
           </button>
         </div>
       </div>
     );
   };
 
-  const doneCard = (id: SiteId, before: Econ) => {
-    const d = siteDef(id);
-    const news = s.log.slice(before.log.length, -1);
+  const doneCard = (p: Place, before: Econ) => {
+    const won = isCleared(s, p);
+    const giant = giantAt(s, p);
+    const found = s.items.length > before.items.length && giant ? giantDef(giant.id).item : null;
+    const news = s.log.slice(before.log.length, won ? -1 : undefined);
+    const reward: Amounts = rewardOf(s, p);
     return (
-      <div className="fight-end" role="dialog" aria-label={`${d.name} cleared`}>
-        <h2>{d.name} cleared</h2>
+      <div className="fight-end" role="dialog" aria-label={won ? `${title(p)} cleared` : 'The expedition failed'}>
+        <h2>{won ? `${title(p)} cleared` : 'The expedition failed'}</h2>
         <p>
           {days(s.turn - before.turn)} passed. It is day {dayOf(s)}.
         </p>
-        <p>You got {amountsText(d.reward)}.</p>
-        <p>It now pays camp {perDay(payOf(s, id, hands))} a day{!d.selfTending && !hands.has(id) ? '. Nobody tends it, so that is half' : ''}.</p>
+        {won && <p>You got {amountsText(reward)}.</p>}
+        {found && (
+          <p>
+            <strong>{found.name}.</strong> {found.does}
+          </p>
+        )}
+        {won && <p>{paysLine(p)}</p>}
+        {won && p.pass && <p>The way through is open.</p>}
         {news.map((l, i) => (
           <p key={i}>{l.text}</p>
         ))}
-        {id === 'mossback' && <p>The way through is open.</p>}
         <div className="setup-go">
           {close('Stay here')}
-          {id === 'mossback' && (
-            <button type="button" onClick={() => go({ region: 'far', hex: REGIONS.far.gate })}>
-              Go through
+          {won && !outpostBlock(s) && (
+            <button type="button" onClick={() => setCard({ kind: 'place', place: p })}>
+              Outpost
             </button>
           )}
-          <button type="button" className="act-go" onClick={() => go(HOME_GOAL)}>
+          <button type="button" className="act-go" onClick={() => go(world.camp)}>
             Head home
           </button>
         </div>
@@ -338,28 +450,16 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     );
   };
 
-  const passCard = () => {
-    const to = s.region === 'home' ? REGIONS.far : REGIONS.home;
-    return (
-      <div className="fight-end" role="dialog" aria-label="Through the Mossback">
-        <h2>{s.region === 'far' && s.built.outpost ? 'The outpost' : 'Through the Mossback'}</h2>
-        <p>
-          {to.id === 'far' ? 'The cleared tunnels come out on the far side, in land you have not walked.' : 'The tunnels lead back to the home valley.'} It takes {days(turnsFor(s, ECON.passTurns))}. The pack has {num(s.pack)} rations.
-        </p>
-        {s.region === 'far' && !s.built.outpost && <p>An outpost could stand here. It is built from camp.</p>}
-        <div className="setup-go">
-          {close('Not yet')}
-          <button type="button" className="act-go" onClick={() => go({ region: to.id, hex: to.gate })}>
-            Go through
-          </button>
-        </div>
-      </div>
-    );
-  };
-
+  const toggle = (on: boolean, set: (v: boolean) => void, text: string) => (
+    <button type="button" className={`menu-item${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => set(!on)}>
+      {text}: {on ? 'on' : 'off'}
+    </button>
+  );
   const menu = (
     <>
       {switcher}
+      {toggle(names, setNames, 'Test: giants are named before you explore them')}
+      {toggle(reveal, setReveal, 'Test: show the whole map')}
       <button type="button" className="menu-item" onClick={onLab}>
         Back to the room lab
       </button>
@@ -369,11 +469,11 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         onClick={() => {
           setGoal(null);
           setCard(null);
-          setS(newEcon());
-          setHint('A new camp, day 1.');
+          setS(newEcon(freshSeed()));
+          setHint('A new land, with the giants dealt out again.');
         }}
       >
-        Start the sandbox over
+        New game
       </button>
       <details className="menu-log" open>
         <summary>What happened</summary>
@@ -385,62 +485,64 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           ))}
         </ol>
       </details>
-      <p className="muted menu-help">A test of the camp economy. Nothing here is saved, and it ends when the page reloads. 100 turns make a day.</p>
+      <p className="muted menu-help">
+        A test of the camp economy. Nothing here is saved, and it ends when the page reloads. Hazy ground is farther than the pack can take you and back. Pinch, or hold ctrl and scroll, to zoom out. Game {s.seed}.
+      </p>
     </>
   );
-  const dock = (
+  const dock = goal !== null ? (
+    <RoundButton icon="stop" label="Stop walking" onClick={() => setGoal(null)} />
+  ) : card ? null : (
     <>
-      {goal ? (
-        <RoundButton icon="stop" label="Stop walking" onClick={() => setGoal(null)} />
-      ) : (
-        !card && (
-          <>
-            <RoundButton icon="home" label={home ? 'Camp' : 'Go home to camp'} onClick={() => go(HOME_GOAL)} />
-            {!home && <RoundButton icon="bag" label="Camp stores" onClick={() => setCard({ kind: 'camp' })} />}
-            <RoundButton icon="mark" label="Places" onClick={() => setCard({ kind: 'places' })} />
-          </>
-        )
-      )}
+      <RoundButton icon="home" label={camp ? 'Camp' : 'Go home to camp'} onClick={() => go(world.camp)} />
+      {!camp && <RoundButton icon="bag" label="Camp stores" onClick={() => setCard({ kind: 'camp' })} />}
+      {here && <RoundButton icon="reach" label={title(here)} onClick={() => setCard({ kind: 'place', place: here })} />}
+      <RoundButton icon="mark" label="Places found" onClick={() => setCard({ kind: 'places' })} />
     </>
   );
+  const strange = RES.filter((r) => r.strange).reduce((n, r) => n + s.stores[r.id], 0);
 
   return (
-    <MapShell className="economy" title={`Day ${dayOf(s)} · ${region.name}`} menu={menu} hint={card ? { text: '', n: hint.n } : hint} dock={dock}>
+    <MapShell className="economy" title={`Day ${dayOf(s)} · ${world.regions[world.regionOf[s.at]].name}`} menu={menu} hint={card ? { text: '', n: hint.n } : hint} dock={dock}>
       <HexBoard
-        key={region.id}
-        board={region.map.board}
+        wide
+        board={board}
         hexSize={isDesktop ? boardTheme.hexSizeDesktop : boardTheme.hexSizePhone}
         selected={null}
         onTap={onTap}
         onLongPress={onLongPress}
         scene={scene}
         noHover={!!card}
-        follow={{ hex: s.at, ms: slideMs, ease: 'linear' }}
+        follow={{ hex: hexOf(s.at), ms: slideMs, ease: 'linear' }}
       />
-      {card?.kind !== 'camp' && card?.kind !== 'places' && <div className="econ-strip" aria-label="Stores">
-        <span className={s.hungry > 0 || s.stores.food < peopleAtCamp(s) ? 'is-low' : ''}>
-          Food {s.stores.food}/{capOf(s, 'food')}
-        </span>
-        {!home && (
-          <span className={s.pack < ECON.squad ? 'is-low' : ''}>
-            Pack {num(s.pack)}/{packSize(s)}
+      {card?.kind !== 'camp' && card?.kind !== 'places' && (
+        <div className="econ-strip" aria-label="Stores">
+          <span className={s.hungry > 0 || s.stores.food < s.people ? 'is-low' : ''}>
+            Food {s.stores.food}/{capOf(s, 'food')}
           </span>
-        )}
-        <span>
-          People {s.people}/{beds(s)}
-        </span>
-        <span className={isWorn(s) ? 'is-low' : ''}>Tools {Math.round(s.tools)}%</span>
-        {RES.filter((r) => r.id !== 'food' && (s.stores[r.id] > 0 || gains[r.id])).map((r) => (
-          <span key={r.id}>
-            {r.name} {s.stores[r.id]}
+          <span className={!base && reachLeft(s) < 2 ? 'is-low' : ''}>
+            Pack {round(packNow(s))}/{packSize(s)} · {reachLeft(s)} hexes
           </span>
-        ))}
-      </div>}
+          <span>
+            People {s.people}/{beds(s)}
+          </span>
+          <span className={isWorn(s) ? 'is-low' : ''}>Tools {Math.round(s.tools)}%</span>
+          <span>
+            Strength {strengthOf(s)}
+            {s.kits > 0 && ` · ${s.kits} ${s.kits === 1 ? 'kit' : 'kits'}`}
+          </span>
+          <span>
+            {RES.filter((r) => r.id !== 'food' && !r.strange && (r.id !== 'silk' || s.stores.silk > 0))
+              .map((r) => `${r.name} ${s.stores[r.id]}`)
+              .join(' · ')}
+          </span>
+          {strange > 0 && <span>Giant materials {strange}</span>}
+        </div>
+      )}
       {card?.kind === 'camp' && campCard()}
       {card?.kind === 'places' && placesCard()}
-      {card?.kind === 'pass' && passCard()}
-      {card?.kind === 'site' && siteCard(card.id)}
-      {card?.kind === 'done' && doneCard(card.id, card.before)}
+      {card?.kind === 'place' && placeCard(card.place)}
+      {card?.kind === 'done' && doneCard(card.place, card.before)}
     </MapShell>
   );
 }

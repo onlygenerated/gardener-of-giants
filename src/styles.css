@@ -2040,7 +2040,13 @@ span.item-chip.is-empty {
 }
 
 .economy .hint-pill {
-  top: calc(env(safe-area-inset-top) + 116px);
+  top: calc(env(safe-area-inset-top) + 144px);
+}
+
+@media (min-width: 700px) {
+  .economy .hint-pill {
+    top: calc(env(safe-area-inset-top) + 116px);
+  }
 }
 
 .economy .fight-end {

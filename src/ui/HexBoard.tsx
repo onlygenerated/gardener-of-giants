@@ -15,6 +15,8 @@ export interface HexBoardHandle {
 }
 
 interface HexBoardProps {
+  /** A big overland: zooms out until all of it fits, as a dungeon does. */
+  wide?: boolean;
   overview?: boolean;
   board: Board;
   hexSize: number;
@@ -51,7 +53,7 @@ export interface Follow {
  * wheel scrolls the board, two fingers, ctrl or cmd and the wheel, or a trackpad pinch zoom, a long press or right click
  * asks for details. Pan and zoom live in refs and go straight to the painter, so scrolling never re-renders anything.
  */
-export function HexBoard({ overview, board, hexSize: baseSize, selected, onTap, onLongPress, noHover, follow, scene, ref }: HexBoardProps) {
+export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, onTap, onLongPress, noHover, follow, scene, ref }: HexBoardProps) {
   const { tilted } = useMapView();
   const tilt = tilted ? TILT : 1;
   const hexSize = tilted ? baseSize * TILTED_SCALE : baseSize;
@@ -66,7 +68,7 @@ export function HexBoard({ overview, board, hexSize: baseSize, selected, onTap, 
   /** Board pixels to screen pixels. */
   const zoom = useRef(1);
   const minimum = useRef<number>(boardTheme.zoomMin);
-  const dungeon = !!scene?.art;
+  const dungeon = !!scene?.art || !!wide;
   /** Fingers down, for a pinch. */
   const fingers = useRef(new Map<number, Point>());
   const pinch = useRef<{ dist: number; zoom: number; at: Point } | null>(null);
