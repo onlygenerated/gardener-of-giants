@@ -116,6 +116,12 @@ export interface PlaceView {
   calling: boolean;
   /** A giant's corpse: drawn in flesh colors, so it stands out from ordinary places. */
   giant?: boolean;
+  /** Seen from afar and nothing more: a gray hex with a question mark. */
+  unknown?: boolean;
+  /** Drawn larger than its hex by this much. */
+  scale?: number;
+  /** A second line under the label in the playtest view's blue: what the player is not told. */
+  test?: string;
 }
 
 /** Where the active hero can move next (the test arena): solid for a Step, a ring for a Dash. */

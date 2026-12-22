@@ -3,81 +3,85 @@ import { TERRAIN, type TerrainId } from '../board/terrain';
 import { rectangleHexes } from '../fight/state';
 import { hexDistance } from '../hex/hex';
 import { createRng, type Rng } from '../rng';
-import { ECON, type SpotId } from './data';
+import { ECON, SIZES, type SpotId } from './data';
 
-// The economy sandbox's overland: one hex map the size of 4 by 4 regions, drawn from the game's seed. Home is in one of
-// the corners and the outer edge is closed all the way round. Between two regions runs a ridge or a water two hexes
-// thick, which has an open gap, is closed, or has a corpse lying in it that lets the squad through once it is cleared.
+// The economy sandbox's overland: one big hex map, drawn from the game's seed. Camp is near one of the corners and the
+// outer edge is closed all the way round. Ridges and waters wander across the land. Some have a gap, and in some a
+// corpse lies across the only way through. What the game knows about a place is how far it is from the first camp, in
+// steps, and that decides how dangerous it is and how big it tends to be.
 // Hexes are handled by their number on the board: row * WORLD_SIZE + column.
 
-export const REGION_SIZE = 13;
-export const GRID = 4;
-export const WORLD_SIZE = REGION_SIZE * GRID;
+export const WORLD_SIZE = 52;
 
-type Ground = 'meadow' | 'wood' | 'wet' | 'rock';
+type Land = 'meadow' | 'wood' | 'wet' | 'rock';
 
-/** What a kind of land is called, and the ordinary places found in it, the commoner ones listed more than once. */
-const LANDS: Record<Ground, { names: string[]; spots: SpotId[] }> = {
-  meadow: { names: ['Long meadow', 'Old orchards', 'Windy downs', 'Bee pastures', 'Sunny slopes'], spots: ['orchard', 'orchard', 'reeds', 'thicket', 'stream', 'quarry', 'ruins'] },
-  wood: { names: ['Fern rise', 'Hollow woods', 'Silent grove', 'Black pines', 'Tangle wood'], spots: ['thicket', 'thicket', 'orchard', 'reeds', 'stream', 'quarry', 'ruins'] },
-  wet: { names: ['High moor', 'Reed marsh', 'Lake country', 'Drowned fields', 'Mist fen'], spots: ['reeds', 'reeds', 'stream', 'stream', 'orchard', 'thicket', 'ruins'] },
-  rock: { names: ['Cloud shelf', 'Stone steps', 'Grey terraces', 'Broken hills', 'Goat crags'], spots: ['quarry', 'quarry', 'thicket', 'ruins', 'stream', 'orchard'] },
+/** The ordinary places found in each kind of land, the commoner ones listed more than once. */
+const FOUND_IN: Record<Land, SpotId[]> = {
+  meadow: ['orchard', 'orchard', 'reeds', 'thicket', 'stream', 'quarry', 'ruins'],
+  wood: ['thicket', 'thicket', 'orchard', 'reeds', 'stream', 'quarry', 'ruins'],
+  wet: ['reeds', 'reeds', 'stream', 'stream', 'orchard', 'thicket', 'ruins'],
+  rock: ['quarry', 'quarry', 'thicket', 'ruins', 'stream', 'orchard'],
 };
-/** Home has one of everything the first buildings need. */
-const HOME_SPOTS: SpotId[] = ['garden', 'thicket', 'quarry', 'stream', 'orchard'];
+/** What the first buildings need, always close to camp. */
+const NEAR_CAMP: SpotId[] = ['garden', 'thicket', 'quarry', 'stream', 'orchard'];
 
-type Crossing = 'open' | 'pass' | 'shut';
-type Wall = 'stone' | 'pool';
-
-/** The border between region a and its neighbor b, to the east of it or to the north. */
-export interface Border {
-  a: number;
-  b: number;
-  east: boolean;
-  kind: Crossing;
-  wall: Wall;
-  /** Where along the border the way across is, from the middle, and how many hexes an open gap spreads to each side. */
-  shift: number;
-  spread: number;
-}
-
-/** Bounds on how many regions can be walked to before any corpse is cleared, home included. */
-const FREE_REGIONS = [3, 8] as const;
-/** Fewest hexes between two places, so none are crowded together. */
-const PLACE_GAP = 3;
-/** Most steps from camp to a place in the home region, so the first small pack gets to all of them, and to its corpse. */
-const HOME_WALK = 9;
-const HOME_CORPSE_WALK = 12;
+/** The drawing's own numbers. Lengths are in hexes. */
+const DRAW = {
+  /** How far camp is from its two edges of the map: this much, plus up to `campRoom`. */
+  campIn: 7,
+  campRoom: 4,
+  /** Stretches of land between the ridges: how far apart their middles are, and how much their borders wander. */
+  apart: 10,
+  wander: 3.5,
+  /** Shares of the borders that are open, have a corpse in the way, or are closed. */
+  open: 0.42,
+  pass: 0.36,
+  /** Share of the open borders with no ridge at all, only one kind of land running into the next. */
+  smooth: 0.4,
+  /** How much of the land can be walked to before any corpse is cleared. */
+  free: [0.2, 0.55],
+  /** Ordinary places and corpses on the whole map. */
+  places: [58, 66],
+  corpses: [20, 24],
+  /** Fewest hexes between two places, and between two corpses. */
+  placeGap: 3,
+  corpseGap: 6,
+  /** Fewest hexes from camp to a corpse. */
+  corpseAway: 5,
+  /** Most steps from camp to the places of NEAR_CAMP, and to the nearest corpse. Both are inside the first scouted ring. */
+  nearCamp: 9,
+  nearCorpse: 10,
+};
 
 export interface Place {
-  /** Its place in WORLD.places. */
+  /** Its place in WORLD.places, nearest camp first. */
   id: number;
   at: number;
-  region: number;
   /** An ordinary place's kind. A corpse has none: which giant it is changes from game to game. */
   spot?: SpotId;
-  /** A corpse's place in the draw, nearest home first. */
+  /** An ordinary place's size, as a number in SIZES. */
+  size: number;
+  /** A corpse's place in the draw, nearest camp first. */
   corpse?: number;
+  /** Steps from the first camp once every corpse on the way is cleared. */
+  far: number;
   danger: number;
-  /** A corpse lying in a ridge: the way through once it is cleared. */
-  pass?: boolean;
+  /** For a corpse lying across a ridge: the hex on its other side. It can only be stepped to once the corpse is cleared. */
+  beyond?: number;
 }
 
 export interface EconWorld {
   board: Board;
   camp: number;
-  /** Region of every hex: x * GRID + y, with x counted from the left and y from the bottom. */
-  regionOf: Uint8Array;
-  home: number;
-  regions: { name: string; x: number; y: number }[];
   places: Place[];
-  borders: Border[];
   /** The places that are corpses, in the order of the draw. */
   corpses: Place[];
   /** The place on a hex, or -1. */
   placeAt: Int16Array;
   /** 1 where the ground itself can be walked. */
   open: Uint8Array;
+  /** Steps from the first camp to every hex once every corpse is cleared, or -1. */
+  far: Int16Array;
 }
 
 const HEXES = rectangleHexes(WORLD_SIZE, WORLD_SIZE);
@@ -86,217 +90,241 @@ export const LAYOUT = makeBoard(HEXES.map((hex) => ({ hex, terrain: 'meadow' }))
 export const hexOf = (i: number) => HEXES[i];
 /** The six neighbors of a hex, -1 off the map. */
 export const nearOf = (i: number) => LAYOUT.neighbors.subarray(i * 6, i * 6 + 6);
+const NEAR = HEXES.map((_, i) => Array.from(nearOf(i)).filter((n) => n >= 0));
+const near = (i: number) => NEAR[i];
+const dist = (a: number, b: number) => hexDistance(HEXES[a], HEXES[b]);
+/** Every hex within some steps of one, as the crow flies. */
+function disc(from: number, reach: number): number[] {
+  const met = new Set([from]);
+  let ring = [from];
+  for (let d = 0; d < reach; d++) ring = ring.flatMap(near).filter((n) => !met.has(n) && met.add(n));
+  return [...met];
+}
+const colOf = (i: number) => i % WORLD_SIZE;
+const rowOf = (i: number) => Math.floor(i / WORLD_SIZE);
 
-const at = (c: number, w: number) => w * WORLD_SIZE + c;
+/** Where a hex is on the page, in hex heights: x to the right, y down. */
+export const spotOnPage = (i: number) => ({ x: colOf(i) * 0.866, y: rowOf(i) + (colOf(i) % 2) / 2 });
+
 const roll = (rng: Rng, n: number) => Math.floor(rng() * n);
-function shuffle<T>(rng: Rng, list: readonly T[]): T[] {
-  const from = [...list];
-  return list.map(() => from.splice(roll(rng, from.length), 1)[0]);
+const between = (rng: Rng, [least, most]: number[]) => least + roll(rng, most - least + 1);
+const pick = <T>(rng: Rng, list: readonly T[]): T => list[roll(rng, list.length)];
+
+/** A smooth random field from -1 to 1, changing over about `scale` hexes. */
+function field(rng: Rng, scale: number): (x: number, y: number) => number {
+  const n = Math.ceil(WORLD_SIZE / scale) + 2;
+  const at = Array.from({ length: n * n }, () => rng() * 2 - 1);
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  return (x, y) => {
+    const [c, r] = [Math.floor(x / scale), Math.floor(y / scale)];
+    const [u, v] = [ease(x / scale - c), ease(y / scale - r)];
+    const mix = (row: number) => at[row * n + c] * (1 - u) + at[row * n + c + 1] * u;
+    return mix(r) * (1 - v) + mix(r + 1) * v;
+  };
 }
 
-/** A line's sideways drift, a step at a time, held still round the ways across so that each sits in a straight piece. */
-function drift(rng: Rng, least: number, most: number, held: number[]): number[] {
-  const out: number[] = [];
-  let v = Math.round((least + most) / 2);
-  for (let i = 0; i < WORLD_SIZE; i++) {
-    if (!held.some((m) => Math.abs(i - m) <= 4) && rng() < 0.5) v = Math.max(least, Math.min(most, v + (rng() < 0.5 ? -1 : 1)));
-    out.push(v);
-  }
-  return out;
-}
-
-/**
- * Deals out the borders until they make a good game: home has one open way out and one corpse in the way, every region
- * can be got to, no region holds more than two corpses, and some of the land can only be reached through a corpse.
- */
-function dealBorders(rng: Rng, home: number, away: (region: number) => number): Border[] {
-  for (;;) {
-    const borders: Border[] = [];
-    for (let x = 0; x < GRID; x++) for (let y = 0; y < GRID; y++) for (const east of [true, false]) {
-      if ((east ? x : y) === GRID - 1) continue;
-      const r = rng();
-      const spread = 1 + roll(rng, 3);
-      const kind = r < 0.4 ? 'open' : r < 0.75 ? 'pass' : 'shut';
-      const slack = kind === 'open' ? Math.min(2, 3 - spread) : 2;
-      borders.push({
-        a: x * GRID + y, b: east ? (x + 1) * GRID + y : x * GRID + y + 1, east, kind, spread, shift: roll(rng, slack * 2 + 1) - slack, wall: rng() < 0.7 ? 'stone' : 'pool',
-      });
-    }
-    const out = borders.filter((b) => b.a === home || b.b === home).map((b) => b.kind).sort();
-    if (out[0] !== 'open' || out[1] !== 'pass') continue;
-    const walk = (kinds: Crossing[]) => {
-      const met = new Set([home]);
-      for (const r of met) for (const b of borders) if (kinds.includes(b.kind) && (b.a === r || b.b === r)) met.add(b.a === r ? b.b : b.a);
-      return met.size;
-    };
-    const free = walk(['open']);
-    if (free < FREE_REGIONS[0] || free > FREE_REGIONS[1] || walk(['open', 'pass']) < GRID * GRID) continue;
-    const held = Array<number>(GRID * GRID).fill(0);
-    for (const b of borders) if (b.kind === 'pass') held[away(b.a) < away(b.b) ? b.a : b.b]++;
-    if (held.every((n) => n <= 2)) return borders;
-  }
-}
-
-function pickGround(kind: Ground, rng: Rng): TerrainId {
+function pickGround(land: Land, rng: Rng): TerrainId {
   const r = rng();
-  const mix: Record<Ground, [TerrainId, number][]> = {
+  const mix: Record<Land, [TerrainId, number][]> = {
     meadow: [['fern', 0.45], ['moss', 0.3], ['pool', 0.1], ['stone', 0.15]],
     wood: [['fern', 0.7], ['moss', 0.2], ['stone', 0.1]],
     wet: [['moss', 0.45], ['pool', 0.35], ['fern', 0.2]],
     rock: [['stone', 0.4], ['moss', 0.35], ['fern', 0.25]],
   };
   let sum = 0;
-  for (const [id, share] of mix[kind]) if (r < (sum += share)) return id;
+  for (const [id, share] of mix[land]) if (r < (sum += share)) return id;
   return 'fern';
 }
 
-/** One try at a world, or null when places came out too close together, or home's too far from camp. */
-function tryWorld(rng: Rng): EconWorld | null {
-  const home = roll(rng, 2) * (GRID - 1) * GRID + roll(rng, 2) * (GRID - 1);
-  const [homeX, homeY] = [Math.floor(home / GRID), home % GRID];
-  const away = (region: number) => Math.abs(Math.floor(region / GRID) - homeX) + Math.abs((region % GRID) - homeY);
-  const dangerOf = (region: number) => ECON.danger[away(region)];
-  const borders = dealBorders(rng, home, away);
+/**
+ * A walk outward from a hex over the open ones. Ground beyond a `gate` waits until everything else is reached, so
+ * whatever can be got to without crossing a gate is got to that way. `free` counts what comes before the first gate.
+ */
+function flood(from: number, open: (i: number) => boolean, gate: (i: number) => boolean): { order: number[]; back: Map<number, number>; free: number } {
+  const back = new Map([[from, -1]]);
+  const order: number[] = [];
+  const waiting: number[] = [];
+  let queue = [from];
+  let free = 0;
+  while (queue.length) {
+    for (let q = 0; q < queue.length; q++) {
+      const i = queue[q];
+      order.push(i);
+      if (gate(i) && !waiting.includes(i)) {
+        waiting.push(i);
+        continue;
+      }
+      for (const n of near(i)) if (!back.has(n) && open(n)) queue.push((back.set(n, i), n));
+    }
+    free ||= order.length;
+    queue = [];
+    for (const i of waiting.splice(0)) for (const n of near(i)) if (!back.has(n) && open(n)) queue.push((back.set(n, i), n));
+  }
+  return { order, back, free };
+}
 
-  // The kinds of land are dealt four at a time, so a world has some of each.
-  const kinds = Object.keys(LANDS) as Ground[];
-  const deck = [0, 1, 2, 3].flatMap(() => shuffle(rng, kinds));
-  const names = Object.fromEntries(kinds.map((k) => [k, shuffle(rng, LANDS[k].names)])) as Record<Ground, string[]>;
-  const regions = deck.map((kind, region) => {
-    const passes = borders.filter((b) => b.kind === 'pass' && (away(b.a) < away(b.b) ? b.a : b.b) === region).length;
-    const last = away(region) === 2 * (GRID - 1);
-    const land: Ground = region === home ? 'meadow' : last ? 'rock' : kind;
-    const more = last ? 2 : passes === 0 ? (rng() < 0.25 ? 2 : 1) : passes === 1 && region !== home && rng() < 0.3 ? 1 : 0;
-    return {
-      name: region === home ? 'Home valley' : last ? "World's edge" : names[kind].pop()!,
-      x: Math.floor(region / GRID),
-      y: region % GRID,
-      land,
-      spots: region === home ? HOME_SPOTS : shuffle(rng, LANDS[land].spots).slice(0, 3 + roll(rng, 3)),
-      /** Corpses lying in the open, on top of any in its ridges. */
-      corpses: more,
-    };
+/** One try at a world, or null when it would not make a good game: land cut off, too much or too little of it free, or nothing much near camp. */
+function tryWorld(rng: Rng): EconWorld | null {
+  const all = HEXES.map((_, i) => i);
+  const edge = (c: number, low: boolean) => (low ? c : WORLD_SIZE - 1 - c);
+  const [left, top] = [rng() < 0.5, rng() < 0.5];
+  const camp = edge(DRAW.campIn + roll(rng, DRAW.campRoom + 1), top) * WORLD_SIZE + edge(DRAW.campIn + roll(rng, DRAW.campRoom + 1), left);
+
+  // Stretches of land: each hex belongs to the nearest of some scattered middles, measured from a spot nudged by two
+  // smooth fields so the borders wander.
+  const middles = [camp];
+  for (let n = 0; n < 400; n++) {
+    const i = roll(rng, all.length);
+    if (middles.every((m) => dist(m, i) >= DRAW.apart)) middles.push(i);
+  }
+  const lands = middles.map((_, n): Land => (n === 0 ? 'meadow' : pick(rng, ['meadow', 'wood', 'wet', 'rock'])));
+  const [dx, dy] = [field(rng, 7), field(rng, 7)];
+  const pages = middles.map(spotOnPage);
+  const own = Uint8Array.from(all, (i) => {
+    const p = spotOnPage(i);
+    const [x, y] = [p.x + dx(colOf(i), rowOf(i)) * DRAW.wander, p.y + dy(colOf(i), rowOf(i)) * DRAW.wander];
+    return pages.reduce((best, m, n) => ((m.x - x) ** 2 + (m.y - y) ** 2 < (pages[best].x - x) ** 2 + (pages[best].y - y) ** 2 ? n : best), 0);
   });
 
-  const ground: TerrainId[] = HEXES.map(() => 'meadow');
-  const wall = new Uint8Array(HEXES.length);
-  const regionOf = new Uint8Array(HEXES.length);
-  const near = (i: number) => Array.from(nearOf(i)).filter((n) => n >= 0);
-  const dist = (a: number, b: number) => hexDistance(HEXES[a], HEXES[b]);
-  /** The middle of region (x, y): column and row. */
-  const midC = (x: number) => x * REGION_SIZE + 6;
-  const midW = (y: number) => (GRID - 1 - y) * REGION_SIZE + 6;
-  /** Where a border's way across is: a row for one to the east, a column for one to the north. */
-  const wayAt = (b: Border) => (b.east ? midW(b.a % GRID) : midC(Math.floor(b.a / GRID))) + b.shift;
-
-  // lineX[x][w] is the first column past the border east of column x of regions, lineY[y][c] the first row below the one north of row y.
-  const ways = (east: boolean, n: number) => borders.filter((b) => b.east === east && (east ? Math.floor(b.a / GRID) : b.a % GRID) === n).map(wayAt);
-  const lineX = [0, 1, 2].map((x) => drift(rng, -2, 2, ways(true, x)).map((d) => (x + 1) * REGION_SIZE + d));
-  const lineY = [0, 1, 2].map((y) => drift(rng, -2, 2, ways(false, y)).map((d) => (GRID - 1 - y) * REGION_SIZE + d));
-  for (let w = 0; w < WORLD_SIZE; w++) {
-    for (let c = 0; c < WORLD_SIZE; c++) {
-      const x = lineX.filter((l) => c >= l[w]).length;
-      const y = lineY.filter((l) => w < l[c]).length;
-      regionOf[at(c, w)] = x * GRID + y;
-    }
-  }
-  const setWall = (i: number, w: Wall) => {
+  const ground: TerrainId[] = all.map(() => 'meadow');
+  const wall = new Uint8Array(all.length);
+  const setWall = (i: number, kind: TerrainId) => {
     wall[i] = 1;
-    ground[i] = w;
-  };
-  const open = (i: number) => {
-    wall[i] = 0;
-    ground[i] = 'meadow';
+    ground[i] = kind;
   };
   // The outer edge, one or two hexes thick: water along wet land, rock along the rest.
-  const rim = [0, 1, 2, 3].map(() => drift(rng, 1, 2, []));
-  for (let w = 0; w < WORLD_SIZE; w++) for (let c = 0; c < WORLD_SIZE; c++) {
-    const last = WORLD_SIZE - 1;
-    if (c < rim[0][w] || last - c < rim[1][w] || w < rim[2][c] || last - w < rim[3][c]) setWall(at(c, w), regions[regionOf[at(c, w)]].land === 'wet' ? 'pool' : 'stone');
-  }
-  const places: Place[] = [];
-  const gates: { i: number; region: number }[] = [];
-  for (const b of borders) {
-    const line = b.east ? lineX[Math.floor(b.a / GRID)] : lineY[b.a % GRID];
-    const own = b.east ? b.a % GRID : Math.floor(b.a / GRID);
-    for (let n = 0; n < WORLD_SIZE; n++) for (const across of [line[n] - 1, line[n]]) {
-      const i = b.east ? at(across, n) : at(n, across);
-      if ((b.east ? regionOf[i] % GRID : Math.floor(regionOf[i] / GRID)) === own) setWall(i, b.wall);
-    }
-  }
-  // The ways across. The corpse lies on the side nearer home, with one hex of tunnel behind it.
-  for (const b of borders) {
-    if (b.kind === 'shut') continue;
-    const mid = wayAt(b);
-    const l = (b.east ? lineX[Math.floor(b.a / GRID)] : lineY[b.a % GRID])[mid];
-    const inA = (k: number) => (b.east ? at(l - 1, mid + k) : at(mid + k, l));
-    const inB = (k: number) => (b.east ? at(l, mid + k) : at(mid + k, l - 1));
-    const wide = b.kind === 'open' ? b.spread : 0;
-    for (let k = -wide; k <= wide; k++) [inA(k), inB(k)].forEach(open);
-    gates.push({ i: inA(0), region: b.a }, { i: inB(0), region: b.b });
-    if (b.kind === 'pass') {
-      const nearer = away(b.a) < away(b.b);
-      const region = nearer ? b.a : b.b;
-      places.push({ id: 0, at: nearer ? inA(0) : inB(0), region, danger: dangerOf(region), pass: true, corpse: 0 });
-    }
+  const thick = field(rng, 5);
+  for (const i of all) {
+    const [c, r] = [colOf(i), rowOf(i)];
+    const rim = Math.min(c, r, WORLD_SIZE - 1 - c, WORLD_SIZE - 1 - r);
+    if (rim === 0 || (rim === 1 && thick(c, r) > 0)) setWall(i, lands[own[i]] === 'wet' ? 'pool' : 'stone');
   }
 
-  // Patches of ground, then places spread well apart, then a way between everything in a region.
-  let camp = -1;
-  for (let region = 0; region < regions.length; region++) {
-    const spec = regions[region];
-    const mine = HEXES.map((_, i) => i).filter((i) => regionOf[i] === region && !wall[i]);
-    const taken = gates.filter((g) => g.region === region).map((g) => g.i);
-    for (let n = 0; n < 13; n++) {
-      const center = mine[roll(rng, mine.length)];
-      const kind = pickGround(spec.land, rng);
-      const reach = TERRAIN[kind].blocksMove ? 1 : 2;
-      for (const i of mine) if (dist(i, center) <= reach && rng() < 0.7) ground[i] = kind;
+  // Where two stretches meet: open, closed, or a corpse in the way. The ways across keep clear of any third stretch.
+  const borders = new Map<number, [number, number][]>();
+  for (const i of all) for (const n of near(i)) {
+    if (own[i] >= own[n]) continue;
+    const key = own[i] * 100 + own[n];
+    borders.set(key, [...(borders.get(key) ?? []), [i, n]]);
+  }
+  const smooth = new Set<number>();
+  const gaps: number[] = [];
+  const passes: [number, number][] = [];
+  const water = new Set<number>();
+  for (const [key, pairs] of borders) {
+    const [a, b] = [Math.floor(key / 100), key % 100];
+    const r = rng();
+    if (rng() < 0.3) water.add(key);
+    if (r < DRAW.open && rng() < DRAW.smooth) {
+      smooth.add(key);
+      continue;
     }
-    const inner = mine.filter((i) => near(i).every((n) => !wall[n]));
-    const middle = at(midC(spec.x), midW(spec.y));
-    /** Where it is farthest from everything else in the region, out of a few tries. */
-    const spread = (wanted: number[]) => {
-      let best = -1;
-      let far = -1;
-      for (let n = 0; n < 24 && wanted.length; n++) {
-        const i = wanted[roll(rng, wanted.length)];
-        const d = Math.min(...taken.map((t) => dist(t, i)));
-        if (d > far) [best, far] = [i, d];
-      }
-      if (far < PLACE_GAP) return -1;
-      taken.push(best);
-      return best;
-    };
-    if (region === home && (camp = spread(inner.filter((i) => dist(i, middle) <= 3))) < 0) return null;
-    for (const spot of [...spec.spots, ...Array<'corpse'>(spec.corpses).fill('corpse')]) {
-      const i = spread(spot === 'garden' ? inner.filter((n) => dist(n, camp) === 3) : inner);
-      if (i < 0) return null;
-      places.push(spot === 'corpse' ? { id: 0, at: i, region, danger: dangerOf(region), corpse: 0 } : { id: 0, at: i, region, danger: 0, spot });
-    }
-    // Join every crossing and place to the first by the shortest walk inside the region, clearing what is in the way.
-    const from = new Map<number, number>([[taken[0], -1]]);
-    for (const i of from.keys()) for (const n of near(i)) if (!from.has(n) && regionOf[n] === region && !wall[n]) from.set(n, i);
-    if (taken.some((t) => !from.has(t))) return null;
-    for (const t of taken) for (let i = t; i >= 0; i = from.get(i)!) if (TERRAIN[ground[i]].blocksMove) ground[i] = 'meadow';
+    if (r >= DRAW.open + DRAW.pass) continue;
+    const wide = r < DRAW.open ? 1 + roll(rng, 3) : 0;
+    const clear = pairs.filter(([i]) => disc(i, wide + 2).every((n) => (own[n] === a || own[n] === b) && !wall[n]));
+    if (!clear.length) continue;
+    const [i, n] = pick(rng, clear);
+    if (wide) gaps.push(...disc(i, wide));
+    else passes.push([i, n]);
+  }
+  for (const i of all) for (const n of near(i)) {
+    const key = Math.min(own[i], own[n]) * 100 + Math.max(own[i], own[n]);
+    if (own[i] !== own[n] && !smooth.has(key) && !wall[i]) setWall(i, water.has(key) ? 'pool' : 'stone');
+  }
+  for (const i of [...gaps, ...passes.flat()]) {
+    wall[i] = 0;
+    ground[i] = 'meadow';
   }
 
-  places.sort((a, b) => a.danger - b.danger || a.region - b.region || a.at - b.at);
-  const corpses = places.filter((p) => p.corpse !== undefined);
-  corpses.forEach((p, n) => (p.corpse = n));
-  const placeAt = new Int16Array(HEXES.length).fill(-1);
-  places.forEach((p, id) => {
-    p.id = id;
-    placeAt[p.at] = id;
-    ground[p.at] = 'moss';
-  });
+  // Everything has to hang together, and the corpses have to matter.
+  const gated = new Set(passes.flat());
+  const first = flood(camp, (i) => !wall[i], (i) => gated.has(i));
+  const land = all.filter((i) => !wall[i]).length;
+  if (wall[camp] || first.order.length < land * 0.97) return null;
+  if (first.free < land * DRAW.free[0] || first.free > land * DRAW.free[1]) return null;
+  // Pockets nobody can get to become part of the ridge.
+  for (const i of all) if (!wall[i] && !first.back.has(i)) setWall(i, 'stone');
+  const inside = first.order;
+
+  for (let n = 0; n < inside.length / 11; n++) {
+    const middle = pick(rng, inside);
+    const kind = pickGround(lands[own[middle]], rng);
+    const reach = TERRAIN[kind].blocksMove ? 1 : 2;
+    for (const i of disc(middle, reach)) if (!wall[i] && rng() < 0.7) ground[i] = kind;
+  }
+
+  // Places. A pass has its corpse on the side the walk from camp comes to first.
+  const raw: { at: number; spot?: SpotId; beyond?: number }[] = [];
+  for (const [i, n] of passes) {
+    const [at, beyond] = first.order.indexOf(i) < first.order.indexOf(n) ? [i, n] : [n, i];
+    raw.push({ at, beyond });
+  }
+  const roomy = inside.filter((i) => !gated.has(i) && near(i).every((n) => !wall[n] && !gated.has(n)));
+  const steps = new Map([[camp, 0]]);
+  for (const i of first.order.slice(1, first.free)) steps.set(i, steps.get(first.back.get(i)!)! + 1);
+  /** Somewhere far from what is there already, out of a few tries. */
+  const spread = (wanted: number[], gap: number, tries: number, from: { at: number }[] = raw): number => {
+    let best = -1;
+    let far = -1;
+    for (let n = 0; n < tries && wanted.length; n++) {
+      const i = pick(rng, wanted);
+      const d = Math.min(99, ...from.map((p) => dist(p.at, i)));
+      if (d > far && dist(i, camp) >= gap && raw.every((p) => dist(p.at, i) >= DRAW.placeGap)) [best, far] = [i, d];
+    }
+    return far < gap ? -1 : best;
+  };
+  const close = roomy.filter((i) => (steps.get(i) ?? 99) < DRAW.nearCamp);
+  for (const spot of NEAR_CAMP) {
+    const at = spread(spot === 'garden' ? close.filter((i) => steps.get(i) === 3) : close, DRAW.placeGap, 12);
+    if (at < 0) return null;
+    raw.push({ at, spot });
+  }
+  const corpses = () => raw.filter((p) => !p.spot);
+  if (!corpses().some((p) => (steps.get(p.at) ?? 99) < DRAW.nearCorpse)) {
+    const at = spread(roomy.filter((i) => (steps.get(i) ?? 99) < DRAW.nearCorpse && dist(i, camp) >= DRAW.corpseAway), DRAW.placeGap, 20);
+    if (at < 0) return null;
+    raw.push({ at });
+  }
+  if (corpses().some((p) => dist(p.at, camp) < DRAW.corpseAway)) return null;
+  const wantCorpses = between(rng, DRAW.corpses);
+  for (let n = 0; n < 80 && corpses().length < wantCorpses; n++) {
+    const at = spread(roomy.filter((i) => dist(i, camp) >= DRAW.corpseAway), DRAW.corpseGap, 12, corpses());
+    if (at >= 0) raw.push({ at });
+  }
+  const wantPlaces = between(rng, DRAW.places);
+  for (let n = 0; n < 200 && raw.length - corpses().length < wantPlaces; n++) {
+    const at = spread(roomy, DRAW.placeGap, 10);
+    if (at >= 0) raw.push({ at, spot: pick(rng, FOUND_IN[lands[own[at]]]) });
+  }
+
+  // Clear a way from camp to every place, without crossing a corpse where there is another way.
+  const lying = new Set(corpses().map((p) => p.at));
+  if (raw.some((p) => !first.back.has(p.at))) return null;
+  const { back } = flood(camp, (i) => !wall[i], (i) => gated.has(i) || lying.has(i));
+  for (const end of raw.flatMap((p) => (p.beyond === undefined ? [p.at] : [p.at, p.beyond]))) for (let i = end; i >= 0; i = back.get(i)!) if (TERRAIN[ground[i]].blocksMove) ground[i] = 'meadow';
+  for (const p of raw) ground[p.at] = 'moss';
   ground[camp] = 'meadow';
+
   const board = new Board(LAYOUT, Uint8Array.from(ground, terrainCode));
-  const walkable = Uint8Array.from(board.terrain, (code) => (TERRAIN[TERRAIN_IDS[code]].blocksMove ? 0 : 1));
-  const steps = new Map<number, number>([[camp, 0]]);
-  for (const [i, d] of steps) for (const n of near(i)) if (walkable[n] && regionOf[n] === home && !steps.has(n)) steps.set(n, d + 1);
-  if (places.some((p) => p.region === home && steps.get(p.at)! > (p.spot ? HOME_WALK : HOME_CORPSE_WALK))) return null;
-  return { board, camp, regionOf, home, regions, borders, places, corpses, placeAt, open: walkable };
+  const open = Uint8Array.from(board.terrain, (code) => (TERRAIN[TERRAIN_IDS[code]].blocksMove ? 0 : 1));
+  const far = new Int16Array(all.length).fill(-1);
+  far[camp] = 0;
+  const queue = [camp];
+  for (const i of queue) for (const n of near(i)) if (open[n] && far[n] < 0) queue.push(((far[n] = far[i] + 1), n));
+
+  const placeAt = new Int16Array(all.length).fill(-1);
+  raw.sort((a, b) => far[a.at] - far[b.at] || a.at - b.at);
+  let drawn = 0;
+  const places = raw.map((p, id): Place => {
+    const d = far[p.at];
+    placeAt[p.at] = id;
+    if (!p.spot) return { ...p, id, far: d, size: 0, corpse: drawn++, danger: Math.min(ECON.corpseDangerMost, ECON.corpseDangerNear + Math.floor(d / ECON.corpseDangerSteps)) };
+    // Near camp places are of middling size and safe. Farther out they can be anything, and more of them are large.
+    const home = NEAR_CAMP.includes(p.spot) && d <= DRAW.nearCamp;
+    const size = home ? 1 : Math.min(SIZES.length - 1, Math.floor(rng() * 2.2 + d / 60));
+    return { ...p, id, far: d, size, danger: home ? 0 : Math.max(0, Math.floor(d / ECON.placeDangerSteps + rng() * 1.5 - 0.5)) };
+  });
+  return { board, camp, places, corpses: places.filter((p) => !p.spot), placeAt, open, far };
 }
 
 const worlds = new Map<number, EconWorld>();
