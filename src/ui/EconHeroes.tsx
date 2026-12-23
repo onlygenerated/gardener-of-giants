@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useKept } from '../notes/scene';
 import { ARMORS, armorById } from '../camp/items';
 import { pathFor } from '../camp/levels';
 import { ECON } from '../econ/data';
@@ -42,7 +43,7 @@ interface Props {
 // ---- 6. Hero ----
 
 export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
-  const [slot, setSlot] = useState<Slot | null>(null);
+  const [slot, setSlot] = useKept<Slot | null>('hero.slot', null);
   const grown = growthOf(s, who.id);
   const path = who.hero && pathFor(who.hero);
   const load = loadOf(s, who);
@@ -315,7 +316,7 @@ const LIVES: Partial<Record<KindId, string>> = {
 };
 
 export function CreaturesScreen({ s, onView }: { s: Econ; onView(v: CampView): void }) {
-  const [page, setPage] = useState<KindId | null>(null);
+  const [page, setPage] = useKept<KindId | null>('creatures.page', null);
   return (
     <>
       <JournalTabs on="creatures" onView={onView} />

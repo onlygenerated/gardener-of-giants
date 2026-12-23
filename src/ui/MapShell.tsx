@@ -1,5 +1,7 @@
 import { ViewButton } from './MapView';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { useKept } from '../notes/scene';
+import { record } from '../notes/trail';
 import { Icon, type IconId } from './icons';
 
 // The map screens' frame (overland and Mossback): the map fills the screen, a thin top line names the place and opens the
@@ -29,7 +31,11 @@ interface Props {
 }
 
 export function MapShell({ className = '', title, menu, hint, above, dock, tools, children }: Props) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept('map.menu', false);
+  // For playtest notes. The first one only explains the screen, and captions of a shown turn (below 0) go in the message log.
+  useEffect(() => {
+    if (hint.n > 0) record(hint.text);
+  }, [hint.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);

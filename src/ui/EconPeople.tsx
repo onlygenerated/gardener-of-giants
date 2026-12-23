@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { useKept } from '../notes/scene';
 import { leavesIn, perDay, whereOf } from '../econ/advisor';
 import { ECON, RES, resName, type ResId } from '../econ/data';
 import {
@@ -60,9 +61,9 @@ interface Props {
 const EMPTY_SHOWN = 5;
 
 export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: string): void }) {
-  const [slot, setSlot] = useState<Job | null>(null);
-  const [who, setWho] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
+  const [slot, setSlot] = useKept<Job | null>('people.slot', null);
+  const [who, setWho] = useKept<string | null>('people.who', null);
+  const [all, setAll] = useKept('people.all', false);
   const squad = squadOf(s);
   const free = s.people.filter((x) => x.job === 'free');
   const manned = s.people.flatMap((x) => (typeof x.job === 'number' ? [placeOf(s, x.job)] : []));
@@ -388,7 +389,7 @@ export function SetOutScreen({ s, onChange, onView }: Props & { onView(v: CampVi
 
 export function VisitorSheet({ s, onChange, onClose }: Props & { onClose(): void }) {
   /** What they last said, in place of their greeting. */
-  const [said, setSaid] = useState<string | null>(null);
+  const [said, setSaid] = useKept<string | null>('visitor.said', null);
   const v = s.visitor;
   if (!v) return null;
   const def = visitorDef(v.id);

@@ -174,6 +174,16 @@ One mobile-first web build that also plays in a desktop browser from the same li
 - [ ] A first load on a mid-range phone takes under 5 seconds (**Default**).
 - [ ] The game survives the phone locking or the tab closing at any point, as Saving describes.
 
+### Playtest notes
+
+A tool for testing, asked for by Phil on Dec 23, 2026, so many remarks can be collected in play and worked on in one batch.
+
+- A small **Note** button sits on the right edge of every screen. Tap it, tap the spot you mean if there is one, and write or dictate. The game stands still meanwhile. The menus and the notes list have a switch that hides the button.
+- Each note keeps the build, the screen and open cards, the map seed, day and turn, the squad's health and gear, the stores, the last 20 things that happened, any error, and the whole state of the game. It keeps no picture, and nothing about the player or their device but the page's size. Nothing is sent anywhere.
+- The list can edit, delete and reopen notes, copy them all as text, save them as a file and open such a file.
+- Reopening a note puts the game back as it was, standing still. A walk under way is dropped, and a turn being shown starts over. Nothing done there is saved, and **Back to my game** returns to the real game where it was left. The test arena and the test board are not put back.
+- Notes are kept in the browser, apart from the saved game. A PR preview has no storage of its own, so the page around it keeps the notes made there. The released game lists those too, so they outlast the preview.
+
 ## Look and feel
 
 The target is a botanical field guide: ink lines and watercolor washes, like a naturalist's sketchbook. The MVP gets there only in spirit and stays cheap to change.

@@ -10,11 +10,12 @@ import { WORLD } from './overworld/map';
 import { enterCorpse, newCorpse, walkOut, type Inside } from './corpse/corpse';
 import { MOSSBACK_MAP, mossbackMap, itemDef } from './corpse/mossback';
 import { type Cost, type ResourceId } from './camp/items';
-import { buryFallen, clearGame, freshSnapshot, loadGame, saveGame, browserStore, type Snapshot } from './save/save';
+import { buryFallen, clearGame, freshSnapshot, loadGame, saveGame, browserStore, memoryStore, type Snapshot } from './save/save';
 import { ENTRY_KINDS, addToBestiary, hasSeen, linesFor, markSeen, type StoryState } from './story/story';
 import { LOG_KEY, addPlayMs, endRun, loadLog, logFight, markEnded, newLog, saveLog, startGame, startRun, type BalanceLog } from './log/log';
 import { reportFight, type FightInfo } from './log/report';
 import type { FightState } from './fight/state';
+import { useKept, usePart, useStage, useWas } from './notes/scene';
 import { layout } from './theme';
 import { BoardScreen } from './ui/BoardScreen';
 import { CampScreen, type Homecoming } from './ui/CampScreen';
@@ -26,6 +27,7 @@ import { LabScreen } from './ui/LabScreen';
 import { LogScreen } from './ui/LogScreen';
 import { gainLines } from './ui/Stats';
 import { StoryCard } from './ui/StoryCard';
+import { NotesMenu } from './ui/Notes';
 import { OverworldScreen } from './ui/OverworldScreen';
 import { useMediaQuery } from './ui/useMediaQuery';
 
@@ -43,31 +45,33 @@ const SCREENS: { id: Screen; label: string }[] = [
   { id: 'log', label: 'Log' },
 ];
 
-const store = browserStore();
-const logStore = browserStore(LOG_KEY);
-
 export function App() {
   const isDesktop = useMediaQuery(`(min-width: ${layout.desktopMinWidth}px)`);
+  // A reopened playtest note plays with nowhere to save to, so the real game stays as it was.
+  const { replay } = useStage();
+  const [store] = useState(() => (replay ? memoryStore() : browserStore()));
+  const [logStore] = useState(() => (replay ? memoryStore() : browserStore(LOG_KEY)));
   // ?lab in the address opens the room lab (a test tool) straight away.
-  const [screen, setScreen] = useState<Screen>(() => (new URLSearchParams(window.location.search).has('lab') ? 'lab' : 'game'));
+  const [screen, setScreen] = useKept<Screen>('app.screen', () => (new URLSearchParams(window.location.search).has('lab') ? 'lab' : 'game'));
   // The whole game is one snapshot, loaded from the save when there is one. `commit` changes it and, at a save
   // point, writes it. The ref keeps the latest copy so several changes in one event do not overwrite each other.
-  const [game, setGame] = useState<Snapshot>(() => loadGame(store) ?? freshSnapshot());
+  const [game, setGame] = useKept<Snapshot>('app.game', () => loadGame(store) ?? freshSnapshot());
   const live = useRef(game);
-  const [note, setNote] = useState<Homecoming | null>(null);
+  const [note, setNote] = useKept<Homecoming | null>('app.note', null);
   /** A line for the overworld when the squad has just walked out of the Mossback. */
-  const [outNote, setOutNote] = useState('');
+  const [outNote, setOutNote] = useKept('app.outNote', '');
   /** What the squad brought out of the Mossback, on a card that stays until it is closed. */
-  const [outReport, setOutReport] = useState<Homecoming | null>(null);
+  const [outReport, setOutReport] = useKept<Homecoming | null>('app.outReport', null);
   /** Names of heroes who fell on this outing, for camp's welcome-home line. */
-  const fallen = useRef<string[]>([]);
+  const fallen = useRef<string[]>(useWas<string[]>('app.fallen') ?? []);
+  usePart('app.fallen', () => fallen.current);
   const { camp, world, out, inside, corpse, story } = game;
   const farmReady = gardenRestored(game);
   const seed = corpse?.seed;
   const site = corpse?.site;
   const map = useMemo(() => seed === undefined ? MOSSBACK_MAP : site === 'garden' ? gardenMap(seed) : mossbackMap(seed), [site, seed]);
   // The field journal (milestone 11): opened from the top bar, with a short toast when a creature is first written up.
-  const [journalOpen, setJournalOpen] = useState(false);
+  const [journalOpen, setJournalOpen] = useKept('app.journal', false);
   const [toast, setToast] = useState('');
   useEffect(() => {
     if (!toast) return;
@@ -78,7 +82,9 @@ export function App() {
   // The balance log (milestone 12): kept apart from the save, so a restart does not erase it. The play clock only
   // counts while the page is showing, and only re-renders anything while the Log screen is open.
   const liveLog = useRef<BalanceLog>(null as unknown as BalanceLog);
-  if (!liveLog.current) liveLog.current = loadLog(logStore, Date.now());
+  const wasLog = useWas<BalanceLog>('app.log');
+  usePart('app.log', () => liveLog.current);
+  if (!liveLog.current) liveLog.current = wasLog ?? loadLog(logStore, Date.now());
   const [, bump] = useState(0);
   const updateLog = useCallback((change: (l: BalanceLog) => BalanceLog) => {
     liveLog.current = change(liveLog.current);
@@ -168,6 +174,7 @@ export function App() {
       <button type="button" className="journal-btn" onClick={() => setJournalOpen(true)}>
         Journal {story.bestiary.length}/{ENTRY_KINDS.length}
       </button>
+      <NotesMenu />
     </nav>
   );
 

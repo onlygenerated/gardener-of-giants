@@ -3836,3 +3836,195 @@ span.item-chip.is-empty {
 .econ-runs button {
   min-height: 44px;
 }
+
+/* Playtest notes, over every screen. */
+.notes > * {
+  position: fixed;
+  z-index: 100;
+  font: 14px/1.4 var(--f-ui);
+}
+
+.notes button {
+  min-height: 40px;
+  padding: 0 12px;
+  font: 600 13px var(--f-ui);
+}
+
+.topbar .notes-switch {
+  display: none;
+}
+
+.notes-go .menu-item {
+  flex: none;
+}
+
+/* A tab on the right edge, clear of the top line and the dock. The space around it takes the tap too. */
+.notes .notes-button {
+  right: 0;
+  top: 58%;
+  min-width: 0;
+  min-height: 0;
+  padding: 9px 5px;
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+  background: var(--c-amberSoft);
+  font-size: 12px;
+  writing-mode: vertical-rl;
+  opacity: 0.85;
+}
+
+/* The way back from a reopened note, on the other edge. */
+.notes .notes-button.is-replay {
+  right: auto;
+  left: 0;
+  border: 1.5px solid var(--c-ink);
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+  background: var(--c-dangerSoft);
+}
+
+.notes-button::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0 -4px -18px;
+}
+
+.notes-button.is-replay::before {
+  inset: -4px -18px -4px 0;
+}
+
+.notes-pick {
+  inset: 0;
+  cursor: crosshair;
+  background: rgba(43, 38, 32, 0.12);
+  touch-action: none;
+}
+
+.notes-bar,
+.notes-write {
+  left: 50%;
+  top: calc(env(safe-area-inset-top) + 10px);
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 20px));
+  padding: 12px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 12px;
+  background: var(--c-panel);
+  box-shadow: 0 4px 0 rgba(43, 38, 32, 0.2);
+}
+
+.notes-bar {
+  position: absolute;
+  cursor: auto;
+}
+
+.notes-bar strong {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.notes-bar div,
+.notes-go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.notes-write p,
+.notes-list p {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+/* 16px keeps a phone from zooming in on the field. */
+.notes textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1.5px solid var(--c-inkSoft);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--c-ink);
+  font: 16px/1.35 var(--f-ui);
+  resize: vertical;
+}
+
+.notes-spot {
+  color: var(--c-inkSoft);
+  font-size: 13px;
+}
+
+.notes-write .notes-spot {
+  max-height: 3.9em;
+  overflow: hidden;
+}
+
+.notes .notes-pin {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border: 3px solid var(--c-danger);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--c-panel), inset 0 0 0 2px var(--c-panel);
+  pointer-events: none;
+}
+
+.notes-list {
+  inset: 0;
+  overflow-y: auto;
+  padding: calc(env(safe-area-inset-top) + 12px) max(14px, calc(50% - 300px)) calc(env(safe-area-inset-bottom) + 20px);
+  background: var(--c-panel);
+}
+
+.notes-list header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.notes-list :is(h2, h3) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.notes-list ul {
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notes-list li {
+  padding: 12px 0;
+  border-top: 1px solid var(--c-inkFaint);
+}
+
+.notes-list .notes-warn {
+  margin: 10px 0;
+  color: var(--c-danger);
+}
+
+.notes-said {
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 96px);
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  margin: 0;
+  padding: 8px 14px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 12px;
+  background: var(--c-amberSoft);
+  pointer-events: none;
+}
+
+.notes-broken {
+  max-width: 420px;
+  margin: 20vh auto 0;
+  padding: 0 20px;
+  font: 15px/1.45 var(--f-ui);
+}

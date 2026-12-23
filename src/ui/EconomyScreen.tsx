@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { withGround } from '../board/board';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { terrainOf, withGround } from '../board/board';
+import { TERRAIN } from '../board/terrain';
 import type { Inside } from '../corpse/corpse';
 import { knownOf, estimateOf, titleOf, whereOf } from '../econ/advisor';
 import { ECON, spotDef, SIZES, type Amounts } from '../econ/data';
@@ -13,6 +14,8 @@ import type { Person } from '../econ/people';
 import { hexKey, type Hex } from '../hex/hex';
 import { freshSeed } from '../lab/lab';
 import { OVERWORLD } from '../overworld/map';
+import { useKept, usePart, usePaused, useStage, useWas } from '../notes/scene';
+import { record } from '../notes/trail';
 import { board as boardTheme } from '../theme';
 import type { PlaceView } from './canvas/views';
 import { Harvest, harvestLines, KnownPlaces, Leftovers, PlaceCard, Yield, exactLine } from './EconPlaces';
@@ -25,6 +28,7 @@ import { Find, InsideStrip, StoresStrip, Supplies, TestBox } from './EconStores'
 import { HexBoard, type CanvasLayers } from './HexBoard';
 import { addRun, averageOf, dayFrom, readRuns, type Run } from '../econ/runs';
 import { browserStore } from '../save/save';
+import { NotesMenu } from './Notes';
 import { MapShell, RoundButton, type Hint } from './MapShell';
 
 // The economy sandbox (test-only, from the Lab): one big overland under fog, with camp, ordinary places and giants'
@@ -113,40 +117,51 @@ function RunLog({ runs, onClear }: { runs: Run[]; onClear(): void }) {
 }
 
 export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
-  const [s, setS] = useState<Econ>(() => kept ?? newEcon(startSeed()));
+  const { replay } = useStage();
+  const paused = usePaused();
+  const [s, setS] = useKept<Econ>('econ.s', () => kept ?? newEcon(startSeed()));
   const world = worldOf(s.seed);
   const [goal, setGoal] = useState<number | null>(null);
-  const [card, setCard] = useState<Card | null>(null);
+  const [card, setCard] = useKept<Card | null>('econ.card', null);
   /** The camp screen that is open, or null for the map. */
-  const [view, setView] = useState<CampView | null>(null);
+  const [view, setView] = useKept<CampView | null>('econ.view', null);
   /** Whose page is open, and the screen it was opened from. */
-  const [hero, setHero] = useState<{ id: string; from: CampView }>({ id: 'hunter', from: 'people' });
+  const [hero, setHero] = useKept<{ id: string; from: CampView }>('econ.hero', { id: 'hunter', from: 'people' });
   /** A way back from the stores: to the map when the strip there opened them. */
-  const [fromMap, setFromMap] = useState(false);
-  const [sheet, setSheet] = useState<'rest' | 'fix' | 'visitor' | null>(null);
+  const [fromMap, setFromMap] = useKept('econ.fromMap', false);
+  const [sheet, setSheet] = useKept<'rest' | 'fix' | 'visitor' | null>('econ.sheet', null);
   /** What happened over the last rest. */
-  const [news, setNews] = useState<string[]>([]);
-  const [test, setTest] = useState(keptTest);
-  const [lifted, setLifted] = useState(false);
+  const [news, setNews] = useKept<string[]>('econ.news', []);
+  const [test, setTest] = useKept('econ.test', keptTest);
+  const [lifted, setLifted] = useKept('econ.lifted', false);
   const reveal = test && lifted;
-  const [hint, setHintNow] = useState<Hint>({ text: 'Scouts have looked over the land within a day of camp. Tap a place to hear what they think.', n: 0 });
+  const [hint, setHintNow] = useKept<Hint>('econ.hint', { text: 'Scouts have looked over the land within a day of camp. Tap a place to hear what they think.', n: 0 });
   const setHint = useCallback((text: string) => setHintNow((h) => ({ text, n: h.n + 1 })), []);
   useEffect(() => {
+    if (replay) return;
     kept = s;
     keptTest = test;
-  }, [s, test]);
+  }, [s, test, replay]);
+  const told = useRef(s.log.length);
+  useEffect(() => {
+    for (const l of s.log.slice(told.current)) record(l.text);
+    told.current = s.log.length;
+  }, [s.log]);
 
   // The playtest view's record of how long real visits take.
   const [runs, setRuns] = useState<Run[]>(() => (keptRuns ??= readRuns(browserStore(RUNS_KEY).read())));
   const keepRuns = (next: Run[]) => {
-    keptRuns = next;
     setRuns(next);
+    if (replay) return;
+    keptRuns = next;
     browserStore(RUNS_KEY).write(JSON.stringify(next));
   };
   const visitKey = s.inside ? `${s.seed}:${s.inside.place}:${s.inside.since.turn}` : '';
+  const wasVisit = useWas<typeof visit>('econ.visit');
+  usePart('econ.visit', () => ({ ...visit }));
   useEffect(() => {
-    if (!visitKey) return;
-    if (visit.key !== visitKey) visit = { key: visitKey, ms: 0 };
+    if (!visitKey || paused) return;
+    if (visit.key !== visitKey) visit = wasVisit?.key === visitKey ? { ...wasVisit } : { key: visitKey, ms: 0 };
     let last = Date.now();
     let touched = last;
     const touch = () => (touched = Date.now());
@@ -162,7 +177,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
       window.removeEventListener('pointerdown', touch);
       window.removeEventListener('keydown', touch);
     };
-  }, [visitKey]);
+  }, [visitKey, paused, wasVisit]);
 
   const hands = useMemo(() => tended(s), [s]);
   const fromCamp = useMemo(() => field(s, [world.camp]).dist, [s, world]);
@@ -177,7 +192,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
 
   // One step at a time toward the goal, on a steady beat. The way is worked out again each step, as new ground shows.
   useEffect(() => {
-    if (goal === null) return;
+    if (goal === null || paused) return;
     const id = window.setTimeout(() => {
       const way = s.at === goal ? null : route(s, goal);
       const next = way && !way.far ? step(s, way.path[0]) : s;
@@ -195,7 +210,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
       }
     }, OVERWORLD.stepMs);
     return () => window.clearTimeout(id);
-  }, [goal, s]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [goal, s, paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = (v: CampView) => {
     setGoal(null);
@@ -414,6 +429,8 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
       s={s}
       onNew={newGame}
     >
+      {/* The switcher has the notes too. */}
+      {!test && <NotesMenu />}
       {test && (
         <TestBox className="econ-test-buttons">
           {switcher}
@@ -515,7 +532,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
               <button type="button" className="menu-item" aria-pressed={test} onClick={() => setTest(!test)}>
                 Playtest view: {test ? 'on' : 'off'}
               </button>
-              {test && switcher}
+              {test ? switcher : <NotesMenu />}
             </>
           }
           map={map}
@@ -556,6 +573,10 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         selected={null}
         onTap={onTap}
         onLongPress={onTap}
+        describe={(h) => {
+          const p = world.places[world.placeAt[LAYOUT.index(h.q, h.r)]];
+          return p ? `${titleOf(s, p)} (place ${p.id})` : hexKey(h) === hexKey(hexOf(world.camp)) ? 'camp' : TERRAIN[terrainOf(world.board, h)!].name;
+        }}
         scene={scene}
         noHover={!!card || !!view}
         follow={{ hex: hexOf(s.at), ms: slideMs, ease: 'linear' }}

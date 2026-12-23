@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { useKept } from '../notes/scene';
 import { leavesIn, needsOf, perDay, shelvesOf, type Need, type Shelf } from '../econ/advisor';
 import { BUILDINGS, ECON, GIANTS, RES, type BuildingDef, type BuildingId, type Cost, type ResId } from '../econ/data';
 import {
@@ -41,7 +42,7 @@ interface FrameProps {
 
 /** The frame every camp screen shares: a header, the screen, and the tabs. */
 export function CampFrame({ view, title, sub, onBack, onView, onMap, menu, testButton, foot, children }: FrameProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept('econ.menu', false);
   return (
     <section className="cs" role="dialog" aria-label={title}>
       <div className="cs-page">
@@ -246,7 +247,7 @@ function InAndOut({ x }: { x: Shelf }) {
 }
 
 export function StoresScreen({ s, test }: { s: Econ; test: boolean }) {
-  const [open, setOpen] = useState<ResId | null>('food');
+  const [open, setOpen] = useKept<ResId | null>('econ.shelf', 'food');
   const all = shelvesOf(s);
   const still = all.filter((x) => !flows(x));
   return (

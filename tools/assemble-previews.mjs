@@ -5,6 +5,8 @@ import { join } from 'node:path';
 
 const [, , builds, site] = process.argv;
 const previews = join(site, 'previews');
+// From main too, like this file: it runs on the live game's origin.
+const notes = readFileSync(new URL('./preview-notes.js', import.meta.url), 'utf8');
 mkdirSync(previews, { recursive: true });
 
 const head = `<!doctype html>
@@ -30,6 +32,8 @@ function packageBuild(number, sha) {
   writeFileSync(join(out, 'index.html'), head + `
 <style>body{margin:0}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style>
 <iframe title="Gardener of Giants PR #${number}" sandbox="allow-scripts"></iframe>
+<script data-pr="${number}">
+${notes}</script>
 <script>
   document.querySelector('iframe').src = './play.html' + location.search + location.hash;
 </script>
@@ -73,6 +77,6 @@ h1{font-family:Georgia,serif}li{list-style:none;margin:1rem 0;padding:1rem;borde
 ul{padding:0}a{color:#365331;font-weight:bold}
 </style>
 <h1>Gardener of Giants</h1>
-<p>Play a pull request. Progress lasts until you reload or close the preview. Your main game save stays separate.</p>
+<p>Play a pull request. Progress lasts until you reload or close the preview. Playtest notes are kept in this browser. Your main game save stays separate.</p>
 ${rows.length ? '<ul>' + rows.join('') + '</ul>' : '<p>No open previews.</p>'}
 <a href="../">Play the released game</a>`);
