@@ -3,9 +3,9 @@ import { withGround } from '../board/board';
 import type { Inside } from '../corpse/corpse';
 import { knownOf, estimateOf, titleOf, whereOf } from '../econ/advisor';
 import { ECON, amountsText, spotDef, SIZES } from '../econ/data';
-import { enter, foeHarder, foeHealth, goOn, heartWon, kindOf, leave, mapOf, see, worthLine } from '../econ/inside';
+import { enter, foeHarder, foeHealth, goOn, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine } from '../econ/inside';
 import {
-  atBase, atCamp, buildOutpost, clearHere, dayOf, field, findName, findOf, giantAt, inReach, isCleared, isOver, nameOf, newEcon, outpostBlock, packNow,
+  atBase, atCamp, buildOutpost, clearNow, dayOf, field, findName, findOf, giantAt, inReach, isCleared, isOver, nameOf, newEcon, outpostBlock, packNow,
   placeHere, rest, rewardOf, roads, route, squadOf, step, strengthOf, tended, type Econ,
 } from '../econ/economy';
 import { LAYOUT, hexOf, nearOf, worldOf, type Place } from '../econ/world';
@@ -26,8 +26,7 @@ import { HexBoard, type CanvasLayers } from './HexBoard';
 import { MapShell, RoundButton, type Hint } from './MapShell';
 
 // The economy sandbox (test-only, from the Lab): one big overland under fog, with camp, ordinary places and giants'
-// corpses. A giant is walked and fought through on the campaign's corpse screen, an ordinary place is cleared at the press
-// of a button. The rules are in src/econ/. The run is kept while the page is open and never
+// corpses. Each is walked and fought through on the campaign's corpse screen. The rules are in src/econ/. The run is kept while the page is open and never
 // touches the save. The Test button adds the playtest view: exact numbers, hidden names and shortcuts, all in dashed
 // blue. Without it the screen shows only what a player would know.
 
@@ -245,12 +244,12 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         onClose={() => setCard(null)}
         onGo={() => go(p.at)}
         onClear={(sure) => {
-          if (p.corpse !== undefined && !sure) {
+          if (!sure) {
             setCard(null);
             setS(enter(s));
             return;
           }
-          setS(clearHere(s, sure));
+          setS(clearNow(s));
           setCard({ kind: 'done', place: p, before: { turn: s.turn, log: s.log.length, pack: packNow(s), people: s.people, find: findOf(s, p) } });
         }}
         onOutpost={() => setS(buildOutpost(s))}
@@ -404,7 +403,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     </CampFrame>
   );
 
-  // ---- inside a giant ----
+  // ---- inside a place ----
   if (s.inside) {
     const stay = s.inside;
     const p = world.places[stay.place];
@@ -415,7 +414,8 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
       <div className={`economy-root is-inside${test ? ' is-test' : ''}`}>
         <CorpseScreen
           key={`${s.seed}:${p.id}:${stay.since.turn}`}
-          prototypeTitle="Unknown giant"
+          prototypeTitle={titleOf(s, p)}
+          outdoors={!!p.spot}
           isDesktop={isDesktop}
           switcher={
             <>
@@ -442,7 +442,8 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
             <InsideStrip
               s={s}
               test={test}
-              note={`${nameOf(s, p)} · danger ${p.danger} · health x${round(foeHealth(p.danger))} · blows +${foeHarder(p.danger)} · ${s.turn - stay.since.turn} turns in · heart ${heartWon(stay.now) ? 'won' : 'not won'}`}
+              note={`${nameOf(s, p)} · danger ${p.danger} · health x${round(foeHealth(p.danger))} · blows +${foeHarder(p.danger)} · ${s.turn - stay.since.turn} turns in · rooms ${roomsToWin(s).filter((id) => stay.now.corpse.cleared.includes(id)).length} of ${roomsToWin(s).length}`}
+              done={isWon(s) ? 'Cleared: walk out' : ''}
             />
           }
         />

@@ -2,25 +2,27 @@ import { armorById, kitWith, weaponById } from '../camp/items';
 import { pathFlasks, pathGear } from '../camp/levels';
 import { carried, enterCorpse, newCorpse, type Inside } from '../corpse/corpse';
 import { ensureDungeon } from '../corpse/dungeon';
-import { CHAMBER_DEFS, itemDef, type Corpse } from '../corpse/mossback';
+import { CHAMBER_DEFS, itemDef, type ChamberFight, type Corpse } from '../corpse/mossback';
 import type { KindId } from '../fight/rules';
 import type { HeroGear } from '../fight/state';
 import { giants } from '../gen/giants';
 import { hornedMossback } from '../gen/horned';
 import { newOverworld, withHeroes } from '../overworld/world';
-import { ECON, amountsText, type Amounts, type ResId } from './data';
+import { ECON, RES, amountsText, spotDef, type Amounts, type GiantDef, type ResId } from './data';
 import { elapse, giantAt, growthOf, healthBonus, healthOf, hungerOf, loadOf, meet, note, packNow, placeHere, rationsFor, spareRations, squadOf, win, type Econ, type Stay } from './economy';
 import type { Person } from './people';
+import { siteMap } from './sites';
 import { worldOf, type Place } from './world';
 
-// Inside a giant (economy sandbox, test-only). The squad walks the giant's own map and fights in the campaign's open
-// dungeon (src/corpse/dungeon.ts), with the health, armor, level and weapons its people have at camp. Every turn the
+// Inside a place (economy sandbox, test-only): a giant, or an ordinary place with a small map of its own (sites.ts). The
+// squad walks the map and fights in the campaign's open dungeon (src/corpse/dungeon.ts), with the health, armor, level and weapons its people have at camp. Every turn the
 // leader takes is a turn on the day clock, so camp goes on meanwhile and the squad eats from its pack.
 //
-// The giant is camp's once the creature at its heart is down and the squad is out again. It can walk out at any time,
+// A giant is camp's once the creature at its heart is down, an ordinary place once every creature is, and the squad is
+// out again. It can walk out at any time,
 // keeps what it found, and finds the rooms it cleared still clear when it comes back. Whoever falls is gone for good.
 
-/** The room whose creature has to fall. */
+/** The room of a giant whose creature has to fall. */
 export const HEART = 'j';
 
 /** The first room with a fight, near the way in. */
@@ -29,6 +31,8 @@ const NEAR = 'b';
 const RES_OF: Record<string, ResId> = { resin: 'resin', sporeSacs: 'spores', sinew: 'bone', bone: 'bone', moss: 'moss' };
 /** What something found inside is worth to camp. */
 function worthOf(item: string): Amounts {
+  const plain = RES.find((r) => r.kind === 'everyday' && item.startsWith(`${r.id}-`));
+  if (plain) return { [plain.id]: ECON.siteFind };
   const out: Amounts = {};
   for (const [r, n] of Object.entries(itemDef(item).gives ?? {})) out[RES_OF[r]] = (out[RES_OF[r]] ?? 0) + n;
   return out;
@@ -38,29 +42,34 @@ const USEFUL = ['c-sap', 'i-glow'];
 /** What creatures leave behind. The heart's own is the giant's reward. */
 const LOOT = ['b-bone', 'd-spores', 'f-pelt'];
 
-/** How tough a giant's creatures are against the campaign's. */
-export const foeHealth = (danger: number) => ECON.foeHealth + danger * ECON.foeHealthPerDanger;
+/** How tough a place's creatures are against the campaign's. Danger 0 is an ordinary place near camp. */
+export const foeHealth = (danger: number) => (!danger ? ECON.weakHealth : ECON.foeHealth + danger * ECON.foeHealthPerDanger);
 
 /** What each of their blows does on top. */
 export const foeHarder = (danger: number) => Math.max(0, Math.floor((danger - ECON.foeHarderFrom) * ECON.foeHarderPerDanger));
 
+/** A giant's map from the Lab, with its creatures as tough as it is dangerous and only its own part lying about. */
+function giantMap(giant: GiantDef, seed: number, tough: Pick<ChamberFight, 'healthScale' | 'harder'>): Corpse {
+  const rooms = CHAMBER_DEFS.map((d) => ({
+    ...d,
+    enterMoment: undefined,
+    winMoment: undefined,
+    fight: d.fight && { ...d.fight, ...(d.id === NEAR ? giant.resident : undefined), ...tough, loot: d.fight.loot.filter((x) => LOOT.includes(x)) },
+  }));
+  const drawn = hornedMossback(seed, rooms, giants.find((x) => x.toLowerCase() === giant.id));
+  return { ...drawn, finds: drawn.finds.filter((f) => USEFUL.includes(f.id) || worthOf(f.id)[giant.gives]) };
+}
+
 const maps = new Map<string, Corpse>();
 const MAPS_KEPT = 4;
-/** The giant's map: the same every time the squad comes back to it. */
+/** The place's map: the same every time the squad comes back to it. */
 export function mapOf(s: Econ, p: Place): Corpse {
-  const giant = giantAt(s, p)!;
   const key = `${s.seed}:${p.id}`;
   let map = maps.get(key);
   if (!map) {
-    const rooms = CHAMBER_DEFS.map((d) => ({
-      ...d,
-      enterMoment: undefined,
-      winMoment: undefined,
-      fight: d.fight && { ...d.fight, ...(d.id === NEAR ? giant.resident : undefined), healthScale: foeHealth(p.danger), harder: foeHarder(p.danger), loot: d.fight.loot.filter((x) => LOOT.includes(x)) },
-    }));
-    const drawn = hornedMossback((s.seed * 1009 + p.id * 7919) >>> 0, rooms, giants.find((x) => x.toLowerCase() === giant.id));
-    // The things lying about are the giant's own part.
-    map = { ...drawn, finds: drawn.finds.filter((f) => USEFUL.includes(f.id) || worthOf(f.id)[giant.gives]) };
+    const seed = (s.seed * 1009 + p.id * 7919) >>> 0;
+    const tough = { healthScale: foeHealth(p.danger), harder: foeHarder(p.danger) };
+    map = p.spot ? siteMap(p.spot, p.size, p.danger, seed, tough) : giantMap(giantAt(s, p)!, seed, tough);
     if (maps.size >= MAPS_KEPT) maps.delete(maps.keys().next().value!);
     maps.set(key, map);
   }
@@ -93,10 +102,10 @@ export function gearOf(s: Econ, who: Person): HeroGear {
   };
 }
 
-/** The squad goes into the giant it stands at. */
+/** The squad goes into the place it stands at. */
 export function enter(s: Econ): Econ {
   const p = placeHere(s);
-  if (!p || p.corpse === undefined || s.holdings[p.id] || s.inside) return s;
+  if (!p || s.holdings[p.id] || s.inside) return s;
   const map = mapOf(s, p);
   const squad = squadOf(s);
   const fresh = withHeroes(newOverworld([kindOf(squad[0])]), squad.map((x) => ({ kind: kindOf(x), gear: gearOf(s, x) })), kindOf(squad[0]));
@@ -106,8 +115,10 @@ export function enter(s: Econ): Econ {
 }
 
 export const placeInside = (s: Econ): Place => worldOf(s.seed).places[s.inside!.place];
-/** Whether the creature at the heart is down. */
-export const heartWon = (i: Inside) => i.corpse.cleared.includes(HEART);
+/** The rooms whose creatures have to fall: the heart of a giant, all of an ordinary place. */
+export const roomsToWin = (s: Econ): string[] => (placeInside(s).spot ? mapOf(s, placeInside(s)).chambers.filter((ch) => ch.fight).map((ch) => ch.id) : [HEART]);
+/** Whether the place the squad is inside is won, once it is out. */
+export const isWon = (s: Econ) => roomsToWin(s).every((id) => s.inside!.now.corpse.cleared.includes(id));
 
 /** The squad's health in the dungeon, all of it lowered by what hunger took. */
 function weaken(now: Inside, by: number): Inside {
@@ -142,7 +153,7 @@ function bury(s: Econ, fell: Person[]): Econ {
   return fell.reduce((n, x) => note(n, `The ${x.name} fell.`), { ...s, fallen: [...s.fallen, ...fell.map((x) => x.id)], people: s.people.filter((x) => !gone(x.id)), picks: keep(s.picks), armor: keep(s.armor), growth: keep(s.growth), wounds: keep(s.wounds) });
 }
 
-/** What a giant remembers once the squad is out of it. */
+/** What a place remembers once the squad is out of it. */
 const kept = (stay: Stay) => ({ ...stay.now.corpse, slots: {}, pack: [], dungeon: undefined });
 
 /** Everyone who went in fell. Whoever is left at camp goes on, a hero first. */
@@ -171,7 +182,10 @@ export function haul(now: Inside): Amounts {
   return out;
 }
 
-/** The squad walks out the way it came, with what it found. With the heart won, the giant is camp's. */
+/** What to call a place in a sentence, giving nothing away. */
+export const plainName = (p: Place) => (!p.spot ? 'giant' : p.spot === 'garden' ? 'garden' : spotDef(p.spot).name.toLowerCase());
+
+/** The squad walks out the way it came, with what it found. If it won, the place is camp's. */
 export function leave(s: Econ): Econ {
   const stay = s.inside;
   if (!stay) return s;
@@ -182,8 +196,8 @@ export function leave(s: Econ): Econ {
   const wounds = Object.fromEntries(squadOf(s).map((x) => [x.id, healthOf(s, x) - (stay.now.world.squad.find((m) => m.kind === x.id)?.hp ?? 1)]));
   const out: Econ = { ...s, inside: null, stores, wounds, sites: { ...s.sites, [p.id]: kept(stay) } };
   const found = Object.keys(got).length ? `The squad carried out ${amountsText(got)}.` : '';
-  if (heartWon(stay.now)) return win(found ? note(out, found) : out, p);
-  return note(out, `The squad walked out of the giant. ${found || 'It carried nothing out.'}`);
+  if (isWon(s)) return win(found ? note(out, found) : out, p);
+  return note(out, `The squad walked out of the ${plainName(p)}. ${found || 'It carried nothing out.'}`);
 }
 
 /** Creatures seen inside go in the journal. */

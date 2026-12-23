@@ -1,8 +1,8 @@
 # Camp economy: days, upkeep and expansion
 
-Status: draft (Dec 23, 2026, eighth version)
+Status: draft (Dec 23, 2026, ninth version)
 
-Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). There is a sandbox in the Lab (`?lab=economy`). Giants there are walked and fought through on their own maps, with the campaign's [open dungeon fights](../mvp-prd.md#rules-from-milestone-16-open-dungeon-one-leader). Ordinary places are still cleared at the press of a button. The campaign does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
+Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). There is a sandbox in the Lab (`?lab=economy`). Every place there opens a map of its own, giants and ordinary places alike, walked and fought through with the campaign's [open dungeon fights](../mvp-prd.md#rules-from-milestone-16-open-dungeon-one-leader). The campaign does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
 
 **What would change in the design doc:** cleared places pay per day, not per trip; camp costs something to run; the overland becomes one large map under fog, with no regions. People at camp have jobs the player gives them, and how well a new place is sized up depends on who found it.
 
@@ -14,7 +14,8 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 
 - **One big map, no regions.** What matters about a place is its distance from the starting camp. The land is new each game, and its edges cannot be crossed.
 - Corpses are dealt out at random each game. This fits the roadmap, which draws the first corpse from six species.
-- **Fights count.** Going into a corpse opens its real map and the open-dungeon fights, with one leader and the others following. The result takes the place of the dice. Ordinary places get small maps of their own next.
+- **Fights count.** Going into a corpse opens its real map and the open-dungeon fights, with one leader and the others following. The result takes the place of the dice.
+- **Ordinary places are fought through too,** on small random maps that suit them. Near camp there are one or two weak creatures, with more and stronger ones farther out.
 - **Whoever falls is gone for good.** Health, levels, armor and weapons all count, and guests can fight.
 - **Turns inside count on the day clock,** 100 to a day, in place of a fixed time.
 - **The squad can walk out early,** keeps what it found and can come back. A place pays only once it is cleared.
@@ -40,8 +41,8 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - The outer edge is closed by ridges and water. Inside, ridges and waters wander across the land. Some have a gap, and some have a corpse lying across the only way through.
 - **Every map promises:** a garden, a thicket, a quarry, a stream and an orchard within 9 steps of camp, and a corpse within 10. Between a fifth and just over half of the land can be reached before any corpse is cleared, and all of it in the end.
 - There are 58 to 66 ordinary places and 20 to 24 corpses. The six corpses nearest camp are always six different giants.
-- **Danger grows with distance.** A corpse has danger 4 near camp and 1 more for about every 9 steps, up to 11. An ordinary place near camp is quiet. Far out it can have danger 3 or a little more.
-- **Ordinary places come in three sizes:** small, fair-sized and large. A large one pays half as much again and takes twice as long. The far ones tend to be larger.
+- **Danger grows with distance.** A corpse has danger 4 near camp and 1 more for about every 9 steps, up to 11. An ordinary place near camp has danger 0. Far out it can have danger 3 or a little more.
+- **Ordinary places come in three sizes:** small, fair-sized and large. A large one pays half as much again and takes about half as long again. The far ones tend to be larger.
 - The squad sees 3 hexes around it.
 
 | Place | Reward | Pays a day |
@@ -54,7 +55,7 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 | Quarry | 5 stone | 3.5 stone |
 | Ruins | 8 wood, 8 stone, 1 silk | 1 wood, 1 stone |
 
-These are for a fair-sized place. It takes a quarter of a day to clear, ruins half a day. Ordinary places never thin.
+These are for a fair-sized place. Ordinary places never thin.
 
 ## The materials
 
@@ -75,7 +76,7 @@ Each gives 6 of its own part and 3 silk when cleared, then 3 and 1 a day. A gian
 | Mossback | amber resin, and a curled quill | Resin lamp: see 1 hex farther |
 | Rootstag | bone | Antler staff: a weapon for the Brewer |
 | Mireback | moss, and a bog pearl | Pearl charm: everyone in the squad has 2 more health |
-| Burrowback | bone | Digging claw: clearing, and each turn inside a giant, takes a quarter less of the day |
+| Burrowback | bone | Digging claw: each turn inside a place takes a quarter less of the day |
 | Puffwarden | spore sacs | Drift bladder: pack holds 5 more |
 | Skywhale | more silk | Oilskin boots: walking takes a fifth less time |
 
@@ -83,14 +84,42 @@ Each gives 6 of its own part and 3 silk when cleared, then 3 and 1 a day. A gian
 
 - **The map** is the one for that kind of giant in the Lab, drawn from the game's seed, so it is the same each time the squad comes back. The title stays "Unknown giant" until it is cleared.
 - **It is cleared when the creature at its heart falls** and the squad is out again. The side rooms are optional.
-- **Time:** each turn the leader takes is a hundredth of a day. Camp goes on meanwhile. A planner that knows the way takes 100 to 160 turns to the heart and out. Finding the way takes a person longer.
-- **Food:** the squad eats half rations inside and finds the rest there. A line at the top says how many turns the food lasts with the walk home set aside. With an empty pack everyone loses 1 health every 10 turns, but never the last one, and the squad can always walk home.
+- **Time:** a planner that knows the way takes 100 to 160 turns to the heart and out. Finding the way takes a person longer.
 - **Danger** makes creatures tougher: 1.2 times the campaign's health and 1 more damage at danger 4, up to 2.6 times and 3 more at danger 11.
+- **Finds** are a few of the giant's own part, bone and spore sacs from what falls, sweet sap that heals, and glowing growth to see by.
+
+## Inside an ordinary place
+
+- **The map** is a clearing at the way in and one to four more behind it, laid out by the campaign's map generator from the game's seed. Each kind of place has its own ground and walls.
+- **It is cleared when nothing in it is left alive** and the squad is out again. What has been cleared stays clear between visits.
+- **Finds:** 2 of what the place gives lie in every other clearing.
+- **Numbers** are in `src/econ/sites.ts`.
+
+| | Near camp (danger 0) | Far out (danger 3 and up) |
+|---|---|---|
+| Clearings to clear: small, fair-sized, large | 1, 2, 2 | 2, 3, 4 |
+| Creatures | One in each clearing, with half the campaign's health | One or two kinds in each clearing, with the campaign's health at danger 3 and 0.2 times more for each point |
+| Turns there and back, by a planner | 8 to 35 | 20 to 75 |
+
+| Place | Near camp | Also far out |
+|---|---|---|
+| Garden | Boar, deer | |
+| Orchard | Boar, deer | Glow beetles, moss boar |
+| Stream | Deer, vine snake | Boar, moss lynx |
+| Thicket | Boar, vine snake | Moss boar, moss lynx |
+| Reed bed | Vine snake, deer | Glow beetles, boar |
+| Quarry | Boar, puffcap | Glow beetles, moss boar |
+| Ruins | Puffcap, boar | Glow beetles, moss lynx |
+
+## Inside any place
+
+- **Time:** each turn the leader takes is a hundredth of a day. Camp goes on meanwhile.
+- **Walking out** is possible whenever nothing is hunting the squad. It keeps what it found and can come back.
+- **Food:** the squad eats half rations inside and finds the rest there. A line at the top says how many turns the food lasts with the walk home set aside. With an empty pack everyone loses 1 health every 10 turns, but never the last one, and the squad can always walk home.
 - **What everyone brings:** a hero has the campaign's health, level and armor. A guest has 6 health and 2 more for each point of Toughness after the first, hits 1 harder with Strength 4, and sees 1 hex farther with Agility 4. Traits do nothing yet.
 - **Weapons** made up for this sandbox fight like one of the campaign's, and most hit 1 to 3 harder. The bag inside shows the campaign weapon's name. This is a stand-in until they get numbers of their own. So are the Brewer's 2 bombs and 2 salves for each trip.
 - **Wounds** last until the squad is at camp or an outpost.
 - **Losses:** the weapons and armor of the fallen come home, and the lead passes on. If nobody comes out, what they found is lost and someone at camp takes over. With nobody at camp the game is over.
-- **Finds** are a few of the giant's own part, bone and spore sacs from what falls, sweet sap that heals, and glowing growth to see by.
 
 ## The weapons
 
@@ -117,7 +146,7 @@ The Spotter starts with a Sling (power 1) and takes any bow the Hunter leaves. S
 - **Armor** is the campaign's Padded hide and Bark plate, one of each.
 - **A goal** is one weapon to save for. Camp home says when it can be made.
 - **By hand,** the Brewer makes salves (2 moss), bombs (2 spore sacs) and torches (1 amber resin, 1 fiber). Without a Brewer, whoever has the most Knack does. It takes no time.
-- **Creatures** in the journal are the campaign's eight. The boar and the deer turn up in the garden. Giants have the moss boar, the puffcap, the glow beetles, the moss lynx and the orchid, and a Mireback has a vine snake where the others have the boar. Each goes in once the squad has seen it.
+- **Creatures** in the journal are the campaign's eight. The boar and the deer turn up in the garden, and the orchid only at a giant's heart. The others live in giants and in ordinary places. Each goes in once the squad has seen it.
 
 The salves, bombs and torches in the bag do nothing yet.
 
@@ -171,18 +200,18 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 - **The ring** around the starting camp is half a day's walk out, 10 steps over open ground, so ridges and water shorten it. Everything in it reads clearly. A new outpost finds the same ring, read by whoever in the party has the best Wits.
 - **On a trip** places are sized up as they come into sight. A sharper look later replaces a duller one.
 - **The Journal** lists the places near camp, those found on trips with who found them, and the cleared ones.
-- **The entrance card** says what you get, what it costs, whether you are ready, and anything to watch out for, such as wounds or little food. For an ordinary place it adds what you lose if it fails. For a corpse it says how you measure up and what going in means, and that nobody can tell how long it takes.
+- **The entrance card** says what you get, what it costs, whether you are ready, and anything to watch out for, such as wounds or little food. It says how you measure up and that whoever falls is gone. For an ordinary place it gives the advisor's guess of the time and food. For a corpse it says that nobody can tell how long it takes.
 - **The playtest view** is the Test button in the sandbox. It names every place on the whole map with its exact danger, adds the sums behind each card and store, and has shortcuts to clear a place, rest and fill the stores. Everything it adds is dashed blue with a TEST tag. The player view is the default.
 
 ## Going in unprepared
 
 - **At a corpse** nothing is rolled. The squad starts with strength 3, and the best weapons of each forge level bring it to 5, 7, 9 and 11. A planner playing the squad gets through danger 4 with the starting pair every time, and through danger 5 mostly, but there it often loses someone. With the first forge's weapons and three people it wins both without losses. At danger 11 even the best weapons cost someone about half the time.
-- **At an ordinary place** each point of danger over strength is still a 35% chance of failing, 95% at most. Failing costs half the spare rations. With too little food the squad turns back with nothing.
+- **At an ordinary place** near camp the starting pair won all 50 places a planner tried, with hardly a scratch. In dangerous ones the first two forges' weapons and three people won 48 of 50. They lost seven people in all, three of them in the one place where nobody came out.
 
 ## The clock
 
 - 100 turns make a day. A hex takes 5 turns, so 20 hexes are a day's walk.
-- Inside a corpse a turn is a turn. Ordinary places take a set time, a quarter of a day for most.
+- Inside a place a turn is a turn.
 - Resting passes days, at camp or at an outpost. Camp menus take no turns.
 
 ## Reach
@@ -224,17 +253,18 @@ The first level of each costs only wood, stone and fiber. The later ones need gi
 
 ## How it expands
 
-Days are from 18 random maps by a scripted player that knows the exact numbers. It does not fight: it waits until its strength matches a corpse, spends 150 turns inside and wins. It finished every one. A person will take a different path.
+Days are from 18 random maps by a scripted player that knows the exact numbers. It does not fight: it waits until its strength matches a corpse, spends 150 turns inside and wins. Ordinary places take the time the advisor guesses. It finished every one. A person will take a different path.
 
 1. **Around camp.** Ordinary places first, then the first building between days 2 and 7.
-2. **The first corpse,** most often between days 10 and 17. The earliest was day 8 and the latest day 19. A person can go in sooner.
-3. **Spreading out.** Every building was finished between days 40 and 93 when this was last measured.
-4. **The far lands.** Everything is cleared between days 99 and 138.
+2. **The first corpse,** most often between days 9 and 16. The earliest was day 6 and the latest day 21. A person can go in sooner.
+3. **Spreading out.** Every building was finished between days 47 and 90.
+4. **The far lands.** Everything is cleared between days 104 and 125.
 
 ## Open questions
 
 - The first corpse was meant to take less than a day. With every turn counted it takes a day to a day and a half at best. Should a day have more turns inside, or the first corpse be smaller?
-- Is losing people for good right for guests too, or should some come home hurt?
+- Now and then a shot that just grazes a corner is offered but always misses, for heroes and creatures alike. The campaign has the same flaw, so fixing it is a change of its own.
+- Is losing people for good right for guests too, and in ordinary places, or should some come home hurt?
 - Is about 13 days of ordinary places before a safe first corpse the right amount of grind?
 - Each giant part comes from one or two kinds of giant, so an unlucky deal can hold up the Ember spear or the drying rack for weeks. Visitors now trade parts. Is that enough, or too easy a way round?
 - The workshop only makes room for materials. Should things be made there, and not only by the Brewer?

@@ -1,8 +1,8 @@
 import { Fragment, type ReactNode } from 'react';
 import { ECON, amountsText, resName, spotDef, SIZES, type Cost, type ResId } from '../econ/data';
-import { EYES, chanceWords, estimateOf, knownOf, matchWords, perDay, rationWords, titleOf, warningsOf, whereOf, type Estimate } from '../econ/advisor';
+import { EYES, estimateOf, knownOf, matchWords, perDay, rationWords, titleOf, warningsOf, whereOf, type Estimate } from '../econ/advisor';
 import {
-  clearTurns, dailyOf, findName, findOf, giantAt, isCleared, nameOf, outpostBlock, outpostCost, packNow, payOf, rationsFor, rewardOf, richness, riskOf, sharpest, spareRations,
+  dailyOf, findName, findOf, giantAt, guessTurns, isCleared, nameOf, outpostBlock, outpostCost, packNow, payOf, rationsFor, rewardOf, richness, sharpest, spareRations,
   strengthOf, tended, walkHomeRations, type Econ,
 } from '../econ/economy';
 import { foeHarder, foeHealth } from '../econ/inside';
@@ -56,25 +56,19 @@ export function paysLine(s: Econ, p: Place, hands: Set<number>): string {
 
 /** The playtest view's numbers for a place, in one line for the map or the list. */
 export function exactLine(s: Econ, p: Place): string {
-  return p.spot ? `${nameOf(s, p)} · ${SIZES[p.size].name.toLowerCase()} · d${p.danger} · ${round(clearTurns(s, p) / ECON.turnsPerDay)}d` : `${nameOf(s, p)} · d${p.danger}`;
+  return p.spot ? `${nameOf(s, p)} · ${SIZES[p.size].name.toLowerCase()} · d${p.danger} · ${round(guessTurns(s, p) / ECON.turnsPerDay)}d` : `${nameOf(s, p)} · d${p.danger}`;
 }
 
 function ExactBox({ s, p, here }: { s: Econ; p: Place; here: boolean }) {
   const giant = giantAt(s, p);
-  const turns = giant ? 0 : clearTurns(s, p);
+  const turns = giant ? 0 : guessTurns(s, p);
   return (
     <TestBox className="econ-mono">
       <b>{nameOf(s, p)}</b> · place {p.id} · {p.far} steps from the first camp
       <br />
-      danger {p.danger} · strength {strengthOf(s)}{!giant && ` · fail ${Math.round(riskOf(s, p) * 100)}%`}
+      danger {p.danger} · strength {strengthOf(s)} · creatures: health x{round(foeHealth(p.danger))}, blows +{foeHarder(p.danger)}
       <br />
-      {giant ? (
-        `creatures: health x${round(foeHealth(p.danger))}, blows +${foeHarder(p.danger)}`
-      ) : (
-        <>
-          clear {turns} turns = {round(turns / ECON.turnsPerDay)} d · {rationWords(rationsFor(s, turns))} · size x{SIZES[p.size].pays}
-        </>
-      )}
+      {!giant && `guess ${turns} turns = ${round(turns / ECON.turnsPerDay)} d · ${rationWords(rationsFor(s, turns) * ECON.insideEats)} · size x${SIZES[p.size].pays}`}
       {here && (
         <>
           <br />
@@ -213,7 +207,7 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
     );
   }
 
-  const risk = riskOf(s, p);
+  const weak = strengthOf(s) < p.danger;
   const strength = strengthOf(s);
   const warnings = warningsOf(s, p);
   const spare = spareRations(s);
@@ -221,7 +215,7 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
     <div className="fight-end econ-card" role="dialog" aria-label={title}>
       <h2>{title}</h2>
       <p className="setup-lead">
-        {where} {!giant ? spotDef(p.spot!).note : s.sites[p.id] ? 'You have been inside. What you cleared is still clear.' : 'Nobody has been inside.'}
+        {where} {!giant && spotDef(p.spot!).note} {s.sites[p.id] ? 'You have been inside. What you cleared is still clear.' : giant && 'Nobody has been inside.'}
       </p>
       <Row name="You get">
         {giant ? (
@@ -238,27 +232,20 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
       <Row name="It costs">
         {giant
           ? `Every turn inside counts, ${ECON.turnsPerDay} to a day, and nobody can say how many it takes. The walk home takes ${rationWords(walkHomeRations(s))}, which leaves ${rationWords(spare)} for inside.`
-          : `${guess!.time} and about ${rationWords(rationsFor(s, clearTurns(s, p)))}. The pack has ${rationWords(packNow(s))}, and the walk home takes ${rationWords(walkHomeRations(s))}.`}
+          : `${guess!.time} and about ${rationWords(rationsFor(s, guessTurns(s, p)) * ECON.insideEats)}, by the advisor's guess. Every turn inside counts, ${ECON.turnsPerDay} to a day. The pack has ${rationWords(packNow(s))}, and the walk home takes ${rationWords(walkHomeRations(s))}.`}
       </Row>
-      <Row name="Ready?" tone={risk > 0 ? 'tone-bad' : 'is-good'}>
+      <Row name="Ready?" tone={weak ? 'tone-bad' : 'is-good'}>
         {(giant || p.danger > 0) && (
           <>
             <Pips name="Danger" n={p.danger} of={Math.max(p.danger, strength)} tone="is-danger" />
             <Pips name="You" n={strength} of={Math.max(p.danger, strength)} tone="is-you" />
           </>
         )}
-        {giant ? matchWords(s, p) : !p.danger ? 'Safe. Nothing here fights back.' : chanceWords(risk)}
+        {matchWords(s, p)}
       </Row>
-      {giant && (
-        <Row name="Inside">
-          You walk and fight your way to its heart. It is yours once the creature there falls and you are out again. Walk out any time and come back later. Whoever falls is gone for good.
-        </Row>
-      )}
-      {!giant && risk > 0 && (
-        <Row name="If it fails" tone="tone-bad">
-          You lose half the spare rations.
-        </Row>
-      )}
+      <Row name="Inside">
+        {giant ? 'You walk and fight your way to its heart. It is yours once the creature there falls and you are out again.' : 'Deal with everything that lives there and walk out, and it is yours.'} Walk out any time and come back later. Whoever falls is gone for good.
+      </Row>
       {warnings.map((w) => (
         <Row key={w} name="Heads up" tone="is-warn">
           {w}
@@ -276,7 +263,7 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
       )}
       {buttons(
         <button type="button" className="act-go" onClick={() => onClear(false)}>
-          {risk > 0 || warnings.length ? 'Go in anyway' : giant ? 'Go in' : 'Clear it'}
+          {weak || warnings.length ? 'Go in anyway' : 'Go in'}
         </button>,
       )}
     </div>
@@ -378,7 +365,7 @@ export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProp
           {guess && <GivesLine guess={guess} />}
           {guess?.danger && (
             <span className={guess.safe ? 'is-good' : 'is-bad'}>
-              <Glyph id={guess.safe ? 'shield' : 'claws'} /> {guess.safe ? 'Safe' : guess.danger}
+              <Glyph id="claws" /> {guess.danger}
             </span>
           )}
           {cleared && <span>{paysLine(s, p, hands)}</span>}

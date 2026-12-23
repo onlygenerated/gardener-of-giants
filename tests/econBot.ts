@@ -1,7 +1,7 @@
 import { ECON, type BuildingId, type ResId } from '../src/econ/data';
 import {
-  atCamp, build, buildOutpost, canPay, canRepair, clearHere, elapse, field, foodLasts, homeField, isCleared, nextLevel, outpostBlock, outpostCost,
-  canMake, fillPlaces, forgeMakes, makeWeapon, repair, placeHere, rationsFor, rest, riskOf, route, spareRations, step, strengthOf, win, type Econ,
+  atCamp, build, buildOutpost, canPay, canRepair, capOf, elapse, field, foodLasts, homeField, isCleared, nextLevel, outpostBlock, outpostCost,
+  canMake, fillPlaces, forgeMakes, makeWeapon, repair, placeHere, guessTurns, rest, route, step, strengthOf, win, type Econ,
 } from '../src/econ/economy';
 import { WEAPONS } from '../src/econ/gear';
 import { hexOf, nearOf, worldOf, type Place } from '../src/econ/world';
@@ -9,7 +9,7 @@ import { hexDistance } from '../src/hex/hex';
 
 // A plain scripted player for the economy sandbox: it clears what is near, builds what it can pay for, puts outposts
 // far from the last one and only goes where it is sure to win while there is such a place. It reads the exact numbers, which a player does not see.
-// Giants are not really fought here, which would take too long: tests/econInside.test.ts does that for a few.
+// Places are not really fought through here, which would take too long: tests/econInside.test.ts does that for some.
 // It checks that the game can be played through.
 
 export function walkTo(s: Econ, to: number): Econ {
@@ -25,22 +25,27 @@ export function walkTo(s: Econ, to: number): Econ {
 
 /** Turns there and back through a giant's own map, as a planner that knows the way to the heart takes them (100 to 170). */
 export const GIANT_TURNS = 150;
-const eatsInside = (s: Econ) => rationsFor(s, GIANT_TURNS) * ECON.insideEats;
+const turnsIn = (s: Econ, p: Place) => (p.corpse === undefined ? guessTurns(s, p) : GIANT_TURNS);
+const strongEnough = (s: Econ, p: Place) => strengthOf(s) >= p.danger;
 
-/** Clears where the squad stands. A giant is not fought here: its turns pass, and the squad wins what it is strong enough for. */
+/** Clears where the squad stands. Nothing is really fought here: the turns pass, and the squad wins what it is strong enough for. */
 function clear(s: Econ): Econ {
   const p = placeHere(s)!;
-  return p.corpse === undefined ? clearHere(s) : win(elapse(s, GIANT_TURNS, true, ECON.insideEats), p);
+  return win(elapse(s, turnsIn(s, p), true, ECON.insideEats), p);
 }
 
 const ORDER: BuildingId[] = ['workshop', 'rack', 'forge', 'hut'];
+
+/** Camp has some of everything the next level needs and room for all of it, so waiting gets it built. */
+const inSight = (s: Econ, b: BuildingId) =>
+  !!nextLevel(s, b) && Object.entries(nextLevel(s, b)!.cost).every(([r, n]) => s.stores[r as ResId] > 0 && capOf(s, r as ResId) >= n);
 
 export function shop(s: Econ): Econ {
   if (!atCamp(s)) return s;
   if (s.tools < 70 && canRepair(s)) s = repair(s);
   for (let pass = 0; pass < 3; pass++) {
     // The least built first. One that waits for a giant part camp has never had does not hold up the others.
-    const id = [...ORDER].filter((b) => nextLevel(s, b) && Object.keys(nextLevel(s, b)!.cost).every((r) => s.stores[r as ResId] > 0)).sort((a, b) => s.built[a] - s.built[b])[0];
+    const id = ORDER.filter((b) => inSight(s, b)).sort((a, b) => s.built[a] - s.built[b])[0];
     if (id) s = build(s, id);
     // Only what makes the squad stronger than it is.
     for (const w of WEAPONS) {
@@ -61,7 +66,7 @@ export function turn(s: Econ): Econ {
     const r = steps(p.at);
     if (!r || r.far) return null;
     const there = walkTo(s, p.at);
-    return there.at === p.at && (p.corpse === undefined ? foodLasts(there, p) : spareRations(there) >= eatsInside(there)) ? there : null;
+    return there.at === p.at && foodLasts(there, turnsIn(there, p)) ? there : null;
   };
   // Home for the next forge or weapon as soon as it can be paid for.
   const forge = nextLevel(s, 'forge');
@@ -70,7 +75,7 @@ export function turn(s: Econ): Econ {
     const home = walkTo(s, worldOf(s.seed).camp);
     if (home.at === worldOf(s.seed).camp) return shop(home);
   }
-  const open = worldOf(s.seed).places.filter((p) => seen(s, p) && !isCleared(s, p) && riskOf(s, p) === 0);
+  const open = worldOf(s.seed).places.filter((p) => seen(s, p) && !isCleared(s, p) && strongEnough(s, p));
   const near = open.map((p) => ({ p, d: steps(p.at)?.path.length ?? 999 })).sort((a, b) => (b.p.corpse !== undefined ? 1 : 0) - (a.p.corpse !== undefined ? 1 : 0) || a.d - b.d);
   for (const { p } of near.slice(0, 6)) {
     const there = fits(p);
@@ -104,12 +109,12 @@ export function turn(s: Econ): Econ {
       if (there.at === i && there.at !== s.at) return there;
     }
   }
-  // Nothing safe is left in reach and nothing more can be built: take the smallest risk there is.
-  if (!ORDER.some((b) => nextLevel(s, b))) {
-    const bold = worldOf(s.seed).places.filter((p) => seen(s, p) && !isCleared(s, p)).sort((a, b) => riskOf(s, a) - riskOf(s, b));
+  // Nothing safe is left in reach and waiting builds nothing more: take the least dangerous place there is.
+  if (!ORDER.some((b) => inSight(s, b))) {
+    const bold = worldOf(s.seed).places.filter((p) => seen(s, p) && !isCleared(s, p)).sort((a, b) => a.danger - b.danger);
     for (const p of bold.slice(0, 4)) {
       const there = fits(p);
-      if (there && (p.corpse === undefined || strengthOf(there) >= p.danger)) return clear(there);
+      if (there) return clear(there);
     }
   }
   const home = walkTo(s, worldOf(s.seed).camp);

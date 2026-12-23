@@ -2097,6 +2097,11 @@ span.item-chip.is-empty {
   top: calc(env(safe-area-inset-top) + 92px);
 }
 
+.econ-chip.is-done {
+  background: var(--c-mossDeep);
+  color: #fff;
+}
+
 .is-inside .hint-pill {
   top: calc(env(safe-area-inset-top) + 92px);
 }

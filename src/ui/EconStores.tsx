@@ -62,8 +62,8 @@ export const HalfTag = ({ on }: { on: boolean }) => (
 /** Fewer turns of food than this is shown in red. */
 const LOW_TURNS = 40;
 
-/** Inside a giant: the day, the pack, and how long the food lasts before only the walk home is left. */
-export function InsideStrip({ s, test, note }: { s: Econ; test: boolean; note: string }) {
+/** Inside a place: whether it is won, the day, the pack, and how long the food lasts before only the walk home is left. */
+export function InsideStrip({ s, test, note, done }: { s: Econ; test: boolean; note: string; done: string }) {
   const left = turnsLeft(s);
   const hungry = s.pack <= 0;
   return (
@@ -79,8 +79,11 @@ export function InsideStrip({ s, test, note }: { s: Econ; test: boolean; note: s
         <span className="econ-chip" title="Pack">
           <Glyph id="pack" />
           {Math.floor(s.pack)}
-          <small className={left <= LOW_TURNS ? 'is-bad' : ''}>{hungry ? 'Hungry: everyone weakens' : left > 0 ? `food for ${left} turns` : 'Only enough to get home'}</small>
+          {(!done || left <= LOW_TURNS) && (
+            <small className={left <= LOW_TURNS ? 'is-bad' : ''}>{hungry ? 'Hungry: everyone weakens' : left > 0 ? `food for ${left} turns` : 'Only enough to get home'}</small>
+          )}
         </span>
+        {done && <span className="econ-chip is-done">{done}</span>}
       </div>
       {test && <TestBox className="econ-mono">{note}</TestBox>}
     </div>

@@ -1,6 +1,6 @@
-import { ECON, RES, SIZES, spotDef, type Amounts, type ResId } from './data';
+import { ECON, RES, SIZES, type Amounts, type ResId } from './data';
 import {
-  atBase, canGrow, canMake, capOf, clearTurns, clearedPlaces, dailyOf, dayOf, emptyPlaces, foodLasts, growthOf, healthNow, healthOf, isCleared, isWorn, nameOf, payOf, rationsFor, rewardOf, richness,
+  atBase, canGrow, canMake, capOf, clearedPlaces, dailyOf, dayOf, emptyPlaces, foodLasts, guessTurns, growthOf, healthNow, healthOf, isCleared, isWorn, nameOf, payOf, rationsFor, rewardOf, richness,
   spareRations, squadOf, strengthOf, tended, type Econ,
 } from './economy';
 import { weaponDef } from './gear';
@@ -30,7 +30,7 @@ export function titleOf(s: Econ, p: Place): string {
   return nameOf(s, p);
 }
 
-const DANGERS = ['Looks quiet', 'Some danger', 'Dangerous', 'Very dangerous'];
+const DANGERS = ['A small beast or two', 'Some danger', 'Dangerous', 'Very dangerous'];
 const TIMES: [number, string][] = [[0.2, 'An hour or two'], [0.35, 'A few hours'], [0.7, 'About half a day'], [9, 'About a day']];
 
 /** How well a found place was sized up, from 1 to 3. */
@@ -57,7 +57,7 @@ export function estimateOf(s: Econ, p: Place): Estimate | null {
   const daily = dailyOf(s, p);
   const out: Estimate = { level, gives: Object.keys(daily) as ResId[] };
   if (level > 1) {
-    const days = spotDef(p.spot!).clearDays * SIZES[p.size].time;
+    const days = guessTurns(s, p) / ECON.turnsPerDay;
     out.size = SIZES[p.size].name;
     out.time = TIMES.find(([most]) => days <= most)![1];
   }
@@ -82,18 +82,12 @@ export function whereOf(s: Econ, p: Place, steps: number): string {
   return `${walk} ${way} of camp`;
 }
 
-/** How often a trip with this risk goes wrong, in words. */
-export function chanceWords(risk: number): string {
-  if (risk <= 0) return 'You are strong enough for this.';
-  if (risk < 0.5) return 'Risky: about 1 in 3 trips like this fail.';
-  return risk < 0.8 ? 'Very risky: about 2 in 3 trips like this fail.' : 'Far too dangerous for now: almost every trip like this fails.';
-}
-
 const one = (n: number) => String(Math.round(n * 10) / 10);
 export const rationWords = (n: number) => `${one(n)} ${one(n) === '1' ? 'ration' : 'rations'}`;
 
-/** How the squad measures up to a giant's creatures, in words. How the fights go is up to the player. */
+/** How the squad measures up to a place's creatures, in words. How the fights go is up to the player. */
 export function matchWords(s: Econ, p: Place): string {
+  if (!p.danger) return 'Only small beasts live here.';
   const gap = p.danger - strengthOf(s);
   if (gap <= -2) return 'You are more than a match for what lives in there.';
   if (gap <= 0) return 'An even match. Watch your health.';
@@ -107,14 +101,9 @@ const FEW_TURNS = 150;
 export function warningsOf(s: Econ, p: Place): string[] {
   const out: string[] = [];
   const hurt = squadOf(s).filter((x) => healthNow(s, x) < healthOf(s, x));
-  if (hurt.length && p.corpse !== undefined) out.push(`Hurt: ${hurt.map((x) => `the ${x.name} (${healthNow(s, x)} of ${healthOf(s, x)} health)`).join(', ')}. Camp or an outpost makes them whole.`);
-  const spare = spareRations(s);
-  if (p.corpse !== undefined) {
-    const turns = Math.floor(spare / (rationsFor(s, 1) * ECON.insideEats));
-    if (turns < FEW_TURNS) out.push(`Food for only ${turns} turns inside, with the walk home set aside. With nothing to eat everyone weakens, a little at a time.`);
-  } else if (!foodLasts(s, p)) {
-    out.push(`This takes ${rationWords(rationsFor(s, clearTurns(s, p)))} and there is only ${one(spare)} to spare. The squad would turn back with nothing.`);
-  }
+  if (hurt.length) out.push(`Hurt: ${hurt.map((x) => `the ${x.name} (${healthNow(s, x)} of ${healthOf(s, x)} health)`).join(', ')}. Camp or an outpost makes them whole.`);
+  const turns = Math.floor(spareRations(s) / (rationsFor(s, 1) * ECON.insideEats));
+  if (p.corpse !== undefined ? turns < FEW_TURNS : !foodLasts(s, guessTurns(s, p))) out.push(`Food for only ${turns} turns inside, with the walk home set aside. With nothing to eat everyone weakens, a little at a time.`);
   if (p.spot !== 'garden' && !s.people.some((x) => x.job === 'free')) out.push('Nobody at camp is free, so this will pay half until you put someone on it.');
   if (isWorn(s)) out.push('The tools are worn. Cleared places pay half until they are fixed.');
   return out;
