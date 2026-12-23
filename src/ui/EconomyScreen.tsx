@@ -13,9 +13,10 @@ import { OVERWORLD } from '../overworld/map';
 import { board as boardTheme } from '../theme';
 import type { PlaceView } from './canvas/views';
 import { KnownPlaces, PlaceCard, exactLine, paysLine } from './EconPlaces';
+import { CraftScreen, CreaturesScreen, EconMenu, HeroScreen } from './EconHeroes';
 import { PeopleScreen, PeopleSub, SetOutScreen, VisitorSheet } from './EconPeople';
 import { Glyph } from './EconIcons';
-import { BuildScreen, CampFrame, CampHome, CampSub, CraftScreen, FixSheet, RestSheet, StoresScreen, type CampView } from './EconCamp';
+import { BuildScreen, CampFrame, CampHome, CampSub, FixSheet, RestSheet, StoresScreen, type CampView } from './EconCamp';
 import { StoresStrip, TestBox } from './EconStores';
 import { HexBoard, type CanvasLayers } from './HexBoard';
 import { MapShell, RoundButton, type Hint } from './MapShell';
@@ -49,6 +50,8 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const [card, setCard] = useState<Card | null>(null);
   /** The camp screen that is open, or null for the map. */
   const [view, setView] = useState<CampView | null>(null);
+  /** Whose page is open, and the screen it was opened from. */
+  const [hero, setHero] = useState<{ id: string; from: CampView }>({ id: 'hunter', from: 'people' });
   /** A way back from the stores: to the map when the strip there opened them. */
   const [fromMap, setFromMap] = useState(false);
   const [sheet, setSheet] = useState<'rest' | 'fix' | 'visitor' | null>(null);
@@ -102,6 +105,10 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     setCard(null);
     setFromMap(view === null);
     setView(v);
+  };
+  const openHero = (id: string) => {
+    setHero({ id, from: view ?? 'people' });
+    setView('hero');
   };
   const closeCamp = () => {
     setView(null);
@@ -202,7 +209,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     const far = (p: Place) => (steps[p.at] < 0 ? 999 : steps[p.at]);
     const shown = world.places.filter((p) => s.explored[p.at]).sort((a, b) => far(a) - far(b));
     const away = (p: Place) => `${whereOf(s, p, fromCamp[p.at])}.${p.at === s.at ? ' You are here.' : steps[p.at] < 0 ? ' No way there yet.' : reach[p.at] ? '' : ' Too far for the pack.'}`;
-    return <KnownPlaces s={s} places={shown} test={test} away={away} onOpen={(p) => (closeCamp(), setCard({ kind: 'place', place: p }))} />;
+    return <KnownPlaces s={s} places={shown} test={test} away={away} onOpen={(p) => (closeCamp(), setCard({ kind: 'place', place: p }))} onView={setView} />;
   };
 
   const placeCard = (p: Place) => {
@@ -273,44 +280,28 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   };
 
   const menu = (
-    <>
-      {switcher}
-      <button type="button" className="menu-item" onClick={onLab}>
-        Back to the room lab
-      </button>
-      <button
-        type="button"
-        className="menu-item"
-        onClick={() => {
-          setGoal(null);
-          setCard(null);
-          setS(newEcon(freshSeed()));
-          setHint('A new land, with the giants dealt out again.');
-        }}
-      >
-        New game
-      </button>
+    <EconMenu
+      s={s}
+      onNew={() => {
+        setGoal(null);
+        setCard(null);
+        closeCamp();
+        setS(newEcon(freshSeed()));
+        setHint('A new land, with the giants dealt out again.');
+      }}
+    >
       {test && (
         <TestBox className="econ-test-buttons">
+          {switcher}
+          <button type="button" onClick={onLab}>
+            Back to the room lab
+          </button>
           <button type="button" aria-pressed={lifted} onClick={() => setLifted(!lifted)}>
             Whole map: {lifted ? 'on' : 'off'}
           </button>
         </TestBox>
       )}
-      <details className="menu-log" open>
-        <summary>What happened</summary>
-        <ol reversed>
-          {[...s.log].reverse().map((l, i) => (
-            <li key={s.log.length - i}>
-              Day {l.day}: {l.text}
-            </li>
-          ))}
-        </ol>
-      </details>
-      <p className="muted menu-help">
-        A test of the camp economy. Nothing here is saved, and it ends when the page reloads. Hazy ground is farther than the pack can take you and back. Pinch, or hold ctrl and scroll, to zoom out. The Test button shows the exact numbers.
-      </p>
-    </>
+    </EconMenu>
   );
   const dock = goal !== null ? (
     <RoundButton icon="stop" label="Stop walking" onClick={() => setGoal(null)} />
@@ -327,12 +318,13 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     </button>
   );
   const away = !camp;
+  const who = s.people.find((x) => x.id === hero.id);
   const campScreen = view && (
     <CampFrame
       view={view}
-      title={{ home: 'Camp', stores: 'Stores', setout: 'Set out', people: 'People', build: 'Build', craft: 'Build', places: 'Journal' }[view]}
+      title={{ home: 'Camp', stores: 'Stores', setout: 'Set out', people: 'People', hero: who?.name ?? '', build: 'Build', craft: 'Build', creatures: 'Journal', places: 'Journal' }[view]}
       sub={view === 'home' ? <CampSub s={s} /> : view === 'people' ? <PeopleSub s={s} /> : undefined}
-      onBack={view === 'stores' || view === 'setout' ? () => (fromMap ? closeCamp() : setView('home')) : undefined}
+      onBack={view === 'hero' ? () => setView(hero.from) : view === 'stores' || view === 'setout' ? () => (fromMap ? closeCamp() : setView('home')) : undefined}
       onView={(v) => (setFromMap(false), setView(v))}
       onMap={away && view !== 'home' && !(view === 'stores' && fromMap) ? closeCamp : undefined}
       menu={menu}
@@ -363,10 +355,12 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         )
       }
     >
-      {view === 'home' && <CampHome s={s} test={test} news={news} onView={(v) => (setFromMap(false), setView(v))} onFix={() => setSheet('fix')} onVisitor={() => setSheet('visitor')} onChange={setS} />}
+      {view === 'home' && <CampHome s={s} test={test} news={news} onView={(v) => (setFromMap(false), setView(v))} onFix={() => setSheet('fix')} onVisitor={() => setSheet('visitor')} onHero={openHero} onChange={setS} />}
       {view === 'stores' && <StoresScreen s={s} test={test} />}
       {view === 'setout' && <SetOutScreen s={s} onView={(v) => (setFromMap(false), setView(v))} onChange={setS} />}
-      {view === 'people' && <PeopleScreen s={s} onChange={setS} />}
+      {view === 'people' && <PeopleScreen s={s} onChange={setS} onHero={openHero} />}
+      {view === 'hero' && who && <HeroScreen key={who.id} s={s} who={who} onChange={setS} />}
+      {view === 'creatures' && <CreaturesScreen s={s} onView={setView} />}
       {view === 'build' && <BuildScreen s={s} onView={setView} onChange={setS} />}
       {view === 'craft' && <CraftScreen s={s} onView={setView} onChange={setS} />}
       {view === 'places' && placesScreen()}

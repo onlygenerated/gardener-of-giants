@@ -3,11 +3,13 @@ import { BUILDINGS, ECON, GIANTS, RES, SIZES, SPOTS, buildingDef, spotDef, type 
 import { estimateOf, knownOf, needsOf, perDay, shelvesOf, titleOf, warningsOf } from '../src/econ/advisor';
 import {
   build, buildOutpost, canTrade, clearHere, clearTurns, clearedPlaces, dailyOf, dayOf, emptyPlaces, field, fillPlaces, foodLasts, giantAt, giantsOf, giveJob, homeField, inReach, income, isCleared, isWorn, makeWeapon, newEcon,
-  jobBlock, loadsOf, nameOf, offerBed, offerOf, outpostBlock, packGood, outpostCost, packNow, packSize, payOf, rationsFor, reachLeft, repair, rest, richness, riskOf, roads, route, SCOUT_STEPS, setLead, squadOf, step, strengthOf, tended, trade, type Econ,
+  canGrow, choicesFor, growthOf, healthOf, jobBlock, levelUp, loadOf, loadsOf, makeGood, makerOf, pickStrongest, pickWeapon, setGoal, wear, nameOf, offerBed, offerOf, outpostBlock, packGood, outpostCost, packNow, packSize, payOf, rationsFor, reachLeft, repair, rest, richness, riskOf, roads, route, SCOUT_STEPS, setLead, squadOf, step, strengthOf, tended, trade, type Econ,
 } from '../src/econ/economy';
 import { START_WEAPONS, WEAPONS, bestLoad, loadPower } from '../src/econ/gear';
 import { GOODS, GUESTS, START_PEOPLE, VISITORS, type Job, type Person } from '../src/econ/people';
 import { WORLD_SIZE, hexOf, nearOf, worldOf, type EconWorld, type Place } from '../src/econ/world';
+import { XP } from '../src/camp/levels';
+import { ENTRY_KINDS } from '../src/story/story';
 import { hexDistance } from '../src/hex/hex';
 import { turn, walkTo } from './econBot';
 
@@ -398,6 +400,15 @@ describe('what needs you at camp', () => {
     expect(needsOf(all3)[2]).toMatchObject({ title: 'Wood nearly full', note: 'Full tomorrow' });
   });
 
+  it('says when the weapon you save for can be made, and when someone can reach a level', () => {
+    const s = rich({ goal: 'stoneSpear', growth: { hunter: { xp: XP.level2, level: 1, path: null } } });
+    expect(ids(s)).toEqual(['level']);
+    const forged = { ...s, built: { ...s.built, forge: 1 } };
+    expect(needsOf(forged)[0].title).toBe('Stone spear can be made');
+    expect(makeWeapon(forged, 'stoneSpear').goal).toBeNull();
+    expect(setGoal(s, 'stoneSpear').goal).toBeNull();
+  });
+
   it('writes a daily change to the nearest half', () => {
     expect([4, 0.5, -2.5, 0.1, 0, -6].map(perDay)).toEqual(['+4', '+½', '−2½', '+¼', '+0', '−6']);
   });
@@ -497,6 +508,72 @@ describe('people', () => {
     // A sharper look replaces a vague one, and a duller one changes nothing.
     expect(beside({ ...vague, at: quarry.at, people: START_PEOPLE }).finder[quarry.id]).toBe('Brewer');
     expect(beside({ ...clear, at: quarry.at, people: START_PEOPLE.slice(0, 1) }).finder[quarry.id]).toBe('Brewer');
+  });
+});
+
+describe('heroes and gear', () => {
+  const s = rich({ ...armed('emberSpear', 'longBow'), people: [...START_PEOPLE.slice(0, 2), guest('mason', 'trip')] });
+  const held = (x: Econ, id: string) => loadsOf(x).find((l) => l.who.id === id)!.load.map((w) => w.id).sort();
+
+  it('carry what the player picks, one of each and no more than two hands', () => {
+    expect(held(s, 'hunter')).toEqual(['emberSpear']);
+    const knife = pickWeapon(s, 'hunter', 'huntingKnife');
+    expect(held(knife, 'hunter')).toEqual(['huntingKnife']);
+    const bow = pickWeapon(knife, 'hunter', 'huntingBow');
+    expect(held(bow, 'hunter')).toEqual(['huntingBow', 'huntingKnife']);
+    expect(strengthOf(bow)).not.toBe(strengthOf(s));
+    expect(held(pickWeapon(bow, 'hunter', 'emberSpear'), 'hunter')).toEqual(['emberSpear']);
+    expect(held(pickStrongest(bow, 'hunter'), 'hunter')).toEqual(['emberSpear']);
+    // Taking it from the hunter leaves the hunter to pick again.
+    const taken = pickWeapon(bow, 'mason', 'huntingBow');
+    expect(held(taken, 'mason')).toContain('huntingBow');
+    expect(held(taken, 'hunter')).not.toContain('huntingBow');
+    const all = loadsOf(taken).flatMap((x) => x.load.map((w) => w.id));
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('only take what they know, what camp owns, and at camp', () => {
+    expect(pickWeapon(s, 'brewer', 'boneSpear')).toBe(s);
+    expect(pickWeapon(s, 'hunter', 'ribLance')).toBe(s);
+    const out = on(spot('quarry'));
+    expect(pickWeapon(out, 'hunter', 'huntingKnife')).toBe(out);
+    expect(choicesFor(s, START_PEOPLE[1], 'ranged').every((w) => w.hand === 'two' && w.hero === 'brewer')).toBe(true);
+    expect(loadOf(s, START_PEOPLE[2]).map((w) => w.id)).toEqual(['longBow']);
+  });
+
+  it('share one of each armor', () => {
+    const worn = wear(s, 'brewer', 'paddedHide');
+    expect(worn.armor).toEqual({ brewer: 'paddedHide' });
+    expect(healthOf(worn, START_PEOPLE[0])).toBe(healthOf(s, START_PEOPLE[0]) - 2);
+    expect(wear(worn, 'brewer', null).armor).toEqual({});
+  });
+
+  it('grow by going along, and take their level at camp', () => {
+    const at = on(near, armed('stoneSpear', 'longBow'));
+    const done = clearHere(at);
+    expect(growthOf(done, 'hunter').xp).toBe(ECON.xpCorpse);
+    expect(growthOf(done, 'spotter').xp).toBe(0);
+    const ready = { ...s, growth: { hunter: { xp: XP.level2, level: 1, path: null }, mason: { xp: 99, level: 1, path: null } } };
+    expect(ready.people.filter((x) => canGrow(ready, x)).map((x) => x.id)).toEqual(['hunter']);
+    const grown = levelUp(ready, 'hunter');
+    expect(growthOf(grown, 'hunter')).toMatchObject({ level: 2, path: 'tracker' });
+    expect(healthOf(grown, START_PEOPLE[0])).toBe(healthOf(ready, START_PEOPLE[0]) + 2);
+    expect(levelUp(grown, 'hunter')).toBe(grown);
+    expect(strengthOf(grown)).toBe(strengthOf(ready));
+  });
+
+  it('make salves and bombs by hand, without the Brewer if need be', () => {
+    const made = makeGood(s, 'salve');
+    expect([made.goods.salve, made.stores.moss]).toEqual([1, s.stores.moss - GOODS[0].cost.moss!]);
+    expect(makerOf(s).id).toBe('brewer');
+    expect(makerOf({ ...s, people: [START_PEOPLE[0], guest('weaver')] }).id).toBe('weaver');
+    expect(makeGood({ ...s, stores: full(0) }, 'salve').goods.salve).toBe(0);
+  });
+
+  it('can meet every creature of the journal, each where it lives', () => {
+    const lives = [...GIANTS.flatMap((g) => g.creatures ?? []), 'boar', 'deer'];
+    expect([...lives].sort()).toEqual([...ENTRY_KINDS].sort());
+    expect(clearHere(on(spot('garden'))).creatures).toEqual(['boar', 'deer']);
   });
 });
 

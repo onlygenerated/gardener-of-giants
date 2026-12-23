@@ -1,10 +1,13 @@
+import { armorById } from '../camp/items';
+import { PATHS, canLevelUp, newProgress, pathFor, type Progress } from '../camp/levels';
+import { UNIT_KINDS, type KindId } from '../fight/rules';
 import { hexDistance } from '../hex/hex';
 import { createRng } from '../rng';
 import {
   ECON, GIANTS, RES, SIZES, amountsText, buildingDef, spotDef,
   type Amounts, type BuildingId, type Cost, type GiantDef, type ItemId, type ResId,
 } from './data';
-import { START_WEAPONS, bestLoad, loadPower, weaponDef, type WeaponDef } from './gear';
+import { START_WEAPONS, WEAPONS, bestLoad, canCarry, fits, loadPower, weaponDef, type WeaponDef } from './gear';
 import { GOODS, GUESTS, START_PEOPLE, VISITORS, visitorDef, type GoodId, type Job, type Person } from './people';
 import { hexOf, nearOf, worldOf, type Place } from './world';
 
@@ -68,6 +71,16 @@ export interface Econ {
   items: ItemId[];
   /** Weapons camp owns, by id. */
   weapons: string[];
+  /** Weapons the player picked, by person. Someone without an entry takes the strongest there is. */
+  picks: Record<string, string[]>;
+  /** The armor each person wears, by its id in the campaign. */
+  armor: Record<string, string>;
+  /** Experience and level by person, as in the campaign. */
+  growth: Record<string, Progress>;
+  /** The weapon the player is saving for. */
+  goal: string | null;
+  /** Creatures seen, for the journal. */
+  creatures: KindId[];
   /** Salves, bombs and torches camp owns, and how many of them the player wants in the bag. */
   goods: Record<GoodId, number>;
   bag: Record<GoodId, number>;
@@ -93,7 +106,7 @@ export function newEcon(seed: number): Econ {
   const { camp, open, places } = worldOf(seed);
   return scout({
     seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), read: new Uint8Array(places.length), finder: {}, visited: new Uint8Array(places.length), people: START_PEOPLE, lead: START_PEOPLE[0].id, pack: 0, gathered: 0, stores, owed: {}, holdings: {},
-    outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], weapons: START_WEAPONS, goods: { salve: 0, bomb: 0, torch: 0 }, bag: { salve: 0, bomb: 0, torch: 0 },
+    outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], weapons: START_WEAPONS, picks: {}, armor: { hunter: 'paddedHide' }, growth: {}, goal: null, creatures: [], goods: { salve: 0, bomb: 0, torch: 0 }, bag: { salve: 0, bomb: 0, torch: 0 },
     crafting: 0, visitor: null, quiet: 0, visits: 0, tools: 100, hungry: 0, waited: 0, tries: 0, log: [],
   }, true);
 }
@@ -119,17 +132,59 @@ export const personOn = (s: Econ, job: Job): Person | undefined => s.people.find
 /** The sharpest eye in the squad, who sizes up what it finds. */
 export const sharpest = (s: Econ): Person => squadOf(s).reduce((a, b) => (b.wits > a.wits ? b : a));
 
-/** What each of the squad carries: the strongest camp owns, the heroes choosing first. */
-export function loadsOf(s: Econ): { who: Person; load: WeaponDef[] }[] {
-  let owned = s.weapons;
+/** What each of the squad carries: what the player picked for them, or else the strongest left, the heroes choosing first. */
+export function loadsOf(s: Econ, squad = squadOf(s)): { who: Person; load: WeaponDef[] }[] {
+  const picked = (x: Person) => (s.picks[x.id] ?? []).filter((id) => s.weapons.includes(id));
+  let owned = s.weapons.filter((id) => !squad.some((x) => picked(x).includes(id)));
   const turnOf = (x: Person) => (x.hero ? ['hunter', 'brewer', 'spotter'].indexOf(x.hero) : 3);
-  const loads = squadOf(s).sort((a, b) => turnOf(a) - turnOf(b)).map((who) => {
-    const load = bestLoad(owned, who.hero);
+  const loads = [...squad].sort((a, b) => turnOf(a) - turnOf(b)).map((who) => {
+    const load = s.picks[who.id] ? picked(who).map(weaponDef) : bestLoad(owned, who.hero);
     owned = owned.filter((id) => !load.some((w) => w.id === id));
     return { who, load };
   });
-  return squadOf(s).map((x) => loads.find((l) => l.who === x)!);
+  return squad.map((x) => loads.find((l) => l.who === x)!);
 }
+/** What one person carries, or would carry if they went along. */
+export const loadOf = (s: Econ, who: Person): WeaponDef[] => loadsOf(s, who.job === 'trip' ? squadOf(s) : [...squadOf(s), who]).find((x) => x.who.id === who.id)!.load;
+
+/** Puts a weapon in someone's hand. A two-handed one empties both, and whoever had it picks again from what is left. */
+export function pickWeapon(s: Econ, id: string, weapon: string): Econ {
+  const who = s.people.find((x) => x.id === id);
+  const w = weaponDef(weapon);
+  if (!who || !atCamp(s) || !s.weapons.includes(weapon) || !canCarry(w, who.hero)) return s;
+  const kept = loadOf(s, who).filter((x) => w.hand !== 'two' && x.hand !== 'two' && x.hand !== w.hand && x.id !== weapon);
+  const picks = Object.fromEntries(Object.entries(s.picks).filter(([, ids]) => !ids.includes(weapon)));
+  return { ...s, picks: { ...picks, [id]: [...kept.map((x) => x.id), weapon] } };
+}
+/** Back to the strongest camp owns. */
+export function pickStrongest(s: Econ, id: string): Econ {
+  const { [id]: _, ...picks } = s.picks;
+  return atCamp(s) ? { ...s, picks } : s;
+}
+/** Everything someone could hold in one hand, what camp owns first. */
+export const choicesFor = (s: Econ, who: Person, hand: 'melee' | 'ranged'): WeaponDef[] =>
+  WEAPONS.filter((w) => canCarry(w, who.hero) && fits(w, hand)).sort((a, b) => Number(s.weapons.includes(b.id)) - Number(s.weapons.includes(a.id)));
+
+/** Camp has one of each armor, so whoever wore it before goes without. Null: plain clothes. */
+export function wear(s: Econ, id: string, armor: string | null): Econ {
+  if (!atCamp(s) || !s.people.some((x) => x.id === id)) return s;
+  const others = Object.fromEntries(Object.entries(s.armor).filter(([who, a]) => who !== id && a !== armor));
+  return { ...s, armor: armor ? { ...others, [id]: armor } : others };
+}
+
+export const growthOf = (s: Econ, id: string): Progress => s.growth[id] ?? newProgress();
+/** Someone who has earned the next level and can take it. Only heroes have a path to follow. */
+export const canGrow = (s: Econ, who: Person) => !!who.hero && canLevelUp(growthOf(s, who.id));
+export function levelUp(s: Econ, id: string): Econ {
+  const who = s.people.find((x) => x.id === id);
+  if (!who?.hero || !atCamp(s) || !canGrow(s, who)) return s;
+  const path = pathFor(who.hero)!;
+  const now = growthOf(s, id);
+  return note({ ...s, growth: { ...s.growth, [id]: { ...now, level: now.level + 1, path: path.id } } }, `The ${who.name} is a ${path.name} now.`);
+}
+/** Health in a fight, which the sandbox never uses. A guest has as much as the frailest hero. */
+export const healthOf = (s: Econ, who: Person) => UNIT_KINDS[who.hero ?? 'spotter'].hp + armorById(s.armor[who.id] ?? null).hpBonus + (PATHS[growthOf(s, who.id).path ?? '']?.hp ?? 0);
+
 /** The squad is as strong as the weapons it carries. */
 export const strengthOf = (s: Econ) => loadsOf(s).reduce((n, x) => n + loadPower(x.load), 0);
 
@@ -630,10 +685,22 @@ export function clearHere(s: Econ, sure = false): Econ {
   const stores = { ...done.stores };
   for (const [r, n] of Object.entries(reward) as [ResId, number][]) stores[r] += n;
   const item = findOf(done, p);
+  done = learn(done, p);
   done = { ...done, stores, holdings: { ...done.holdings, [p.id]: { worked: {} } } };
   if (item && 'id' in item) done = { ...done, items: [...done.items, item.id] };
   else if (item) done = { ...done, weapons: [...done.weapons, item.weapon] };
   return look(note(done, `${nameOf(s, p)} cleared: ${amountsText(reward)}${item ? `, and the ${findName(item).name}` : ''}.`));
+}
+
+/** Everyone who went gains experience, and what lives there goes in the journal. */
+function learn(s: Econ, p: Place): Econ {
+  const growth = { ...s.growth };
+  for (const { id } of squadOf(s)) {
+    const now = growthOf(s, id);
+    growth[id] = { ...now, xp: now.xp + (p.corpse === undefined ? ECON.xpPlace : ECON.xpCorpse) };
+  }
+  const met: KindId[] = p.spot === 'garden' ? ['boar', 'deer'] : (giantAt(s, p)?.creatures ?? []);
+  return { ...s, growth, creatures: [...new Set([...s.creatures, ...met])] };
 }
 
 // ---- spending ----
@@ -665,7 +732,20 @@ export const canMake = (s: Econ, w: WeaponDef) => atCamp(s) && forgeMakes(s, w) 
 export function makeWeapon(s: Econ, id: string): Econ {
   const w = weaponDef(id);
   if (!canMake(s, w)) return s;
-  return note({ ...pay(s, w.cost!), weapons: [...s.weapons, id] }, `Made: ${w.name}.`);
+  return note({ ...pay(s, w.cost!), weapons: [...s.weapons, id], goal: s.goal === id ? null : s.goal }, `Made: ${w.name}.`);
+}
+
+/** Sets the weapon to save for, or clears it. */
+export const setGoal = (s: Econ, id: string): Econ => ({ ...s, goal: s.goal === id ? null : id });
+
+/** Who makes things by hand: the Brewer, or without one whoever has the most Knack. */
+export const makerOf = (s: Econ): Person => s.people.find((x) => x.hero === 'brewer') ?? s.people.reduce((a, b) => (b.knack > a.knack ? b : a));
+const goodDef = (id: GoodId) => GOODS.find((g) => g.id === id)!;
+export const canMakeGood = (s: Econ, id: GoodId) => atCamp(s) && canPay(s, goodDef(id).cost);
+/** Makes one by hand. It takes no turns. */
+export function makeGood(s: Econ, id: GoodId): Econ {
+  if (!canMakeGood(s, id)) return s;
+  return note({ ...pay(s, goodDef(id).cost), goods: { ...s.goods, [id]: s.goods[id] + 1 } }, `The ${makerOf(s).name} made a ${goodDef(id).name.toLowerCase()}.`);
 }
 
 export const canRepair = (s: Econ) => atCamp(s) && s.tools < 100 && canPay(s, ECON.repairCost);
@@ -721,8 +801,8 @@ export function trade(s: Econ): Econ {
 export function offerBed(s: Econ): Econ {
   const def = s.visitor && visitorDef(s.visitor.id);
   if (!def?.stays || !canDeal(s) || !s.visitor!.done || s.people.length >= beds(s)) return s;
-  const { id, name, color, knack, wits, charm } = def;
-  return note({ ...s, visitor: null, quiet: 0, people: [...s.people, { id, name, color, knack, wits, charm, job: 'free' }] }, `${def.title} moved into camp.`);
+  const { id, name, color, knack, wits, charm, fight, trait } = def;
+  return note({ ...s, visitor: null, quiet: 0, people: [...s.people, { id, name, color, knack, wits, charm, fight, trait, job: 'free' }] }, `${def.title} moved into camp.`);
 }
 
 /** How many of a thing go in the bag: no more than camp has, or than the bag holds. */

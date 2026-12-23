@@ -2,9 +2,9 @@ import { useState, type ReactNode } from 'react';
 import { leavesIn, needsOf, perDay, shelvesOf, type Need, type Shelf } from '../econ/advisor';
 import { BUILDINGS, ECON, GIANTS, RES, resName, type BuildingDef, type BuildingId, type Cost, type ResId } from '../econ/data';
 import {
-  atBase, atCamp, beds, build, canBuild, canMake, canRepair, dayOf, fillStores, forgeMakes, loadsOf, makeWeapon, nextLevel, packSize, repair, rest, strengthOf, type Econ,
+  atBase, atCamp, beds, build, canBuild, canRepair, dayOf, fillStores, nextLevel, packSize, repair, rest, strengthOf, type Econ,
 } from '../econ/economy';
-import { WEAPONS, weaponDef, type WeaponDef } from '../econ/gear';
+import { WEAPONS } from '../econ/gear';
 import { visitorDef } from '../econ/people';
 import { Face } from './EconPeople';
 import { Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
@@ -14,13 +14,13 @@ import { HalfTag, StoreBar, TestBox, ToolBar, exact, rateTone } from './EconStor
 // bar at the bottom. Build and Rest are led by pictures, the others pair a picture with a few words. They can be looked
 // at from anywhere, but building, making and fixing only work at camp.
 
-export type CampView = 'home' | 'stores' | 'setout' | 'people' | 'build' | 'craft' | 'places';
+export type CampView = 'home' | 'stores' | 'setout' | 'people' | 'hero' | 'build' | 'craft' | 'creatures' | 'places';
 
 const TABS: { id: string; label: string; glyph: GlyphId; view: CampView; views: CampView[] }[] = [
   { id: 'camp', label: 'Camp', glyph: 'tabCamp', view: 'home', views: ['home', 'stores', 'setout'] },
-  { id: 'people', label: 'People', glyph: 'tabPeople', view: 'people', views: ['people'] },
+  { id: 'people', label: 'People', glyph: 'tabPeople', view: 'people', views: ['people', 'hero'] },
   { id: 'build', label: 'Build', glyph: 'tools', view: 'build', views: ['build', 'craft'] },
-  { id: 'journal', label: 'Journal', glyph: 'tabJournal', view: 'places', views: ['places'] },
+  { id: 'journal', label: 'Journal', glyph: 'tabJournal', view: 'places', views: ['places', 'creatures'] },
 ];
 
 interface FrameProps {
@@ -140,7 +140,7 @@ export const CampSub = ({ s }: { s: Econ }) => (
   </>
 );
 
-const NEED_GLYPH = (n: Need): GlyphId => (n.id === 'tools' ? 'tools' : 'shelf' in n ? n.shelf.id : 'person');
+const NEED_GLYPH = (n: Need): GlyphId => (n.id === 'tools' ? 'tools' : 'shelf' in n ? n.shelf.id : n.id === 'goal' ? 'anvil' : 'person');
 
 interface HomeProps {
   s: Econ;
@@ -150,12 +150,13 @@ interface HomeProps {
   onView(v: CampView): void;
   onFix(): void;
   onVisitor(): void;
+  onHero(id: string): void;
   onChange(next: Econ): void;
 }
 
-export function CampHome({ s, test, news, onView, onFix, onVisitor, onChange }: HomeProps) {
+export function CampHome({ s, test, news, onView, onFix, onVisitor, onHero, onChange }: HomeProps) {
   const needs = needsOf(s);
-  const open = (n: Need) => (n.id === 'tools' ? onFix() : n.id === 'visitor' ? onVisitor() : onView(n.id === 'free' ? 'people' : n.id === 'full' ? 'build' : 'stores'));
+  const open = (n: Need) => (n.id === 'tools' ? onFix() : n.id === 'visitor' ? onVisitor() : n.id === 'level' ? onHero(n.who!.id) : onView(n.id === 'free' ? 'people' : n.id === 'goal' ? 'craft' : n.id === 'full' ? 'build' : 'stores'));
   return (
     <>
       {news.map((text, i) => (
@@ -165,15 +166,16 @@ export function CampHome({ s, test, news, onView, onFix, onVisitor, onChange }: 
       ))}
       <h3>Needs you</h3>
       {needs.map((n) => (
-        <button key={n.id} type="button" className="cs-card cs-need" onClick={() => open(n)}>
-          {n.id === 'visitor' ? <Face who={visitorDef(s.visitor!.id)} /> : <Glyph id={NEED_GLYPH(n)} size={18} />}
+        <button key={n.title} type="button" className="cs-card cs-need" onClick={() => open(n)}>
+          {n.id === 'visitor' ? <Face who={visitorDef(s.visitor!.id)} /> : n.id === 'level' ? <Face who={n.who} /> : <Glyph id={NEED_GLYPH(n)} size={18} />}
           <span className={'shelf' in n || n.id === 'tools' ? 'cs-need-text' : 'cs-need-text is-wide'}>
             {n.title}
-            <small>{n.note}</small>
+            {n.note && <small>{n.note}</small>}
           </span>
           {n.id === 'tools' && <ToolBar s={s} />}
           {'shelf' in n && <StoreBar x={n.shelf} />}
           {n.id === 'visitor' && <Glyph id="swap" />}
+          {n.id === 'level' && <Glyph id="star" className="is-warn" />}
           <Glyph id="next" className="is-soft" />
         </button>
       ))}
@@ -395,7 +397,7 @@ interface BuildProps {
   onChange(next: Econ): void;
 }
 
-const BuildTabs = ({ on, onView }: { on: 'build' | 'craft'; onView(v: CampView): void }) => (
+export const BuildTabs = ({ on, onView }: { on: 'build' | 'craft'; onView(v: CampView): void }) => (
   <div className="cs-seg">
     <button type="button" aria-pressed={on === 'build'} onClick={() => onView('build')}>
       Buildings
@@ -446,70 +448,6 @@ export function BuildScreen({ s, onView, onChange }: BuildProps) {
   );
 }
 const ORDER: BuildingId[] = ['hut', 'rack', 'workshop', 'forge'];
-
-const HERO_NAMES = { hunter: 'Hunter', brewer: 'Brewer', spotter: 'Spotter' };
-
-/** Weapons only, for now. The squad always carries the strongest camp owns. A Crafter makes the rest by themselves. */
-export function CraftScreen({ s, onView, onChange }: BuildProps) {
-  const carried = loadsOf(s).flatMap(({ who, load }) => load.map((w) => ({ w, who })));
-  const card = (w: WeaponDef) => {
-    const ready = forgeMakes(s, w);
-    return (
-      <div key={w.id} className={`cs-card cs-build${ready ? '' : ' is-locked'}`}>
-        <div className="cs-line">
-          <Glyph id={WEAPON_GLYPH[w.id]} size={20} />
-          <strong>{w.name}</strong>
-          <span className="cs-tag">{HERO_NAMES[w.hero]}</span>
-        </div>
-        <div className="cs-line">
-          <span className="cs-does">
-            {w.does}
-            <Power n={w.power} />
-          </span>
-          <button type="button" className="cs-go" disabled={!canMake(s, w)} aria-label={`Make the ${w.name.toLowerCase()}`} onClick={() => onChange(makeWeapon(s, w.id))}>
-            Make
-          </button>
-        </div>
-        {ready ? <CostBars s={s} cost={w.cost!} /> : <p className="cs-soft">Needs forge level {w.forge}</p>}
-      </div>
-    );
-  };
-  const open = WEAPONS.filter((w) => w.forge && !s.weapons.includes(w.id) && w.forge <= s.built.forge + 1);
-  return (
-    <>
-      <BuildTabs on="craft" onView={onView} />
-      <Away s={s} />
-      <h3>The squad carries</h3>
-      <div className="cs-card">
-        {carried.map(({ w, who }) => (
-          <div key={w.id} className="cs-line">
-            <Glyph id={WEAPON_GLYPH[w.id]} size={18} />
-            <span className="cs-name">{weaponDef(w.id).name}</span>
-            <small>{who.name}</small>
-            <span className="cs-gap" />
-            <Power n={w.power} />
-          </div>
-        ))}
-        <div className="cs-line cs-total">
-          <span className="cs-name">Strength</span>
-          <span className="cs-gap" />
-          <Power n={strengthOf(s)} />
-        </div>
-      </div>
-      {open.length > 0 && <h3>The forge can make</h3>}
-      {open.map(card)}
-    </>
-  );
-}
-
-/** Strength as the same diamonds the entrance cards use. */
-const Power = ({ n }: { n: number }) => (
-  <span className="econ-pips" role="img" aria-label={`Strength ${n}`}>
-    {Array.from({ length: n }, (_, i) => (
-      <i key={i} className="is-you" />
-    ))}
-  </span>
-);
 
 // ---- 4. Rest, and fixing the tools ----
 

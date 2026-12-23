@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { leavesIn, perDay, whereOf } from '../econ/advisor';
 import { ECON, RES, resName, type ResId } from '../econ/data';
 import {
-  atCamp, beds, canDeal, canTrade, clearedPlaces, dayOf, emptyPlaces, fillPlaces, giveJob, jobBlock, loadsOf, nameOf, offerBed, offerOf, packGood, packNow, packSize, payOf, personOn, setLead,
+  atCamp, beds, canDeal, canGrow, canTrade, clearedPlaces, dayOf, emptyPlaces, fillPlaces, giveJob, jobBlock, loadsOf, nameOf, offerBed, offerOf, packGood, packNow, packSize, payOf, personOn, setLead,
   sharpest, squadOf, tended, trade, type Econ,
 } from '../econ/economy';
 import { GOODS, visitorDef, type Job, type Person } from '../econ/people';
@@ -59,7 +59,7 @@ interface Props {
 /** Places with nobody on them shown before the rest are folded away. */
 const EMPTY_SHOWN = 5;
 
-export function PeopleScreen({ s, onChange }: Props) {
+export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: string): void }) {
   const [slot, setSlot] = useState<Job | null>(null);
   const [who, setWho] = useState<string | null>(null);
   const [all, setAll] = useState(false);
@@ -160,7 +160,7 @@ export function PeopleScreen({ s, onChange }: Props) {
         );
       })}
       {slot !== null && <PickSheet s={s} job={slot} onChange={onChange} onClose={() => setSlot(null)} />}
-      {picked && <PersonSheet s={s} who={picked} onChange={onChange} onClose={() => setWho(null)} />}
+      {picked && <PersonSheet s={s} who={picked} onChange={onChange} onHero={() => onHero(picked.id)} onClose={() => setWho(null)} />}
     </>
   );
 }
@@ -215,7 +215,7 @@ const STATS = [
 ] as const;
 
 /** One person: what they are good at, and where they could go instead. */
-function PersonSheet({ s, who, onChange, onClose }: Props & { who: Person; onClose(): void }) {
+function PersonSheet({ s, who, onChange, onHero, onClose }: Props & { who: Person; onHero(): void; onClose(): void }) {
   const load = loadsOf(s).find((x) => x.who.id === who.id)?.load;
   const jobs: { job: Job; name: string; glyph: GlyphId; at?: string }[] = [
     { job: 'trip', name: 'Goes out', glyph: 'pack' },
@@ -239,13 +239,17 @@ function PersonSheet({ s, who, onChange, onClose }: Props & { who: Person; onClo
           </span>
         ))}
       </div>
-      {who.job === 'trip' && who.id !== s.lead && (
-        <div className="cs-buttons">
+      <div className="cs-buttons">
+        <button type="button" onClick={onHero}>
+          Gear and stats
+          {canGrow(s, who) && <Glyph id="star" className="is-warn" label="Ready for the next level" />}
+        </button>
+        {who.job === 'trip' && who.id !== s.lead && (
           <button type="button" onClick={() => (onChange(setLead(s, who.id)), onClose())}>
             Lead the squad
           </button>
-        </div>
-      )}
+        )}
+      </div>
       <h3>Move to</h3>
       <div className="cs-moves">
         {jobs.filter((j) => j.job !== who.job).map((j) => {

@@ -6,6 +6,8 @@ import {
   strengthOf, tended, walkHomeRations, type Econ,
 } from '../econ/economy';
 import type { Place } from '../econ/world';
+import type { CampView } from './EconCamp';
+import { JournalTabs } from './EconHeroes';
 import { Glyph } from './EconIcons';
 import { Face } from './EconPeople';
 import { TestBox } from './EconStores';
@@ -311,10 +313,11 @@ interface KnownProps {
   /** How far each place is from the squad, in words. */
   away(p: Place): string;
   onOpen(p: Place): void;
+  onView(v: CampView): void;
 }
 
 /** Every place found, by who found it, and how well each one was sized up. */
-export function KnownPlaces({ s, places, test, away, onOpen }: KnownProps) {
+export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProps) {
   const hands = tended(s);
   const open = places.filter((p) => !isCleared(s, p));
   const groups: [string, Place[]][] = [
@@ -384,6 +387,7 @@ export function KnownPlaces({ s, places, test, away, onOpen }: KnownProps) {
   const unsure = open.some((p) => (estimateOf(s, p)?.level ?? 3) < 3);
   return (
     <>
+      <JournalTabs on="places" onView={onView} />
       {groups.map(
         ([name, all]) =>
           all.length > 0 && (

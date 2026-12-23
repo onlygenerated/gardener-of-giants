@@ -1,6 +1,6 @@
 # Camp economy: days, upkeep and expansion
 
-Status: draft (Dec 22, 2026, sixth version)
+Status: draft (Dec 22, 2026, seventh version)
 
 Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). There is a sandbox in the Lab (`?lab=economy`) where places are cleared without a fight. The campaign does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
 
@@ -21,6 +21,7 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - Places within a day there and back of the starting camp start scouted. Building an outpost scouts the same ring around it.
 - Corpses in a ring are only "bigger and more dangerous", never how much.
 - **The player gives everyone a job:** out with the expedition, on a cleared place, or a camp job (Crafter, Trader).
+- **Salves, bombs and torches** can be made and packed. They do nothing in fights yet.
 - **Visitors barter.** There is no money.
 - Places near the starting camp read clearly. Later finds depend on the best Wits in the party, and the sharpest person there makes the call.
 - Exact numbers are for testing and are kept apart from what the player sees.
@@ -77,11 +78,11 @@ Each gives 6 of its own part and 3 silk when cleared, then 3 and 1 a day. A gian
 
 ## The weapons
 
-The squad's strength is the power of what it carries: one weapon in each hand, or a two-handed one. Making one takes no time and needs a forge of the right level. The squad picks up the strongest camp owns.
+The squad's strength is the power of what it carries: one weapon in each hand, or a two-handed one. Making one takes no time and needs a forge of the right level. The squad picks up the strongest camp owns, unless the player picks something else for someone. The power is this sandbox's own measure, and a weapon's reach and hands are shown next to it.
 
 | Weapon | Who | Hand | Power | Forge | Cost |
 |---|---|---|---|---|---|
-| Bone spear, Hunting bow | Hunter | one each | 1 each | none | at the start |
+| Bone spear or Hunting knife, and Hunting bow | Hunter | one each | 1 each | none | at the start |
 | Gnarled staff | Brewer | two | 1 | none | at the start |
 | Stone spear | Hunter | melee | 2 | 1 | 3 wood, 4 stone |
 | Long bow | Hunter | ranged | 2 | 1 | 4 wood, 4 fiber |
@@ -92,6 +93,17 @@ The squad's strength is the power of what it carries: one weapon in each hand, o
 | Antler staff | Brewer | two | 3 | none | found in a Rootstag |
 
 The Spotter starts with a Sling (power 1) and takes any bow the Hunter leaves. Someone who is no hero takes whatever is left.
+
+## Heroes and gear
+
+- **A person's page** shows their level, health, fight stats and trait, camp stats, and what they carry. A tap on a slot opens the picker for it.
+- **Levels** are the campaign's: 15 experience for level 2, which only heroes can take, at camp. Everyone who goes gains 1 for an ordinary place and 5 for a corpse.
+- **Armor** is the campaign's Padded hide and Bark plate, one of each.
+- **A goal** is one weapon to save for. Camp home says when it can be made.
+- **By hand,** the Brewer makes salves (2 moss), bombs (2 spore sacs) and torches (1 amber resin, 1 fiber). Without a Brewer, whoever has the most Knack does. It takes no time.
+- **Creatures** in the journal are the campaign's eight. The boar and the deer turn up in the garden. A Mossback has the moss boar, the lynx and the orchid, a Mireback the vine snake, a Burrowback the glow beetle and a Puffwarden the puffcap.
+
+Nothing is fought in the sandbox, so health, levels, fight stats, traits and armor change nothing here. Neither do the salves, bombs and torches.
 
 ## The people
 
@@ -105,7 +117,7 @@ Camp starts with the Hunter, the Brewer and the Spotter. Guests move in while th
 
 - **The expedition** is one to three people, chosen at camp. More people are stronger and eat more, so they reach less far. One of them leads, and the leader always comes home.
 - **A holding** takes one person. With nobody on it, it pays half. The garden needs no one, and each outpost's crew takes the two nearest places that have nobody.
-- **The Crafter** makes salves, bombs and torches from what camp has, up to 3 of each. They can be packed, 4 at most, but do nothing yet.
+- **The Crafter** makes salves, bombs and torches from what camp has, up to 3 of each. The bag holds 4.
 - **The Trader** brings a visitor every 3 days in place of 5, gets better trades, and can trade while the expedition is out.
 - People at camp can be given a new job from anywhere. Someone new is free until they get one.
 
@@ -179,6 +191,8 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 - **Rest** shows tomorrow on the same bars, with what is used up in stripes, and rests one day or three.
 - **People** is where jobs are given. Tap a slot to fill it, or a person to move them.
 - **Set out** is the last look before leaving: who goes and who leads, what will pay half meanwhile, the bag and the pack.
+- **Crafting** is the other half of Build: the weapons the forge can make, and what the Brewer makes by hand.
+- **The menu** has the camera, how camp works, what happened and a new game. Switches for testing are only there in the playtest view.
 - **On the map** a slim strip shows food, wood, stone, fiber and the pack. A tap opens the shelves.
 
 ## Buildings
@@ -205,7 +219,8 @@ Days are from 36 random maps by a scripted player that knows the exact numbers a
 
 - Is about 13 days of ordinary places before a safe first corpse the right amount of grind?
 - Each giant part comes from one or two kinds of giant, so an unlucky deal can hold up the Ember spear or the drying rack for weeks. Visitors now trade parts. Is that enough, or too easy a way round?
-- Without kits the workshop only makes room for materials. Is that enough until there is gear?
+- The workshop only makes room for materials. Should things be made there, and not only by the Brewer?
+- Levels do not add to strength here. Should they?
 - Do the warnings say enough to make going in early a real choice?
 - About 22 outposts is a lot. Should each reach farther, so there are fewer?
 - After about day 50 materials pile up with nothing to buy. Vehicles, weapons, trade and visitors could use them.

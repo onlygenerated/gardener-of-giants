@@ -2892,11 +2892,28 @@ span.item-chip.is-empty {
 }
 
 .cs-tag {
+  position: relative;
+  min-height: 0;
   margin-left: auto;
-  padding: 4px 8px;
+  padding: 5px 9px;
+  border: 1px dashed var(--c-inkSoft);
   border-radius: 10px;
-  background: var(--c-paperDeep);
+  background: none;
   font: 700 11px/1 var(--f-ui);
+  color: var(--c-inkSoft);
+}
+
+/* A small tag with a full-sized tap area. */
+.cs-tag::after {
+  content: '';
+  position: absolute;
+  inset: -11px -8px;
+}
+
+.cs-tag.is-on {
+  border-style: solid;
+  background: var(--c-paperDeep);
+  color: var(--c-ink);
 }
 
 .cs-does {
@@ -3298,4 +3315,127 @@ span.item-chip.is-empty {
   height: 22px;
   border: 2px dashed var(--c-danger);
   background: none;
+}
+
+/* A person's page, the gear picker, creatures and the menu. */
+.cs-hero {
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+
+.cs-hero b {
+  font: 600 15px/1.2 var(--f-ui);
+}
+
+.cs-xp {
+  position: relative;
+  flex: 1;
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid var(--c-ink);
+  border-radius: 5px;
+}
+
+.cs-xp i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--c-amber);
+}
+
+.cs-ready {
+  font: 700 16px/1.2 var(--f-body);
+}
+
+.cs-hand {
+  width: 50px;
+  font: 12px/1 var(--f-ui);
+  color: var(--c-inkSoft);
+}
+
+.cs-gear {
+  gap: 7px;
+  opacity: 1;
+}
+
+.cs-gear:disabled {
+  color: var(--c-inkSoft);
+  opacity: 1;
+}
+
+.cs-gear small {
+  font: 12px/1.2 var(--f-ui);
+  color: var(--c-inkSoft);
+}
+
+.cs-words {
+  margin: 0;
+  font: 14px/1.4 var(--f-body);
+}
+
+.cs-body h3.cs-line {
+  gap: 8px;
+}
+
+.cs-creatures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cs-creatures > * {
+  min-height: 96px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 4px;
+  font: 13px/1.2 var(--f-ui);
+  text-align: center;
+}
+
+.cs-creatures .is-locked {
+  font-size: 18px;
+  color: var(--c-inkSoft);
+}
+
+.cs-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cs-menu > * {
+  margin: 0;
+}
+
+.cs-menu h2 {
+  font: 700 22px/1.1 var(--f-body);
+}
+
+.cs-menu h3 {
+  font: 700 11px/1 var(--f-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-inkSoft);
+}
+
+.cs-menu details {
+  padding: 0 14px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 14px;
+}
+
+.cs-menu summary {
+  font: 600 15px/42px var(--f-ui);
+  cursor: pointer;
+}
+
+.cs-menu details p {
+  margin: 0 0 10px;
+  font: 13px/1.4 var(--f-ui);
+}
+
+.cs-menu .cs-new {
+  border-color: var(--c-danger);
+  border-radius: 14px;
+  background: none;
+  color: var(--c-danger);
 }

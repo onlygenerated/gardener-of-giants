@@ -44,6 +44,13 @@ const PATHS = {
   shield: 'M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z',
   claws: 'M7 4l2 16M12 4v16M17 4l-2 16',
   sling: 'M5 4c0 7 3 11 7 11s7-4 7-11M9 15a3 3 0 0 0 6 0',
+  heart: 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z',
+  star: 'M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z',
+  target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.5',
+  armor: 'M6 4h12l1 6c0 6-3 9-7 10-4-1-7-4-7-10z',
+  hand: 'M8 13V6a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8c0 4-3 7-6 7-3 0-5-2-6-5l-2-4a1.5 1.5 0 0 1 2.5-1.5L8 13',
+  knife: 'M5 19l9-9M14 10l5-5-1 6-4-1z',
+  anvil: 'M4 20h16M6 20v-5h12v5M8 15l1-5h6l1 5M12 10V6M10 4h4',
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
   // Controls
   menu: 'M4 7h16M4 12h16M4 17h16',
@@ -75,7 +82,7 @@ export const Glyph = ({ id, size = 16, dashed, label, className = '' }: Props) =
 
 /** The picture for a weapon, by the kind of thing it is. */
 export const WEAPON_GLYPH: Record<string, GlyphId> = {
-  boneSpear: 'spear', stoneSpear: 'spear', emberSpear: 'spear', ribLance: 'spear', huntingBow: 'bow', longBow: 'bow', gnarledStaff: 'staff', boundStaff: 'staff', antlerStaff: 'staff', sporeFlail: 'flail', sling: 'sling',
+  boneSpear: 'spear', stoneSpear: 'spear', emberSpear: 'spear', ribLance: 'spear', huntingBow: 'bow', longBow: 'bow', gnarledStaff: 'staff', boundStaff: 'staff', antlerStaff: 'staff', sporeFlail: 'flail', sling: 'sling', huntingKnife: 'knife',
 };
 
 export const GOOD_GLYPH: Record<GoodId, GlyphId> = { salve: 'jar', bomb: 'burr', torch: 'flame' };
