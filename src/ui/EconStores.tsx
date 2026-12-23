@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { isNearlyFull, perDay, shelvesOf, type Shelf } from '../econ/advisor';
-import { ECON, type GiantDef, type ItemId } from '../econ/data';
+import { ECON, RES, type Amounts, type GiantDef, type ItemId } from '../econ/data';
 import { attacksOf, weaponDef } from '../econ/gear';
 import { atBase, dayOf, inBag, isWorn, packNow, packSize, reachLeft, strengthOf, type Econ } from '../econ/economy';
 import { turnsLeft } from '../econ/inside';
@@ -65,8 +65,8 @@ export const HalfTag = ({ on }: { on: boolean }) => (
 /** Fewer turns of food than this is shown in red. */
 const LOW_TURNS = 40;
 
-/** Inside a place: whether it is won, the day, the pack, and how long the food lasts before only the walk home is left. */
-export function InsideStrip({ s, test, note, done }: { s: Econ; test: boolean; note: string; done: string }) {
+/** Inside a place: whether it is won, the day, the pack, how long the food lasts before only the walk home is left, and what the squad carries (`got`). */
+export function InsideStrip({ s, got, test, note, done }: { s: Econ; got: Amounts; test: boolean; note: string; done: string }) {
   const left = turnsLeft(s);
   const hungry = s.pack <= 0;
   return (
@@ -82,12 +82,21 @@ export function InsideStrip({ s, test, note, done }: { s: Econ; test: boolean; n
         <span className="econ-chip" title="Pack">
           <Glyph id="pack" />
           {Math.floor(s.pack)}
-          {(!done || left <= LOW_TURNS) && (
-            <small className={left <= LOW_TURNS ? 'is-bad' : ''}>{hungry ? 'Hungry: everyone weakens' : left > 0 ? `food for ${left} turns` : 'Only enough to get home'}</small>
-          )}
+          <small className={left <= LOW_TURNS ? 'is-bad' : ''}>{hungry ? 'Hungry: everyone weakens' : left > 0 ? `food for ${left} turns` : 'Only enough to get home'}</small>
         </span>
         {done && <span className="econ-chip is-done">{done}</span>}
       </div>
+      {Object.keys(got).length > 0 && (
+        <div className="econ-chip econ-carrying" role="status">
+          <small>Carrying</small>
+          {RES.filter((r) => got[r.id]).map((r) => (
+            <span key={r.id} title={r.name}>
+              <Glyph id={r.id} label={r.name} />
+              {got[r.id]}
+            </span>
+          ))}
+        </div>
+      )}
       {test && <TestBox className="econ-mono">{note}</TestBox>}
     </div>
   );

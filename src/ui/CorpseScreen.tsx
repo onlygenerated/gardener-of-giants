@@ -70,6 +70,7 @@ import { gardenCleared, gardenTracks } from '../gen/garden';
 import { AttackTable, HealthBar, Lines, Tag, gainLines, type Line as StatLine } from './Stats';
 import { StoryCard } from './StoryCard';
 import { Icon, type IconId } from './icons';
+import { glyphPath } from './EconIcons';
 import { MapShell, RoundButton, type Hint } from './MapShell';
 import { eventMessages, turnMessages, type Message, type Tone } from '../corpse/messages';
 
@@ -218,6 +219,8 @@ function eventful(p: Played): boolean {
 
 export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP, strip, worth, supplies, outdoors = false }: Props) {
   const itemLine = (id: string) => lineFor(id, worth?.words);
+  // Where a find's worth is known, it is what the player reads: "+3 Food".
+  const gain = worth && ((id: string) => worth.lines(id).map((l) => `+${l.value} ${l.name}`).join(', '));
   const worthWords = (id: string) => worthOf(id, worth?.words) || undefined;
   // A save from before milestone 16 has no dungeon: it is made here, once.
   const inside = useMemo(() => (given.corpse.dungeon ? given : ensureDungeon(given, map)), [given, map]);
@@ -322,13 +325,13 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
       const squadKinds = next.world.squad.map((m) => m.kind);
       const talks: { title: string; lines: Line[] }[] = [];
       const fell: KindId[] = [];
-      addLog(eventMessages(events));
+      addLog(eventMessages(events, gain));
       for (const e of events) {
         if (e.kind === 'enter') {
           save = true;
         }
         if (e.kind === 'vent') lines.push(`Spores sting for ${e.damage}.`);
-        if (e.kind === 'find') lines.push(`Found ${itemLine(e.item)}. It goes to ${whereName(e.to)}.`);
+        if (e.kind === 'find') lines.push(`${gain ? `${gain(e.item)}: ${itemDef(e.item).name}` : `Found ${itemLine(e.item)}`}. It goes to ${whereName(e.to)}.`);
         if (e.kind === 'moment') {
           const t = { title: MOMENTS[e.moment].title, lines: linesFor(e.moment, squadKinds) };
           if (e.moment === 'hump' && map.outline) {
@@ -375,7 +378,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
         if (e.kind === 'won') {
           onFightEnd({ where: garden ? 'Garden' : 'Mossback', inside: true, auto: false }, e.report);
           lines.push('The last foe falls.');
-          if (e.loot.length) setLook({ taken: e.loot.map((l) => ({ glyph: 'pack', name: itemDef(l.item).name, value: worthWords(l.item), note: `Goes to ${whereName(l.to)}` })) });
+          if (e.loot.length) setLook({ taken: e.loot.flatMap((l): StatLine[] => worth ? worth.lines(l.item).map((x) => ({ ...x, value: `+${x.value}`, note: `Goes to ${whereName(l.to)}` })) : [{ glyph: 'pack', name: itemDef(l.item).name, value: worthWords(l.item), note: `Goes to ${whereName(l.to)}` }]) });
           if (map.sealed && e.chamber.type === 'heart') lines.push('The roots part. A trail leads north.');
           for (const m of e.moments) {
             const t = { title: MOMENTS[m].title, lines: linesFor(m, squadKinds) };
@@ -744,7 +747,13 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     }),
     [map, explored, garden, corpse.cleared],
   );
-  const findHexes = useMemo(() => finds.map((f) => f.hex), [finds]);
+  const findViews = useMemo(
+    () => finds.map((f) => {
+      const [line] = worth?.lines(f.id) ?? [];
+      return { hex: f.hex, ...(line && { icon: glyphPath(line.glyph), amount: Number(line.value) }) };
+    }),
+    [finds, worth],
+  );
   // A shown turn, frame by frame, for the canvas board's draw loop.
   const played = show?.played;
   const shownBefore = show?.before;
@@ -775,7 +784,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     orderingId: orderFor,
     slide: { ms: MOSSBACK.stepMs + MOSSBACK.slideOverlapMs, ease: 'linear' },
     features,
-    finds: overview ? [] : findHexes,
+    finds: overview ? [] : findViews,
     tracks: overview ? [] : tracks,
     path: queue,
     marks,

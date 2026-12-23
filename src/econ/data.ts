@@ -54,31 +54,31 @@ export const GIANTS: GiantDef[] = [
 
 export type SpotId = 'garden' | 'orchard' | 'stream' | 'thicket' | 'reeds' | 'quarry' | 'ruins';
 
-/** An ordinary place: quick to clear, steady, and it never thins. */
+/** An ordinary place: quick to clear, steady, and it never thins. `holds` is what lies in a fair-sized one, next to `siteExtra`. */
 export interface SpotDef {
   id: SpotId;
   name: string;
   sprite: SpriteId;
   note: string;
-  /** Turns inside, as the camp advisor guesses for a fair-sized one near camp. What counts is every turn. */
+  /** Turns inside with what lies in sight picked up, as the camp advisor guesses for a fair-sized one near camp. What counts is every turn. */
   clearTurns: number;
-  reward: Amounts;
+  holds: Amounts;
   daily: Amounts;
   /** Pays in full without a hand from camp, and whatever state the tools are in. */
   selfTending?: boolean;
 }
 
 export const SPOTS: SpotDef[] = [
-  { id: 'garden', name: 'Your garden', sprite: 'garden', note: 'Feeds the first three people and looks after itself.', clearTurns: 25, reward: { food: 6, fiber: 2 }, daily: { food: 7, fiber: 1 }, selfTending: true },
-  { id: 'orchard', name: 'Orchard', sprite: 'bloom', note: 'Old fruit trees, still bearing.', clearTurns: 25, reward: { food: 8 }, daily: { food: 5 } },
-  { id: 'stream', name: 'Stream', sprite: 'vein', note: 'Fish, and grass for rope along the banks.', clearTurns: 25, reward: { food: 4, fiber: 2 }, daily: { food: 3, fiber: 1.5 } },
-  { id: 'thicket', name: 'Thicket', sprite: 'thicket', note: 'Straight young trunks.', clearTurns: 25, reward: { wood: 6 }, daily: { wood: 5 } },
-  { id: 'reeds', name: 'Reed bed', sprite: 'vines', note: 'Tall reeds, good for rope and packs.', clearTurns: 25, reward: { fiber: 6 }, daily: { fiber: 4 } },
-  { id: 'quarry', name: 'Quarry', sprite: 'stone', note: 'Clean stone close to the surface.', clearTurns: 25, reward: { stone: 5 }, daily: { stone: 3.5 } },
-  { id: 'ruins', name: 'Ruins', sprite: 'mouth', note: 'Someone lived here once. Most of it is there to take.', clearTurns: 25, reward: { wood: 8, stone: 8, silk: 1 }, daily: { wood: 1, stone: 1 } },
+  { id: 'garden', name: 'Your garden', sprite: 'garden', note: 'Feeds the first three people and looks after itself.', clearTurns: 33, holds: { food: 6, fiber: 2 }, daily: { food: 7, fiber: 1 }, selfTending: true },
+  { id: 'orchard', name: 'Orchard', sprite: 'bloom', note: 'Old fruit trees, still bearing.', clearTurns: 33, holds: { food: 8 }, daily: { food: 5 } },
+  { id: 'stream', name: 'Stream', sprite: 'vein', note: 'Fish, and grass for rope along the banks.', clearTurns: 33, holds: { food: 4, fiber: 2 }, daily: { food: 3, fiber: 1.5 } },
+  { id: 'thicket', name: 'Thicket', sprite: 'thicket', note: 'Straight young trunks.', clearTurns: 33, holds: { wood: 6 }, daily: { wood: 5 } },
+  { id: 'reeds', name: 'Reed bed', sprite: 'vines', note: 'Tall reeds, good for rope and packs.', clearTurns: 33, holds: { fiber: 6 }, daily: { fiber: 4 } },
+  { id: 'quarry', name: 'Quarry', sprite: 'stone', note: 'Clean stone close to the surface.', clearTurns: 33, holds: { stone: 5 }, daily: { stone: 3.5 } },
+  { id: 'ruins', name: 'Ruins', sprite: 'mouth', note: 'Someone lived here once. Most of it is there to take.', clearTurns: 33, holds: { wood: 8, stone: 8, silk: 1 }, daily: { wood: 1, stone: 1 } },
 ];
 
-/** How big an ordinary place is. Its clear time, reward and daily pay are all multiplied. */
+/** How big an ordinary place is. Its clear time, what lies in it and its daily pay are all multiplied. */
 export const SIZES = [
   { name: 'Small', time: 0.6, pays: 0.6 },
   { name: 'Fair-sized', time: 1, pays: 1 },
@@ -176,11 +176,13 @@ export const ECON = {
   guestHealth: 2,
   guestStrong: 4,
   guestKeen: 4,
-  /** Health of the weak creatures in ordinary places near camp, against the campaign's, and how much of its stuff lies about in a place's clearing. */
+  /** Health of the weak creatures in ordinary places near camp, against the campaign's. */
   weakHealth: 0.5,
   /** The advisor's guess of the time in a dangerous place, against one of the same size near camp: it has more clearings. */
   wildTime: 1.7,
-  siteFind: 2,
+  /** Lies in every ordinary place on top of what it holds, for every two clearings, and about how much lies in one spot. */
+  siteExtra: 2,
+  findSize: 3,
   /** Health of the other creatures against the campaign's: at danger 0, and more for each point. */
   foeHealth: 0.4,
   foeHealthPerDanger: 0.2,
@@ -191,7 +193,15 @@ export const ECON = {
   insideEats: 0.5,
   /** Turns without food that cost everyone in the squad 1 health. */
   starveTurns: 20,
-  corpseReward: { own: 6, silk: 3 },
+  /**
+   * What a giant holds, all of it to be carried out: its own part and silk, how much of that the creature at its heart
+   * leaves behind, and what else lies in every giant or drops from its other creatures (LOOT and USEFUL in inside.ts).
+   * The rest of its own part and silk lies in the side rooms. `corpseLying` is what its map already has of its own part.
+   */
+  corpseHolds: { own: 6, silk: 3 },
+  heartHolds: { own: 4, silk: 2 },
+  corpseAlways: { resin: 1, bone: 2, spores: 3 } as Amounts,
+  corpseLying: { resin: 7, moss: 2, bone: 1, spores: 1 } as Amounts,
   corpseDaily: { own: 3, silk: 1 },
   /** Days of full work after which a giant pays half as much, and the least it ever pays, as a share. */
   halfLife: 4,

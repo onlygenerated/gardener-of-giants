@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BUILDINGS, ECON, GIANTS, RES, SIZES, SPOTS, buildingDef, spotDef, type ResId } from '../src/econ/data';
 import { estimateOf, halves, headsUpOf, knownOf, matchOf, needsOf, payStateOf, perDay, rationsOf, shelvesOf, titleOf } from '../src/econ/advisor';
 import {
-  build, buildOutpost, canTrade, clearNow, clearedPlaces, dailyOf, dayOf, emptyPlaces, field, fillPlaces, giantAt, giantsOf, giveJob, guessTurns, homeField, inReach, income, isCleared, isWorn, makeWeapon, newEcon,
+  build, buildOutpost, canTrade, clearNow, clearedPlaces, dailyOf, dayOf, emptyPlaces, field, fillPlaces, giantAt, giantsOf, giveJob, guessTurns, hasLeft, holdsOf, homeField, inReach, income, isCleared, isWorn, makeWeapon, newEcon,
   canGrow, choicesFor, growthOf, healthOf, jobBlock, levelUp, loadOf, loadsOf, makeGood, makerOf, pickStrongest, pickWeapon, setGoal, wear, nameOf, offerBed, offerOf, outpostBlock, packGood, outpostCost, packNow, packSize, payOf, rationsFor, reachLeft, repair, rest, richness, roads, route, SCOUT_STEPS, setLead, squadOf, step, strengthOf, tended, trade, type Econ,
 } from '../src/econ/economy';
 import { START_WEAPONS, WEAPONS, bestLoad, loadPower } from '../src/econ/gear';
@@ -257,7 +257,10 @@ describe('giants', () => {
     const { item } = giant;
     if ('id' in item) expect(done.items).toEqual([item.id]);
     else expect(done.weapons).toContain(item.weapon);
-    expect(done.stores[giant.gives]).toBeGreaterThan(s.stores[giant.gives]);
+    // Nobody walks it, so everything in it goes to camp. What the squad already took is not paid again.
+    for (const [r, n] of Object.entries(holdsOf(s, near)) as [ResId, number][]) expect(done.stores[r]).toBe(s.stores[r] + n);
+    expect(hasLeft(done, near)).toBe(false);
+    expect(clearNow({ ...s, left: { [near.id]: { silk: 1 } } }).stores).toEqual({ ...s.stores, silk: s.stores.silk + 1 });
     for (const p of WORLD.places.filter((x) => x.spot)) for (const r of Object.keys(payOf({ ...s, holdings: holdings([p]) }, p))) if (r !== 'silk') expect(RES.find((x) => x.id === r)!.kind).toBe('everyday');
     expect([done.turn, done.people, done.pack]).toEqual([s.turn, s.people, s.pack]);
   });
@@ -467,9 +470,9 @@ describe('people', () => {
     expect([clear.read[quarry.id], clear.finder[quarry.id]]).toEqual([3, 'Brewer']);
     const vague = beside({ ...at, people: START_PEOPLE.slice(0, 1) });
     expect([vague.read[quarry.id], vague.finder[quarry.id]]).toEqual([1, 'Hunter']);
-    expect(estimateOf(vague, quarry)).toEqual({ level: 1, gives: ['stone'] });
+    expect(estimateOf(vague, quarry)).toEqual({ level: 1, gives: ['stone'], holds: ['stone'] });
     expect(estimateOf({ ...vague, read: vague.read.map((n) => n && 2) }, quarry)).toMatchObject({ size: expect.any(String), time: expect.any(String) });
-    expect(estimateOf(clear, quarry)).toMatchObject({ safe: true, daily: dailyOf(s, quarry) });
+    expect(estimateOf(clear, quarry)).toMatchObject({ safe: true, daily: dailyOf(s, quarry), harvest: holdsOf(s, quarry) });
     // A sharper look replaces a vague one, and a duller one changes nothing.
     expect(beside({ ...vague, at: quarry.at, people: START_PEOPLE }).finder[quarry.id]).toBe('Brewer');
     expect(beside({ ...clear, at: quarry.at, people: START_PEOPLE.slice(0, 1) }).finder[quarry.id]).toBe('Brewer');

@@ -5,11 +5,12 @@ import { generateCorpse } from '../gen/generate';
 import type { RoomRecipe } from '../gen/recipes';
 import { hexEquals, hexKey } from '../hex/hex';
 import { createRng } from '../rng';
-import type { SpotId } from './data';
+import { ECON, type Amounts, type ResId, type SpotId } from './data';
 
 // The small maps of ordinary places (economy sandbox, test-only): a clearing at the way in and one to four more behind
 // it, laid out by the same generator as the campaign's garden (src/gen/generate.ts). Each kind of place has its own
 // ground, walls and creatures. Near camp there are one or two weak ones. Farther out there are more, and stronger ones.
+// Everything the place holds lies about in its clearings, to be picked up and carried out.
 
 interface SiteDef {
   wall: TerrainId;
@@ -22,10 +23,9 @@ interface SiteDef {
   /** Who may live here near camp, and who else farther out. */
   weak: KindId[];
   strong: KindId[];
-  /** Something to pick up in a clearing. */
-  find: SiteFind;
+  /** What there is a little more of (ECON.siteExtra). */
+  find: ResId;
 }
-type SiteFind = 'food' | 'wood' | 'stone' | 'fiber';
 
 const SITES: Record<SpotId, SiteDef> = {
   garden: { wall: 'thicket', ground: { meadow: 5, fern: 2, roots: 1 }, rooms: ['Wild beds', 'Old pond', 'Far beds'], weak: ['boar', 'deer'], strong: ['mossBoar'], find: 'food' },
@@ -68,13 +68,32 @@ function foesOf(def: SiteDef, danger: number, rooms: number, rng: () => number):
   });
 }
 
-export const siteFind = (kind: SiteFind, n: number) => `${kind}-${n}`;
+/** Clearings behind the way in. */
+const roomsIn = (size: number, danger: number) => (danger ? SITE.wildRooms : SITE.rooms)[size];
+/** What lies in a place on top of what it holds by its kind and size. */
+export const siteExtra = (spot: SpotId, size: number, danger: number): Amounts => ({ [SITES[spot].find]: ECON.siteExtra * Math.ceil(roomsIn(size, danger) / 2) });
 
-/** A place's own map, the same for the same seed. `fight` says how tough its creatures are. */
-export function siteMap(spot: SpotId, size: number, danger: number, seed: number, fight: Pick<ChamberFight, 'healthScale' | 'harder'>): Corpse {
+/** Something that can be carried out: so much of one material. `n` tells it from others in the same place. */
+export const findId = (r: ResId, amount: number, n: number) => `${r}-${amount}-${n}`;
+/** What such a thing is worth, or null for any other item. */
+export function findWorth(item: string): Amounts | null {
+  const [, r, n] = /^([a-z]+)-(\d+)-\d+$/.exec(item) ?? [];
+  return r ? { [r]: Number(n) } : null;
+}
+
+/** So much of everything, split into things to pick up, none much bigger than ECON.findSize. No more than two of a material for each clearing. */
+function split(all: Amounts, rooms: number): string[] {
+  return (Object.entries(all) as [ResId, number][]).flatMap(([r, n]) => {
+    const parts = Math.max(1, Math.min(Math.round(n / ECON.findSize), rooms * 2));
+    return Array.from({ length: parts }, (_, i) => findId(r, Math.floor((n + i) / parts), i + 1));
+  });
+}
+
+/** A place's own map, the same for the same seed. `fight` says how tough its creatures are, and `holds` is everything there is to carry out. */
+export function siteMap(spot: SpotId, size: number, danger: number, seed: number, holds: Amounts, fight: Pick<ChamberFight, 'healthScale' | 'harder'>): Corpse {
   const def = SITES[spot];
   const rng = createRng(seed ^ 0x51f15e);
-  const foes = foesOf(def, danger, (danger ? SITE.wildRooms : SITE.rooms)[size], rng);
+  const foes = foesOf(def, danger, roomsIn(size, danger), rng);
   const recipes: RoomRecipe[] = [
     { id: 'a', heading: 'up', shape: 'room', size: SITE.entry, wall: def.wall, floor: 'meadow', ground: { meadow: 1 }, feature: 'mouth', definition: { name: 'The way in', type: 'entry', zone: 'belly', line: '' } },
     ...foes.map((kinds, i): RoomRecipe => ({
@@ -91,11 +110,12 @@ export function siteMap(spot: SpotId, size: number, danger: number, seed: number
     })),
   ];
   const map = generateCorpse(seed, recipes);
-  // Something to pick up in every other clearing, away from its middle.
-  const finds = map.chambers.slice(1).filter((_, i) => i % 2 === 0).flatMap((ch, n) => {
-    const spots = ch.hexes.filter((h) => map.board.byKey.get(hexKey(h))?.terrain === 'meadow' && !hexEquals(h, ch.at!));
-    const hex = spots[Math.floor(rng() * spots.length)];
-    return hex ? [{ id: siteFind(def.find, n + 1), at: [0, 0] as [number, number], hex, chamber: ch.id }] : [];
+  // The clearings take turns, so every one of them has something, away from its middle.
+  const rooms = map.chambers.slice(1).map((ch) => ({ ch, spots: ch.hexes.filter((h) => map.board.byKey.get(hexKey(h))?.terrain === 'meadow' && !hexEquals(h, ch.at!)) }));
+  const finds = split(holds, rooms.length).map((id, n) => {
+    const { ch, spots } = rooms[n % rooms.length];
+    const [hex] = spots.splice(Math.floor(rng() * spots.length), 1);
+    return { id, at: [0, 0] as [number, number], hex, chamber: ch.id };
   });
   return { ...map, finds };
 }

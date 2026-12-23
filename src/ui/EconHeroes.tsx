@@ -356,11 +356,12 @@ export function CreaturesScreen({ s, onView }: { s: Econ; onView(v: CampView): v
 // ---- 13. Menu ----
 
 const HOW = [
-  'Clear places to get what camp needs. Each one then pays a little every day, in full while someone is on it.',
+  'Camp gets what the squad carries out of a place: pick up what lies about, and take what creatures leave behind. Whatever you miss stays there, and you can go back for it.',
+  'A cleared place pays a little every day, in full while someone is on it.',
   'Everyone eats. If the food runs out, nobody works and guests leave.',
   'The pack decides how far you can go. An outpost on a cleared place fills it again.',
   'Every place is walked and fought through turn by turn, and whoever falls is gone for good. Places near camp are easy. Giants are dangerous, so get better weapons and armor first.',
-  `Every turn inside counts, ${ECON.turnsPerDay} to a day. You can walk out any time, keep what you found and come back later.`,
+  `Every turn inside counts, ${ECON.turnsPerDay} to a day. You can walk out any time with what you carry and come back later. What someone carries is lost if they fall.`,
   'A giant is yours once the creature at its heart falls and the squad is out again. Any other place is yours once nothing in it is left alive. The first giant of each kind also holds a find.',
   'With nothing left to eat, everyone in the squad weakens a little at a time.',
   'Anyone in the squad can use what is in the bag. Salves heal, burr bombs slow creatures down, and torches burn vines away.',
