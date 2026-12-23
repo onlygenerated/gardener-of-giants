@@ -1,9 +1,10 @@
 import { ECON, RES, SIZES, spotDef, type Amounts, type ResId } from './data';
 import {
-  atBase, atStake, capOf, clearTurns, clearedPlaces, dailyOf, dayOf, emptyPlaces, foodLasts, isCleared, isWorn, nameOf, payOf, rationsFor, rewardOf, richness,
+  atBase, atStake, canGrow, canMake, capOf, clearTurns, clearedPlaces, dailyOf, dayOf, emptyPlaces, foodLasts, growthOf, isCleared, isWorn, nameOf, payOf, rationsFor, rewardOf, richness,
   spareRations, squadOf, tended, type Econ,
 } from './economy';
-import { visitorDef } from './people';
+import { weaponDef } from './gear';
+import { visitorDef, type Person } from './people';
 import { spotOnPage, worldOf, type Place } from './world';
 
 // What the player is told, in plain words. The camp advisor makes rough guesses about ordinary places and warns at the
@@ -204,7 +205,7 @@ export function perDay(net: number): string {
 
 // ---- what needs the player at camp ----
 
-export type Need = { id: 'tools' | 'visitor' | 'free'; title: string; note: string } | { id: 'food' | 'full'; title: string; note: string; shelf: Shelf };
+export type Need = { id: 'tools' | 'visitor' | 'free' | 'level' | 'goal'; title: string; note: string; who?: Person } | { id: 'food' | 'full'; title: string; note: string; shelf: Shelf };
 
 export const leavesIn = (days: number) => `Leaves in ${days} ${days === 1 ? 'day' : 'days'}`;
 
@@ -221,6 +222,8 @@ export function needsOf(s: Econ): Need[] {
   if (s.tools < ECON.toolsLow) out.push({ id: 'tools', title: isWorn(s) ? 'Tools are worn' : 'Tools wearing', note: isWorn(s) ? 'Places pay half' : 'Fix them' });
   const free = s.people.filter((x) => x.job === 'free');
   if (free.length && emptyPlaces(s).length) out.push({ id: 'free', title: free.length === 1 ? `The ${free[0].name} is free` : `${free.length} people are free`, note: 'Give them a place' });
+  if (s.goal && canMake(s, weaponDef(s.goal))) out.push({ id: 'goal', title: `${weaponDef(s.goal).name} can be made`, note: 'Your goal' });
+  for (const who of s.people.filter((x) => canGrow(s, x))) out.push({ id: 'level', title: `${who.name} can reach level ${growthOf(s, who.id).level + 1}`, note: '', who });
   // One card for the store that fills up first. The shelves under it show the rest.
   const full = shelves.filter((x) => x.id !== 'food' && isNearlyFull(x)).sort((a, b) => a.fullIn! - b.fullIn!)[0];
   if (full) out.push({ id: 'full', title: full.fullIn ? `${full.name} nearly full` : `${full.name} is full`, note: full.fullIn ? `Full ${inDays(full.fullIn)}` : 'More goes to waste', shelf: full });

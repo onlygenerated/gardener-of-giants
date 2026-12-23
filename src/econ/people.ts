@@ -7,6 +7,16 @@ import type { HeroId } from './gear';
 /** What someone does: goes out with the squad, has a job at camp, tends a cleared place (its id), or nothing yet. */
 export type Job = 'trip' | 'crafter' | 'trader' | 'free' | number;
 
+export type TraitId = 'brave' | 'keenEye' | 'steadyHands' | 'thickHide' | 'lightStep';
+/** One for each person. They only matter in a fight, so here they are read and not used. */
+export const TRAITS: Record<TraitId, { name: string; does: string }> = {
+  brave: { name: 'Brave', does: 'holds ground at a wind-up' },
+  keenEye: { name: 'Keen Eye', does: 'spots sleeping creatures farther off' },
+  steadyHands: { name: 'Steady Hands', does: 'aimed shots cost no extra time' },
+  thickHide: { name: 'Thick Hide', does: 'poison does not stick' },
+  lightStep: { name: 'Light Step', does: 'does not wake sleepers' },
+};
+
 export interface Person {
   id: string;
   name: string;
@@ -17,29 +27,32 @@ export interface Person {
   knack: number;
   wits: number;
   charm: number;
+  /** Strength, Agility and Toughness, from 1 to 5. */
+  fight: [number, number, number];
+  trait: TraitId;
   job: Job;
 }
 
 type Someone = Omit<Person, 'job'>;
 
 export const START_PEOPLE: Person[] = [
-  { id: 'hunter', name: 'Hunter', hero: 'hunter', color: '#d9b48a', knack: 1, wits: 1, charm: 2, job: 'trip' },
-  { id: 'brewer', name: 'Brewer', hero: 'brewer', color: '#a9bd8c', knack: 2, wits: 3, charm: 1, job: 'trip' },
-  { id: 'spotter', name: 'Spotter', hero: 'spotter', color: '#9db7b4', knack: 1, wits: 2, charm: 1, job: 'free' },
+  { id: 'hunter', name: 'Hunter', hero: 'hunter', color: '#d9b48a', knack: 1, wits: 1, charm: 2, fight: [3, 2, 3], trait: 'brave', job: 'trip' },
+  { id: 'brewer', name: 'Brewer', hero: 'brewer', color: '#a9bd8c', knack: 2, wits: 3, charm: 1, fight: [1, 2, 2], trait: 'lightStep', job: 'trip' },
+  { id: 'spotter', name: 'Spotter', hero: 'spotter', color: '#9db7b4', knack: 1, wits: 2, charm: 1, fight: [2, 4, 2], trait: 'keenEye', job: 'free' },
 ];
 
 /** Guests move in from this list, each game in an order of its own. */
 export const GUESTS: Someone[] = [
-  { id: 'weaver', name: 'Weaver', color: '#c9b3cf', knack: 3, wits: 1, charm: 1 },
-  { id: 'mason', name: 'Mason', color: '#c4bcae', knack: 2, wits: 1, charm: 1 },
-  { id: 'fisher', name: 'Fisher', color: '#a8c4d4', knack: 1, wits: 2, charm: 1 },
-  { id: 'carver', name: 'Carver', color: '#d8a98f', knack: 3, wits: 1, charm: 1 },
-  { id: 'forager', name: 'Forager', color: '#bccb95', knack: 1, wits: 2, charm: 2 },
-  { id: 'tanner', name: 'Tanner', color: '#cfa77c', knack: 2, wits: 1, charm: 1 },
-  { id: 'piper', name: 'Piper', color: '#e2c58c', knack: 1, wits: 1, charm: 3 },
-  { id: 'mapmaker', name: 'Mapmaker', color: '#b7c0dd', knack: 1, wits: 3, charm: 1 },
-  { id: 'potter', name: 'Potter', color: '#d9b8a6', knack: 2, wits: 1, charm: 2 },
-  { id: 'drover', name: 'Drover', color: '#c7b98a', knack: 1, wits: 1, charm: 2 },
+  { id: 'weaver', name: 'Weaver', color: '#c9b3cf', knack: 3, wits: 1, charm: 1, fight: [1, 3, 2], trait: 'steadyHands' },
+  { id: 'mason', name: 'Mason', color: '#c4bcae', knack: 2, wits: 1, charm: 1, fight: [4, 1, 4], trait: 'thickHide' },
+  { id: 'fisher', name: 'Fisher', color: '#a8c4d4', knack: 1, wits: 2, charm: 1, fight: [2, 3, 2], trait: 'lightStep' },
+  { id: 'carver', name: 'Carver', color: '#d8a98f', knack: 3, wits: 1, charm: 1, fight: [2, 3, 2], trait: 'steadyHands' },
+  { id: 'forager', name: 'Forager', color: '#bccb95', knack: 1, wits: 2, charm: 2, fight: [2, 4, 1], trait: 'keenEye' },
+  { id: 'tanner', name: 'Tanner', color: '#cfa77c', knack: 2, wits: 1, charm: 1, fight: [3, 2, 3], trait: 'thickHide' },
+  { id: 'piper', name: 'Piper', color: '#e2c58c', knack: 1, wits: 1, charm: 3, fight: [1, 3, 2], trait: 'lightStep' },
+  { id: 'mapmaker', name: 'Mapmaker', color: '#b7c0dd', knack: 1, wits: 3, charm: 1, fight: [1, 2, 2], trait: 'keenEye' },
+  { id: 'potter', name: 'Potter', color: '#d9b8a6', knack: 2, wits: 1, charm: 2, fight: [2, 2, 3], trait: 'steadyHands' },
+  { id: 'drover', name: 'Drover', color: '#c7b98a', knack: 1, wits: 1, charm: 2, fight: [4, 2, 3], trait: 'brave' },
 ];
 
 export interface VisitorDef extends Someone {
@@ -59,28 +72,28 @@ export interface VisitorDef extends Someone {
 
 export const VISITORS: VisitorDef[] = [
   {
-    id: 'silkPicker', name: 'Silk Picker', title: 'The Silk Picker', color: '#ddd1b6', knack: 1, wits: 3, charm: 2,
+    id: 'silkPicker', name: 'Silk Picker', title: 'The Silk Picker', color: '#ddd1b6', knack: 1, wits: 3, charm: 2, fight: [1, 2, 1], trait: 'steadyHands',
     says: 'Loose threads, dear. The giants are full of them. I\'ll take yours if you\'ve any.',
     wants: ['silk', 'fiber'], gives: ['bone', 'resin'],
     odd: 'I have seen one before, in a giant dead a hundred years. Keep it dry, dear, and keep it.',
     stays: 'A bed with a roof? Then I\'ll stop walking for a while.', leaves: 'Trade with me first, dear. Then we\'ll see.',
   },
   {
-    id: 'tuskPeddler', name: 'Peddler', title: 'The Tusk Peddler', color: '#d3a08c', knack: 1, wits: 1, charm: 3,
+    id: 'tuskPeddler', name: 'Peddler', title: 'The Tusk Peddler', color: '#d3a08c', knack: 1, wits: 1, charm: 3, fight: [3, 2, 3], trait: 'brave',
     says: 'Best goods this side of any corpse, friend. Never mind which corpse.',
     wants: ['wood', 'stone', 'silk'], gives: ['resin', 'spores', 'bone'],
     odd: 'That? Worth a fortune. No idea what it is, but worth a fortune.',
     stays: 'A bed, and customers next door? You have a deal.', leaves: 'Buy something, friend, and ask me again.',
   },
   {
-    id: 'lostGardener', name: 'Gardener', title: 'The Lost Gardener', color: '#d6d58f', knack: 3, wits: 1, charm: 1,
+    id: 'lostGardener', name: 'Gardener', title: 'The Lost Gardener', color: '#d6d58f', knack: 3, wits: 1, charm: 1, fight: [2, 2, 3], trait: 'thickHide',
     says: 'I had a garden once. I still carry what grew in it.',
     wants: ['food', 'fiber'], gives: ['moss', 'spores'],
     odd: 'I don\'t know it. It never grew where I am from.',
     stays: 'You would let me? I would like to grow things again.', leaves: 'You\'re kind. I would rather give something first.',
   },
   {
-    id: 'ropeSeller', name: 'Rope Seller', title: 'The Rope Seller', color: '#c2cdb0', knack: 1, wits: 2, charm: 2,
+    id: 'ropeSeller', name: 'Rope Seller', title: 'The Rope Seller', color: '#c2cdb0', knack: 1, wits: 2, charm: 2, fight: [2, 3, 2], trait: 'lightStep',
     says: 'Everyone needs wood, stone and rope, and nobody ever has all three.',
     wants: ['wood', 'stone', 'fiber', 'bone', 'moss'], gives: ['wood', 'stone', 'fiber'],
     odd: 'People ask me about those on every road. Nobody has ever told me the answer.',

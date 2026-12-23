@@ -1,4 +1,5 @@
 import type { SpriteId } from '../art/sprites';
+import type { KindId } from '../fight/rules';
 
 // The economy sandbox's numbers (test-only, opened from the Lab). Everything the mock economy uses is in this file, so
 // balance is an edit and not a search. The plan behind them is the draft in docs/proposals/economy.md.
@@ -36,16 +37,18 @@ export interface GiantDef {
   gives: ResId;
   /** Something nobody knows the use of, one in each of this kind. */
   oddity?: ResId;
+  /** Creatures of the campaign's journal that live in it. */
+  creatures?: KindId[];
   /** Found in the first of its kind to be cleared: a thing that helps from then on, or a weapon. */
   item: { id: ItemId; name: string; does: string } | { weapon: string };
 }
 
 export const GIANTS: GiantDef[] = [
-  { id: 'mossback', name: 'Mossback', sprite: 'hill', gives: 'resin', oddity: 'quill', item: { id: 'lamp', name: 'Resin lamp', does: 'The squad sees 1 hex farther.' } },
+  { id: 'mossback', name: 'Mossback', sprite: 'hill', gives: 'resin', oddity: 'quill', creatures: ['mossBoar', 'mossLynx', 'orchid'], item: { id: 'lamp', name: 'Resin lamp', does: 'The squad sees 1 hex farther.' } },
   { id: 'rootstag', name: 'Rootstag', sprite: 'deer', gives: 'bone', item: { weapon: 'antlerStaff' } },
-  { id: 'mireback', name: 'Mireback', sprite: 'rib', gives: 'moss', oddity: 'pearl', item: { id: 'charm', name: 'Pearl charm', does: 'A failed expedition no longer costs a person.' } },
-  { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'bone', item: { id: 'claw', name: 'Digging claw', does: 'Clearing takes a quarter less time.' } },
-  { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'spores', item: { id: 'bladder', name: 'Drift bladder', does: 'The pack holds 5 more rations.' } },
+  { id: 'mireback', name: 'Mireback', sprite: 'rib', gives: 'moss', oddity: 'pearl', creatures: ['vineSnake'], item: { id: 'charm', name: 'Pearl charm', does: 'A failed expedition no longer costs a person.' } },
+  { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'bone', creatures: ['glowBeetle'], item: { id: 'claw', name: 'Digging claw', does: 'Clearing takes a quarter less time.' } },
+  { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'spores', creatures: ['puffcap'], item: { id: 'bladder', name: 'Drift bladder', does: 'The pack holds 5 more rations.' } },
   { id: 'skywhale', name: 'Skywhale', sprite: 'lookout', gives: 'silk', item: { id: 'oilskin', name: 'Oilskin boots', does: 'Walking takes a fifth less time.' } },
 ];
 
@@ -212,6 +215,9 @@ export const ECON = {
   /** Things a Crafter makes in a day, for each point of Knack, and how many of each kind they keep in stock. */
   craftPerKnack: 0.5,
   goodsKept: 3,
+  /** Experience for everyone who went when a place is cleared: an ordinary one, and a corpse. */
+  xpPlace: 1,
+  xpCorpse: 5,
   /** The most salves, bombs and torches the bag holds together. */
   bag: 4,
 } as const;
