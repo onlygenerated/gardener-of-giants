@@ -3470,3 +3470,7 @@ span.item-chip.is-empty {
   inset: 0 auto 0 0;
   background: var(--c-mossDeep);
 }
+
+.cs-sheet > .cs-line > b {
+  font: 700 14px/1 var(--f-ui);
+}
