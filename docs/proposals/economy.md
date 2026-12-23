@@ -1,6 +1,6 @@
 # Camp economy: days, upkeep and expansion
 
-Status: draft (Dec 23, 2026, ninth version)
+Status: draft (Dec 23, 2026, tenth version)
 
 Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). There is a sandbox in the Lab (`?lab=economy`). Every place there opens a map of its own, giants and ordinary places alike, walked and fought through with the campaign's [open dungeon fights](../mvp-prd.md#rules-from-milestone-16-open-dungeon-one-leader). The campaign does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
 
@@ -25,7 +25,7 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - Places within a day there and back of the starting camp start scouted. Building an outpost scouts the same ring around it.
 - Corpses in a ring are only "bigger and more dangerous", never how much.
 - **The player gives everyone a job:** out with the expedition, on a cleared place, or a camp job (Crafter, Trader).
-- **Salves, bombs and torches** can be made and packed. They do nothing in fights yet, and will next.
+- **Salves, bombs and torches** can be made and packed. In a fight salves heal, bombs slow and torches burn vines.
 - **Visitors barter.** There is no money.
 - Places near the starting camp read clearly. Later finds depend on the best Wits in the party, and the sharpest person there makes the call.
 - Exact numbers are for testing and are kept apart from what the player sees.
@@ -117,13 +117,13 @@ Each gives 6 of its own part and 3 silk when cleared, then 3 and 1 a day. A gian
 - **Walking out** is possible whenever nothing is hunting the squad. It keeps what it found and can come back.
 - **Food:** the squad eats half rations inside and finds the rest there. A line at the top says how many turns the food lasts with the walk home set aside. With an empty pack everyone loses 1 health every 10 turns, but never the last one, and the squad can always walk home.
 - **What everyone brings:** a hero has the campaign's health, level and armor. A guest has 6 health and 2 more for each point of Toughness after the first, hits 1 harder with Strength 4, and sees 1 hex farther with Agility 4. Traits do nothing yet.
-- **Weapons** made up for this sandbox fight like one of the campaign's, and most hit 1 to 3 harder. The bag inside shows the campaign weapon's name. This is a stand-in until they get numbers of their own. So are the Brewer's 2 bombs and 2 salves for each trip.
+- **Weapons and the bag** work as the next two sections say.
 - **Wounds** last until the squad is at camp or an outpost.
 - **Losses:** the weapons and armor of the fallen come home, and the lead passes on. If nobody comes out, what they found is lost and someone at camp takes over. With nobody at camp the game is over.
 
 ## The weapons
 
-The squad's strength is the power of what it carries, a rough measure for the entrance card: one weapon in each hand, or a two-handed one. Making one takes no time and needs a forge of the right level. The squad picks up the strongest camp owns, unless the player picks something else for someone. The power is this sandbox's own measure, and a weapon's reach and hands are shown next to it.
+The squad's strength is the power of what it carries, a rough measure for the entrance card: one weapon in each hand, or a two-handed one. Making one takes no time and needs a forge of the right level. The squad picks up the strongest camp owns, unless the player picks something else for someone. The power is this sandbox's own measure, and a weapon's reach and hands are shown next to it. What a weapon does in a fight is listed on its card.
 
 | Weapon | Who | Hand | Power | Forge | Cost |
 |---|---|---|---|---|---|
@@ -137,6 +137,23 @@ The squad's strength is the power of what it carries, a rough measure for the en
 | Rib lance | Hunter | two | 7 | 4 | 10 bone, 6 amber resin, 6 silk |
 | Antler staff | Brewer | two | 3 | none | found in a Rootstag |
 
+| In a fight | Up close | From afar |
+|---|---|---|
+| Bone spear | 2 damage, reach 2 | |
+| Hunting knife | 2, quick | |
+| Hunting bow | | 2 at range 4, or 5 at range 5, slow |
+| Gnarled staff | 2 | 2 at range 4 |
+| Sling | | 2 at range 6, or 4 at range 5, slow |
+| Stone spear | 3, reach 2 | |
+| Long bow | | 3 at range 5, or 6 at range 6, slow |
+| Ember spear | 4, reach 2, burns | 6 at range 4, slow, burns |
+| Silk-bound staff | 2, quick | 3 at range 4 |
+| Spore flail | 5, and 2 to every other foe next to the one it hits | 3 at range 4, and 1 to those |
+| Rib lance | 6, reach 2 | 8 at range 4, slow |
+| Antler staff | 4 | 3 at range 4 |
+
+A quick action takes half as long as a normal one, and a slow one twice as long. The numbers are in `src/fight/rules.ts`.
+
 The Spotter starts with a Sling (power 1) and takes any bow the Hunter leaves. Someone who is no hero takes whatever is left.
 
 ## Heroes and gear
@@ -145,10 +162,22 @@ The Spotter starts with a Sling (power 1) and takes any bow the Hunter leaves. S
 - **Levels** are the campaign's: 15 experience for level 2, which only heroes can take, at camp. Everyone who goes gains 1 for an ordinary place and 5 for a corpse.
 - **Armor** is the campaign's Padded hide and Bark plate, one of each.
 - **A goal** is one weapon to save for. Camp home says when it can be made.
-- **By hand,** the Brewer makes salves (2 moss), bombs (2 spore sacs) and torches (1 amber resin, 1 fiber). Without a Brewer, whoever has the most Knack does. It takes no time.
+- **By hand,** the Brewer makes salves (2 moss), bombs (2 spore sacs) and torches (1 amber resin, 1 fiber). Without a Brewer, whoever has the most Knack does. It takes no time. What is made goes in the bag while there is room.
 - **Creatures** in the journal are the campaign's eight. The boar and the deer turn up in the garden, and the orchid only at a giant's heart. The others live in giants and in ordinary places. Each goes in once the squad has seen it.
 
-The salves, bombs and torches in the bag do nothing yet.
+## The bag
+
+The squad shares one bag. Whoever leads can use what is in it, and what one uses is gone for all.
+
+| Thing | In a fight |
+|---|---|
+| Moss salve | Heals 4, for anyone within 2 hexes. A companion uses one by itself on someone at half health or less |
+| Burr bomb | 2 damage to every foe on a hex or next to it, up to 4 hexes away. For 3 rounds they take twice as long over everything |
+| Resin torch | Burns away a whole curtain of vines, up to 3 hexes away. Whatever is in the vines catches fire, and so does a moss or fungus creature in the open: 2 damage a round for 3 rounds |
+
+- **None of them hurts the squad.** Companions never throw a bomb or a torch by themselves.
+- **It holds 4 things,** and 5 with a Salvemaker in the squad. It is filled at camp and at outposts from what camp has.
+- **If nobody comes back,** what was in it is lost.
 
 ## The people
 
@@ -162,7 +191,7 @@ Camp starts with the Hunter, the Brewer and the Spotter. Guests move in while th
 
 - **The expedition** is one to three people, chosen at camp. More people are stronger and eat more, so they reach less far. One of them leads.
 - **A holding** takes one person. With nobody on it, it pays half. The garden needs no one, and each outpost's crew takes the two nearest places that have nobody.
-- **The Crafter** makes salves, bombs and torches from what camp has, up to 3 of each. The bag holds 4.
+- **The Crafter** makes salves, bombs and torches from what camp has, up to 3 of each.
 - **The Trader** brings a visitor every 3 days in place of 5, gets better trades, and can trade while the expedition is out.
 - People at camp can be given a new job from anywhere. Someone new is free until they get one.
 
@@ -205,8 +234,16 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 
 ## Going in unprepared
 
-- **At a corpse** nothing is rolled. The squad starts with strength 3, and the best weapons of each forge level bring it to 5, 7, 9 and 11. A planner playing the squad gets through danger 4 with the starting pair every time, and through danger 5 mostly, but there it often loses someone. With the first forge's weapons and three people it wins both without losses. At danger 11 even the best weapons cost someone about half the time.
-- **At an ordinary place** near camp the starting pair won all 50 places a planner tried, with hardly a scratch. In dangerous ones the first two forges' weapons and three people won 48 of 50. They lost seven people in all, three of them in the one place where nobody came out.
+- **At a corpse** nothing is rolled. The squad starts with strength 3. A planner played 12 random maps for each squad below. It does not use bombs or torches.
+
+| Squad | Danger | Won with an empty bag | With 4 salves |
+|---|---|---|---|
+| The first two, first weapons | 4 to 5 | 11 of 12, 2 people lost | 12 of 12, nobody lost |
+| Three, first forge's weapons | 5 to 6 | 11 of 12, 2 lost | 12 of 12, nobody lost |
+| Three, second forge's | 6 to 8 | 12 of 12, 4 lost | 12 of 12, nobody lost |
+| Three, the best there is | 9 to 11 | 12 of 12, 4 lost | 11 of 12, 3 lost |
+
+- **At an ordinary place** near camp the starting pair won all 50 places a planner tried, with hardly a scratch. In dangerous ones the first two forges' weapons and three people won 47 of 50 with an empty bag and lost 18 people in all. With 4 salves they won all 50 and lost 7.
 
 ## The clock
 
@@ -268,6 +305,7 @@ Days are from 18 random maps by a scripted player that knows the exact numbers. 
 - Is about 13 days of ordinary places before a safe first corpse the right amount of grind?
 - Each giant part comes from one or two kinds of giant, so an unlucky deal can hold up the Ember spear or the drying rack for weeks. Visitors now trade parts. Is that enough, or too easy a way round?
 - The workshop only makes room for materials. Should things be made there, and not only by the Brewer?
+- Is a bag of 4 things the right size, and should companions throw bombs by themselves?
 - Levels and armor count in a fight but do not show in the strength on the entrance card. Should they?
 - Do the warnings say enough to make going in early a real choice?
 - About 22 outposts is a lot. Should each reach farther, so there are fewer?

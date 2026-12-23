@@ -3,12 +3,13 @@ import { holdWeapon } from '../camp/camp';
 import { kitWith, meleeAction, startWeapons, weaponById, type WeaponDef } from '../camp/items';
 import { TERRAIN, type TerrainId } from '../board/terrain';
 import { autoPlanHeroes, type AutoOptions, type Stance } from '../fight/autoplay';
-import { cutHexes, pickTarget, stockLeft, visibleFoes } from '../fight/plan';
+import { bombHexes, cutHexes, pickTarget, stockLeft, visibleFoes } from '../fight/plan';
 import { autoHeroChoice, foeChoice, heroChoice, actorOf, startTurns, takeTurn, turnOrder, type OrderEntry, type TurnChoice, type TurnResult } from '../fight/turns';
+import { vinesFrom } from '../fight/resolve';
 import { nextRand } from '../fight/rng';
 import { ACTIONS, FIGHT, SPEEDS, TURNS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
 import { lineOfSight, squadVision, lightFrom } from '../fight/sight';
-import { cloneFight, makeUnit, unitById, walkable as fightWalkable, type FightState, type TurnClock, type Unit } from '../fight/state';
+import { cloneFight, makeUnit, terrainAt, unitById, walkable as fightWalkable, type FightState, type TurnClock, type Unit } from '../fight/state';
 import { arenaRoster, outfit } from '../fight/testFight';
 import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, parseHexKey, type Hex } from '../hex/hex';
 import type { OverworldState } from '../overworld/world';
@@ -683,7 +684,7 @@ function battleReport(s: FightState, d: DungeonState, home: string, phase: Fight
  * The orchid's pollen clears when the fight ends.
  */
 function giveUp(s: FightState, u: Unit, c: CorpseState, map: Corpse): void {
-  Object.assign(u, { hp: u.maxHp, pending: null, marked: false, exposed: false, burning: 0, plan: [] });
+  Object.assign(u, { hp: u.maxHp, pending: null, marked: false, exposed: false, burning: 0, slowed: 0, plan: [] });
   if (u.kind === 'orchid') {
     const home = homeOf(u.id);
     const base = corpseBoard(c, map);
@@ -1220,11 +1221,15 @@ export function turnsBeforeLeader(strip: StripEntry[]): number {
 export type BarPick = { choice: TurnChoice; label: string } | { why: string };
 
 /** The dock's targeted buttons. */
-export type BarKey = 'shot' | 'reach' | 'special' | 'flask';
+export type BarKey = 'shot' | 'reach' | 'special' | 'flask' | 'bomb' | 'torch';
+/** The bag's throws (economy sandbox) and their buttons. */
+const THROWS: Partial<Record<BarKey, ActionId>> = { bomb: 'burrBomb', torch: 'torch' };
 
-/** One thing a targeted button can go at: the unit, what the leader would do, and a label. */
+/** One thing a targeted button can go at: the unit, or a hex of vines, what the leader would do, and a label. */
 export interface BarOption {
+  /** The unit's id, or empty for a hex. */
   target: string;
+  at?: Hex;
   choice: TurnChoice;
   label: string;
 }
@@ -1255,7 +1260,7 @@ export function reachOf(u: Unit): ActionId | undefined {
 
 /** The leader's special: a mark or a bomb when its kit has one, else its quickest ranged shot that is not its main one. */
 export function specialOf(u: Unit): ActionId | undefined {
-  const own = u.kit.find((t) => ACTIONS[t].effect === 'mark' || ACTIONS[t].effect === 'lob');
+  const own = u.kit.find((t) => ACTIONS[t].effect === 'mark' || (ACTIONS[t].effect === 'lob' && !ACTIONS[t].fromBag));
   if (own) return own;
   const shots = leaderShots(u);
   return shots.slice(1).sort((a, b) => ACTIONS[a].cost - ACTIONS[b].cost)[0];
@@ -1294,6 +1299,11 @@ export function barTargets(inside: Inside, key: BarKey, map: Corpse = MOSSBACK_M
     const r = reachOf(lead);
     if (!r) return { why: 'No reach weapon in hand.' };
     types = [r];
+  } else if (THROWS[key]) {
+    const t = THROWS[key]!;
+    if (!lead.kit.includes(t) || !(stockLeft(lead, t) > 0)) return { why: 'None left' };
+    if (key === 'torch') return torchTargets(s, inside, lead);
+    types = [t];
   } else {
     const t = specialOf(lead);
     if (!t) return { why: 'No special' };
@@ -1320,6 +1330,24 @@ export function barTargets(inside: Inside, key: BarKey, map: Corpse = MOSSBACK_M
     }
   }
   return options.length ? { options } : { why: 'Out of range' };
+}
+
+/** What a torch can go at: a creature that would burn, or the nearest hex of each curtain of vines in reach. */
+function torchTargets(s: FightState, inside: Inside, lead: Unit): BarTargets {
+  const option = (at: Hex, target: string, what: string): BarOption[] => {
+    const c = heroChoice(s, { type: 'torch', at: { ...at } });
+    return 'choice' in c ? [{ target, ...(target ? {} : { at }), choice: c.choice, label: `${ACTIONS.torch.name} on the ${what}` }] : [];
+  };
+  const foes = foesInSight(s, inside, lead).filter((v) => UNIT_KINDS[v.kind].flammable || terrainAt(s.board, v.hex)?.cutInto);
+  const options = foes.flatMap((v) => option(v.hex, v.id, v.name));
+  const done = new Set<string>();
+  const near = bombHexes(s, lead, 'torch').filter((h) => terrainAt(s.board, h)?.cutInto).sort((a, b) => hexDistance(a, lead.hex) - hexDistance(b, lead.hex));
+  for (const h of near) {
+    if (done.has(hexKey(h))) continue;
+    for (const v of vinesFrom(s.board, h)) done.add(hexKey(v));
+    options.push(...option(h, '', 'vines'));
+  }
+  return options.length ? { options } : { why: 'Nothing to burn in reach' };
 }
 
 /** A targeted button's default: the first option, or why it cannot be used. */

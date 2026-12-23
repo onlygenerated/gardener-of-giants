@@ -1,6 +1,6 @@
 // Line icons for the round buttons over the map: 24 by 24, drawn in ink with the current text color.
 
-export type IconId = 'wait' | 'aimed' | 'mark' | 'bomb' | 'shot' | 'flask' | 'swap' | 'reach' | 'bag' | 'stop' | 'out' | 'menu' | 'leaf' | 'home' | 'close';
+export type IconId = 'wait' | 'aimed' | 'mark' | 'bomb' | 'shot' | 'flask' | 'swap' | 'reach' | 'bag' | 'stop' | 'out' | 'menu' | 'leaf' | 'home' | 'close' | 'burr' | 'torch';
 
 const PATHS: Record<IconId, string> = {
   // An hourglass.
@@ -29,6 +29,10 @@ const PATHS: Record<IconId, string> = {
   leaf: 'M5 19C5 10 10 5 20 4c-1 10-6 15-15 15z M5 19l8-8',
   home: 'M4 11l8-7 8 7 M6 9.5V20h12V9.5 M10 20v-6h4v6',
   close: 'M6 6l12 12 M18 6L6 18',
+  // A burr: a small round body and its hooks.
+  burr: 'M12 8.5a3.5 3.5 0 1 0 0.01 0 M12 3v5.5 M12 15.5V21 M3 12h5.5 M15.5 12H21 M5.6 5.6l3.9 3.9 M14.5 14.5l3.9 3.9 M18.4 5.6l-3.9 3.9 M9.5 14.5l-3.9 3.9',
+  // A flame.
+  torch: 'M12 21c-4 0-6-2.6-6-5.8 0-4 3.7-5.7 3.9-10.2 2.8 1.6 4.1 4 4.1 6.3 1-.7 1.6-1.9 1.7-3.3 1.6 1.9 2.3 4.2 2.3 7.2 0 3.3-2 5.8-6 5.800z',
 };
 
 export function Icon({ id, size = 26 }: { id: IconId; size?: number }) {

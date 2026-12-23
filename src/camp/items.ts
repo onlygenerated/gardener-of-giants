@@ -51,6 +51,18 @@ export const WEAPONS: WeaponDef[] = [
   { id: 'heavyJavelins', name: 'Heavy javelins', hero: 'spotter', hand: 'two', actions: ['heavyJavelin'], note: 'Two-handed: one slow, hard throw that reaches as far as a javelin and hits harder. No sling, and only bare hands up close.' },
 ];
 
+/** The economy sandbox's own weapons (docs/proposals/economy.md, src/econ/gear.ts). The campaign never offers them. */
+export const SANDBOX_WEAPONS: WeaponDef[] = [
+  { id: 'sling', name: 'Sling', hero: 'spotter', hand: 'ranged', actions: ['sling', 'heavyStone'], note: 'Small stones thrown far, or one heavy one.' },
+  { id: 'stoneSpear', name: 'Stone spear', hero: 'hunter', hand: 'melee', actions: ['stoneThrust'], note: 'A heavy point that goes through hide. Reaches two hexes.' },
+  { id: 'longBow', name: 'Long bow', hero: 'hunter', hand: 'ranged', actions: ['longQuick', 'longAimed'], note: 'Shoots a hex farther than the hunting bow, and harder.' },
+  { id: 'sparkSpear', name: 'Ember spear', hero: 'hunter', hand: 'two', actions: ['sparkJab', 'sparkThrow'], ignites: true, note: 'Two-handed. Its hits set moss and fungus creatures burning.' },
+  { id: 'boundStaff', name: 'Silk-bound staff', hero: 'brewer', hand: 'two', actions: ['boundBlow', 'boundStones'], note: 'Light and springy: its blows are quick.' },
+  { id: 'sporeFlail', name: 'Spore flail', hero: 'brewer', hand: 'two', actions: ['flailBlow', 'sacThrow'], note: 'Every hit bursts a sac over the foes next to it.' },
+  { id: 'ribLance', name: 'Rib lance', hero: 'hunter', hand: 'two', actions: ['lanceThrust', 'lanceThrow'], note: 'Two-handed and long. Nothing hits harder.' },
+  { id: 'antlerStaff', name: 'Antler staff', hero: 'brewer', hand: 'two', actions: ['antlerBlow', 'antlerStones'], note: 'Strikes hard and never splinters.' },
+];
+
 /** What each hero holds when nobody has chosen otherwise (two weapon slots). A two-handed weapon is named in both. */
 export const START_WEAPONS: Record<'hunter' | 'brewer' | 'spotter', { melee: string; ranged: string }> = {
   hunter: { melee: 'boneSpear', ranged: 'huntingBow' },
@@ -116,7 +128,7 @@ export type WeaponId = string;
 export type ArmorId = string;
 
 export function weaponById(id: WeaponId): WeaponDef {
-  const w = WEAPONS.find((x) => x.id === id);
+  const w = WEAPONS.find((x) => x.id === id) ?? SANDBOX_WEAPONS.find((x) => x.id === id);
   if (!w) throw new Error(`Unknown weapon ${id}`);
   return w;
 }

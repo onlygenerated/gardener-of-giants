@@ -68,7 +68,24 @@ export type ActionId =
   | 'feed'
   | 'thorn'
   | 'drawBack'
-  | 'vineLash';
+  | 'vineLash'
+  // The economy sandbox's own (docs/proposals/economy.md). No hero, creature or weapon of the campaign has these.
+  | 'burrBomb'
+  | 'torch'
+  | 'heavyStone'
+  | 'stoneThrust'
+  | 'longQuick'
+  | 'longAimed'
+  | 'sparkJab'
+  | 'sparkThrow'
+  | 'boundBlow'
+  | 'boundStones'
+  | 'flailBlow'
+  | 'sacThrow'
+  | 'lanceThrust'
+  | 'lanceThrow'
+  | 'antlerBlow'
+  | 'antlerStones';
 
 export interface ActionDef {
   name: string;
@@ -94,6 +111,14 @@ export interface ActionDef {
    * range is longer than 1 (a spear), with the Reach button. Shots that are not melee are fired only with Fire.
    */
   melee?: boolean;
+  /** Comes out of the squad's shared bag, with a button of its own (economy sandbox). */
+  fromBag?: boolean;
+  /** lob: whoever it hits is slowed for this many rounds, and takes twice as long over everything. */
+  slows?: number;
+  /** lob: burns away the vines where it lands and all that hang together with them, and lights what is in them. It only strikes the hexes that burn. */
+  burns?: boolean;
+  /** shot: every other foe next to the one it hits takes this much. */
+  splash?: number;
 }
 
 export const ACTIONS: Record<ActionId, ActionDef> = {
@@ -169,6 +194,23 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   vineLash: { name: 'Vine lash', short: 'Lash', cost: 15, effect: 'strike', damage: 4 },
   // Not in any kit: what a puffcap does when it dies.
   sporeBurst: { name: 'Spore burst', short: 'Burst', cost: 0, effect: 'strike', damage: 2 },
+  // The economy sandbox: what the squad's bag holds, and the weapons its forge makes.
+  burrBomb: { name: 'Burr bomb', short: 'Burrs', cost: 30, effect: 'lob', damage: 2, range: 4, fromBag: true, slows: 3, note: 'Bursts over a hex and those next to it. Foes caught in the burrs take twice as long over everything for 3 rounds.' },
+  torch: { name: 'Resin torch', short: 'Torch', cost: 20, effect: 'lob', damage: 1, range: 3, fromBag: true, burns: true, note: 'Burns away a whole curtain of vines, and sets alight whatever is in it. Also lights a moss or fungus creature.' },
+  heavyStone: { name: 'Heavy stone', short: 'Stone', cost: 40, effect: 'shot', damage: 4, range: 5 },
+  stoneThrust: { name: 'Stone thrust', short: 'Thrust', cost: 20, effect: 'shot', damage: 3, range: 2, melee: true, note: 'Reaches two hexes, and hits harder than a bone point.' },
+  longQuick: { name: 'Quick shot', short: 'Quick', cost: 20, effect: 'shot', damage: 3, range: 5 },
+  longAimed: { name: 'Aimed shot', short: 'Aimed', cost: 40, effect: 'shot', damage: 6, range: 6 },
+  sparkJab: { name: 'Ember jab', short: 'Jab', cost: 20, effect: 'shot', damage: 4, range: 2, melee: true, note: 'A short, hot thrust with reach. Sets fungus and moss creatures burning.' },
+  sparkThrow: { name: 'Ember throw', short: 'Throw', cost: 40, effect: 'shot', damage: 6, range: 4, note: 'The spear thrown whole. Sets fungus and moss creatures burning.' },
+  boundBlow: { name: 'Light blow', short: 'Blow', cost: 15, effect: 'shot', damage: 2, range: 1, melee: true, note: 'Springy, so the next one comes twice as soon.' },
+  boundStones: { name: 'Thrown stones', short: 'Stones', cost: 20, effect: 'shot', damage: 3, range: 4 },
+  flailBlow: { name: 'Flail blow', short: 'Flail', cost: 20, effect: 'shot', damage: 5, range: 1, melee: true, splash: 2, note: 'Bursts a sac. Every other foe next to the one it hits takes 2.' },
+  sacThrow: { name: 'Thrown sac', short: 'Sac', cost: 20, effect: 'shot', damage: 3, range: 4, splash: 1, note: 'Every other foe next to the one it hits takes 1.' },
+  lanceThrust: { name: 'Lance thrust', short: 'Lance', cost: 20, effect: 'shot', damage: 6, range: 2, melee: true, note: 'Reaches two hexes.' },
+  lanceThrow: { name: 'Lance throw', short: 'Throw', cost: 40, effect: 'shot', damage: 8, range: 4 },
+  antlerBlow: { name: 'Antler blow', short: 'Antler', cost: 20, effect: 'shot', damage: 4, range: 1, melee: true, note: 'Strikes hard, and never splinters.' },
+  antlerStones: { name: 'Thrown stones', short: 'Stones', cost: 20, effect: 'shot', damage: 3, range: 4 },
 };
 
 export function actionDef(id: ActionId): ActionDef {
@@ -378,6 +420,9 @@ export const BURN = {
   damage: 2,
 };
 
+/** Slowed by burrs (economy sandbox): every turn a creature takes costs this many times as much on the clock. */
+export const SLOWED = 2;
+
 export const FIGHT = {
   /** Every unit's lane is this many ticks long. Unused time is Wait. */
   roundTicks: 60,
@@ -458,6 +503,22 @@ export const SPEED: Record<ActionId, Speed> = {
   drawBack: 'normal',
   vineLash: 'quick',
   sporeBurst: 'quick',
+  burrBomb: 'slow',
+  torch: 'normal',
+  heavyStone: 'slow',
+  stoneThrust: 'normal',
+  longQuick: 'normal',
+  longAimed: 'slow',
+  sparkJab: 'normal',
+  sparkThrow: 'slow',
+  boundBlow: 'quick',
+  boundStones: 'normal',
+  flailBlow: 'normal',
+  sacThrow: 'normal',
+  lanceThrust: 'normal',
+  lanceThrow: 'slow',
+  antlerBlow: 'normal',
+  antlerStones: 'normal',
 };
 
 export const TURNS = {

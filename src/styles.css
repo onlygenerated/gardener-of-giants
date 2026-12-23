@@ -2102,6 +2102,23 @@ span.item-chip.is-empty {
   color: #fff;
 }
 
+/* The bag's throws can make it eight buttons, so they shrink to fit a small phone. */
+.is-inside .dock {
+  gap: 4px;
+  align-items: center;
+}
+
+.is-inside .dock .round {
+  flex: 0 1 56px;
+  min-width: 0;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.is-inside .items-view .cs-line {
+  margin: 4px 0;
+}
+
 .is-inside .hint-pill {
   top: calc(env(safe-area-inset-top) + 92px);
 }

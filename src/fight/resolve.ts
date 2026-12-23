@@ -1,4 +1,4 @@
-import { cellAt, withTerrain } from '../board/board';
+import { cellAt, withTerrain, type Board } from '../board/board';
 import { DIRECTIONS, directionAt, hexAdd, hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { planFoes } from './ai';
 import { schedule } from './plan';
@@ -73,6 +73,8 @@ export interface CutEvent {
   at: Hex;
   /** False when the hero was not next to the vines any more (or they were already cut). */
   ok: boolean;
+  /** Burned away by a torch, not cut. */
+  burnt?: boolean;
 }
 
 export interface RetreatEvent {
@@ -105,8 +107,10 @@ export interface Frame {
   spores: SporeEvent[];
   /** Burning units as the round ended (milestone 12). Only on the frame at the end of the round. */
   burns: BurnEvent[];
-  /** Units set alight by an Ember spear hit on this tick. */
+  /** Units set alight on this tick, by an Ember spear hit or a torch. */
   lit: string[];
+  /** Units slowed on this tick. */
+  slowed?: string[];
   /** Units that fell on this tick. */
   fell: string[];
   /** Where everyone stands and how they are after this tick. */
@@ -261,6 +265,21 @@ export function shotDamage(s: FightState, shooter: Unit, unit: Unit, base: numbe
   return hitDamage(s, shooter, unit, base + (shooter.shotBonus ?? 0), true);
 }
 
+/** A curtain of vines: the hex and every one that hangs together with it. Empty when there are none at `at`. */
+export function vinesFrom(board: Board, at: Hex): Hex[] {
+  if (!terrainAt(board, at)?.cutInto) return [];
+  const out = [{ ...at }];
+  const seen = new Set([hexKey(at)]);
+  for (const h of out) {
+    for (const n of neighbors(h)) {
+      if (seen.has(hexKey(n)) || !terrainAt(board, n)?.cutInto) continue;
+      seen.add(hexKey(n));
+      out.push(n);
+    }
+  }
+  return out;
+}
+
 /**
  * Plays every action in `starting` that starts on one tick, on `next` (changed in place): locks, moves, cuts, heals,
  * then shots, bombs and strikes, then damage all at once, then deaths and bursts, then retreats. The round system calls it
@@ -341,7 +360,7 @@ export function playTick(next: FightState, starting: Map<string, Action>, tick: 
     u.hp += amount;
     frame.heals.push({ by: id, target: id, amount, ok: roots > 0 });
   }
-  const dealt: { unit: Unit; damage: number; ignite?: boolean }[] = [];
+  const dealt: { unit: Unit; damage: number; ignite?: boolean; /** Lit whatever it is made of. */ inFlames?: boolean; slow?: number }[] = [];
   for (const [id, a] of starting) {
     const u = unitById(next, id)!;
     const def = ACTIONS[a.type];
@@ -357,16 +376,26 @@ export function playTick(next: FightState, starting: Map<string, Action>, tick: 
         ev.cover = d.cover;
         dealt.push({ unit: hit.unit, damage: d.damage, ignite: u.ignites });
         u.firstStrike = 0;
+        if (def.splash) {
+          const near = next.units.filter((v) => v.alive && v !== hit.unit && v.side !== u.side && hexDistance(v.hex, hit.unit.hex) === 1);
+          for (const v of near) dealt.push({ unit: v, damage: def.splash });
+          if (near.length) frame.strikes.push({ by: id, type: a.type, hexes: near.map((v) => ({ ...v.hex })), hits: near.map((v) => ({ id: v.id, damage: def.splash! })) });
+        }
       }
       frame.shots.push(ev);
     } else if (def.effect === 'lob') {
       if (!a.at) continue;
-      const hexes = [a.at, ...neighbors(a.at)].filter((h) => terrainAt(next.board, h));
+      const vines = def.burns ? vinesFrom(next.board, a.at) : [];
+      const hexes = def.burns ? (vines.length ? vines : [a.at]) : [a.at, ...neighbors(a.at)].filter((h) => terrainAt(next.board, h));
+      for (const h of vines) {
+        next.board = withTerrain(next.board, h, terrainAt(next.board, h)!.cutInto!);
+        frame.cuts.push({ by: id, at: { ...h }, ok: true, burnt: true });
+      }
       const ev: StrikeEvent = { by: id, type: a.type, hexes, hits: [] };
       for (const v of next.units) {
         if (!v.alive || v.side === u.side || !hexes.some((h) => hexEquals(h, v.hex))) continue;
         const d = hitDamage(next, u, v, def.damage ?? 0, false);
-        dealt.push({ unit: v, damage: d.damage });
+        dealt.push({ unit: v, damage: d.damage, ignite: def.burns, inFlames: vines.length > 0, slow: def.slows });
         ev.hits.push({ id: v.id, damage: d.damage });
       }
       if (ev.hits.length) u.firstStrike = 0;
@@ -389,7 +418,11 @@ export function playTick(next: FightState, starting: Map<string, Action>, tick: 
   for (const d of dealt) d.unit.hp = Math.max(0, d.unit.hp - d.damage);
   // An Ember spear hit sets a moss or fungus creature alight (it burns as each round ends).
   for (const d of dealt) {
-    if (d.ignite && d.unit.hp > 0 && UNIT_KINDS[d.unit.kind].flammable) {
+    if (d.slow && d.unit.hp > 0) {
+      d.unit.slowed = d.slow;
+      (frame.slowed ??= []).push(d.unit.id);
+    }
+    if (d.ignite && d.unit.hp > 0 && (d.inFlames || UNIT_KINDS[d.unit.kind].flammable)) {
       d.unit.burning = BURN.rounds;
       if (!frame.lit.includes(d.unit.id)) frame.lit.push(d.unit.id);
     }
@@ -460,6 +493,7 @@ export function roundEnd(next: FightState, tick: number = FIGHT.roundTicks): Fra
       end.fell.push(u.id);
     }
   }
+  for (const u of next.units) if (u.slowed) u.slowed -= 1;
   // Burning creatures take fire damage as the round ends, for BURN.rounds rounds.
   for (const u of next.units) {
     if (!u.alive || !u.burning) continue;

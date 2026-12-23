@@ -1,5 +1,5 @@
 import { armorById } from '../camp/items';
-import { PATHS, canLevelUp, newProgress, pathFor, type Progress } from '../camp/levels';
+import { PATHS, canLevelUp, newProgress, pathFlasks, pathFor, type Progress } from '../camp/levels';
 import { UNIT_KINDS, type KindId } from '../fight/rules';
 import type { CorpseState, Inside } from '../corpse/corpse';
 import { hexDistance } from '../hex/hex';
@@ -102,9 +102,10 @@ export interface Econ {
   goal: string | null;
   /** Creatures seen, for the journal. */
   creatures: KindId[];
-  /** Salves, bombs and torches camp owns, and how many of them the player wants in the bag. */
+  /** Salves, bombs and torches camp owns, those with the squad too, how many of them the player wants in the bag, and what is in it on the road. */
   goods: Record<GoodId, number>;
   bag: Record<GoodId, number>;
+  carry: Record<GoodId, number>;
   /** The part of a thing the Crafter has done. */
   crafting: number;
   /** Who is at camp to trade, days since the last one left, and how many have come. */
@@ -125,7 +126,7 @@ export function newEcon(seed: number): Econ {
   const { camp, open, places } = worldOf(seed);
   return scout({
     seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), read: new Uint8Array(places.length), finder: {}, visited: new Uint8Array(places.length), people: START_PEOPLE, lead: START_PEOPLE[0].id, pack: 0, gathered: 0, stores, owed: {}, inside: null, sites: {}, fallen: [], wounds: {}, starved: 0, holdings: {},
-    outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], weapons: START_WEAPONS, picks: {}, armor: { hunter: 'paddedHide' }, growth: {}, goal: null, creatures: [], goods: { salve: 0, bomb: 0, torch: 0 }, bag: { salve: 0, bomb: 0, torch: 0 },
+    outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], weapons: START_WEAPONS, picks: {}, armor: { hunter: 'paddedHide' }, growth: {}, goal: null, creatures: [], goods: { salve: 0, bomb: 0, torch: 0 }, bag: { salve: 0, bomb: 0, torch: 0 }, carry: { salve: 0, bomb: 0, torch: 0 },
     crafting: 0, visitor: null, quiet: 0, visits: 0, tools: 100, hungry: 0, waited: 0, log: [],
   }, true);
 }
@@ -406,7 +407,7 @@ export function step(s: Econ, to: number): Econ {
   // Toward a base the squad can always go, even with nothing left to eat.
   if (back < 0 || (back >= backSteps(s) && pack + EPS < (1 + back) * perHex(s))) return s;
   const taken = atBase(s) ? Math.min(pack, s.stores.food) : 0;
-  const out: Econ = { ...s, prev: s.at, pack, gathered: atBase(s) ? pack - taken : s.gathered, stores: { ...s.stores, food: s.stores.food - taken } };
+  const out: Econ = { ...s, prev: s.at, carry: inBag(s), pack, gathered: atBase(s) ? pack - taken : s.gathered, stores: { ...s.stores, food: s.stores.food - taken } };
   // The squad is on the road for the whole step, so it eats from the pack.
   const walked = elapse(out, hexTurns(s), true);
   const there = worldOf(s.seed).placeAt[to];
@@ -617,7 +618,7 @@ function craft(s: Econ): Econ {
     const what = GOODS.filter((g) => next.goods[g.id] < ECON.goodsKept && canPay(next, g.cost)).sort((a, b) => next.goods[a.id] - next.goods[b.id])[0];
     // With nothing to make, the day's work is not saved up.
     if (!what) return { ...next, crafting: 0 };
-    next = note({ ...pay(next, what.cost), crafting: next.crafting - 1, goods: { ...next.goods, [what.id]: next.goods[what.id] + 1 } }, `The ${who.name} made a ${what.name.toLowerCase()}.`);
+    next = note(addGood({ ...pay(next, what.cost), crafting: next.crafting - 1 }, what.id), `The ${who.name} made a ${what.name.toLowerCase()}.`);
   }
   return next;
 }
@@ -761,7 +762,7 @@ export const canMakeGood = (s: Econ, id: GoodId) => atCamp(s) && canPay(s, goodD
 /** Makes one by hand. It takes no turns. */
 export function makeGood(s: Econ, id: GoodId): Econ {
   if (!canMakeGood(s, id)) return s;
-  return note({ ...pay(s, goodDef(id).cost), goods: { ...s.goods, [id]: s.goods[id] + 1 } }, `The ${makerOf(s).name} made a ${goodDef(id).name.toLowerCase()}.`);
+  return note(addGood(pay(s, goodDef(id).cost), id), `The ${makerOf(s).name} made a ${goodDef(id).name.toLowerCase()}.`);
 }
 
 export const canRepair = (s: Econ) => atCamp(s) && s.tools < 100 && canPay(s, ECON.repairCost);
@@ -821,10 +822,30 @@ export function offerBed(s: Econ): Econ {
   return note({ ...s, visitor: null, quiet: 0, people: [...s.people, { id, name, color, knack, wits, charm, fight, trait, job: 'free' }] }, `${def.title} moved into camp.`);
 }
 
+/** How much the bag holds. A Salvemaker in the squad finds room for one more. */
+export const bagRoom = (s: Econ) => ECON.bag + Math.max(0, ...squadOf(s).map((x) => pathFlasks(growthOf(s, x.id).path)));
+
+/** What is in the squad's bag. At a base it is filled from camp's stock with what the player wants in it. */
+export function inBag(s: Econ): Record<GoodId, number> {
+  if (!atBase(s)) return s.carry;
+  let room = bagRoom(s);
+  const out = { ...s.bag };
+  for (const g of GOODS) room -= out[g.id] = Math.min(s.bag[g.id], s.goods[g.id], room);
+  return out;
+}
+
 /** How many of a thing go in the bag: no more than camp has, or than the bag holds. */
 export function packGood(s: Econ, id: GoodId, n: number): Econ {
-  const others = Object.entries(s.bag).reduce((sum, [k, v]) => sum + (k === id ? 0 : v), 0);
-  return { ...s, bag: { ...s.bag, [id]: Math.max(0, Math.min(n, s.goods[id], ECON.bag - others)) } };
+  const now = inBag(s);
+  const others = Object.entries(now).reduce((sum, [k, v]) => sum + (k === id ? 0 : v), 0);
+  return { ...s, bag: { ...now, [id]: Math.max(0, Math.min(n, s.goods[id], bagRoom(s) - others)) } };
+}
+
+/** One more of a thing. It goes in the bag while there is room for it. */
+function addGood(s: Econ, id: GoodId): Econ {
+  const made = { ...s, goods: { ...s.goods, [id]: s.goods[id] + 1 } };
+  if (!atBase(s) || Object.values(inBag(s)).reduce((a, b) => a + b, 0) >= bagRoom(s)) return made;
+  return { ...made, bag: { ...inBag(s), [id]: inBag(s)[id] + 1 } };
 }
 
 /** Days at camp or an outpost, resting. */

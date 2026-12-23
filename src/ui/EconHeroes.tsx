@@ -4,7 +4,7 @@ import { XP, pathFor } from '../camp/levels';
 import {
   atCamp, canGrow, canMake, canMakeGood, choicesFor, forgeMakes, growthOf, healthNow, healthOf, levelUp, loadOf, loadsOf, makeGood, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, strengthOf, wear, type Econ,
 } from '../econ/economy';
-import { WEAPONS, type WeaponDef } from '../econ/gear';
+import { WEAPONS, fightLines, type WeaponDef } from '../econ/gear';
 import { GOODS, TRAITS, type GoodId, type Person } from '../econ/people';
 import { UNIT_KINDS, type KindId } from '../fight/rules';
 import { ENTRY_KINDS, FIELD_NOTES } from '../story/story';
@@ -15,8 +15,8 @@ import { HeroIcon } from './HeroIcon';
 import { useMapView } from './MapView';
 
 // The economy sandbox's screens about heroes and gear: one person's page, the picker for what they carry, crafting,
-// the creatures in the journal, and the menu. Levels, armor and creatures are the campaign's own, and count inside a
-// giant (src/econ/inside.ts). Traits and the things in the bag are shown but change nothing yet.
+// the creatures in the journal, and the menu. Levels, armor and creatures are the campaign's own, and count in a
+// fight (src/econ/inside.ts). Traits are shown but change nothing yet.
 
 /** Strength as the same diamonds the entrance cards use. */
 export const Power = ({ n }: { n: number }) => (
@@ -31,7 +31,7 @@ const HEROES = { hunter: { name: 'Hunter', role: 'Melee' }, brewer: { name: 'Bre
 /** What each path adds at level 2, as pictures with a few words. */
 const PATH_ADDS: Record<string, { glyph: GlyphId; add: string; what: string }[]> = {
   tracker: [{ glyph: 'heart', add: '+2', what: 'health' }, { glyph: 'target', add: '+1', what: 'on a marked foe' }],
-  salvemaker: [{ glyph: 'jar', add: '+2', what: 'healed by a salve' }, { glyph: 'pack', add: '+1', what: 'flask' }],
+  salvemaker: [{ glyph: 'jar', add: '+2', what: 'healed by a salve' }, { glyph: 'pack', add: '+1', what: 'thing in the bag' }],
   lookout: [{ glyph: 'eye', add: '+2', what: 'sight' }, { glyph: 'bow', add: '+1', what: 'on every shot' }],
 };
 const EYE_WORDS = ['', 'Rough', 'Fair', 'Sharp'];
@@ -189,6 +189,11 @@ function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Person; h
         <span className="cs-words">
           {w.does}
           {where}
+          {fightLines(w).map((line) => (
+            <small key={line} className="cs-fights">
+              {line}
+            </small>
+          ))}
         </span>
         {other && <small>The {other.name} carries it now.</small>}
       </Pick>
@@ -265,6 +270,7 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
             Make
           </button>
         </div>
+        <p className="cs-soft">{fightLines(w).join('. ')}</p>
         <CostBars s={s} cost={w.cost!} />
         {!ready && <p className="cs-soft">Needs forge level {w.forge}</p>}
       </div>
@@ -388,6 +394,7 @@ const HOW = [
   'Everyone eats. If the food runs out, nobody works and guests leave.',
   'The pack decides how far you can go. An outpost on a cleared place fills it again.',
   'Every place is walked and fought through turn by turn, and whoever falls is gone for good. Places near camp are easy. Giants are dangerous, so get better weapons and armor first.',
+  'Anyone in the squad can use what is in the bag. Salves heal, burr bombs slow creatures down, and torches burn vines away.',
   'Wounds last until the squad is back at camp or at an outpost.',
   'Hazy ground is too far for the pack. Pinch, or hold ctrl and scroll, to zoom.',
 ];

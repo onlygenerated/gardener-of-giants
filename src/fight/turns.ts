@@ -3,7 +3,7 @@ import { autoPlanHeroes, type AutoOptions } from './autoplay';
 import { nextRand } from './rng';
 import { addAction, whyNot } from './plan';
 import { driftPollen, noteExposure, playTick, roundEnd, type Frame } from './resolve';
-import { ACTIONS, FIGHT, SPEED, SPEEDS, TURNS, UNIT_KINDS, type ActionId, type Speed } from './rules';
+import { ACTIONS, FIGHT, SLOWED, SPEED, SPEEDS, TURNS, UNIT_KINDS, type ActionId, type Speed } from './rules';
 import { updateExplored } from './sight';
 import { cloneFight, living, unitById, type Action, type FightState, type Unit } from './state';
 
@@ -92,10 +92,11 @@ export function turnSpeed(c: TurnChoice, u?: Unit): Speed {
   return speed;
 }
 
-/** What a choice costs on the clock in turn order: quick, normal or slow (step F3). A wind-up is never shorter than TURNS.windupTicks. */
+/** What a choice costs on the clock in turn order: quick, normal or slow (step F3). A wind-up is never shorter than TURNS.windupTicks. Slowed units pay SLOWED times as much. */
 export function turnCost(c: TurnChoice, u?: Unit): number {
-  if (c.type === 'wait') return TURNS.waitCost;
-  const base = SPEEDS[turnSpeed(c, u)];
+  const times = u?.slowed ? SLOWED : 1;
+  if (c.type === 'wait') return TURNS.waitCost * times;
+  const base = SPEEDS[turnSpeed(c, u)] * times;
   return ACTIONS[c.type].effect === 'windup' ? Math.max(base, TURNS.windupTicks) : base;
 }
 

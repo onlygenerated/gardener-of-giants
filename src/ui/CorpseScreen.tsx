@@ -108,7 +108,7 @@ interface Drawn {
 function drawnAt(shown: FightState, view: PlaybackView | null, vision: Set<string>): Drawn {
   const unitsBase: UnitView[] = shown.units.map((u) => {
     const r = view?.units[u.id];
-    return { id: u.id, kind: u.kind, side: u.side, name: u.name, maxHp: u.maxHp, hex: r ? r.hex : u.hex, hp: r ? r.hp : u.hp, alive: r ? r.alive : u.alive, marked: view ? view.marked.includes(u.id) : u.marked, burning: r ? !!r.burning : !!u.burning, fast: u.side === 'foe' && !!UNIT_KINDS[u.kind].fast };
+    return { id: u.id, kind: u.kind, side: u.side, name: u.name, maxHp: u.maxHp, hex: r ? r.hex : u.hex, hp: r ? r.hp : u.hp, alive: r ? r.alive : u.alive, marked: view ? view.marked.includes(u.id) : u.marked, burning: r ? !!r.burning : !!u.burning, slowed: !!u.slowed, fast: u.side === 'foe' && !!UNIT_KINDS[u.kind].fast };
   });
   const heroHexes = unitsBase.filter((u) => u.side === 'hero' && u.alive).map((u) => u.hex);
   const exposed = new Set(view ? view.exposed : shown.units.filter((u) => u.exposed).map((u) => u.id));
@@ -182,6 +182,8 @@ interface Props {
   map?: Corpse;
   /** A line under the title, such as the day and the food left (economy sandbox). */
   strip?: ReactNode;
+  /** What the squad brought along, for the top of the bag (economy sandbox). */
+  supplies?: ReactNode;
   /** An ordinary place under the open sky, not a giant. */
   outdoors?: boolean;
   /** What a find is worth, where that is not the campaign's materials. */
@@ -207,7 +209,7 @@ function eventful(p: Played): boolean {
   return p.turn.frames.some((f) => f.shots.length || f.strikes.length || f.windups.length || f.marks.length || f.heals.length || f.cuts.length || f.spores.length || f.burns.length || f.fell.length);
 }
 
-export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP, strip, worth, outdoors = false }: Props) {
+export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP, strip, worth, supplies, outdoors = false }: Props) {
   const itemLine = (id: string) => lineFor(id, worth);
   // A save from before milestone 16 has no dungeon: it is made here, once.
   const inside = useMemo(() => (given.corpse.dungeon ? given : ensureDungeon(given, map)), [given, map]);
@@ -596,7 +598,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     if (phase !== 'map') return;
     setLeaving(false);
     const there = units.find((u) => u.alive && hexEquals(u.hex, h));
-    if (aiming) return pickTarget(there);
+    if (aiming) return pickTarget(there, h);
     if (orderFor) return giveOrder(h, there);
     // A companion: give it an order.
     if (there && there.side === 'hero' && there.id !== world.leader) {
@@ -701,6 +703,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   const aimingTargets = aiming ? barTargets(inside, aiming, map) : null;
   const picks: PickView[] = aimingTargets && 'options' in aimingTargets
     ? aimingTargets.options.flatMap((o) => {
+        if (o.at) return [{ hex: o.at, kind: 'target' as const }];
         const v = units.find((u) => u.id === o.target);
         return v ? [{ hex: v.hex, kind: aiming === 'flask' ? ('heal' as const) : ('target' as const) }] : [];
       })
@@ -781,7 +784,8 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   const reach = me ? reachOf(me) : undefined;
   const shots = me ? leaderShots(me) : [];
   // The flask: the leader's own salve, else a healing find in its slots (drinking one takes no time).
-  const salve = me?.kit.find((t) => ACTIONS[t].effect === 'heal');
+  // In the economy sandbox salves come out of the squad's bag, and an empty bag leaves the button to the find.
+  const salve = me?.kit.find((t) => ACTIONS[t].effect === 'heal' && !(strip && stockLeft(me, t) <= 0));
   const flaskTargets = salve ? targetsOf('flask') : null;
   const saps = slotsOf(corpse, world.leader).filter((id) => itemDef(id).heal);
   const sap = saps[0];
@@ -797,7 +801,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   // How long an action takes (step F3), for the hover text.
   const speedOf = (t: BarTargets) => ('options' in t ? ` ${capital(turnSpeed(t.options[0].choice, me))}.` : '');
   const nameList = (t: ActionId[]) => t.map((x) => ACTIONS[x].name).join(' or ');
-  const BUTTON: Record<BarKey, string> = { shot: 'Fire', reach: 'Reach', special: special ? ACTIONS[special].name : 'Special', flask: 'Flask' };
+  const BUTTON: Record<BarKey, string> = { shot: 'Fire', reach: 'Reach', special: special ? ACTIONS[special].name : 'Special', flask: 'Flask', bomb: ACTIONS.burrBomb.name, torch: ACTIONS.torch.name };
   /** Pressing a targeted button: the first press highlights the targets, the second uses the first one. */
   const aim = (key: BarKey, t: BarTargets) => {
     if (!canAct) return;
@@ -805,16 +809,16 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     if (aiming === key) return play(t.options[0]);
     setAiming(key);
     setOrderFor(null);
-    const what = key === 'flask' ? 'a highlighted hero' : 'a highlighted creature';
-    setHint(`${BUTTON[key]}: tap ${what}, or press ${BUTTON[key]} again for the ${unitById(fight, t.options[0].target)?.name ?? 'first'}. Tap anywhere else to cancel.`);
+    const what = key === 'flask' ? 'a highlighted hero' : key === 'torch' ? 'a highlighted creature or vines' : 'a highlighted creature';
+    setHint(`${BUTTON[key]}: tap ${what}, or press ${BUTTON[key]} again for the ${t.options[0].at ? 'vines' : (unitById(fight, t.options[0].target)?.name ?? 'first')}. Tap anywhere else to cancel.`);
   };
   /** The tap after a targeted button: one of its targets, or anything else to cancel. */
-  const pickTarget = (there: UnitView | undefined) => {
+  const pickTarget = (there: UnitView | undefined, h: Hex) => {
     const key = aiming;
     setAiming(null);
     if (!key || !canAct) return;
     const t = targetsOf(key);
-    const o = 'options' in t ? t.options.find((x) => x.target === there?.id) : undefined;
+    const o = 'options' in t ? t.options.find((x) => (x.at ? hexEquals(x.at, h) : x.target === there?.id)) : undefined;
     if (!o) return setHint(`${BUTTON[key]} put away.`);
     play(o);
   };
@@ -879,6 +883,13 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
       off: false,
       run: () => aim('reach', reachTargets),
     },
+    // What the squad's bag holds (economy sandbox). Each shows only while there is something to throw it at.
+    ...(['bomb', 'torch'] as const).flatMap((key): Button[] => {
+      const type: ActionId = key === 'bomb' ? 'burrBomb' : 'torch';
+      if (!me?.kit.includes(type)) return [];
+      const t = targetsOf(key);
+      return [{ key, icon: key === 'bomb' ? 'burr' : 'torch', label: labelOf(key, t, ACTIONS[type].name, ACTIONS[type].note), shown: 'options' in t, off: false, badge: left(type), run: () => aim(key, t) }];
+    }),
   ];
   keyRef.current = { bar: bar.map((b) => () => stateOf(b).shown && b.run()), dropAim, setOrderFor, targetId, orderFor, aiming, setAiming, openBag: () => phase === 'map' && (setPackOpen((o) => !o), setPickedItem(null)), openLog: () => setLogOpen((o) => !o) };
   // The targets are only known on the leader's turn: while the others act, the row keeps the buttons as they were then.
@@ -1050,6 +1061,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
 
   const itemsView = (
     <div className="items-view">
+      {supplies}
       <h3 className="bag-head">Weapons</h3>
       <p className="muted item-help">
         {costs ? (canAct ? 'Something hunts the squad: changing a weapon takes the leader\'s turn.' : 'Something hunts the squad: wait for the leader\'s turn to change weapons.') : 'Nothing hunts the squad, so changing weapons is free.'}

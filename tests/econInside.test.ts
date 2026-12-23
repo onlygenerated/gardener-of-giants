@@ -9,7 +9,7 @@ import { WEAPONS } from '../src/econ/gear';
 import { HEART, enter, foeHarder, foeHealth, gearOf, goOn, haul, isWon, leave, mapOf, plainName, roomsToWin, turnsLeft } from '../src/econ/inside';
 import { GUESTS, START_PEOPLE, VISITORS, type Person } from '../src/econ/people';
 import { nearOf, worldOf, type Place } from '../src/econ/world';
-import { GUEST_KINDS } from '../src/fight/rules';
+import { ACTIONS, GUEST_KINDS, SPEED, SPEEDS } from '../src/fight/rules';
 import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../src/hex/hex';
 import { ENTRY_KINDS, entryKind } from '../src/story/story';
 
@@ -109,13 +109,21 @@ describe('inside a giant', () => {
     for (const x of s.people) expect(squad.find((m) => m.kind === x.id)).toMatchObject({ maxHp: healthOf(s, x), hp: healthNow(s, x) });
     expect(squad[0].hp).toBe(squad[0].maxHp - 4);
     const strong = { ...s, weapons: [...s.weapons, 'stoneSpear', 'longBow'] };
-    expect(gearOf(strong, trio[0]).shotBonus ?? 0).toBeGreaterThan(gearOf(s, trio[0]).shotBonus ?? 0);
+    const hardest = (x: Econ) => Math.max(...gearOf(x, trio[0]).kit!.map((a) => (ACTIONS[a].effect === 'shot' ? ACTIONS[a].damage! : 0)));
+    expect(hardest(strong)).toBeGreaterThan(hardest(s));
     const grown = { ...s, growth: { hunter: { xp: 0, level: 2, path: 'tracker' as const } } };
     expect(gearOf(grown, trio[0])).not.toEqual(gearOf(s, trio[0]));
   });
 
   it('knows a way to fight with every weapon, and everyone who can come along', () => {
-    for (const w of WEAPONS) expect(weaponById(w.like).hand, w.id).toBe(w.hand);
+    // Nothing the forge makes does less than what the same hero starts with at the same reach, blow for blow.
+    const worth = (w: (typeof WEAPONS)[number], melee: boolean) => Math.max(0, ...weaponById(w.fights ?? w.id).actions.filter((a) => !!ACTIONS[a].melee === melee).map((a) => ACTIONS[a].damage! / SPEEDS[SPEED[a]]));
+    for (const w of WEAPONS) {
+      const def = weaponById(w.fights ?? w.id);
+      expect([def.name, def.hand, def.hero], w.id).toEqual([w.name, w.hand, w.hero]);
+      if (w.hand !== 'ranged') expect(Math.max(...def.actions.filter((a) => ACTIONS[a].melee).map((a) => ACTIONS[a].range!)), w.id).toBe(w.reach);
+      for (const first of WEAPONS.filter((x) => !x.forge && x.id !== 'antlerStaff' && x.hero === w.hero && x.hand === w.hand && x.reach === w.reach && x.power < w.power)) for (const melee of [true, false]) expect(worth(w, melee), w.id).toBeGreaterThanOrEqual(worth(first, melee));
+    }
     expect([...GUESTS, ...VISITORS.filter((x) => x.stays)].map((x) => x.id).sort()).toEqual([...GUEST_KINDS].sort());
   });
 

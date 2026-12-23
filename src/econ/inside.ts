@@ -1,5 +1,5 @@
 import { armorById, kitWith, weaponById } from '../camp/items';
-import { pathFlasks, pathGear } from '../camp/levels';
+import { pathGear } from '../camp/levels';
 import { carried, enterCorpse, newCorpse, type Inside } from '../corpse/corpse';
 import { ensureDungeon } from '../corpse/dungeon';
 import { CHAMBER_DEFS, itemDef, type ChamberFight, type Corpse } from '../corpse/mossback';
@@ -9,8 +9,8 @@ import { giants } from '../gen/giants';
 import { hornedMossback } from '../gen/horned';
 import { newOverworld, withHeroes } from '../overworld/world';
 import { ECON, RES, amountsText, spotDef, type Amounts, type GiantDef, type ResId } from './data';
-import { elapse, giantAt, growthOf, healthBonus, healthOf, hungerOf, loadOf, meet, note, packNow, placeHere, rationsFor, spareRations, squadOf, win, type Econ, type Stay } from './economy';
-import type { Person } from './people';
+import { elapse, giantAt, growthOf, healthBonus, healthOf, hungerOf, inBag, loadOf, meet, note, packNow, placeHere, rationsFor, spareRations, squadOf, win, type Econ, type Stay } from './economy';
+import { GOODS, type GoodId, type Person } from './people';
 import { siteMap } from './sites';
 import { worldOf, type Place } from './world';
 
@@ -78,10 +78,12 @@ export function mapOf(s: Econ, p: Place): Corpse {
 
 export const kindOf = (who: Person) => who.id as KindId;
 
+const stockOf = (bag: Record<GoodId, number>) => Object.fromEntries(GOODS.map((g) => [g.use, bag[g.id]]));
+
 /** What someone brings into a fight. */
 export function gearOf(s: Econ, who: Person): HeroGear {
   const load = loadOf(s, who);
-  const held = load.map((w) => weaponById(w.like));
+  const held = load.map((w) => weaponById(w.fights ?? w.id));
   const melee = held.find((w) => w.hand !== 'ranged') ?? null;
   const ranged = held.find((w) => w.hand !== 'melee') ?? null;
   const { path } = growthOf(s, who.id);
@@ -89,16 +91,17 @@ export function gearOf(s: Econ, who: Person): HeroGear {
   const [strength, agility] = who.fight;
   return {
     ...learned,
-    kit: kitWith(kindOf(who), melee, ranged),
+    // The campaign's Brewer brings flasks of its own. Here what is in the bag is for anyone.
+    kit: [...kitWith(kindOf(who), melee, ranged).filter((a) => a !== 'bomb' && a !== 'salve'), ...GOODS.map((g) => g.use)],
     armor: armorById(s.armor[who.id] ?? null).armor,
     hpBonus: healthBonus(s, who),
     melee: melee?.id ?? null,
     ranged: ranged?.id ?? null,
     spares: [],
     ignites: held.some((w) => w.ignites),
-    shotBonus: (learned.shotBonus ?? 0) + Math.max(0, ...load.map((w) => w.more ?? 0)) + (!who.hero && strength >= ECON.guestStrong ? 1 : 0),
+    shotBonus: (learned.shotBonus ?? 0) + (!who.hero && strength >= ECON.guestStrong ? 1 : 0),
     sightBonus: (learned.sightBonus ?? 0) + (!who.hero && agility >= ECON.guestKeen ? 1 : 0),
-    stock: who.hero === 'brewer' ? { bomb: ECON.flasks.bomb, salve: ECON.flasks.salve + pathFlasks(path) } : undefined,
+    stock: stockOf(inBag(s)),
   };
 }
 
@@ -130,10 +133,37 @@ function weaken(now: Inside, by: number): Inside {
   };
 }
 
+/** The bag is shared: what one of them used is gone for all. */
+function share(s: Econ, now: Inside): { s: Econ; now: Inside } {
+  const before = s.inside!.now.corpse.dungeon;
+  const d = now.corpse.dungeon;
+  if (!before || !d) return { s, now };
+  const left = { ...s.carry };
+  const goods = { ...s.goods };
+  for (const g of GOODS) {
+    for (const u of before.units) {
+      const used = (u.stock[g.use] ?? 0) - (d.units.find((v) => v.id === u.id)?.stock[g.use] ?? 0);
+      if (u.side !== 'hero' || used <= 0) continue;
+      left[g.id] -= used;
+      goods[g.id] -= used;
+    }
+  }
+  if (GOODS.every((g) => left[g.id] === s.carry[g.id])) return { s, now };
+  const stock = stockOf(left);
+  return {
+    s: { ...s, carry: left, goods },
+    now: {
+      world: { ...now.world, squad: now.world.squad.map((m) => ({ ...m, gear: { ...m.gear, stock } })) },
+      corpse: { ...now.corpse, dungeon: { ...d, units: d.units.map((u) => (u.side === 'hero' ? { ...u, stock: { ...stock } } : u)) } },
+    },
+  };
+}
+
 /** The dungeon moved on to `now`: the clock, the pack and camp follow, and whoever fell is gone. */
 export function goOn(s: Econ, now: Inside): Econ {
-  const stay = s.inside;
-  if (!stay || stay.now === now) return s;
+  if (!s.inside || s.inside.now === now) return s;
+  ({ s, now } = share(s, now));
+  const stay = s.inside!;
   // The leader's own turns count. After the lead has passed on, those of whoever has it now.
   const lead = now.world.squad.length ? now.world.leader : stay.now.world.leader;
   const acts = (i: Inside) => i.corpse.dungeon?.turns.acts[lead] ?? 0;
@@ -170,6 +200,7 @@ function lose(s: Econ): Econ {
     pack: 0,
     gathered: 0,
     starved: 0,
+    goods: Object.fromEntries(GOODS.map((g) => [g.id, s.goods[g.id] - s.carry[g.id]])) as Econ['goods'],
     people: s.people.map((x) => (x === next ? { ...x, job: 'trip' as const } : x)),
     lead: next?.id ?? '',
   };
