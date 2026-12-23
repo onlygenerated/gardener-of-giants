@@ -1,4 +1,4 @@
-import { describeShot, weaponById } from '../camp/items';
+import { weaponById } from '../camp/items';
 import type { Cost } from './data';
 
 // The sandbox's weapons. The forge only makes weapons, and the squad's strength is the power of what it carries. The ones the
@@ -43,8 +43,8 @@ export const WEAPONS: WeaponDef[] = [
 /** What the first three have when a game starts. */
 export const START_WEAPONS = ['boneSpear', 'huntingKnife', 'huntingBow', 'gnarledStaff', 'sling'];
 
-/** What it does in a fight, one line for each of its blows and shots. */
-export const fightLines = (w: WeaponDef): string[] => weaponById(w.fights ?? w.id).actions.map(describeShot);
+/** Its blows and shots, for the attack table. */
+export const attacksOf = (w: WeaponDef) => weaponById(w.fights ?? w.id).actions;
 
 export const weaponDef = (id: string): WeaponDef => WEAPONS.find((w) => w.id === id)!;
 

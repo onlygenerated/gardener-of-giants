@@ -5,7 +5,7 @@ import { knownOf, estimateOf, titleOf, whereOf } from '../econ/advisor';
 import { ECON, spotDef, SIZES, type Amounts } from '../econ/data';
 import { enter, foeHarder, foeHealth, goOn, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine } from '../econ/inside';
 import {
-  atBase, atCamp, buildOutpost, clearNow, dayOf, field, findName, findOf, giantAt, inReach, isCleared, isOver, nameOf, newEcon, outpostBlock, packNow,
+  atBase, atCamp, buildOutpost, clearNow, dayOf, field, findOf, giantAt, inReach, isCleared, isOver, nameOf, newEcon, outpostBlock, packNow,
   placeHere, rest, rewardOf, roads, route, squadOf, step, strengthOf, tended, type Econ,
 } from '../econ/economy';
 import { LAYOUT, hexOf, nearOf, worldOf, type Place } from '../econ/world';
@@ -21,8 +21,7 @@ import { PeopleScreen, PeopleSub, SetOutScreen, VisitorSheet } from './EconPeopl
 import { Glyph } from './EconIcons';
 import { CorpseScreen } from './CorpseScreen';
 import { BuildScreen, CampFrame, CampHome, CampSub, FixSheet, RestSheet, StoresScreen, type CampView } from './EconCamp';
-import { InsideStrip, StoresStrip, Supplies, TestBox } from './EconStores';
-import { Lines } from './Stats';
+import { Find, InsideStrip, StoresStrip, Supplies, TestBox } from './EconStores';
 import { HexBoard, type CanvasLayers } from './HexBoard';
 import { MapShell, RoundButton, type Hint } from './MapShell';
 
@@ -265,7 +264,6 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const doneCard = (p: Place, before: Before) => {
     const won = isCleared(s, p);
     const giant = giantAt(s, p);
-    const found = won && before.find && findName(before.find);
     const news = s.log.slice(before.log).filter((l) => !(won && l.text.startsWith(`${nameOf(s, p)} cleared`)) && !/^The squad (carried|walked) out/.test(l.text));
     const carried = Object.keys(before.got).length > 0;
     // The squad is where it went in, unless nobody came out.
@@ -292,7 +290,14 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         {won && <Harvest title="Harvested" a={rewardOf(s, p)} />}
         {carried && <Harvest title="Carried out" a={before.got} />}
         {back && !won && !carried && <p>It carried nothing out.</p>}
-        {found && <Lines title="Found" lines={[{ glyph: 'star', name: found.name, note: found.does }]} />}
+        {won && before.find && (
+          <div className="st-block">
+            <div className="st-head">
+              <h3>Found</h3>
+            </div>
+            <Find item={before.find} />
+          </div>
+        )}
         {won && <Yield s={s} p={p} hands={hands} title="Expected Daily Yield" />}
         {won && p.beyond !== undefined && <p>The way through is open.</p>}
         {news.map((l, i) => (

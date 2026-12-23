@@ -5,23 +5,25 @@ import { ECON } from '../econ/data';
 import {
   atCamp, canGrow, canMake, canMakeGood, choicesFor, forgeMakes, growthOf, healthNow, healthOf, levelUp, loadOf, loadsOf, makeGood, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, strengthOf, wear, type Econ,
 } from '../econ/economy';
-import { WEAPONS, fightLines, type WeaponDef } from '../econ/gear';
+import { WEAPONS, attacksOf, type WeaponDef } from '../econ/gear';
 import { GOODS, TRAITS, type GoodId, type Person } from '../econ/people';
 import { UNIT_KINDS, type KindId } from '../fight/rules';
 import { ENTRY_KINDS, FIELD_NOTES } from '../story/story';
 import { BuildTabs, CostBars, Sheet, type CampView } from './EconCamp';
 import { GOOD_GLYPH, Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
-import { Face, StatDots } from './EconPeople';
+import { Face, STATS, StatDots } from './EconPeople';
 import { HeroIcon } from './HeroIcon';
 import { useMapView } from './MapView';
+import { AttackTable, Lines, armorLines } from './Stats';
 
 // The economy sandbox's screens about heroes and gear: one person's page, the picker for what they carry, crafting,
 // the creatures in the journal, and the menu. Levels, armor and creatures are the campaign's own, and count in a
 // fight (src/econ/inside.ts). Traits are shown but change nothing yet.
 
-/** Strength as the same diamonds the entrance cards use. */
+/** Strength as the same diamonds the entrance cards use, with its name. */
 export const Power = ({ n }: { n: number }) => (
-  <span className="econ-pips" role="img" aria-label={`Strength ${n}`}>
+  <span className="econ-pips st-power" role="img" aria-label={`Strength ${n}`}>
+    <span>Strength</span>
     {Array.from({ length: n }, (_, i) => (
       <i key={i} className="is-you" />
     ))}
@@ -35,7 +37,6 @@ const PATH_ADDS: Record<string, { glyph: GlyphId; add: string; what: string }[]>
   salvemaker: [{ glyph: 'jar', add: '+2', what: 'healed by a salve' }, { glyph: 'pack', add: '+1', what: 'thing in the bag' }],
   lookout: [{ glyph: 'eye', add: '+2', what: 'sight' }, { glyph: 'bow', add: '+1', what: 'on every shot' }],
 };
-const EYE_WORDS = ['', 'Rough', 'Fair', 'Sharp'];
 
 type Slot = 'melee' | 'ranged' | 'armor';
 
@@ -122,17 +123,14 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
       </p>
       <h3>At camp</h3>
       <div className="cs-stats">
-        {stat('Knack', who.knack, 3)}
-        {stat('Wits', who.wits, 3)}
-        {stat('Charm', who.charm, 3)}
+        {STATS.map(([name, key, use]) => (
+          <span key={key}>
+            {name}
+            <StatDots n={who[key]} label={name} />
+            <small>{use}</small>
+          </span>
+        ))}
       </div>
-      <p className="cs-line cs-eye">
-        <Glyph id="eye" size={18} />
-        Sizing up places
-        <span className="cs-gap" />
-        <StatDots n={who.wits} label="Sizing up places" />
-        <small className="is-warn">{EYE_WORDS[who.wits]}</small>
-      </p>
       <h3>{who.job === 'trip' ? 'Carries' : 'Would carry'}</h3>
       {both ? row('melee', 'Both', WEAPON_GLYPH[both.id], both.name) : hand('melee')}
       {hand('ranged')}
@@ -179,9 +177,6 @@ function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Person; h
         </span>
         <span className="cs-facts">
           <span>
-            <small>Reach</small> <StatDots n={w.reach} label="Reach" />
-          </span>
-          <span>
             <Glyph id="hand" />
             {w.hand === 'two' && <Glyph id="hand" />} <small>{w.hand === 'two' ? '2 hands' : '1 hand'}</small>
           </span>
@@ -190,12 +185,8 @@ function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Person; h
         <span className="cs-words">
           {w.does}
           {where}
-          {fightLines(w).map((line) => (
-            <small key={line} className="cs-fights">
-              {line}
-            </small>
-          ))}
         </span>
+        <AttackTable actions={attacksOf(w)} />
         {other && <small>The {other.name} carries it now.</small>}
       </Pick>
     );
@@ -233,6 +224,7 @@ function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person; onClos
                 {on && <Glyph id="check" size={18} className="is-good" />}
               </span>
               <span className="cs-words">{a.note}</span>
+              <Lines lines={armorLines(a)} />
               {other && <small>The {other.name} wears it now.</small>}
             </Pick>
           );
@@ -271,7 +263,7 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
             Make
           </button>
         </div>
-        <p className="cs-soft">{fightLines(w).join('. ')}</p>
+        <AttackTable actions={attacksOf(w)} />
         <CostBars s={s} cost={w.cost!} />
         {!ready && <p className="cs-soft">Needs forge level {w.forge}</p>}
       </div>
@@ -318,7 +310,7 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
           )),
         )}
         <div className="cs-line cs-total">
-          <span className="cs-name">Strength</span>
+          <span className="cs-name">Together</span>
           <span className="cs-gap" />
           <Power n={strengthOf(s)} />
         </div>
@@ -377,9 +369,12 @@ export function CreaturesScreen({ s, onView }: { s: Econ; onView(v: CampView): v
       {page && (
         <Sheet title={UNIT_KINDS[page].name} face={<HeroIcon kind={page} />} sub={LIVES[page] ?? FIELD_NOTES[page].where} onClose={() => setPage(null)}>
           <p className="cs-quote">{FIELD_NOTES[page].note}</p>
-          <p className="cs-line cs-eye">
-            <Glyph id="heart" size={18} className="is-bad" /> {UNIT_KINDS[page].hp} health
-          </p>
+          <Lines
+            lines={[
+              { glyph: 'heart', name: 'Health', value: UNIT_KINDS[page].hp },
+              { glyph: 'shield', name: 'Armor', value: UNIT_KINDS[page].armor ?? 0 },
+            ]}
+          />
           <p className="cs-words">{UNIT_KINDS[page].note}</p>
           <Done onClose={() => setPage(null)} />
         </Sheet>

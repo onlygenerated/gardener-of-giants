@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import { isNearlyFull, perDay, shelvesOf, type Shelf } from '../econ/advisor';
-import { ECON } from '../econ/data';
+import { ECON, type GiantDef, type ItemId } from '../econ/data';
+import { attacksOf, weaponDef } from '../econ/gear';
 import { atBase, dayOf, inBag, isWorn, packNow, packSize, reachLeft, strengthOf, type Econ } from '../econ/economy';
 import { turnsLeft } from '../econ/inside';
 import { GOODS } from '../econ/people';
-import { GOOD_GLYPH, Glyph } from './EconIcons';
+import { GOOD_GLYPH, Glyph, WEAPON_GLYPH } from './EconIcons';
+import { AttackTable, Lines, type Line } from './Stats';
 
 // Pieces the economy sandbox's screens share: the store bar, the cost bars, the strip of stores on the map, and the
 // playtest view's box. Everything the player is not meant to see goes in a TestBox, dashed blue with a tag, and only
@@ -141,3 +143,24 @@ export const Supplies = ({ s }: { s: Econ }) => (
     ))}
   </>
 );
+
+/** What a giant's find does, as a stat. */
+const FIND_STATS: Record<ItemId, Line> = {
+  lamp: { glyph: 'eye', name: 'Sight', value: '+1' },
+  charm: { glyph: 'heart', name: 'Squad health', value: `+${ECON.charmHealth}` },
+  claw: { glyph: 'sun', name: 'Time inside', value: `−${Math.round((1 - ECON.clawShare) * 100)}%` },
+  bladder: { glyph: 'pack', name: 'Pack', value: `+${ECON.bladderPack} rations` },
+  oilskin: { glyph: 'tabCamp', name: 'Walking time', value: `−${Math.round((1 - ECON.oilskinHexTurns / ECON.hexTurns) * 100)}%` },
+};
+/** Something found in a giant: its name, then what it does. A weapon has its attacks. */
+export function Find({ item }: { item: GiantDef['item'] }) {
+  const weapon = 'weapon' in item ? weaponDef(item.weapon) : null;
+  return (
+    <div className="st-find">
+      <strong>
+        <Glyph id={weapon ? WEAPON_GLYPH[weapon.id] : 'star'} size={18} /> {weapon ? weapon.name : (item as { name: string }).name}
+      </strong>
+      {weapon ? <AttackTable actions={attacksOf(weapon)} /> : <Lines lines={[FIND_STATS[(item as { id: ItemId }).id]]} />}
+    </div>
+  );
+}
