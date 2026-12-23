@@ -2,7 +2,7 @@ import { sprites, type SpriteId } from '../../art/sprites';
 import { cellAt, type Board } from '../../board/board';
 import { hexCorners, hexToPixel, pixelToHex, type Hex, type Point } from '../../hex/hex';
 import { board as boardTheme, colors, fight as fightTheme } from '../../theme';
-import type { AimView, BlastView, FeatureView, FloaterView, HazardView, MarkView, MoveView, PickView, PlaceView, PlanView, ShotView, StrikeView, TargetView } from './views';
+import type { AimView, BlastView, FeatureView, FindView, FloaterView, HazardView, MarkView, MoveView, PickView, PlaceView, PlanView, ShotView, StrikeView, TargetView } from './views';
 
 // What the canvas board draws over the hexes (engine step 3): the same marks, lines and effects the SVG overlays drew,
 // in board pixels at zoom 1 (the caller sets the camera transform). Pure drawing, no state but a few cached shapes.
@@ -116,8 +116,39 @@ function text(x: Ctx, s: string, at: Point, color: string, px: number, halo = 0)
 
 // ---- on the ground, under the fog ----
 
+const iconPaths = new Map<string, Path2D>();
+/** A find that says what it is worth: its material's line icon (on a 24 by 24 grid) and how much, upright on a small plate. */
+function drawWorth(x: Ctx, size: number, at: Point, icon: string, amount: number) {
+  let path = iconPaths.get(icon);
+  if (!path) iconPaths.set(icon, (path = new Path2D(icon)));
+  const matrix = x.getTransform();
+  const [w, h] = [size * 1.5, size * 0.92];
+  x.save();
+  x.translate(at.x, at.y);
+  x.scale(1, matrix.a / matrix.d);
+  x.beginPath();
+  x.roundRect(-w / 2, -h / 2, w, h, h / 2);
+  x.fillStyle = colors.amberSoft;
+  x.fill();
+  stroke(x, colors.ink, 1.5);
+  x.fillStyle = colors.ink;
+  x.font = font(`700 ${size * 0.72}px`);
+  x.textAlign = 'center';
+  x.textBaseline = 'alphabetic';
+  x.fillText(String(amount), size * 0.36, size * 0.26);
+  const k = (size * 0.74) / 24;
+  x.translate(-size * 0.3 - 12 * k, -12 * k);
+  x.scale(k, k);
+  x.lineWidth = 1.5 / k;
+  x.lineCap = 'round';
+  x.lineJoin = 'round';
+  x.strokeStyle = colors.ink;
+  x.stroke(path);
+  x.restore();
+}
+
 /** Chamber features, finds and tracks: drawn with the terrain, so the fog lies over them as it did over the SVG. */
-export function drawGroundMarks(x: Ctx, size: number, features: FeatureView[], finds: Hex[], tracks: Hex[]) {
+export function drawGroundMarks(x: Ctx, size: number, features: FeatureView[], finds: FindView[], tracks: Hex[]) {
   for (const f of features) {
     hexAt(x, f.hex, size, size * 0.86);
     x.globalAlpha = 0.6;
@@ -127,8 +158,12 @@ export function drawGroundMarks(x: Ctx, size: number, features: FeatureView[], f
     stroke(x, colors.ink, 1.5);
     drawSprite(x, f.sprite, hexToPixel(f.hex, size), size * 0.5, colors.ink);
   }
-  for (const h of finds) {
-    const c = hexToPixel(h, size);
+  for (const f of finds) {
+    const c = hexToPixel(f.hex, size);
+    if (f.icon) {
+      drawWorth(x, size, c, f.icon, f.amount ?? 1);
+      continue;
+    }
     x.beginPath();
     x.arc(c.x, c.y, size * 0.5, 0, Math.PI * 2);
     x.fillStyle = colors.amberSoft;

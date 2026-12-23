@@ -153,3 +153,10 @@ export function withCuts(board: Board, cuts: Hex[]): Board {
   return out;
 }
 
+
+/** Something to pick up. With an icon (a path on a 24 by 24 grid) and an amount it says what it is worth. */
+export interface FindView {
+  hex: Hex;
+  icon?: string;
+  amount?: number;
+}

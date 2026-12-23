@@ -64,6 +64,8 @@ const PATHS = {
 } satisfies Record<ResId | SpotId | string, string>;
 
 export type GlyphId = keyof typeof PATHS;
+/** An icon's path, for drawing it on the canvas board. */
+export const glyphPath = (id: GlyphId): string => PATHS[id];
 
 interface Props {
   id: GlyphId;
