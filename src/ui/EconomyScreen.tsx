@@ -23,6 +23,8 @@ import { CorpseScreen } from './CorpseScreen';
 import { BuildScreen, CampFrame, CampHome, CampSub, FixSheet, RestSheet, StoresScreen, type CampView } from './EconCamp';
 import { Find, InsideStrip, StoresStrip, Supplies, TestBox } from './EconStores';
 import { HexBoard, type CanvasLayers } from './HexBoard';
+import { addRun, averageOf, dayFrom, readRuns, type Run } from '../econ/runs';
+import { browserStore } from '../save/save';
 import { MapShell, RoundButton, type Hint } from './MapShell';
 
 // The economy sandbox (test-only, from the Lab): one big overland under fog, with camp, ordinary places and giants'
@@ -42,6 +44,8 @@ interface Before {
   find: ReturnType<typeof findOf>;
   /** What the squad carried out. Nothing when nobody came back. */
   got: Amounts;
+  /** How long it really took. */
+  run?: Run;
 }
 type Card = { kind: 'place'; place: Place } | { kind: 'done'; place: Place; before: Before };
 
@@ -53,12 +57,56 @@ interface Props {
 }
 
 const nothing = () => {};
+const RUNS_KEY = 'gardener-of-giants/economy-runs';
+/** Time inside counts while the page shows and the last touch is no older than this, so a phone left on the table does not. */
+const IDLE_MS = 60_000;
+/** The visit being timed: which one, and the time on the screen so far. */
+let visit = { key: '', ms: 0 };
+const minutes = (ms: number) => `${(ms / 60_000).toFixed(1)} min`;
+const ENDS = { cleared: 'cleared', left: 'walked out', lost: 'nobody came back' };
 /** What a find inside a place is worth at camp. */
 const WORTH = { words: worthLine, lines: (item: string) => harvestLines(worthOf(item)) };
 const KEYS = LAYOUT.hexes.map(hexKey);
 const ALL = new Set(KEYS);
 const round = (n: number, places = 2) => String(Math.round(n * 10 ** places) / 10 ** places);
 const startSeed = () => Math.floor(Number(new URLSearchParams(location.search).get('seed'))) || freshSeed();
+
+/** The playtest view's list of real visits, newest first, and the day they ask for. */
+function RunLog({ runs, onClear }: { runs: Run[]; onClear(): void }) {
+  const average = (name: string, giant: boolean) => {
+    const a = averageOf(runs, giant);
+    return (
+      <div>
+        {name}: {a ? `${Math.round(a.turns)} turns, ${minutes(a.ms)} on average, ${a.count} cleared` : 'none cleared yet'}
+      </div>
+    );
+  };
+  const day = dayFrom(runs);
+  return (
+    <TestBox className="econ-mono econ-runs">
+      <b>Your runs</b>
+      {average('Giants', true)}
+      {average('Ordinary places', false)}
+      <div>
+        A day is {ECON.turnsPerDay} turns. {day === null ? 'Clear a giant to see what your runs ask for.' : `Your giants ask for ${day}.`}
+      </div>
+      {runs.length > 0 && (
+        <>
+          <ol>
+            {[...runs].reverse().map((r, i) => (
+              <li key={runs.length - i}>
+                {r.name}: {r.turns} turns, {minutes(r.ms)}, {ENDS[r.end]}
+              </li>
+            ))}
+          </ol>
+          <button type="button" onClick={(e) => (e.stopPropagation(), onClear())}>
+            Clear this list
+          </button>
+        </>
+      )}
+    </TestBox>
+  );
+}
 
 export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const [s, setS] = useState<Econ>(() => kept ?? newEcon(startSeed()));
@@ -83,6 +131,33 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     kept = s;
     keptTest = test;
   }, [s, test]);
+
+  // The playtest view's record of how long real visits take.
+  const [runs, setRuns] = useState<Run[]>(() => readRuns(browserStore(RUNS_KEY).read()));
+  const keepRuns = (next: Run[]) => {
+    setRuns(next);
+    browserStore(RUNS_KEY).write(JSON.stringify(next));
+  };
+  const visitKey = s.inside ? `${s.seed}:${s.inside.place}:${s.inside.since.turn}` : '';
+  useEffect(() => {
+    if (!visitKey) return;
+    if (visit.key !== visitKey) visit = { key: visitKey, ms: 0 };
+    let last = Date.now();
+    let touched = last;
+    const touch = () => (touched = Date.now());
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      if (!document.hidden && now - touched < IDLE_MS) visit.ms += Math.min(now - last, 2000);
+      last = now;
+    }, 500);
+    window.addEventListener('pointerdown', touch);
+    window.addEventListener('keydown', touch);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('pointerdown', touch);
+      window.removeEventListener('keydown', touch);
+    };
+  }, [visitKey]);
 
   const hands = useMemo(() => tended(s), [s]);
   const fromCamp = useMemo(() => field(s, [world.camp]).dist, [s, world]);
@@ -308,6 +383,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         {test && (
           <TestBox className="econ-mono">
             {s.turn - before.turn} turns = {round((s.turn - before.turn) / ECON.turnsPerDay)} d · pack {before.pack.toFixed(1)} to {packNow(s).toFixed(1)} · people {before.people.length} to {s.people.length}
+            {before.run && ` · you took ${before.run.turns} turns in ${minutes(before.run.ms)}`}
             {p.spot && ` · ${SIZES[p.size].name.toLowerCase()}`} · strength {strength}
           </TestBox>
         )}
@@ -346,6 +422,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           </button>
         </TestBox>
       )}
+      {test && <RunLog runs={runs} onClear={() => keepRuns([])} />}
     </EconMenu>
   );
   const dock = goal !== null ? (
@@ -417,7 +494,11 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     const stay = s.inside;
     const p = world.places[stay.place];
     const map = mapOf(s, p);
-    const out = (got: Amounts = {}) => setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p), got } });
+    const out = (end: Run['end'], turns: number, got: Amounts = {}) => {
+      const run: Run = { seed: s.seed, place: p.id, name: nameOf(s, p), giant: p.corpse !== undefined, turns, ms: visit.ms, end };
+      keepRuns(addRun(runs, run));
+      setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p), got, run } });
+    };
     const move = (i: Inside) => setS((cur) => goOn(cur, i));
     return (
       <div className={`economy-root is-inside${test ? ' is-test' : ''}`}>
@@ -440,10 +521,11 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           onCheckpoint={move}
           onSeen={(kinds) => setS((cur) => see(cur, kinds))}
           onWalkOut={(i) => {
+            const last = goOn(s, i);
             setS((cur) => leave(goOn(cur, i)));
-            out(haul(i));
+            out(isWon(last) ? 'cleared' : 'left', last.inside!.acts, haul(i));
           }}
-          onLost={() => out()}
+          onLost={() => out('lost', stay.acts)}
           onFallen={nothing}
           onFightEnd={nothing}
           worth={WORTH}
@@ -452,7 +534,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
             <InsideStrip
               s={s}
               test={test}
-              note={`${nameOf(s, p)} · danger ${p.danger} · health x${round(foeHealth(p.danger))} · blows +${foeHarder(p.danger)} · ${s.turn - stay.since.turn} turns in · rooms ${roomsToWin(s).filter((id) => stay.now.corpse.cleared.includes(id)).length} of ${roomsToWin(s).length}`}
+              note={`${nameOf(s, p)} · danger ${p.danger} · health x${round(foeHealth(p.danger))} · blows +${foeHarder(p.danger)} · ${stay.acts} turns in · rooms ${roomsToWin(s).filter((id) => stay.now.corpse.cleared.includes(id)).length} of ${roomsToWin(s).length}`}
               done={isWon(s) ? 'Cleared: walk out' : ''}
             />
           }

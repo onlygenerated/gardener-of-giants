@@ -114,7 +114,7 @@ export function enter(s: Econ): Econ {
   const fresh = withHeroes(newOverworld([kindOf(squad[0])]), squad.map((x) => ({ kind: kindOf(x), gear: gearOf(s, x) })), kindOf(squad[0]));
   const world = { ...fresh, squad: fresh.squad.map((m) => ({ ...m, hp: Math.max(1, m.maxHp - (s.wounds[m.kind] ?? 0)) })) };
   const now = ensureDungeon({ world, corpse: enterCorpse(world, s.sites[p.id] ?? newCorpse(map.board.layout.size + p.id, map), map) }, map);
-  return { ...s, inside: { place: p.id, now, part: 0, since: { turn: s.turn, log: s.log.length, pack: packNow(s), people: s.people } } };
+  return { ...s, inside: { place: p.id, now, part: 0, acts: 0, since: { turn: s.turn, log: s.log.length, pack: packNow(s), people: s.people } } };
 }
 
 export const placeInside = (s: Econ): Place => worldOf(s.seed).places[s.inside!.place];
@@ -167,10 +167,11 @@ export function goOn(s: Econ, now: Inside): Econ {
   // The leader's own turns count. After the lead has passed on, those of whoever has it now.
   const lead = now.world.squad.length ? now.world.leader : stay.now.world.leader;
   const acts = (i: Inside) => i.corpse.dungeon?.turns.acts[lead] ?? 0;
-  const due = stay.part + Math.max(0, acts(now) - acts(stay.now)) * (s.items.includes('claw') ? ECON.clawShare : 1);
+  const took = Math.max(0, acts(now) - acts(stay.now));
+  const due = stay.part + took * (s.items.includes('claw') ? ECON.clawShare : 1);
   let next = elapse(s, Math.floor(due), true, ECON.insideEats);
   const hunger = hungerOf(next) - hungerOf(s);
-  next = { ...next, inside: { ...stay, part: due - Math.floor(due), now: hunger ? weaken(now, hunger) : now } };
+  next = { ...next, inside: { ...stay, acts: stay.acts + took, part: due - Math.floor(due), now: hunger ? weaken(now, hunger) : now } };
   const fell = squadOf(s).filter((x) => !now.world.squad.some((m) => m.kind === x.id));
   if (fell.length) next = bury(next, fell);
   return now.world.squad.length ? { ...next, lead: now.world.leader } : lose(next);
