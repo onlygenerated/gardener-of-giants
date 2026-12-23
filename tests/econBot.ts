@@ -1,6 +1,6 @@
-import { ECON, type BuildingId, type ResId } from '../src/econ/data';
+import { ECON, type Amounts, type BuildingId, type ResId } from '../src/econ/data';
 import {
-  atCamp, build, buildOutpost, canPay, canRepair, capOf, elapse, field, foodLasts, homeField, isCleared, nextLevel, outpostBlock, outpostCost,
+  atCamp, bank, build, buildOutpost, canPay, canRepair, capOf, elapse, field, foodLasts, giantAt, homeField, income, isCleared, leftIn, nextLevel, outpostBlock, outpostCost,
   canMake, fillPlaces, forgeMakes, makeWeapon, repair, placeHere, guessTurns, rest, route, step, strengthOf, win, type Econ,
 } from '../src/econ/economy';
 import { WEAPONS } from '../src/econ/gear';
@@ -23,22 +23,39 @@ export function walkTo(s: Econ, to: number): Econ {
   return s;
 }
 
-/** Turns there and back through a giant's own map, as a planner that knows the way to the heart takes them. A little over the average. */
-export const GIANT_TURNS = 150;
+/** Turns there and back through a giant's own map, as a planner that knows the way to the heart takes them and picks up what it sees. A little over the average. */
+export const GIANT_TURNS = 160;
 const turnsIn = (s: Econ, p: Place) => (p.corpse === undefined ? guessTurns(s, p) : GIANT_TURNS);
 const strongEnough = (s: Econ, p: Place) => strengthOf(s) >= p.danger;
+
+/** The share of a place that a planner carries out when it picks up what it sees (econWalk.ts, over 40 random maps). */
+const CARRIED = { near: 0.95, wild: 0.81, giant: { own: 0.72, silk: 0.8, other: 0.55 } };
+
+/** What the squad would carry out of a place. Parts of a unit are kept for the next one, so the shares hold over many places. */
+function carry(s: Econ, p: Place): Econ {
+  const owed = { ...s.owed };
+  const got: Amounts = {};
+  const own = giantAt(s, p)?.gives;
+  for (const [r, n] of Object.entries(leftIn(s, p)) as [ResId, number][]) {
+    const share = p.spot ? (p.danger ? CARRIED.wild : CARRIED.near) : r === own ? CARRIED.giant.own : r === 'silk' ? CARRIED.giant.silk : CARRIED.giant.other;
+    const due = (owed[`carry:${r}`] ?? 0) + n * share;
+    got[r] = Math.floor(due + 1e-6);
+    owed[`carry:${r}`] = due - got[r]!;
+  }
+  return { ...bank(s, got), owed };
+}
 
 /** Clears where the squad stands. Nothing is really fought here: the turns pass, and the squad wins what it is strong enough for. */
 function clear(s: Econ): Econ {
   const p = placeHere(s)!;
-  return win(elapse(s, turnsIn(s, p), true, ECON.insideEats), p);
+  return win(carry(elapse(s, turnsIn(s, p), true, ECON.insideEats), p), p);
 }
 
 const ORDER: BuildingId[] = ['workshop', 'rack', 'forge', 'hut'];
 
-/** Camp has some of everything the next level needs and room for all of it, so waiting gets it built. */
+/** Camp has or is paid everything the next level needs, and has room for all of it, so waiting gets it built. A few finds of something no place pays do not count. */
 const inSight = (s: Econ, b: BuildingId) =>
-  !!nextLevel(s, b) && Object.entries(nextLevel(s, b)!.cost).every(([r, n]) => s.stores[r as ResId] > 0 && capOf(s, r as ResId) >= n);
+  !!nextLevel(s, b) && Object.entries(nextLevel(s, b)!.cost).every(([r, n]) => (s.stores[r as ResId] >= n || !!income(s)[r as ResId]) && capOf(s, r as ResId) >= n);
 
 export function shop(s: Econ): Econ {
   if (!atCamp(s)) return s;

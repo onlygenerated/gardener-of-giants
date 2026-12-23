@@ -82,9 +82,7 @@ export function InsideStrip({ s, test, note, done }: { s: Econ; test: boolean; n
         <span className="econ-chip" title="Pack">
           <Glyph id="pack" />
           {Math.floor(s.pack)}
-          {(!done || left <= LOW_TURNS) && (
-            <small className={left <= LOW_TURNS ? 'is-bad' : ''}>{hungry ? 'Hungry: everyone weakens' : left > 0 ? `food for ${left} turns` : 'Only enough to get home'}</small>
-          )}
+          <small className={left <= LOW_TURNS ? 'is-bad' : ''}>{hungry ? 'Hungry: everyone weakens' : left > 0 ? `food for ${left} turns` : 'Only enough to get home'}</small>
         </span>
         {done && <span className="econ-chip is-done">{done}</span>}
       </div>

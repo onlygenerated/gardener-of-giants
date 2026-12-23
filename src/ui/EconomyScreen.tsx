@@ -6,7 +6,7 @@ import { ECON, spotDef, SIZES, type Amounts } from '../econ/data';
 import { enter, foeHarder, foeHealth, goOn, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine, worthOf } from '../econ/inside';
 import {
   atBase, atCamp, buildOutpost, clearNow, dayOf, field, findOf, giantAt, inReach, isCleared, isOver, nameOf, newEcon, outpostBlock, packNow,
-  placeHere, rest, rewardOf, roads, route, squadOf, step, strengthOf, tended, type Econ,
+  leftIn, placeHere, rest, roads, route, squadOf, step, strengthOf, tended, type Econ,
 } from '../econ/economy';
 import { LAYOUT, hexOf, nearOf, worldOf, type Place } from '../econ/world';
 import type { Person } from '../econ/people';
@@ -15,7 +15,7 @@ import { freshSeed } from '../lab/lab';
 import { OVERWORLD } from '../overworld/map';
 import { board as boardTheme } from '../theme';
 import type { PlaceView } from './canvas/views';
-import { Harvest, harvestLines, KnownPlaces, PlaceCard, Yield, exactLine } from './EconPlaces';
+import { Harvest, harvestLines, KnownPlaces, Leftovers, PlaceCard, Yield, exactLine } from './EconPlaces';
 import { CraftScreen, CreaturesScreen, EconMenu, HeroScreen } from './EconHeroes';
 import { PeopleScreen, PeopleSub, SetOutScreen, VisitorSheet } from './EconPeople';
 import { Glyph } from './EconIcons';
@@ -44,6 +44,8 @@ interface Before {
   find: ReturnType<typeof findOf>;
   /** What the squad carried out. Nothing when nobody came back. */
   got: Amounts;
+  /** It was camp's already, and the squad went back for what was left. */
+  again?: boolean;
   /** How long it really took. */
   run?: Run;
 }
@@ -332,7 +334,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
             return;
           }
           setS(clearNow(s));
-          setCard({ kind: 'done', place: p, before: { turn: s.turn, log: s.log.length, pack: packNow(s), people: s.people, find: findOf(s, p), got: {} } });
+          setCard({ kind: 'done', place: p, before: { turn: s.turn, log: s.log.length, pack: packNow(s), people: s.people, find: findOf(s, p), got: leftIn(s, p) } });
         }}
         onOutpost={() => setS(buildOutpost(s))}
         onRest={() => setSheet('rest')}
@@ -342,10 +344,9 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   };
 
   const doneCard = (p: Place, before: Before) => {
-    const won = isCleared(s, p);
+    const won = isCleared(s, p) && !before.again;
     const giant = giantAt(s, p);
     const news = s.log.slice(before.log).filter((l) => !(won && l.text.startsWith(`${nameOf(s, p)} cleared`)) && !/^The squad (carried|walked) out/.test(l.text));
-    const carried = Object.keys(before.got).length > 0;
     // The squad is where it went in, unless nobody came out.
     const back = s.at === p.at;
     const title = won ? `${titleOf(s, p)} cleared` : back ? 'The squad came out again' : isOver(s) ? 'The camp stands empty' : 'Nobody came back';
@@ -367,9 +368,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         <h2>{title}</h2>
         <p className="setup-lead">It is day {dayOf(s)}.</p>
         {won && giant && <p>It was a {giant.name}.</p>}
-        {won && <Harvest title="Harvested" a={rewardOf(s, p)} />}
-        {carried && <Harvest title="Carried out" a={before.got} />}
-        {back && !won && !carried && <p>It carried nothing out.</p>}
+        {back && <Harvest title="Harvested" a={before.got} none="Nothing" />}
         {won && before.find && (
           <div className="st-block">
             <div className="st-head">
@@ -378,6 +377,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
             <Find item={before.find} />
           </div>
         )}
+        {back && <Leftovers s={s} p={p} />}
         {won && <Yield s={s} p={p} hands={hands} title="Expected Daily Yield" />}
         {won && p.beyond !== undefined && <p>The way through is open.</p>}
         {news.map((l, i) => (
@@ -500,7 +500,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     const out = (end: Run['end'], turns: number, got: Amounts = {}) => {
       const run: Run = { seed: s.seed, place: p.id, name: nameOf(s, p), giant: p.corpse !== undefined, turns, ms: visit.ms, end };
       keepRuns(addRun(runs, run));
-      setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p), got, run } });
+      setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p), got, run, again: isCleared(s, p) } });
     };
     const move = (i: Inside) => setS((cur) => goOn(cur, i));
     return (
@@ -526,7 +526,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           onWalkOut={(i) => {
             const last = goOn(s, i);
             setS((cur) => leave(goOn(cur, i)));
-            out(isWon(last) ? 'cleared' : 'left', last.inside!.acts, haul(i));
+            out(isWon(last) && !isCleared(s, p) ? 'cleared' : 'left', last.inside!.acts, haul(i));
           }}
           onLost={() => out('lost', stay.acts)}
           onFallen={nothing}
@@ -538,7 +538,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
               s={s}
               test={test}
               note={`${nameOf(s, p)} · danger ${p.danger} · health x${round(foeHealth(p.danger))} · blows +${foeHarder(p.danger)} · ${stay.acts} turns in · rooms ${roomsToWin(s).filter((id) => stay.now.corpse.cleared.includes(id)).length} of ${roomsToWin(s).length}`}
-              done={isWon(s) ? 'Cleared: walk out' : ''}
+              done={isWon(s) || isCleared(s, p) ? 'Cleared' : ''}
             />
           }
         />

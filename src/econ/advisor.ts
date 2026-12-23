@@ -1,6 +1,6 @@
 import { ECON, RES, SIZES, type Amounts, type ResId } from './data';
 import {
-  atBase, canGrow, canMake, capOf, clearedPlaces, dailyOf, dayOf, emptyPlaces, foodLasts, guessTurns, growthOf, healthNow, healthOf, isCleared, isWorn, nameOf, payOf, rationsFor, rewardOf, richness,
+  atBase, canGrow, canMake, capOf, clearedPlaces, dailyOf, dayOf, emptyPlaces, foodLasts, guessTurns, growthOf, healthNow, healthOf, isCleared, isWorn, nameOf, holdsOf, leftIn, payOf, rationsFor, richness,
   packNow, spareRations, squadOf, strengthOf, tended, walkHomeRations, type Econ,
 } from './economy';
 import { weaponDef } from './gear';
@@ -37,15 +37,17 @@ const TIMES: [number, string][] = [[0.1, 'An hour or two'], [0.25, 'A few hours'
 export const EYES = ['', 'Vague', 'Rough', 'Clear'];
 
 export interface Estimate {
-  /** 1: only what kind of place it is. 2: also how big and how long it takes. 3: also how dangerous it is and what it pays. */
+  /** 1: only what kind of place it is. 2: also how big and how long it takes. 3: also how dangerous it is, how much lies in it and what it pays. */
   level: number;
-  /** What it gives, without amounts. */
+  /** What it gives a day and what lies in it, without amounts. */
   gives: ResId[];
+  holds: ResId[];
   size?: string;
   time?: string;
   danger?: string;
   safe?: boolean;
-  reward?: Amounts;
+  /** Everything there is to carry out, less what the squad already has. */
+  harvest?: Amounts;
   daily?: Amounts;
 }
 
@@ -55,7 +57,7 @@ export function estimateOf(s: Econ, p: Place): Estimate | null {
   if (p.corpse !== undefined || known === 'unseen' || known === 'unknown') return null;
   const level = known === 'scouted' ? s.read[p.id] : 3;
   const daily = dailyOf(s, p);
-  const out: Estimate = { level, gives: Object.keys(daily) as ResId[] };
+  const out: Estimate = { level, gives: Object.keys(daily) as ResId[], holds: Object.keys(holdsOf(s, p)) as ResId[] };
   if (level > 1) {
     const days = guessTurns(s, p) / ECON.turnsPerDay;
     out.size = SIZES[p.size].name;
@@ -64,7 +66,7 @@ export function estimateOf(s: Econ, p: Place): Estimate | null {
   if (level > 2) {
     out.danger = DANGERS[p.danger ? Math.min(DANGERS.length - 1, p.danger - ECON.placeDangerFirst + 1) : 0];
     out.safe = !p.danger;
-    out.reward = rewardOf(s, p);
+    out.harvest = leftIn(s, p);
     out.daily = daily;
   }
   return out;

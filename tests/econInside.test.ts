@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { weaponById } from '../src/camp/items';
-import { walkable } from '../src/corpse/corpse';
+import { newCorpse, walkable } from '../src/corpse/corpse';
 import { leaderTurn, playTurn } from '../src/corpse/dungeon';
 import { CHAMBER_DEFS, type Corpse } from '../src/corpse/mossback';
-import { ECON, GIANTS } from '../src/econ/data';
-import { guessTurns, healthNow, healthOf, homeField, isCleared, isOver, newEcon, rest, route, step, strengthOf, type Econ } from '../src/econ/economy';
+import { ECON, GIANTS, type ResId } from '../src/econ/data';
+import { giantAt, growthOf, guessTurns, hasLeft, healthNow, healthOf, holdsOf, homeField, isCleared, leftIn, packNow, isOver, newEcon, rest, route, step, strengthOf, type Econ } from '../src/econ/economy';
 import { WEAPONS } from '../src/econ/gear';
-import { HEART, enter, foeHarder, foeHealth, gearOf, goOn, haul, isWon, leave, mapOf, plainName, roomsToWin, turnsLeft } from '../src/econ/inside';
+import { HEART, enter, foeHarder, foeHealth, gearOf, goOn, haul, foesLeft, isWon, leave, mapOf, plainName, roomsToWin, stillIn, turnsLeft, worthOf } from '../src/econ/inside';
 import { GUESTS, START_PEOPLE, VISITORS, type Person } from '../src/econ/people';
 import { nearOf, worldOf, type Place } from '../src/econ/world';
 import { ACTIONS, GUEST_KINDS, SPEED, SPEEDS } from '../src/fight/rules';
@@ -137,6 +137,70 @@ describe('inside a giant', () => {
     const won = leave(goOn(s, { ...now, corpse: { ...now.corpse, cleared: [HEART] } }));
     expect(isCleared(won, near)).toBe(true);
     expect(won.log.at(-1)!.text).toMatch(/cleared/);
+    // Winning adds nothing to what was carried out.
+    expect(won.stores).toEqual(out.stores);
+  });
+
+  it('holds what the entrance says, much of its own part and silk at the heart, and all of it can be reached', () => {
+    for (const seed of [1, 2, 3]) for (const p of worldOf(seed).places.filter((x) => x.corpse !== undefined).slice(0, 8)) {
+      const s = newEcon(seed);
+      const map = mapOf(s, p);
+      const all = holdsOf(s, p);
+      const { gives, oddity } = giantAt(s, p)!;
+      expect(stillIn(map, newCorpse(1, map))).toEqual(all);
+      const heart = stillIn({ ...map, finds: [], chambers: map.chambers.filter((ch) => ch.id === HEART) }, newCorpse(1, map));
+      if (gives !== 'silk') expect(heart[gives]).toBe(ECON.heartHolds.own);
+      expect(heart.silk! * 2).toBeGreaterThan(all.silk!);
+      if (oddity) expect(heart[oddity]).toBe(1);
+      for (const f of map.finds) expect(wayTo(map.mouth, f.hex, map).length, f.id).toBeGreaterThan(0);
+      expect(new Set(map.finds.map((f) => f.hex)).size).toBe(map.finds.length);
+    }
+  });
+
+  it('can be gone back into for what was missed, once cleared, until nothing is left', () => {
+    const s = enter(at(near));
+    const map = mapOf(s, near);
+    const won = leave(goOn(s, { ...s.inside!.now, corpse: { ...s.inside!.now.corpse, cleared: [HEART] } }));
+    const [find] = map.finds;
+    expect(leftIn(won, near)[Object.keys(worthOf(find.id))[0] as ResId]).toBeGreaterThan(0);
+    expect(foesLeft(won, near)).toBe(true);
+    const worked = { ...won, holdings: { [near.id]: { worked: { silk: 3 } } } };
+    const again = enter(worked);
+    expect(again.inside!.now.corpse.dungeon!.units.some((u) => u.id.startsWith(`${HEART}:`))).toBe(false);
+    const { now } = again.inside!;
+    const back = leave(goOn(again, { ...now, corpse: { ...now.corpse, taken: map.finds.map((f) => f.id), cleared: map.chambers.map((ch) => ch.id), pack: [find.id] } }));
+    // Paid for what was carried, and not cleared a second time.
+    for (const [r, n] of Object.entries(worthOf(find.id)) as [ResId, number][]) expect(back.stores[r]).toBe(worked.stores[r] + n);
+    expect([back.holdings, back.items, growthOf(back, 'hunter').xp]).toEqual([worked.holdings, worked.items, growthOf(won, 'hunter').xp]);
+    expect([hasLeft(back, near), foesLeft(back, near)]).toEqual([false, false]);
+    expect(enter(back)).toBe(back);
+  });
+
+  it('can be gone back into from the outpost at it, with a pack from the stores', () => {
+    const s = enter(at(near));
+    const won = leave(goOn(s, { ...s.inside!.now, corpse: { ...s.inside!.now.corpse, cleared: [HEART] } }));
+    const base = { ...won, outposts: [near.at], pack: 0, wounds: { hunter: 2 } };
+    const inside = enter(base);
+    expect(inside.pack).toBe(packNow(base));
+    expect(inside.stores.food + inside.pack - inside.gathered).toBe(base.stores.food);
+    const later = wait(inside, 40, mapOf(s, near));
+    expect(later.pack).toBeLessThan(inside.pack);
+    expect(turnsLeft(later)).toBeLessThan(turnsLeft(inside));
+    expect(later.starved).toBe(0);
+    const out = leave(later);
+    expect([out.pack, out.wounds]).toEqual([0, {}]);
+    expect(out.stores.food).toBeGreaterThan(inside.stores.food);
+  });
+
+  it('loses what those who fell were carrying, and keeps the rest for later', () => {
+    const s = enter(at(near));
+    const [find, ...others] = mapOf(s, near).finds;
+    const now = { ...s.inside!.now, corpse: { ...s.inside!.now.corpse, taken: [find.id], pack: [find.id] } };
+    const lost = goOn(goOn(s, now), without(goOn(s, now), 'hunter', 'brewer'));
+    expect(lost.stores).toEqual(s.stores);
+    expect(others.length).toBeGreaterThan(0);
+    const [r, n] = Object.entries(worthOf(find.id))[0] as [ResId, number];
+    expect(leftIn(lost, near)[r] ?? 0).toBe(holdsOf(s, near)[r]! - n);
   });
 
   it('keeps whoever falls, for good, and the lead passes on', () => {
@@ -170,7 +234,6 @@ describe('inside a giant', () => {
     expect(done.fallen).toEqual([]);
     expect(done.turn - s.turn).toBeGreaterThan(50);
     expect(done.turn - s.turn).toBeLessThan(250);
-    expect(enter(done)).toBe(done);
   });
 });
 
@@ -203,6 +266,30 @@ describe('inside an ordinary place', () => {
     expect(new Set(quarries.map(({ map }) => map.board.terrain.join(''))).size).toBe(quarries.length);
   });
 
+  it('holds what the entrance says, with something in every clearing', () => {
+    for (const seed of seeds) for (const p of worldOf(seed).places.filter((x) => x.spot)) {
+      const s = newEcon(seed);
+      const map = mapOf(s, p);
+      expect(stillIn(map, newCorpse(1, map)), `${p.spot} ${p.id}`).toEqual(holdsOf(s, p));
+      for (const ch of map.chambers.slice(1)) expect(map.finds.some((f) => f.chamber === ch.id), `${p.spot} ${p.id} ${ch.id}`).toBe(true);
+    }
+  });
+
+  it('pays nothing for clearing it, only for what is carried out', () => {
+    const p = WORLD.places.find((x) => x.spot === 'quarry' && !x.danger)!;
+    const s = at(p);
+    const map = mapOf(s, p);
+    const got = (how: 'straight' | 'normal' | 'all') => leave(throughIt(enter(s), map, how));
+    const all = got('all');
+    expect(all.stores.stone).toBe(s.stores.stone + holdsOf(s, p).stone!);
+    expect([hasLeft(all, p), foesLeft(all, p)]).toEqual([false, false]);
+    for (const how of ['straight', 'normal'] as const) {
+      const done = got(how);
+      expect(isCleared(done, p)).toBe(true);
+      expect(done.stores.stone + (leftIn(done, p).stone ?? 0)).toBe(all.stores.stone);
+    }
+  });
+
   it('shows between them and the giants every creature of the journal', () => {
     const met = new Set(all.flatMap(foes).map(entryKind));
     for (const p of CORPSES) for (const u of enter(at(p)).inside!.now.corpse.dungeon!.units) if (u.side === 'foe') met.add(entryKind(u.kind));
@@ -214,7 +301,7 @@ describe('inside an ordinary place', () => {
   it('can be fought through near camp by the first two, in about the time the advisor guesses', () => {
     for (const p of WORLD.places.filter((x) => x.spot && !x.danger).slice(0, 5)) {
       const s = at(p);
-      const done = leave(throughIt(enter(s), mapOf(s, p)));
+      const done = leave(throughIt(enter(s), mapOf(s, p), 'normal'));
       expect(isCleared(done, p), p.spot).toBe(true);
       expect(done.fallen).toEqual([]);
       const guess = guessTurns(s, p);

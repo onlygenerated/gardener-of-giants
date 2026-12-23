@@ -9,6 +9,7 @@ import {
   type Amounts, type BuildingId, type Cost, type GiantDef, type ItemId, type ResId,
 } from './data';
 import { START_WEAPONS, WEAPONS, bestLoad, canCarry, fits, loadPower, weaponDef, type WeaponDef } from './gear';
+import { siteExtra } from './sites';
 import { GOODS, GUESTS, START_PEOPLE, VISITORS, visitorDef, type GoodId, type Job, type Person } from './people';
 import { hexOf, nearOf, worldOf, type Place } from './world';
 
@@ -80,6 +81,8 @@ export interface Econ {
   /** The place the squad is inside, if any, and what it left behind in the ones it walked out of, by place id. */
   inside: Stay | null;
   sites: Record<number, CorpseState>;
+  /** What is still in the places the squad has been in, by place id. */
+  left: Record<number, Amounts>;
   /** Who fell inside a place, by id. They never come again. */
   fallen: string[];
   /** Health lost, by person. A base makes everyone whole again. */
@@ -127,7 +130,7 @@ export function newEcon(seed: number): Econ {
   const stores = Object.fromEntries(RES.map((r) => [r.id, (ECON.startStores as Amounts)[r.id] ?? 0])) as Record<ResId, number>;
   const { camp, open, places } = worldOf(seed);
   return scout({
-    seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), read: new Uint8Array(places.length), finder: {}, visited: new Uint8Array(places.length), people: START_PEOPLE, lead: START_PEOPLE[0].id, pack: 0, gathered: 0, stores, owed: {}, inside: null, sites: {}, fallen: [], wounds: {}, starved: 0, holdings: {},
+    seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), read: new Uint8Array(places.length), finder: {}, visited: new Uint8Array(places.length), people: START_PEOPLE, lead: START_PEOPLE[0].id, pack: 0, gathered: 0, stores, owed: {}, inside: null, sites: {}, left: {}, fallen: [], wounds: {}, starved: 0, holdings: {},
     outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], weapons: START_WEAPONS, picks: {}, armor: { hunter: 'paddedHide' }, growth: {}, goal: null, creatures: [], goods: { salve: 0, bomb: 0, torch: 0 }, bag: { salve: 0, bomb: 0, torch: 0 }, carry: { salve: 0, bomb: 0, torch: 0 },
     crafting: 0, visitor: null, quiet: 0, visits: 0, tools: 100, hungry: 0, waited: 0, log: [],
   }, true);
@@ -138,7 +141,8 @@ export const note = (s: Econ, text: string): Econ => ({ ...s, log: [...s.log, { 
 export const dayOf = (s: Econ) => Math.floor(s.turn / ECON.turnsPerDay) + 1;
 export const atCamp = (s: Econ) => s.at === worldOf(s.seed).camp;
 export const bases = (s: Econ) => [worldOf(s.seed).camp, ...s.outposts];
-export const atBase = (s: Econ) => atCamp(s) || s.outposts.includes(s.at);
+/** At camp or an outpost, and not inside the place the outpost stands at. */
+export const atBase = (s: Econ) => !s.inside && (atCamp(s) || s.outposts.includes(s.at));
 /** Nobody is left. The game is over. */
 export const isOver = (s: Econ) => !s.people.length;
 export const isCleared = (s: Econ, p: Place) => !!s.holdings[p.id];
@@ -398,6 +402,14 @@ function backSteps(s: Econ): number {
   return homeField(s).dist[blocks(s, s.at) ? s.prev : s.at] + (blocks(s, s.at) ? 1 : 0);
 }
 
+/** The squad takes along what the pack and the bag hold on leaving a base. Away from one it has them already. */
+export function packUp(s: Econ): Econ {
+  if (!atBase(s)) return s;
+  const pack = packNow(s);
+  const taken = Math.min(pack, s.stores.food);
+  return { ...s, carry: inBag(s), pack, gathered: pack - taken, stores: { ...s.stores, food: s.stores.food - taken } };
+}
+
 /** One step to a neighboring hex. The same state when the ground is closed or the pack would not get the squad back. */
 export function step(s: Econ, to: number): Econ {
   if (!nearOf(s.at).includes(to) || !worldOf(s.seed).open[to] || !s.explored[to]) return s;
@@ -408,8 +420,7 @@ export function step(s: Econ, to: number): Econ {
   const pack = packNow(s);
   // Toward a base the squad can always go, even with nothing left to eat.
   if (back < 0 || (back >= backSteps(s) && pack + EPS < (1 + back) * perHex(s))) return s;
-  const taken = atBase(s) ? Math.min(pack, s.stores.food) : 0;
-  const out: Econ = { ...s, prev: s.at, carry: inBag(s), pack, gathered: atBase(s) ? pack - taken : s.gathered, stores: { ...s.stores, food: s.stores.food - taken } };
+  const out: Econ = { ...packUp(s), prev: s.at };
   // The squad is on the road for the whole step, so it eats from the pack.
   const walked = elapse(out, hexTurns(s), true);
   const there = worldOf(s.seed).placeAt[to];
@@ -419,7 +430,7 @@ export function step(s: Econ, to: number): Econ {
 }
 
 /** At a base whatever is left in the pack goes into the stores, whole rations only. */
-function settle(s: Econ): Econ {
+export function settle(s: Econ): Econ {
   if (!atBase(s)) return s;
   return { ...s, pack: 0, gathered: 0, wounds: {}, starved: 0, stores: { ...s.stores, food: s.stores.food + Math.max(0, Math.floor(s.pack - s.gathered + EPS)) } };
 }
@@ -510,10 +521,22 @@ export function dailyOf(s: Econ, p: Place): Amounts {
   return g ? withSilk(g.gives, ECON.corpseDaily) : scaled(spotDef(p.spot!).daily, p, 2);
 }
 
-export function rewardOf(s: Econ, p: Place): Amounts {
-  const g = giantAt(s, p);
-  return g ? { ...withSilk(g.gives, ECON.corpseReward), ...(g.oddity ? { [g.oddity]: 1 } : {}) } : scaled(spotDef(p.spot!).reward, p, 1);
+/** Amounts put together, leaving out what there is none of. */
+export function sum(...all: Amounts[]): Amounts {
+  const out: Amounts = {};
+  for (const a of all) for (const [r, n] of Object.entries(a) as [ResId, number][]) if (n) out[r] = (out[r] ?? 0) + n;
+  return out;
 }
+
+/** Everything there is to carry out of a place nobody has touched. Its map (inside.ts) holds exactly this. */
+export function holdsOf(s: Econ, p: Place): Amounts {
+  const g = giantAt(s, p);
+  if (!g) return sum(scaled(spotDef(p.spot!).holds, p, 1), siteExtra(p.spot!, p.size, p.danger));
+  return sum(withSilk(g.gives, ECON.corpseHolds), g.oddity ? { [g.oddity]: 1 } : {}, { [g.gives]: ECON.corpseLying[g.gives] ?? 0 }, ECON.corpseAlways);
+}
+/** What is still in it, after what the squad took and what was lost with those who fell. */
+export const leftIn = (s: Econ, p: Place): Amounts => s.left[p.id] ?? holdsOf(s, p);
+export const hasLeft = (s: Econ, p: Place) => Object.keys(leftIn(s, p)).length > 0;
 
 /** How rich a giant still is in one thing, from 1 down to its floor. Ordinary places never thin. */
 export function richness(s: Econ, p: Place, res: ResId): number {
@@ -691,22 +714,26 @@ export function findOf(s: Econ, p: Place): GiantDef['item'] | null {
 }
 export const findName = (item: GiantDef['item']): { name: string; does: string } => ('id' in item ? item : weaponDef(item.weapon));
 
-/** The playtest shortcut: the place the squad stands at is cleared with no time, no food and no fight. The real way is to go in (inside.ts). */
-export function clearNow(s: Econ): Econ {
-  const p = placeHere(s);
-  return !p || isCleared(s, p) ? s : win(s, p);
+/** Puts what the squad carried out into the stores. */
+export function bank(s: Econ, got: Amounts): Econ {
+  const stores = { ...s.stores };
+  for (const [r, n] of Object.entries(got) as [ResId, number][]) stores[r] += n;
+  return { ...s, stores };
 }
 
-/** A place is camp's: its reward goes to the stores, and it pays from now on. */
+/** The playtest shortcut: the place the squad stands at is cleared with no time, no food and no fight, and everything in it goes to camp. The real way is to go in (inside.ts). */
+export function clearNow(s: Econ): Econ {
+  const p = placeHere(s);
+  return !p || isCleared(s, p) ? s : win({ ...bank(s, leftIn(s, p)), left: { ...s.left, [p.id]: {} } }, p);
+}
+
+/** A place is camp's, and it pays by the day from now on. Clearing it gives nothing else: what lies in it has to be carried out. */
 export function win(s: Econ, p: Place): Econ {
-  const reward = rewardOf(s, p);
-  const stores = { ...s.stores };
-  for (const [r, n] of Object.entries(reward) as [ResId, number][]) stores[r] += n;
   const item = findOf(s, p);
-  let done: Econ = { ...learn(s, p), stores, holdings: { ...s.holdings, [p.id]: { worked: {} } } };
+  let done: Econ = { ...learn(s, p), holdings: { ...s.holdings, [p.id]: { worked: {} } } };
   if (item && 'id' in item) done = { ...done, items: [...done.items, item.id] };
   else if (item) done = { ...done, weapons: [...done.weapons, item.weapon] };
-  return look(note(done, `${nameOf(s, p)} cleared: ${amountsText(reward)}${item ? `, and the ${findName(item).name}` : ''}.`));
+  return look(note(done, `${nameOf(s, p)} cleared${item ? `. The squad found the ${findName(item).name}` : ''}.`));
 }
 
 /** Everyone who went gains experience. */
