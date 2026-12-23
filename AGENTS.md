@@ -5,6 +5,7 @@
 - One agent per milestone. Before starting, check open PRs that touch the same files.
 - Every build PR names the design doc section it builds (in [docs/mvp-prd.md](docs/mvp-prd.md)). If the build changes how something works, the same PR updates the design doc and the row in [docs/status.md](docs/status.md). Never build from a draft in `docs/proposals/`; an accepted proposal is folded into the design doc by its own docs PR first.
 - Never use em dashes in docs, code comments, commit messages or UI text.
+- Any screen that shows a number follows [docs/showing-stats.md](docs/showing-stats.md).
 - Build mobile-first, and make it work in desktop browsers too.
 - Keep changes small. Run `npm test` before opening a PR, and state in the PR what you could not check in a browser.
 - For every implementation, open or update a pull request and give the user its review link before merging. Leave the PR open unless the user explicitly asks you to merge it.

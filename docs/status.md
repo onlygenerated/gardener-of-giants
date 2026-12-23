@@ -110,6 +110,17 @@ Design doc section "Engine: a faster board". Plain canvas decided after Phil's p
 
 The [three-quarter camera](mvp-prd.md#optional-three-quarter-camera-experiment) is the default. Tap **Top** for the overhead view.
 
+## Showing numbers
+
+[showing-stats.md](showing-stats.md) says how every screen shows a number. The shared pieces are in `src/ui/Stats.tsx`.
+
+| Screens | State |
+|---|---|
+| Cost bars on Build, Crafting and Fix the tools (sandbox) | Built |
+| Place cards, the result card and the Journal's places (sandbox) | On paper |
+| People, gear, visitors and stores (sandbox) | On paper |
+| Fights, the bag, and the campaign's camp | On paper |
+
 ## Proposals
 
 See the [proposal index](proposals/README.md) for design decisions and the tables above for implementation status.
