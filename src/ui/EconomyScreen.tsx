@@ -3,7 +3,7 @@ import { withGround } from '../board/board';
 import type { Inside } from '../corpse/corpse';
 import { knownOf, estimateOf, titleOf, whereOf } from '../econ/advisor';
 import { ECON, spotDef, SIZES, type Amounts } from '../econ/data';
-import { enter, foeHarder, foeHealth, goOn, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine } from '../econ/inside';
+import { enter, foeHarder, foeHealth, goOn, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine, worthOf } from '../econ/inside';
 import {
   atBase, atCamp, buildOutpost, clearNow, dayOf, field, findOf, giantAt, inReach, isCleared, isOver, nameOf, newEcon, outpostBlock, packNow,
   placeHere, rest, rewardOf, roads, route, squadOf, step, strengthOf, tended, type Econ,
@@ -15,7 +15,7 @@ import { freshSeed } from '../lab/lab';
 import { OVERWORLD } from '../overworld/map';
 import { board as boardTheme } from '../theme';
 import type { PlaceView } from './canvas/views';
-import { Harvest, KnownPlaces, PlaceCard, Yield, exactLine } from './EconPlaces';
+import { Harvest, harvestLines, KnownPlaces, PlaceCard, Yield, exactLine } from './EconPlaces';
 import { CraftScreen, CreaturesScreen, EconMenu, HeroScreen } from './EconHeroes';
 import { PeopleScreen, PeopleSub, SetOutScreen, VisitorSheet } from './EconPeople';
 import { Glyph } from './EconIcons';
@@ -53,6 +53,8 @@ interface Props {
 }
 
 const nothing = () => {};
+/** What a find inside a place is worth at camp. */
+const WORTH = { words: worthLine, lines: (item: string) => harvestLines(worthOf(item)) };
 const KEYS = LAYOUT.hexes.map(hexKey);
 const ALL = new Set(KEYS);
 const round = (n: number, places = 2) => String(Math.round(n * 10 ** places) / 10 ** places);
@@ -444,7 +446,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           onLost={() => out()}
           onFallen={nothing}
           onFightEnd={nothing}
-          worth={worthLine}
+          worth={WORTH}
           supplies={<Supplies s={s} />}
           strip={
             <InsideStrip

@@ -1,5 +1,6 @@
 import { UNIT_KINDS } from '../fight/rules';
 import { ENTRY_KINDS, FIELD_NOTES, type StoryState } from '../story/story';
+import { Glyph } from './EconIcons';
 import { HeroIcon } from './HeroIcon';
 
 // The field journal (milestone 11): a bestiary in its simplest form. Each creature gets an entry the first time
@@ -28,8 +29,11 @@ export function Journal({ story, onClose }: { story: StoryState; onClose(): void
                 </div>
                 <div className="journal-text">
                   <h3>
-                    {info.name} <span className="journal-hp">{info.hp} HP</span>
+                    {info.name}
                   </h3>
+                  <p className="st-line journal-hp">
+                    <Glyph id="heart" className="is-bad" /> <b>{info.hp}</b> health
+                  </p>
                   <p className="journal-where">{field.where}</p>
                   <p>{field.note}</p>
                   <p className="journal-tactic">{info.note}</p>

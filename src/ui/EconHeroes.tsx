@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ARMORS, armorById } from '../camp/items';
-import { XP, pathFor } from '../camp/levels';
+import { pathFor } from '../camp/levels';
 import { ECON } from '../econ/data';
 import {
   atCamp, canGrow, canMake, canMakeGood, choicesFor, forgeMakes, growthOf, healthNow, healthOf, levelUp, loadOf, loadsOf, makeGood, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, strengthOf, wear, type Econ,
@@ -14,7 +14,7 @@ import { GOOD_GLYPH, Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
 import { Face, STATS, StatDots } from './EconPeople';
 import { HeroIcon } from './HeroIcon';
 import { useMapView } from './MapView';
-import { AttackTable, Lines, armorLines } from './Stats';
+import { AttackTable, HeroTop, Lines, PathAdds, armorLines } from './Stats';
 
 // The economy sandbox's screens about heroes and gear: one person's page, the picker for what they carry, crafting,
 // the creatures in the journal, and the menu. Levels, armor and creatures are the campaign's own, and count in a
@@ -31,12 +31,6 @@ export const Power = ({ n }: { n: number }) => (
 );
 
 const HEROES = { hunter: { name: 'Hunter', role: 'Melee' }, brewer: { name: 'Brewer', role: 'Expert' }, spotter: { name: 'Spotter', role: 'Ranged' } };
-/** What each path adds at level 2, as pictures with a few words. */
-const PATH_ADDS: Record<string, { glyph: GlyphId; add: string; what: string }[]> = {
-  tracker: [{ glyph: 'heart', add: '+2', what: 'health' }, { glyph: 'target', add: '+1', what: 'on a marked foe' }],
-  salvemaker: [{ glyph: 'jar', add: '+2', what: 'healed by a salve' }, { glyph: 'pack', add: '+1', what: 'thing in the bag' }],
-  lookout: [{ glyph: 'eye', add: '+2', what: 'sight' }, { glyph: 'bow', add: '+1', what: 'on every shot' }],
-};
 
 type Slot = 'melee' | 'ranged' | 'armor';
 
@@ -76,36 +70,12 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
     <>
       <div className="cs-slot-line cs-hero">
         <Face who={who} size={56} />
-        <span className="cs-slot-text">
-          <span className="cs-line">
-            <b>Level {grown.level}</b>
-            <span className="cs-gives">
-              <Glyph id="heart" className="is-bad" /> <b>{healthNow(s, who) < healthOf(s, who) ? `${healthNow(s, who)} of ${healthOf(s, who)}` : healthOf(s, who)} health</b>
-            </span>
-            <small>{grown.path ? path!.name : who.hero ? HEROES[who.hero].role : 'Guest'}</small>
-          </span>
-          {who.hero && grown.level < XP.maxLevel && (
-            <span className="cs-line">
-              <span className="cs-xp" role="img" aria-label={`${Math.min(grown.xp, XP.level2)} of ${XP.level2} experience`}>
-                <i style={{ width: `${Math.min(100, (grown.xp / XP.level2) * 100)}%` }} />
-              </span>
-              <small>
-                {Math.min(grown.xp, XP.level2)}/{XP.level2} experience
-              </small>
-            </span>
-          )}
-        </span>
+        <HeroTop level={grown.level} health={healthNow(s, who)} of={healthOf(s, who)} path={grown.path ? path!.name : who.hero ? HEROES[who.hero].role : 'Guest'} xp={grown.xp} />
       </div>
       {path && canGrow(s, who) && (
         <div className="cs-card is-open">
           <strong className="cs-ready">Ready for level {grown.level + 1}</strong>
-          <span className="cs-facts">
-            {PATH_ADDS[path.id].map((x) => (
-              <span key={x.what}>
-                <Glyph id={x.glyph} size={18} /> <b className="is-good">{x.add}</b> {x.what}
-              </span>
-            ))}
-          </span>
+          <PathAdds path={path.id} />
           <div className="cs-buttons">
             <button type="button" className="cs-amber" disabled={!atCamp(s)} onClick={() => onChange(levelUp(s, who.id))}>
               <Glyph id="star" size={18} /> Level up as the {path.name}

@@ -14,7 +14,6 @@ import {
   levelUp,
   loadoutOf,
   canAfford,
-  missingText,
   progressOf,
   salvesAffordable,
   setArmor,
@@ -29,14 +28,25 @@ import {
   wornBy,
   type CampState,
 } from '../camp/camp';
-import { ARMORS, CAMP, RESOURCES, WEAPONS, armorById, costText, describeShot, maxHpNote, weaponById, type Cost, type ResourceId } from '../camp/items';
-import { PATHS, canLevelUp, pathFor, XP } from '../camp/levels';
-import { UNIT_KINDS, type KindId } from '../fight/rules';
+import { ARMORS, CAMP, RESOURCES, WEAPONS, armorById, weaponById, type ArmorDef } from '../camp/items';
+import { PATHS, canLevelUp, pathFor } from '../camp/levels';
+import { UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
+import { Glyph } from './EconIcons';
+import { StatDots } from './EconPeople';
 import { HeroIcon } from './HeroIcon';
+import { AttackTable, CostRows, Each, HeroTop, Lines, PathAdds, armorLines, gainLines, pricesOf, type Line } from './Stats';
 
 // Camp (milestone 6): the home screen. Heroes with their loadouts, the shared stockpile, a crafting goal and the
 // build menu, all placeholder screens. What is chosen here is what the squad carries into the next fight.
 // Phone: three tabs and a Leave camp bar at the thumb. Desktop: the three panels side by side and a side panel.
+
+/** How the squad came home: what happened, and what it brought. */
+export interface Homecoming {
+  text: string;
+  added: Line[];
+}
+
+const ArmorStats = ({ a }: { a: ArmorDef }) => (a.armor || a.hpBonus ? <Lines lines={armorLines(a)} /> : <span className="camp-detail">No bonus</span>);
 
 type Tab = 'squad' | 'stock' | 'build';
 
@@ -52,8 +62,8 @@ interface Props {
   switcher: ReactNode;
   camp: CampState;
   setCamp(c: CampState): void;
-  /** A line about how the squad came home, or empty. */
-  note: string;
+  /** How the squad came home, or null. */
+  note: Homecoming | null;
   onLeave(): void;
   /** Throws the save away and starts again from one Hunter. */
   onNewGame(): void;
@@ -61,29 +71,6 @@ interface Props {
   onLog(): void;
   /** A story card or the like, over the camp. */
   overlay?: ReactNode;
-}
-
-function resName(id: ResourceId): string {
-  return RESOURCES.find((r) => r.id === id)!.name;
-}
-
-/** "3 sinew (have 2)" style lines for a recipe or a price. */
-function CostList({ camp, cost }: { camp: CampState; cost: Cost }) {
-  return (
-    <ul className="camp-cost">
-      {(Object.entries(cost) as [ResourceId, number][]).map(([id, n]) => {
-        const have = camp.resources[id];
-        return (
-          <li key={id} className={have >= n ? 'is-ok' : 'is-short'}>
-            <span>{resName(id)}</span>
-            <span>
-              {have} / {n}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  );
 }
 
 export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note, onLeave, onNewGame, onLog, overlay }: Props) {
@@ -98,7 +85,9 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
 
   const going = camp.going;
   const brewerGoing = going.includes('brewer');
-  const kitText = brewerGoing ? `Brewer packs ${camp.kit.bombs} bomb${camp.kit.bombs === 1 ? '' : 's'} and ${camp.kit.salves} salve${camp.kit.salves === 1 ? '' : 's'}.` : '';
+
+  /** The Brewer's flasks in the order the slots fill. */
+  const flasks = [...Array<string>(camp.kit.bombs).fill('Bomb'), ...Array<string>(camp.kit.salves).fill('Salve')];
 
   // ---- heroes ----
   const heroCard = (hero: KindId) => {
@@ -118,25 +107,17 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
           <HeroIcon kind={hero} />
           <div className="camp-hero-title">
             <h3>{kind.name}</h3>
-            <p className="camp-sub">
-              Level {progress.level} · Path: {path ? path.name : `none yet (${ownPath?.name} at level 2)`} · {maxHp} HP
-            </p>
-            <p className="camp-sub">
-              {progress.level >= XP.maxLevel ? `Experience ${progress.xp} (top level for now)` : `Experience ${progress.xp} / ${XP.level2} for level 2`}
-            </p>
+            <HeroTop level={progress.level} health={maxHp} of={maxHp} path={path?.name ?? ''} xp={progress.xp} />
           </div>
         </header>
         <p className="camp-note">{kind.note}</p>
         {path && (
-          <p className="camp-pathnote">
-            <strong>{path.name}:</strong> {path.bonus}
-          </p>
+          <PathAdds path={path.id} flasks />
         )}
         {canLevelUp(progress) && ownPath && (
           <div className="camp-levelup">
-            <p className="camp-detail">
-              Ready for level 2. The {ownPath.name} path: {ownPath.bonus}
-            </p>
+            <strong className="cs-ready">Ready for level {progress.level + 1}</strong>
+            <PathAdds path={ownPath.id} flasks />
             <button type="button" className="act-go" onClick={() => setCamp(levelUp(camp, hero))}>
               Level up as the {ownPath.name}
             </button>
@@ -149,19 +130,19 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
           // A two-handed weapon fills both hands: it is described in the melee row, and the ranged row says so.
           const both = !!w && w.hand === 'two';
           const value = w ? (both && slot === 'ranged' ? `${w.name} (both hands)` : w.name) : slot === 'melee' ? 'Bare hands' : 'Nothing';
-          const detail = both && slot === 'ranged' ? 'Two-handed, so it fills this hand too.' : w ? w.actions.map(describeShot).join(' · ') : slot === 'melee' ? describeShot('hit') : 'No ranged attack.';
+          const attacks: ActionId[] = both && slot === 'ranged' ? [] : (w?.actions ?? (slot === 'melee' ? ['hit'] : []));
           return (
             <Fragment key={slot}>
               <div className="camp-slot">
                 <div className="camp-slot-text">
                   <span className="camp-label">{slot === 'melee' ? 'Melee' : 'Ranged'}</span>
                   <span className="camp-value">{value}</span>
-                  <span className="camp-detail">{detail}</span>
                 </div>
                 <button type="button" aria-expanded={open === slot} onClick={() => setPick(open === slot ? null : { hero, what: slot })}>
                   {open === slot ? 'Close' : 'Change'}
                 </button>
               </div>
+              {attacks.length > 0 && open !== slot && <AttackTable actions={attacks} />}
               {open === slot && (
                 <ul className="camp-options" aria-label={`${slot === 'melee' ? 'Melee' : 'Ranged'} weapons for the ${kind.name}`}>
                   {weaponOptions(camp, hero, slot).map((o) => (
@@ -176,8 +157,8 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
                         }}
                       >
                         <span className="camp-value">{o.name}{o.hand === 'two' ? ' (two-handed)' : ''}</span>
-                        <span className="camp-detail">{o.actions.map(describeShot).join(' · ')}</span>
                         <span className="camp-detail">{o.note}</span>
+                        <AttackTable actions={o.actions} />
                       </button>
                     </li>
                   ))}
@@ -192,7 +173,7 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
                       }}
                     >
                       <span className="camp-value">{slot === 'melee' ? 'Bare hands' : 'Nothing'}</span>
-                      <span className="camp-detail">{slot === 'melee' ? describeShot('hit') : 'No ranged attack.'}</span>
+                      {slot === 'melee' && <AttackTable actions={['hit']} />}
                     </button>
                   </li>
                 </ul>
@@ -205,7 +186,7 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
           <div className="camp-slot-text">
             <span className="camp-label">Armor</span>
             <span className="camp-value">{armor.name}</span>
-            <span className="camp-detail">{maxHpNote(armor)}</span>
+            <ArmorStats a={armor} />
           </div>
           <button type="button" aria-expanded={open === 'armor'} onClick={() => setPick(open === 'armor' ? null : { hero, what: 'armor' })}>
             {open === 'armor' ? 'Close' : 'Change'}
@@ -227,8 +208,8 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
                     }}
                   >
                     <span className="camp-value">{a.name}</span>
-                    <span className="camp-detail">{maxHpNote(a)}</span>
                     <span className="camp-detail">{a.note}</span>
+                    <ArmorStats a={a} />
                   </button>
                 </li>
               );
@@ -261,9 +242,15 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
         {hero === 'brewer' && (
           <div className="camp-kit">
             <span className="camp-label">Brewer kit</span>
-            <p className="camp-detail">
-              Up to {flaskCap(camp)} flasks. A bomb is made from {costText(CAMP.bombCost)} and a salve from {costText(CAMP.salveCost)}. Made when the squad leaves, and unused ones come back.
-            </p>
+            <div className="st-slots" role="img" aria-label={`${flasks.length} of ${flaskCap(camp)} flasks: ${camp.kit.bombs} bombs, ${camp.kit.salves} salves`}>
+              {Array.from({ length: flaskCap(camp) }, (_, i) => (
+                <span key={i} className={flasks[i] ? 'is-full' : ''}>
+                  {flasks[i] ? <Glyph id={flasks[i] === 'Bomb' ? 'burr' : 'jar'} size={20} /> : null}
+                  <small>{flasks[i] ?? 'empty'}</small>
+                </span>
+              ))}
+            </div>
+            <p className="camp-detail">Made when the squad leaves. Unused ones come back.</p>
             <div className="camp-stepper">
               <span>Bombs</span>
               <button type="button" aria-label="Fewer bombs" disabled={camp.kit.bombs <= 0} onClick={() => setCamp(setKit(camp, { ...camp.kit, bombs: camp.kit.bombs - 1 }))}>
@@ -278,6 +265,7 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
               >
                 +
               </button>
+              <Each cost={CAMP.bombCost} />
             </div>
             <div className="camp-stepper">
               <span>Salves</span>
@@ -293,6 +281,7 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
               >
                 +
               </button>
+              <Each cost={CAMP.salveCost} />
             </div>
           </div>
         )}
@@ -318,9 +307,10 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
   const squadPanel = (
     <div className="camp-panel">
       {note && (
-        <p className="camp-banner" role="status">
-          {note}
-        </p>
+        <div className="camp-banner" role="status">
+          <p>{note.text}</p>
+          {note.added.length > 0 && <Lines title="Added to the stockpile" lines={note.added} />}
+        </div>
       )}
       <section className="camp-card camp-battle" aria-label="Battles">
         <h3>Battles</h3>
@@ -404,10 +394,12 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
         <h3>Crafting goal</h3>
         <p className="camp-value">{spear.name}</p>
         <p className="camp-detail">{spear.note}</p>
-        {!crafted && <CostList camp={camp} cost={spear.recipe} />}
-        <p className="camp-status" role="status">
-          {crafted ? 'Crafted. It waits in the stockpile for the Hunter.' : !camp.roster.includes('hunter') ? 'No Hunter to carry it.' : missingText(camp, spear.recipe)}
-        </p>
+        {!crafted && <CostRows rows={pricesOf(camp.resources, spear.recipe)} />}
+        {(crafted || !camp.roster.includes('hunter')) && (
+          <p className="camp-status" role="status">
+            {crafted ? 'Crafted. It waits in the stockpile for the Hunter.' : 'No Hunter to carry it.'}
+          </p>
+        )}
         <div className="camp-going">
           {!crafted && (
             <button type="button" className={camp.goal === 'emberSpear' ? 'is-on' : ''} aria-pressed={camp.goal === 'emberSpear'} onClick={() => setCamp(setGoal(camp, camp.goal === 'emberSpear' ? null : 'emberSpear'))}>
@@ -430,23 +422,27 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
     <div className="camp-panel">
       <section className="camp-card" aria-label="Home garden">
         <h3>{farmReady ? 'Restored garden' : 'Wilting garden'}</h3>
-        <p className="camp-detail">{farmReady ? 'The spring feeds the beds. Each return home yields 1 moss.' : 'The leaves are curling. Leave camp and follow the garden marker to find the spring.'}</p>
+        <p className="camp-detail">{farmReady ? 'The spring feeds the beds.' : 'The leaves are curling. Leave camp and follow the garden marker to find the spring.'}</p>
+        {farmReady && <Lines title="Yield per trip home" lines={gainLines({ moss: 1 })} />}
       </section>
       <section className="camp-card" aria-label="Mossback garden">
         <h3>{garden.name}</h3>
         <p className="camp-detail">{garden.note}</p>
         {camp.garden.awake ? (
           <>
-            <p className="camp-value">
-              Development level {camp.garden.level} · yields {gardenYield(camp)} amber resin each time the squad comes home
+            <p className="st-line camp-value">
+              Level <StatDots n={camp.garden.level} of={garden.maxLevel} label="Garden level" />
             </p>
+            <Lines
+              title="Yield per trip home"
+              lines={[
+                { glyph: 'resin', name: 'Now', value: `${gardenYield(camp)} amber resin` },
+                ...(camp.garden.level < garden.maxLevel ? [{ glyph: 'resin' as const, name: 'Next level', value: `${garden.yield[camp.garden.level + 1]} amber resin` }] : []),
+              ]}
+            />
             {camp.garden.level < garden.maxLevel ? (
               <>
-                <p className="camp-detail">Level {camp.garden.level + 1} yields {garden.yield[camp.garden.level + 1]} resin a return. It costs:</p>
-                <CostList camp={camp} cost={garden.upgradeCost} />
-                <p className="camp-status" role="status">
-                  {canUpgradeGarden(camp) ? 'You can afford it.' : missingText(camp, garden.upgradeCost)}
-                </p>
+                <CostRows rows={pricesOf(camp.resources, garden.upgradeCost)} />
                 <div className="camp-going">
                   <button type="button" className={canUpgradeGarden(camp) ? 'act-go' : ''} disabled={!canUpgradeGarden(camp)} onClick={() => setCamp(upgradeGarden(camp))}>
                     Raise the garden to level {camp.garden.level + 1}
@@ -469,10 +465,12 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
         <h3>Build</h3>
         <p className="camp-value">{hut.name}</p>
         <p className="camp-detail">{hut.note}</p>
-        <CostList camp={camp} cost={hut.cost} />
-        <p className="camp-status" role="status">
-          {camp.hutBuilt ? 'Built. The Spotter lives here now.' : !camp.garden.awake ? 'Needs the garden: it pays for the hut in resin.' : hutAffordable ? 'You can afford it.' : `${missingText(camp, hut.cost)}. Each trip home, the garden yields more resin.`}
-        </p>
+        {!camp.hutBuilt && <CostRows rows={pricesOf(camp.resources, hut.cost)} />}
+        {(camp.hutBuilt || !camp.garden.awake || !hutAffordable) && (
+          <p className="camp-status" role="status">
+            {camp.hutBuilt ? 'Built. The Spotter lives here now.' : !camp.garden.awake ? 'Needs the garden: it pays for the hut in resin.' : 'Each trip home, the garden yields more resin.'}
+          </p>
+        )}
         <div className="camp-going">
           <button type="button" className={canBuildHut(camp) ? 'act-go' : ''} disabled={!canBuildHut(camp)} onClick={() => setCamp(buildHut(camp))}>
             {camp.hutBuilt ? 'Built' : `Build the ${hut.name.toLowerCase()}`}
@@ -489,7 +487,11 @@ export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note
     <>
       <div className="camp-leave-text">
         <strong>Going out: {goingNames}</strong>
-        {kitText && <span className="camp-detail">{kitText}</span>}
+        {brewerGoing && (
+          <span className="st-line camp-detail">
+            <Glyph id="burr" /> Bombs <b>{camp.kit.bombs}</b> <Glyph id="jar" /> Salves <b>{camp.kit.salves}</b>
+          </span>
+        )}
       </div>
       <button type="button" className="act-go" onClick={onLeave}>
         Leave camp

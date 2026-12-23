@@ -3,7 +3,7 @@ import type { FightInfo } from '../log/report';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cellAt } from '../board/board';
 import { TERRAIN } from '../board/terrain';
-import { costText, describeShot, weaponById } from '../camp/items';
+import { costText, weaponById } from '../camp/items';
 import {
   chamberAt,
   corpsePath,
@@ -67,6 +67,7 @@ import type { Replay, ReplayFrame } from './canvas/painter';
 import { withCuts, type AimView, type FeatureView, type MarkView, type PickView, type TargetView, type UnitView } from './canvas/views';
 import { HexBoard, type CanvasLayers, type HexBoardHandle } from './HexBoard';
 import { gardenCleared, gardenTracks } from '../gen/garden';
+import { AttackTable, HealthBar, Lines, Tag, gainLines, type Line as StatLine } from './Stats';
 import { StoryCard } from './StoryCard';
 import { Icon, type IconId } from './icons';
 import { MapShell, RoundButton, type Hint } from './MapShell';
@@ -186,17 +187,23 @@ interface Props {
   supplies?: ReactNode;
   /** An ordinary place under the open sky, not a giant. */
   outdoors?: boolean;
-  /** What a find is worth, where that is not the campaign's materials. */
-  worth?(item: string): string;
+  /** What a find is worth, where that is not the campaign's materials: in words, and as lines. */
+  worth?: { words(item: string): string; lines(item: string): StatLine[] };
 }
 
 function capital(t: string): string {
   return t[0].toUpperCase() + t.slice(1);
 }
 
+/** What a find is worth at camp, in words. */
+function worthOf(id: string, worth?: (id: string) => string): string {
+  const def = itemDef(id);
+  return worth ? worth(id) : def.gives ? costText(def.gives) : def.artifact ? 'a story item' : '';
+}
+
 function lineFor(id: string, worth?: (id: string) => string): string {
   const def = itemDef(id);
-  const gives = worth ? worth(id) : def.gives ? costText(def.gives) : def.artifact ? 'a story item' : '';
+  const gives = worthOf(id, worth);
   return gives ? `${def.name} (${gives})` : def.name;
 }
 
@@ -210,7 +217,8 @@ function eventful(p: Played): boolean {
 }
 
 export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP, strip, worth, supplies, outdoors = false }: Props) {
-  const itemLine = (id: string) => lineFor(id, worth);
+  const itemLine = (id: string) => lineFor(id, worth?.words);
+  const worthWords = (id: string) => worthOf(id, worth?.words) || undefined;
   // A save from before milestone 16 has no dungeon: it is made here, once.
   const inside = useMemo(() => (given.corpse.dungeon ? given : ensureDungeon(given, map)), [given, map]);
   useEffect(() => {
@@ -234,6 +242,8 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   /** A lore card or a story pause. */
   const [card, setCard] = useState<{ title: string; text?: string; lines?: Line[] } | null>(null);
   const [bloom, setBloom] = useState<{ chamber: Chamber; outcome: BloomOutcome | null } | null>(null);
+  /** The card over the dock that stays until tapped: a creature or hero looked at, or what the last fight gave. */
+  const [look, setLook] = useState<{ unit: string } | { taken: StatLine[] } | null>(null);
   const [picked, setPickedItem] = useState<string | null>(null);
   const [packOpen, setPackOpen] = useState(false);
   const [show, setShow] = useState<Show | null>(null);
@@ -364,8 +374,8 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
         }
         if (e.kind === 'won') {
           onFightEnd({ where: garden ? 'Garden' : 'Mossback', inside: true, auto: false }, e.report);
-          const got = e.loot.map((l) => `${itemLine(l.item)} to ${whereName(l.to)}`);
-          lines.push(`The last foe falls.${got.length ? ` Taken: ${got.join('; ')}.` : ''}`);
+          lines.push('The last foe falls.');
+          if (e.loot.length) setLook({ taken: e.loot.map((l) => ({ glyph: 'pack', name: itemDef(l.item).name, value: worthWords(l.item), note: `Goes to ${whereName(l.to)}` })) });
           if (map.sealed && e.chamber.type === 'heart') lines.push('The roots part. A trail leads north.');
           for (const m of e.moments) {
             const t = { title: MOMENTS[m].title, lines: linesFor(m, squadKinds) };
@@ -523,6 +533,18 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     }, wait);
     return () => window.clearTimeout(id);
   }, [ready, actor, myTurn, queue, inside, apply, playRest]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Long press: a creature or hero opens its card, and ground says what it is. */
+  const lookAt = (h: Hex) => {
+    const there = units.find((u) => u.alive && hexEquals(u.hex, h));
+    if (there && isSeen(corpse, h) && (there.side === 'hero' || seenFoe(there.id))) {
+      setLook({ unit: there.id });
+      setHint('');
+    } else {
+      setLook(null);
+      setHint(describeHex(h));
+    }
+  };
 
   // ---- the leader's actions ----
 
@@ -938,6 +960,40 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     </div>
   );
 
+  // The card a long press opens, or what a won fight gave. It stays until tapped, and follows the fight as it goes on.
+  const seenUnit = look && 'unit' in look ? units.find((u) => u.id === look.unit && u.alive && (u.side === 'hero' || seenFoe(u.id))) : undefined;
+  const seenState = seenUnit && unitById(shownFight, seenUnit.id);
+  const lookBody =
+    look && 'taken' in look ? (
+      <Lines title="Taken" lines={look.taken} />
+    ) : seenUnit && seenState ? (
+      <>
+        <div className="st-head">
+          <h3>{seenUnit.name}</h3>
+          {seenUnit.fast && <Tag>Fast</Tag>}
+          {seenUnit.marked && <Tag tone="good">Marked</Tag>}
+          {seenUnit.burning && <Tag tone={seenUnit.side === 'foe' ? 'good' : 'bad'}>Burning</Tag>}
+          {seenUnit.slowed && <Tag tone={seenUnit.side === 'foe' ? 'good' : 'bad'}>Slowed</Tag>}
+        </div>
+        <HealthBar now={seenUnit.hp} of={seenUnit.maxHp} />
+        <Lines
+          lines={[
+            { glyph: 'shield', name: 'Armor', value: seenState.armor || 'None' },
+            ...(seenState.pending ? [{ glyph: 'claws' as const, name: 'Winding up', value: ACTIONS[seenState.pending.strike].name }, { glyph: 'burr' as const, name: 'Its damage', value: seenState.pending.damage, tone: 'bad' as const }] : []),
+          ]}
+        />
+        <p>{UNIT_KINDS[seenUnit.kind].note}</p>
+      </>
+    ) : null;
+  const lookCard = lookBody && (
+    <div className="look-card" role="status" onClick={() => setLook(null)}>
+      {lookBody}
+      <button type="button" aria-label="Close">
+        <Icon id="close" size={18} />
+      </button>
+    </div>
+  );
+
   const slotRows = world.squad.map((m) => {
     const slots = slotsOf(corpse, m.kind);
     return (
@@ -952,11 +1008,21 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   });
 
   const pickedDef = picked ? itemDef(picked) : null;
+  const pickedWorth: StatLine[] = !picked ? [] : worth ? worth.lines(picked) : pickedDef!.gives ? gainLines(pickedDef!.gives) : pickedDef!.artifact ? [{ glyph: 'star', name: 'A story item' }] : [];
   const itemPanel = picked && pickedDef && pickedHolder && (
     <div className="item-panel">
       <p className="item-note">
-        <strong>{itemLine(picked)}</strong>. {pickedDef.note}
+        <strong>{pickedDef.name}</strong>. {pickedDef.note}
       </p>
+      {(pickedDef.heal || pickedDef.sight) && (
+        <Lines
+          lines={[
+            ...(pickedDef.heal ? [{ glyph: 'heart' as const, name: 'Heals', value: pickedDef.heal }] : []),
+            ...(pickedDef.sight ? [{ glyph: 'eye' as const, name: 'Sight', value: `+${pickedDef.sight}` }] : []),
+          ]}
+        />
+      )}
+      {pickedWorth.length > 0 && <Lines title="Worth at camp" lines={pickedWorth} />}
       <div className="item-moves">
         {pickedDef.heal && pickedHolder !== 'pack' && (
           <button
@@ -1025,16 +1091,22 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   };
   const costs = equipCosts(inside);
   const canEquip = phase === 'map' && !show && (!costs || canAct);
-  const handLine = (id: string | null, slot: 'melee' | 'ranged') => (id ? weaponById(id).name : slot === 'melee' ? 'bare hands' : 'nothing');
   const weaponRows = world.squad.map((m) => {
     const bag = bagOf(inside, m.kind);
     const two = !!bag.melee && bag.melee === bag.ranged;
+    const held = [...new Set<ActionId>([...(bag.melee ? weaponById(bag.melee).actions : (['hit'] as const)), ...(bag.ranged ? weaponById(bag.ranged).actions : [])])];
     return (
       <div key={m.kind} className="bag-hero">
-        <p className="bag-hands">
-          <strong>{UNIT_KINDS[m.kind].name}</strong>
-          {two ? ` holds the ${handLine(bag.melee, 'melee')} in both hands.` : ` holds ${handLine(bag.melee, 'melee')} (melee) and ${handLine(bag.ranged, 'ranged')} (ranged).`}
-        </p>
+        <strong>{UNIT_KINDS[m.kind].name}</strong>
+        <div className="st-rows">
+          <span>Melee</span>
+          <b>{bag.melee ? weaponById(bag.melee).name : 'Bare hands'}</b>
+          <span>Ranged</span>
+          <b>
+            {bag.ranged ? weaponById(bag.ranged).name : 'Nothing'} {two && <Tag>Both hands</Tag>}
+          </b>
+        </div>
+        <AttackTable actions={held} />
         {bag.spares.length > 0 && (
           <ul className="bag-spares" aria-label={`Spare weapons of the ${UNIT_KINDS[m.kind].name}`}>
             {bag.spares.map((id) => {
@@ -1045,11 +1117,11 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
                     <span className="camp-value">
                       {w.name} <span className="muted">({w.hand === 'two' ? 'two-handed' : w.hand})</span>
                     </span>
-                    <span className="camp-detail">{w.actions.map(describeShot).join(' · ')}</span>
+                    <button type="button" disabled={!canEquip} onClick={() => equipNow(m.kind, id)}>
+                      Equip
+                    </button>
                   </span>
-                  <button type="button" disabled={!canEquip} onClick={() => equipNow(m.kind, id)}>
-                    Equip
-                  </button>
+                  <AttackTable actions={w.actions} />
                 </li>
               );
             })}
@@ -1063,9 +1135,10 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     <div className="items-view">
       {supplies}
       <h3 className="bag-head">Weapons</h3>
-      <p className="muted item-help">
-        {costs ? (canAct ? 'Something hunts the squad: changing a weapon takes the leader\'s turn.' : 'Something hunts the squad: wait for the leader\'s turn to change weapons.') : 'Nothing hunts the squad, so changing weapons is free.'}
+      <p className="st-line item-help">
+        Changing weapons <Tag tone={costs ? 'warn' : 'good'}>{costs ? 'Costs a turn' : 'Free'}</Tag>
       </p>
+      {costs && !canAct && <p className="muted item-help">Wait for the leader's turn to change weapons.</p>}
       {weaponRows}
       <h3 className="bag-head">Finds</h3>
       {slotRows}
@@ -1248,8 +1321,8 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     );
   }
   return (
-    <MapShell className={`corpse ${isDesktop ? 'is-wide' : ''}`} title={title} menu={menu} hint={showCaption && show ? { text: showCaption, n: -1 - show.played.turn.at } : hint} above={matePanel || (log.length ? logStrip : undefined)} tools={bagButton} dock={dock}>
-      <HexBoard ref={boardRef} board={drawnBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={(h) => setHint(describeHex(h))} noHover={!canAct} follow={leadFollow} scene={layers} />
+    <MapShell className={`corpse ${isDesktop ? 'is-wide' : ''}`} title={title} menu={menu} hint={showCaption && show ? { text: showCaption, n: -1 - show.played.turn.at } : hint} above={lookCard || matePanel || log.length ? <>{lookCard}{matePanel || (log.length > 0 && logStrip)}</> : undefined} tools={bagButton} dock={dock}>
+      <HexBoard ref={boardRef} board={drawnBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={lookAt} noHover={!canAct} follow={leadFollow} scene={layers} />
       {strip}
       <div className="map-toasts" aria-hidden="true">
         {floats.map((f) => (
