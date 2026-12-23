@@ -888,12 +888,12 @@ h2 {
 .camp-stepper {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   font: 15px var(--f-ui);
 }
 
 .camp-stepper span {
-  width: 64px;
+  width: 52px;
 }
 
 .camp-stepper strong {
@@ -956,8 +956,7 @@ h2 {
   font: 14px/1.35 var(--f-ui);
 }
 
-.camp-stock,
-.camp-cost {
+.camp-stock {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -979,17 +978,6 @@ h2 {
 
 .camp-stock strong {
   font: 700 18px var(--f-ui);
-}
-
-.camp-cost li {
-  display: flex;
-  justify-content: space-between;
-  font: 14px var(--f-ui);
-}
-
-.camp-cost li.is-short span:last-child {
-  color: var(--c-danger);
-  font-weight: 700;
 }
 
 .camp-status {
@@ -1924,11 +1912,6 @@ span.item-chip.is-empty {
   font: 700 14px var(--f-ui);
 }
 
-.bag-hands {
-  margin: 4px 0;
-  font: 14px/1.35 var(--f-ui);
-}
-
 .bag-spares {
   list-style: none;
   margin: 0 0 6px;
@@ -1936,17 +1919,15 @@ span.item-chip.is-empty {
 }
 
 .bag-spares li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
   padding: 6px 0;
   border-top: 1px solid rgba(43, 38, 32, 0.15);
 }
 
 .bag-weapon {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .bag-spares button {
@@ -2081,15 +2062,18 @@ span.item-chip.is-empty {
   stroke-linejoin: round;
 }
 
-.economy .is-good {
+:is(.economy, .st-block, .st-costs, .st-health, .st-line, .cs-facts, .cs-gives) .is-good,
+.st-tag.is-good {
   color: #4d6441;
 }
 
-.economy .is-warn {
+:is(.economy, .st-block) .is-warn,
+.st-tag.is-warn {
   color: #7d5210;
 }
 
-.economy .is-bad {
+:is(.economy, .st-block, .st-costs, .st-health, .st-line, .cs-facts, .cs-gives) .is-bad,
+.st-tag.is-bad {
   color: var(--c-danger);
 }
 
@@ -3729,4 +3713,114 @@ span.item-chip.is-empty {
 :is(.cs-card, .cs-sheet, .st-find) > .st-block {
   padding: 2px 0;
   border: none;
+}
+
+/* What one of something costs, beside the button that adds one. */
+.st-each {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 13px/1.2 var(--f-ui);
+}
+
+.camp-stepper .st-each span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  white-space: nowrap;
+}
+
+.camp .camp-hero-title {
+  flex: 1;
+}
+
+/* A few whole things: solid for what you have, dashed for what still fits. */
+.st-slots {
+  display: flex;
+  gap: 6px;
+}
+
+.st-slots > span {
+  flex: 1;
+  max-width: 76px;
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1.5px dashed var(--c-inkFaint);
+  border-radius: 8px;
+  font: 12px/1.2 var(--f-ui);
+  color: var(--c-inkSoft);
+}
+
+.st-slots > .is-full {
+  border: 1.5px solid var(--c-ink);
+  background: var(--c-amberSoft);
+  color: var(--c-ink);
+}
+
+/* The card over the dock: what a long press looks at, or what a fight gave. It stays until tapped. */
+.look-card {
+  position: relative;
+  margin-bottom: 8px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 12px;
+  background: var(--c-panel);
+  cursor: pointer;
+}
+
+.look-card .st-head {
+  padding-right: 34px;
+}
+
+.look-card h3 {
+  font: 700 17px/1.2 var(--f-body);
+}
+
+.look-card p {
+  margin: 0;
+  font: 14px/1.35 var(--f-body);
+}
+
+.look-card > .st-block {
+  padding: 6px 0;
+  border: none;
+}
+
+.look-card > button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: none;
+  background: none;
+}
+
+.camp .st-block {
+  border: none;
+  padding: 2px 0;
+}
+
+.camp-banner p {
+  margin: 0;
+}
+
+.bag-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+}
+
+.item-panel .st-block {
+  border: none;
+  padding: 0;
 }

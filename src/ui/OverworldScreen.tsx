@@ -10,12 +10,14 @@ import { board as boardTheme } from '../theme';
 import { MapShell, RoundButton, type Hint } from './MapShell';
 import { HexBoard, type CanvasLayers, type HexBoardHandle } from './HexBoard';
 import type { PlaceView } from './canvas/views';
+import type { Homecoming } from './CampScreen';
+import { Lines } from './Stats';
 import { StoryCard } from './StoryCard';
 
 // The overland (milestone 5, reworked in milestone 19): a small hex map round camp. Tap a hex and the squad, one
 // token, walks there by the shortest path. Nothing on the map fights. The hexes with something to do are marked:
 // Camp heals the party. The garden and the Mossback each have an entrance.
-type Phase = 'map' | 'hill' | 'garden';
+type Phase = 'map' | 'hill' | 'garden' | 'report';
 
 const START_HINT = 'Tap a hex to walk there. The marked hexes are places to visit.';
 const HOOK_HINT = 'The garden is wilting. Tap the marked garden to investigate.';
@@ -32,8 +34,11 @@ interface Props {
   onEnter(): void;
   /** The squad has been inside the Mossback before, so it can go back in without the Brewer. */
   beenInside: boolean;
-  /** The first hint line, such as what the squad brought out of the Mossback. */
+  /** The first hint line. */
   note?: string;
+  /** What the squad brought out of the Mossback, shown until it is closed. */
+  report?: Homecoming | null;
+  onReportRead?(): void;
   /** Story moments on the hill and the state of the home garden. */
   story: StoryState;
   farmReady: boolean;
@@ -42,8 +47,8 @@ interface Props {
   onGarden(): void;
 }
 
-export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, onEnter, beenInside, note, story, farmReady, onStory, onGarden }: Props) {
-  const [phase, setPhase] = useState<Phase>('map');
+export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, onEnter, beenInside, note, report, onReportRead, story, farmReady, onStory, onGarden }: Props) {
+  const [phase, setPhase] = useState<Phase>(report ? 'report' : 'map');
   const [queue, setQueue] = useState<Hex[]>([]);
   const [hint, setHintNow] = useState<Hint>(() => ({ text: note || (farmReady ? START_HINT : HOOK_HINT), n: 0 }));
   const setHint = useCallback((text: string) => setHintNow((h) => ({ text, n: h.n + 1 })), []);
@@ -171,6 +176,16 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
 
   const cards = (
     <>
+      {phase === 'report' && report && (
+        <div className="fight-end" role="dialog" aria-label="Out of the Mossback">
+          <h2>Out of the Mossback</h2>
+          <p>{report.text}</p>
+          {report.added.length > 0 && <Lines title="Added to the stockpile" lines={report.added} />}
+          <div className="setup-go">
+            <button type="button" className="act-go" onClick={() => (setPhase('map'), onReportRead?.())}>Go on</button>
+          </div>
+        </div>
+      )}
       {phase === 'garden' && (
         <div className="fight-end" role="dialog" aria-label="The wilting garden">
           <h2>The wilting garden</h2>

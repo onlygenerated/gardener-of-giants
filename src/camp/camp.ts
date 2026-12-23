@@ -6,7 +6,6 @@ import {
   CAMP,
   WEAPONS,
   armorById,
-  costText,
   fitsHand,
   kitWith,
   startWeapons,
@@ -122,11 +121,6 @@ export function missing(c: CampState, cost: Cost): Cost {
   const out: Cost = {};
   for (const [id, n] of Object.entries(cost) as [ResourceId, number][]) if (c.resources[id] < n) out[id] = n - c.resources[id];
   return out;
-}
-
-export function missingText(c: CampState, cost: Cost): string {
-  const m = missing(c, cost);
-  return Object.keys(m).length ? `Needs ${costText(m)} more` : 'Ready';
 }
 
 // ---- gear ----

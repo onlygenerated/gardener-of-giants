@@ -347,14 +347,14 @@ export interface ItemDef {
 /** Every find and every piece of loot, by id. Each id is one thing, found once. */
 export const ITEMS: Record<string, ItemDef> = {
   'c-resin': { name: 'Amber resin', note: 'A lump of sap, hardening. Makes salves.', gives: { resin: 2 } },
-  'c-sap': { name: 'Sweet sap', note: `Use it to heal the hero carrying it by ${MOSSBACK.sapHeal}. Carried out unused, it keeps as 1 amber resin.`, gives: { resin: 1 }, heal: MOSSBACK.sapHeal },
+  'c-sap': { name: 'Sweet sap', note: 'It heals the hero who drinks it. Carried out unused, it keeps as resin.', gives: { resin: 1 }, heal: MOSSBACK.sapHeal },
   'e-moss': { name: 'Moss', note: 'Soft fibres ready to dry.', gives: { moss: 1 } },
   'g-bark': { name: 'Resin flakes', note: 'Brittle chips of dried sap.', gives: { resin: 1 } },
   'g-bone': { name: 'Bone shard', note: 'A chip off the ridge. It is bone, not stone.', gives: { bone: 1 } },
   'h-spores': { name: 'Spore sacs', note: 'Dry pods packed with spores.', gives: { sporeSacs: 1 } },
-  'i-glow': { name: 'Glowing fungus', note: `Carried in a slot, it helps the Hunter read tracks ${MOSSBACK.glowSight} hexes farther.`, gives: { sporeSacs: 1 }, sight: MOSSBACK.glowSight },
+  'i-glow': { name: 'Glowing fungus', note: 'Carried in a slot, it helps the Hunter read tracks from farther off.', gives: { sporeSacs: 1 }, sight: MOSSBACK.glowSight },
   'i-moss': { name: 'Vein moss', note: 'Dark, damp moss from the tunnel walls.', gives: { moss: 1 } },
-  'k-amber': { name: 'Sun amber', note: 'A rare knot of golden sap. Yields four resin at camp.', gives: { resin: 4 } },
+  'k-amber': { name: 'Sun amber', note: 'A rare knot of golden sap.', gives: { resin: 4 } },
   'k-moss': { name: 'Hump moss', note: 'Dry moss from the top of the hump. Burns well.', gives: { moss: 1 } },
   'b-sinew': { name: 'Boar sinew', note: 'From the moss boar.', gives: { sinew: 1 } },
   'b-bone': { name: 'Boar tusk', note: 'From the moss boar.', gives: { bone: 1 } },

@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { RESOURCES, costText, type Cost, type ResourceId } from '../camp/items';
+import { XP } from '../camp/levels';
 import { ACTIONS, SPEED, type ActionId } from '../fight/rules';
 import { Glyph, type GlyphId } from './EconIcons';
 
@@ -55,8 +57,8 @@ export const Lines = ({ title, tags, lines }: { title?: string; tags?: ReactNode
       </div>
     )}
     <ul className="st-lines">
-      {lines.map(({ glyph, name, value, tone, note }) => (
-        <li key={name} className={value === undefined ? 'is-words' : ''}>
+      {lines.map(({ glyph, name, value, tone, note }, i) => (
+        <li key={i} className={value === undefined ? 'is-words' : ''}>
           <Glyph id={glyph} />
           <span>{name}</span>
           {value !== undefined && <b className={value === 'Unknown' ? 'is-unknown' : tone ? `is-${tone}` : ''}>{value}</b>}
@@ -112,3 +114,68 @@ export const armorLines = (a: { armor: number; hpBonus: number }): Line[] => [
   { glyph: 'shield', name: 'Armor', value: signed(a.armor) },
   { glyph: 'heart', name: 'Health', value: signed(a.hpBonus) },
 ];
+
+// ---- the campaign's materials ----
+
+const RESOURCE_GLYPH: Record<ResourceId, GlyphId> = { resin: 'resin', sporeSacs: 'spores', sinew: 'fiber', bone: 'bone', moss: 'moss' };
+const resourceName = (id: ResourceId) => RESOURCES.find((r) => r.id === id)!.name;
+const amounts = (cost: Cost) => Object.entries(cost) as [ResourceId, number][];
+
+/** A price in the campaign's materials against what the stockpile holds, for CostRows. */
+export const pricesOf = (have: Record<ResourceId, number>, cost: Cost): CostRow[] => amounts(cost).map(([id, need]) => ({ glyph: RESOURCE_GLYPH[id], name: resourceName(id), have: have[id], need }));
+
+/** What came in, one line for each material. */
+export const gainLines = (cost: Cost): Line[] => amounts(cost).map(([id, n]) => ({ glyph: RESOURCE_GLYPH[id], name: resourceName(id), value: n }));
+
+/** What one of something is made from, beside the button that adds one. */
+export const Each = ({ cost }: { cost: Cost }) => (
+  <span className="st-each">
+    {amounts(cost).map(([id, n]) => (
+      <span key={id}>
+        <Glyph id={RESOURCE_GLYPH[id]} /> {costText({ [id]: n })}
+      </span>
+    ))}
+  </span>
+);
+
+// ---- heroes ----
+
+/** The top of a hero's page: level, health, and the way to the next level. */
+export const HeroTop = ({ level, health, of, path, xp }: { level: number; health: number; of: number; path: string; xp: number }) => (
+  <span className="cs-slot-text">
+    <span className="cs-line">
+      <b>Level {level}</b>
+      <span className="cs-gives">
+        <Glyph id="heart" className="is-bad" /> <b>{health < of ? `${health} of ${of}` : of} health</b>
+      </span>
+      <small>{path}</small>
+    </span>
+    {level < XP.maxLevel && (
+      <span className="cs-line">
+        <span className="cs-xp" role="img" aria-label={`${Math.min(xp, XP.level2)} of ${XP.level2} experience`}>
+          <i style={{ width: `${Math.min(100, (xp / XP.level2) * 100)}%` }} />
+        </span>
+        <small>
+          {Math.min(xp, XP.level2)}/{XP.level2} experience
+        </small>
+      </span>
+    )}
+  </span>
+);
+
+/** What each path adds at level 2, as pictures with a few words. */
+const PATH_ADDS: Record<string, { glyph: GlyphId; add: string; what: string }[]> = {
+  tracker: [{ glyph: 'heart', add: '+2', what: 'health' }, { glyph: 'target', add: '+1', what: 'on a marked foe' }],
+  salvemaker: [{ glyph: 'jar', add: '+2', what: 'healed by a salve' }, { glyph: 'pack', add: '+1', what: 'thing in the bag' }],
+  lookout: [{ glyph: 'eye', add: '+2', what: 'sight' }, { glyph: 'bow', add: '+1', what: 'on every shot' }],
+};
+
+export const PathAdds = ({ path, flasks }: { path: string; /** The campaign's Brewer carries flasks, and has no bag. */ flasks?: boolean }) => (
+  <span className="cs-facts">
+    {PATH_ADDS[path].map((x) => (
+      <span key={x.what}>
+        <Glyph id={x.glyph} size={18} /> <b className="is-good">{x.add}</b> {flasks && x.glyph === 'pack' ? 'flask to carry' : x.what}
+      </span>
+    ))}
+  </span>
+);

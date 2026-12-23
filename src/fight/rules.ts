@@ -144,7 +144,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     range: 4,
     note: 'Thrown at a hex you pick. Hurts every foe on it or next to it, and no ally.',
   },
-  salve: { name: 'Salve', short: 'Salve', cost: 20, effect: 'heal', heal: 4, range: 2, note: 'Restores 4 HP to one living hero within 2 hexes, you included, before damage lands.' },
+  salve: { name: 'Salve', short: 'Salve', cost: 20, effect: 'heal', heal: 4, range: 2, note: 'Restores 4 health to one living hero within 2 hexes, you included, before damage lands.' },
   cut: {
     name: 'Cut',
     short: 'Cut',

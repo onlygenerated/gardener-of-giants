@@ -1,4 +1,4 @@
-import { ACTIONS, SPEED, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
+import { ACTIONS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
 
 // Camp's data (milestone 6): resources, gear, the Brewer's kit and the two things you can plan for. Every number
 // camp uses lives in CAMP, so balance is an edit and not a search. Gear changes what a hero brings into a fight:
@@ -178,13 +178,6 @@ export function kitWithWeapon(hero: KindId, weapon: WeaponDef): ActionId[] {
   return weapon.hand === 'melee' ? kitWith(hero, weapon, null) : kitWith(hero, weapon.hand === 'two' ? weapon : null, weapon);
 }
 
-/** One line on what an action does, for gear cards: "Quick shot: 2 damage, range 4, normal" or "Spear thrust: 2 damage, reach 2, normal". */
-export function describeShot(id: ActionId): string {
-  const a = ACTIONS[id];
-  const range = a.melee ? ((a.range ?? 1) > 1 ? `melee, reach ${a.range}` : 'melee') : `range ${a.range}`;
-  return `${a.name}: ${a.damage} damage, ${range}, ${SPEED[id]}`;
-}
-
 export function costText(cost: Cost): string {
   return (Object.entries(cost) as [ResourceId, number][])
     .filter(([, n]) => n > 0)
@@ -193,13 +186,4 @@ export function costText(cost: Cost): string {
       return `${n} ${n === 1 ? r.one : r.name.toLowerCase()}`;
     })
     .join(', ');
-}
-
-/** What armor does, in a few words: "Takes 1 off each hit, 2 fewer HP". */
-export function maxHpNote(a: ArmorDef): string {
-  const parts: string[] = [];
-  if (a.armor) parts.push(`takes ${a.armor} off each hit`);
-  if (a.hpBonus) parts.push(`${Math.abs(a.hpBonus)} ${a.hpBonus > 0 ? 'more' : 'fewer'} HP`);
-  const text = parts.length ? parts.join(', ') : 'no bonus';
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }

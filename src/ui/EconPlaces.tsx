@@ -38,8 +38,10 @@ const NAME = (r: ResId) => RES.find((x) => x.id === r)!.name;
 type Kinds = [ResId, number][];
 
 /** What is taken once, one line for each material. */
+export const harvestLines = (a: Amounts): Line[] => (Object.entries(a) as Kinds).map(([r, n]) => ({ glyph: r, name: NAME(r), value: Math.round(n) }));
+
 export const Harvest = ({ title = 'Harvestable Resources', a, more = [] }: { title?: string; a: Amounts; more?: Line[] }) => (
-  <Lines title={title} lines={[...(Object.entries(a) as Kinds).map(([r, n]): Line => ({ glyph: r, name: NAME(r), value: Math.round(n) })), ...more]} />
+  <Lines title={title} lines={[...harvestLines(a), ...more]} />
 );
 const dailyLines = (a: Amounts): Line[] => (Object.entries(a) as Kinds).map(([r, n]) => ({ glyph: r, name: NAME(r), value: perDay(n).slice(1) }));
 

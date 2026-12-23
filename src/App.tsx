@@ -9,7 +9,7 @@ import { freshSeed } from './lab/lab';
 import { WORLD } from './overworld/map';
 import { enterCorpse, newCorpse, walkOut, type Inside } from './corpse/corpse';
 import { MOSSBACK_MAP, mossbackMap, itemDef } from './corpse/mossback';
-import { costText, type Cost, type ResourceId } from './camp/items';
+import { type Cost, type ResourceId } from './camp/items';
 import { buryFallen, clearGame, freshSnapshot, loadGame, saveGame, browserStore, type Snapshot } from './save/save';
 import { ENTRY_KINDS, addToBestiary, hasSeen, linesFor, markSeen, type StoryState } from './story/story';
 import { LOG_KEY, addPlayMs, endRun, loadLog, logFight, markEnded, newLog, saveLog, startGame, startRun, type BalanceLog } from './log/log';
@@ -17,13 +17,14 @@ import { reportFight, type FightInfo } from './log/report';
 import type { FightState } from './fight/state';
 import { layout } from './theme';
 import { BoardScreen } from './ui/BoardScreen';
-import { CampScreen } from './ui/CampScreen';
+import { CampScreen, type Homecoming } from './ui/CampScreen';
 import { CorpseScreen } from './ui/CorpseScreen';
 import { FightScreen } from './ui/FightScreen';
 import { EndScreen } from './ui/EndScreen';
 import { Journal } from './ui/Journal';
 import { LabScreen } from './ui/LabScreen';
 import { LogScreen } from './ui/LogScreen';
+import { gainLines } from './ui/Stats';
 import { StoryCard } from './ui/StoryCard';
 import { OverworldScreen } from './ui/OverworldScreen';
 import { useMediaQuery } from './ui/useMediaQuery';
@@ -53,9 +54,11 @@ export function App() {
   // point, writes it. The ref keeps the latest copy so several changes in one event do not overwrite each other.
   const [game, setGame] = useState<Snapshot>(() => loadGame(store) ?? freshSnapshot());
   const live = useRef(game);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState<Homecoming | null>(null);
   /** A line for the overworld when the squad has just walked out of the Mossback. */
   const [outNote, setOutNote] = useState('');
+  /** What the squad brought out of the Mossback, on a card that stays until it is closed. */
+  const [outReport, setOutReport] = useState<Homecoming | null>(null);
   /** Names of heroes who fell on this outing, for camp's welcome-home line. */
   const fallen = useRef<string[]>([]);
   const { camp, world, out, inside, corpse, story } = game;
@@ -171,8 +174,9 @@ export function App() {
   const leave = () => {
     const outing = leaveCamp(camp);
     fallen.current = [];
-    setNote('');
+    setNote(null);
     setOutNote('');
+    setOutReport(null);
     commit({ camp: outing.camp, world: withHeroes(world, outing.heroes, outing.leader), out: true });
   };
 
@@ -187,9 +191,8 @@ export function App() {
       const next = pickedMoss ? harvestBeds(crop.camp) : crop.camp;
       const lost = [...fallen.current, ...c.roster.filter((h) => !next.roster.includes(h)).map((h) => UNIT_KINDS[h].name)];
       fallen.current = [];
-      const garden = (pickedMoss ? ' The garden yields 1 moss.' : '') +
-        (crop.resin ? ` The Mossback yields ${crop.resin} amber resin.` : '');
-      setNote(lost.length ? `${line} ${lost.join(' and ')} did not come back and is gone for good.${garden}` : `${line}${garden}`);
+      const added = gainLines({ ...(pickedMoss && { moss: 1 }), ...(crop.resin && { resin: crop.resin }) });
+      setNote({ text: lost.length ? `${line} ${lost.join(' and ')} did not come back and is gone for good.` : line, added });
       commit({ camp: next, world: back, out: false, inside: false });
     },
     [commit],
@@ -223,7 +226,7 @@ export function App() {
         const finished = finishGarden(game);
         updateLog((l) => endRun(l, Date.now(), 'walkedOut', i.corpse.entered.length));
         if (finished !== game) {
-          setNote('The Brewer joins you at camp. The garden yields 1 moss. Equip the pair for the Mossback.');
+          setNote({ text: 'The Brewer joins you at camp. Equip the pair for the Mossback.', added: gainLines({ moss: 1 }) });
           commit(finished);
         } else {
           const back = walkOut(i.world, i.corpse, game.camp, i.world.at);
@@ -236,15 +239,17 @@ export function App() {
       const total: Cost = {};
       for (const id of r.items) for (const [k, n] of Object.entries(itemDef(id).gives ?? {}) as [ResourceId, number][]) total[k] = (total[k] ?? 0) + n;
       const arts = r.items.map((id) => itemDef(id).artifact).filter(Boolean);
-      const got = [costText(total), ...arts].filter(Boolean).join(', ');
-      setOutNote(got ? `The squad walked out of the Mossback. To the stockpile: ${got}.` : 'The squad walked out of the Mossback empty-handed.');
+      const added = [...gainLines(total), ...arts.map((name) => ({ glyph: 'star' as const, name: name! }))];
+      let text = added.length ? 'The squad walked out of the Mossback.' : 'The squad walked out of the Mossback empty-handed.';
       // Finds carried out earn experience, and a cleared heart wakes the garden (milestone 12).
       const heart = MOSSBACK_MAP.chambers.find((c) => c.type === 'heart');
       let camp = addXp(r.camp, r.world.squad.map((m) => m.kind), r.items.length * XP.find);
       if (heart && r.corpse.cleared.includes(heart.id) && !camp.garden.awake) {
         camp = wakeGarden(camp);
-        setOutNote((n) => `${n} The heart is cleared and the Mossback is quiet: it will be a garden. It yields amber resin each time the squad gets home.`);
+        text = `${text} The heart is cleared and the Mossback is quiet: it will be a garden. It yields amber resin each time the squad gets home.`;
       }
+      setOutNote('');
+      setOutReport({ text, added });
       updateLog((l) => endRun(l, Date.now(), 'walkedOut', i.corpse.entered.length));
       commit({ world: r.world, corpse: r.corpse, camp, inside: false });
     },
@@ -262,7 +267,7 @@ export function App() {
     clearGame(store);
     updateLog((l) => startGame(l, Date.now()));
     fallen.current = [];
-    setNote('');
+    setNote(null);
     commit(freshSnapshot());
   };
 
@@ -345,6 +350,8 @@ export function App() {
         onEnter={enter}
         beenInside={corpse?.site !== 'garden' && !!corpse?.entered.length}
         note={outNote}
+        report={outReport}
+        onReportRead={() => setOutReport(null)}
         story={story}
         farmReady={farmReady}
         onStory={setStory}

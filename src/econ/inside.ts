@@ -30,7 +30,7 @@ const NEAR = 'b';
 
 const RES_OF: Record<string, ResId> = { resin: 'resin', sporeSacs: 'spores', sinew: 'bone', bone: 'bone', moss: 'moss' };
 /** What something found inside is worth to camp. */
-function worthOf(item: string): Amounts {
+export function worthOf(item: string): Amounts {
   const plain = RES.find((r) => r.kind === 'everyday' && item.startsWith(`${r.id}-`));
   if (plain) return { [plain.id]: ECON.siteFind };
   const out: Amounts = {};

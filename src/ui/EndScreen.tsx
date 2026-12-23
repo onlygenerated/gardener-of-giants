@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { progressOf, type CampState } from '../camp/camp';
 import { PATHS } from '../camp/levels';
 import { UNIT_KINDS } from '../fight/rules';
-import { TARGETS, clock, currentGame, fightsOf, summarize, type BalanceLog } from '../log/log';
+import { clock, currentGame, fightsOf, summarize, type BalanceLog } from '../log/log';
 import type { StoryState } from '../story/story';
 import { HeroIcon } from './HeroIcon';
 
@@ -56,9 +56,7 @@ export function EndScreen({ isDesktop, switcher, camp, log, onKeepPlaying, onNew
             <dl className="end-stats">
               <div>
                 <dt>Time played</dt>
-                <dd>
-                  {clock(played)} <span className="camp-detail">(about {TARGETS.gameMinutes} minutes is the target)</span>
-                </dd>
+                <dd>{clock(played)}</dd>
               </div>
               <div>
                 <dt>Fights</dt>
@@ -71,9 +69,7 @@ export function EndScreen({ isDesktop, switcher, camp, log, onKeepPlaying, onNew
               {lastRun && (
                 <div>
                   <dt>Last Mossback run</dt>
-                  <dd>
-                    {clock(lastRun.ms)} <span className="camp-detail">(about {TARGETS.runMinutes} minutes is the target)</span>
-                  </dd>
+                  <dd>{clock(lastRun.ms)}</dd>
                 </div>
               )}
               <div>
