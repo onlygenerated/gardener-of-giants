@@ -7,33 +7,37 @@ import {
   atCamp, canGrow, canMake, canMakeGood, choicesFor, forgeMakes, growthOf, healthNow, healthOf, levelUp, loadOf, loadsOf, makeGood, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, wear, type Econ,
 } from '../econ/economy';
 import { WEAPONS, attacksOf, type WeaponDef } from '../econ/gear';
-import { GOODS, TRAITS, type GoodId, type Person } from '../econ/people';
+import { GOODS, type GoodId, type Person } from '../econ/people';
 import { UNIT_KINDS, type KindId } from '../fight/rules';
 import { ENTRY_KINDS, FIELD_NOTES } from '../story/story';
 import { BuildTabs, CostBars, Sheet, type CampView } from './EconCamp';
 import { GOOD_GLYPH, Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
-import { Face, STATS, StatDots } from './EconPeople';
+import { Face, MoveSheet, StatDots, jobName } from './EconPeople';
 import { HeroIcon } from './HeroIcon';
 import { useMapView } from './MapView';
 import { AttackTable, HeroTop, Lines, PathAdds, armorLines } from './Stats';
 
 // The economy sandbox's screens about heroes and gear: one person's page, the picker for what they carry, crafting,
 // the creatures in the journal, and the menu. Levels, armor and creatures are the campaign's own, and count in a
-// fight (src/econ/inside.ts). Traits are shown but change nothing yet.
-
-/** Strength as the same diamonds the entrance cards use, with its name. */
-export const Power = ({ n }: { n: number }) => (
-  <span className="econ-pips st-power" role="img" aria-label={`Strength ${n}`}>
-    <span>Strength</span>
-    {Array.from({ length: n }, (_, i) => (
-      <i key={i} className="is-you" />
-    ))}
-  </span>
-);
+// fight (src/econ/inside.ts).
 
 const HEROES = { hunter: { name: 'Hunter', role: 'Melee' }, brewer: { name: 'Brewer', role: 'Expert' }, spotter: { name: 'Spotter', role: 'Ranged' } };
 
 type Slot = 'melee' | 'ranged' | 'armor';
+
+/** Every skill once, with everything it is good for. A guest's fight stats count in a fight; a hero's numbers there are their own. */
+const skillsOf = (who: Person): { name: string; n: number; of: number; good: string }[] => {
+  const [strength, agility, toughness] = who.fight;
+  const guest = !who.hero;
+  return [
+    { name: 'Strength', n: strength, of: 5, good: `Keeping wood and stone${guest ? `. From ${ECON.guestStrong}, shots hit 1 harder` : ''}` },
+    { name: 'Agility', n: agility, of: 5, good: `Keeping food and fiber${guest ? `. From ${ECON.guestKeen}, sees 1 hex farther` : ''}` },
+    { name: 'Toughness', n: toughness, of: 5, good: guest ? `${ECON.guestHealth} more health for each point after the first` : 'More health, for guests only' },
+    { name: 'Knack', n: who.knack, of: 3, good: 'Crafting, and keeping giant parts' },
+    { name: 'Wits', n: who.wits, of: 3, good: 'Sizing up places' },
+    { name: 'Charm', n: who.charm, of: 3, good: 'Bartering' },
+  ];
+};
 
 interface Props {
   s: Econ;
@@ -44,17 +48,12 @@ interface Props {
 
 export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
   const [slot, setSlot] = useKept<Slot | null>('hero.slot', null);
+  const [moving, setMoving] = useKept('hero.moving', false);
   const grown = growthOf(s, who.id);
   const path = who.hero && pathFor(who.hero);
   const load = loadOf(s, who);
   const both = load.find((w) => w.hand === 'two');
   const armor = s.armor[who.id];
-  const stat = (name: string, n: number, of: number) => (
-    <span key={name}>
-      {name}
-      <StatDots n={n} of={of} label={name} />
-    </span>
-  );
   const row = (to: Slot, name: string, glyph: GlyphId | null, what: string) => (
     <button key={name} type="button" className={`cs-card cs-slot${glyph ? '' : ' is-locked'}`} onClick={() => setSlot(to)}>
       <small className="cs-hand">{name}</small>
@@ -84,29 +83,30 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
           </div>
         </div>
       )}
-      <h3>In a fight</h3>
-      <div className="cs-stats">{['Strength', 'Agility', 'Toughness'].map((name, i) => stat(name, who.fight[i], 5))}</div>
-      <p className="cs-line cs-eye">
-        <Glyph id="shield" size={18} />
-        <span>
-          <b>{TRAITS[who.trait].name}:</b> {TRAITS[who.trait].does}
+      <h3>Job</h3>
+      <button type="button" className="cs-card cs-slot" onClick={() => setMoving(true)}>
+        <span className="cs-slot-text">
+          <strong>{who.id === s.lead ? 'Leads the expedition' : jobName(s, who)}</strong>
         </span>
-      </p>
-      <h3>At camp</h3>
-      <div className="cs-stats">
-        {STATS.map(([name, key, use]) => (
-          <span key={key}>
-            {name}
-            <StatDots n={who[key]} label={name} />
-            <small>{use}</small>
-          </span>
-        ))}
-      </div>
+        <small className="cs-soft">Change</small>
+        <Glyph id="next" className="is-soft" />
+      </button>
       <h3>{who.job === 'trip' ? 'Carries' : 'Would carry'}</h3>
       {both ? row('melee', 'Both', WEAPON_GLYPH[both.id], both.name) : hand('melee')}
       {hand('ranged')}
       {row('armor', 'Armor', armor ? 'armor' : null, armor ? armorById(armor).name : 'Field clothes')}
       {!atCamp(s) && <p className="cs-soft">Gear can be changed at camp.</p>}
+      <h3>Skills</h3>
+      <div className="cs-card cs-skills">
+        {skillsOf(who).map((x) => (
+          <div key={x.name}>
+            <span>{x.name}</span>
+            <StatDots n={x.n} of={x.of} label={x.name} />
+            <small>{x.good}</small>
+          </div>
+        ))}
+      </div>
+      {moving && <MoveSheet s={s} who={who} onChange={onChange} onClose={() => setMoving(false)} />}
       {slot === 'armor' && <ArmorSheet s={s} who={who} onChange={onChange} onClose={() => setSlot(null)} />}
       {slot && slot !== 'armor' && <GearSheet s={s} who={who} hand={slot} onChange={onChange} onClose={() => setSlot(null)} />}
     </>
@@ -151,7 +151,6 @@ function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Person; h
             <Glyph id="hand" />
             {w.hand === 'two' && <Glyph id="hand" />} <small>{w.hand === 'two' ? '2 hands' : '1 hand'}</small>
           </span>
-          <Power n={w.power} />
         </span>
         <span className="cs-words">
           {w.does}
@@ -226,10 +225,7 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
           </button>
         </div>
         <div className="cs-line">
-          <span className="cs-does">
-            {w.does}
-            <Power n={w.power} />
-          </span>
+          <span className="cs-does">{w.does}</span>
           <button type="button" className="cs-go" disabled={!canMake(s, w)} aria-label={`Make the ${w.name.toLowerCase()}`} onClick={() => onChange(makeWeapon(s, w.id))}>
             Make
           </button>
@@ -274,9 +270,8 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
             <div key={w.id} className="cs-line">
               <Glyph id={WEAPON_GLYPH[w.id]} size={18} />
               <span className="cs-name">{w.name}</span>
-              <small>{who.name}</small>
               <span className="cs-gap" />
-              <Power n={w.power} />
+              <small>{who.name}</small>
             </div>
           )),
         )}
@@ -356,6 +351,7 @@ const HOW = [
   'A cleared place gives its daily yield by itself. A Keeper there adds a bonus: Strength helps with wood and stone, Agility with food and fiber, Knack with giant parts.',
   `An outpost's crew works as an average Keeper for its ${ECON.outpostCrew} nearest places.`,
   'Everyone eats from camp\'s one store of food, wherever they are.',
+  'On People, hold a face to drag someone onto the expedition, a holding, a camp job or Free, or tap a spot\'s name to choose. A filled spot swaps the two. Whoever stands first in the expedition leads.',
   'Every place is walked and fought through turn by turn, and whoever falls is gone for good. Places near camp are easy. Giants are dangerous, so get better weapons and armor first.',
   `Every turn inside counts, ${ECON.turnsPerDay} to a day. You can walk out any time with what you carry and come back later. What someone carries is lost if they fall.`,
   'A giant is yours once the creature at its heart falls and the squad is out again. Any other place is yours once nothing in it is left alive. The first giant of each kind also holds a find.',

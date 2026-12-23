@@ -197,7 +197,7 @@ export function CampHome({ s, test, news, onView, onFix, onVisitor, onHero, onCh
             Fill stores
           </button>
           <p className="econ-mono">
-            strength {strengthOf(s)} · tools {s.tools.toFixed(0)}, -{ECON.wearPerDay}/day, x{ECON.wornPay} pay under {ECON.wornAt} · hungry {s.hungry} · next guest {s.people.length < beds(s) ? `in ${ECON.guestEvery - s.waited} days` : 'needs a bed'} · giants halve every {ECON.halfLife} days, floor {ECON.floor * 100}% · turn {s.turn} · seed {s.seed}
+            weapon power {strengthOf(s)} · tools {s.tools.toFixed(0)}, -{ECON.wearPerDay}/day, x{ECON.wornPay} pay under {ECON.wornAt} · hungry {s.hungry} · next guest {s.people.length < beds(s) ? `in ${ECON.guestEvery - s.waited} days` : 'needs a bed'} · giants halve every {ECON.halfLife} days, floor {ECON.floor * 100}% · turn {s.turn} · seed {s.seed}
           </p>
         </TestBox>
       )}

@@ -107,7 +107,7 @@ function ExactBox({ s, p }: { s: Econ; p: Place }) {
     <TestBox className="econ-mono">
       <b>{nameOf(s, p)}</b> · place {p.id} · {p.far} steps from the first camp
       <br />
-      danger {p.danger} · strength {strengthOf(s)} · creatures: health x{round(foeHealth(p.danger))}, blows +{foeHarder(p.danger)}
+      danger {p.danger} · weapon power {strengthOf(s)} · creatures: health x{round(foeHealth(p.danger))}, blows +{foeHarder(p.danger)}
       <br />
       {!giant && `guess ${turns} turns = ${round(turns / ECON.turnsPerDay)} d · size x${SIZES[p.size].pays}`}
       <br />
