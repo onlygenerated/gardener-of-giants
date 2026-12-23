@@ -60,8 +60,8 @@ export interface SpotDef {
   name: string;
   sprite: SpriteId;
   note: string;
-  /** Days inside, as the camp advisor guesses for a fair-sized one. What counts is every turn. */
-  clearDays: number;
+  /** Turns inside, as the camp advisor guesses for a fair-sized one near camp. What counts is every turn. */
+  clearTurns: number;
   reward: Amounts;
   daily: Amounts;
   /** Pays in full without a hand from camp, and whatever state the tools are in. */
@@ -69,13 +69,13 @@ export interface SpotDef {
 }
 
 export const SPOTS: SpotDef[] = [
-  { id: 'garden', name: 'Your garden', sprite: 'garden', note: 'Feeds the first three people and looks after itself.', clearDays: 0.25, reward: { food: 6, fiber: 2 }, daily: { food: 7, fiber: 1 }, selfTending: true },
-  { id: 'orchard', name: 'Orchard', sprite: 'bloom', note: 'Old fruit trees, still bearing.', clearDays: 0.25, reward: { food: 8 }, daily: { food: 5 } },
-  { id: 'stream', name: 'Stream', sprite: 'vein', note: 'Fish, and grass for rope along the banks.', clearDays: 0.25, reward: { food: 4, fiber: 2 }, daily: { food: 3, fiber: 1.5 } },
-  { id: 'thicket', name: 'Thicket', sprite: 'thicket', note: 'Straight young trunks.', clearDays: 0.25, reward: { wood: 6 }, daily: { wood: 5 } },
-  { id: 'reeds', name: 'Reed bed', sprite: 'vines', note: 'Tall reeds, good for rope and packs.', clearDays: 0.25, reward: { fiber: 6 }, daily: { fiber: 4 } },
-  { id: 'quarry', name: 'Quarry', sprite: 'stone', note: 'Clean stone close to the surface.', clearDays: 0.25, reward: { stone: 5 }, daily: { stone: 3.5 } },
-  { id: 'ruins', name: 'Ruins', sprite: 'mouth', note: 'Someone lived here once. Most of it is there to take.', clearDays: 0.25, reward: { wood: 8, stone: 8, silk: 1 }, daily: { wood: 1, stone: 1 } },
+  { id: 'garden', name: 'Your garden', sprite: 'garden', note: 'Feeds the first three people and looks after itself.', clearTurns: 25, reward: { food: 6, fiber: 2 }, daily: { food: 7, fiber: 1 }, selfTending: true },
+  { id: 'orchard', name: 'Orchard', sprite: 'bloom', note: 'Old fruit trees, still bearing.', clearTurns: 25, reward: { food: 8 }, daily: { food: 5 } },
+  { id: 'stream', name: 'Stream', sprite: 'vein', note: 'Fish, and grass for rope along the banks.', clearTurns: 25, reward: { food: 4, fiber: 2 }, daily: { food: 3, fiber: 1.5 } },
+  { id: 'thicket', name: 'Thicket', sprite: 'thicket', note: 'Straight young trunks.', clearTurns: 25, reward: { wood: 6 }, daily: { wood: 5 } },
+  { id: 'reeds', name: 'Reed bed', sprite: 'vines', note: 'Tall reeds, good for rope and packs.', clearTurns: 25, reward: { fiber: 6 }, daily: { fiber: 4 } },
+  { id: 'quarry', name: 'Quarry', sprite: 'stone', note: 'Clean stone close to the surface.', clearTurns: 25, reward: { stone: 5 }, daily: { stone: 3.5 } },
+  { id: 'ruins', name: 'Ruins', sprite: 'mouth', note: 'Someone lived here once. Most of it is there to take.', clearTurns: 25, reward: { wood: 8, stone: 8, silk: 1 }, daily: { wood: 1, stone: 1 } },
 ];
 
 /** How big an ordinary place is. Its clear time, reward and daily pay are all multiplied. */
@@ -135,7 +135,12 @@ export const BUILDINGS: BuildingDef[] = [
 ];
 
 export const ECON = {
-  turnsPerDay: 100,
+  /**
+   * One turn is a move inside any place. A day is about `dayPerCorpse` times what a giant takes, to the heart and out
+   * again: 134 turns on average over 174 random ones (tests/econDay.test.ts), so 200.
+   */
+  turnsPerDay: 200,
+  dayPerCorpse: 1.5,
   startPeople: 3,
   /** The most who go out together. One always goes. */
   squadMost: 3,
@@ -143,8 +148,8 @@ export const ECON = {
   /** Food one person eats in a day. */
   eats: 2,
   /** Turns to walk one hex. */
-  hexTurns: 5,
-  oilskinHexTurns: 4,
+  hexTurns: 10,
+  oilskinHexTurns: 8,
   /** Hexes the squad sees on the overland. */
   sight: 3,
   /** Rations in a full pack, by the drying rack's level. */
@@ -185,7 +190,7 @@ export const ECON = {
   /** Share of its rations the squad eats inside a giant or an ordinary place, where it finds the rest. */
   insideEats: 0.5,
   /** Turns without food that cost everyone in the squad 1 health. */
-  starveTurns: 10,
+  starveTurns: 20,
   corpseReward: { own: 6, silk: 3 },
   corpseDaily: { own: 3, silk: 1 },
   /** Days of full work after which a giant pays half as much, and the least it ever pays, as a share. */

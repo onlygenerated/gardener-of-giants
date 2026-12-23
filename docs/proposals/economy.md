@@ -1,6 +1,6 @@
 # Camp economy: days, upkeep and expansion
 
-Status: draft (Dec 23, 2026, tenth version)
+Status: draft (Dec 23, 2026, eleventh version)
 
 Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). There is a sandbox in the Lab (`?lab=economy`). Every place there opens a map of its own, giants and ordinary places alike, walked and fought through with the campaign's [open dungeon fights](../mvp-prd.md#rules-from-milestone-16-open-dungeon-one-leader). The campaign does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
 
@@ -17,7 +17,9 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - **Fights count.** Going into a corpse opens its real map and the open-dungeon fights, with one leader and the others following. The result takes the place of the dice.
 - **Ordinary places are fought through too,** on small random maps that suit them. Near camp there are one or two weak creatures, with more and stronger ones farther out.
 - **Whoever falls is gone for good.** Health, levels, armor and weapons all count, and guests can fight.
-- **Turns inside count on the day clock,** 100 to a day, in place of a fixed time.
+- **Turns inside count on the day clock,** in place of a fixed time.
+- **How runs feel comes first.** A run should be fun and short enough to finish one or two in a sitting on a phone. How the game describes the time comes second.
+- **A move inside any place is 1 turn, and a hex on the overland is 10.** A day is about 1.5 times the average number of turns a corpse takes.
 - **The squad can walk out early,** keeps what it found and can come back. A place pays only once it is cleared.
 - **No kits.** Gear comes later, when corpses have features that call for it.
 - **No gates at an entrance.** The entrance card warns, and the player decides.
@@ -84,7 +86,7 @@ Each gives 6 of its own part and 3 silk when cleared, then 3 and 1 a day. A gian
 
 - **The map** is the one for that kind of giant in the Lab, drawn from the game's seed, so it is the same each time the squad comes back. The title stays "Unknown giant" until it is cleared.
 - **It is cleared when the creature at its heart falls** and the squad is out again. The side rooms are optional.
-- **Time:** a planner that knows the way takes 100 to 160 turns to the heart and out. Finding the way takes a person longer.
+- **Time:** a planner that knows the way takes 134 turns on average to the heart and out, mostly between 117 and 149. That is two thirds of a day. Finding the way takes a person longer.
 - **Danger** makes creatures tougher: 1.2 times the campaign's health and 1 more damage at danger 4, up to 2.6 times and 3 more at danger 11.
 - **Finds** are a few of the giant's own part, bone and spore sacs from what falls, sweet sap that heals, and glowing growth to see by.
 
@@ -113,9 +115,9 @@ Each gives 6 of its own part and 3 silk when cleared, then 3 and 1 a day. A gian
 
 ## Inside any place
 
-- **Time:** each turn the leader takes is a hundredth of a day. Camp goes on meanwhile.
+- **Time:** each turn the leader takes counts, 200 to a day. Camp goes on meanwhile.
 - **Walking out** is possible whenever nothing is hunting the squad. It keeps what it found and can come back.
-- **Food:** the squad eats half rations inside and finds the rest there. A line at the top says how many turns the food lasts with the walk home set aside. With an empty pack everyone loses 1 health every 10 turns, but never the last one, and the squad can always walk home.
+- **Food:** the squad eats half rations inside and finds the rest there. A line at the top says how many turns the food lasts with the walk home set aside. With an empty pack everyone loses 1 health every 20 turns, but never the last one, and the squad can always walk home.
 - **What everyone brings:** a hero has the campaign's health, level and armor. A guest has 6 health and 2 more for each point of Toughness after the first, hits 1 harder with Strength 4, and sees 1 hex farther with Agility 4. Traits do nothing yet.
 - **Weapons and the bag** work as the next two sections say.
 - **Wounds** last until the squad is at camp or an outpost.
@@ -247,13 +249,15 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 
 ## The clock
 
-- 100 turns make a day. A hex takes 5 turns, so 20 hexes are a day's walk.
-- Inside a place a turn is a turn.
+- 200 turns make a day. A hex takes 10 turns, so 20 hexes are a day's walk. With the oilskin boots a hex takes 8.
+- Inside a place each move is 1 turn.
+- **Where 200 comes from:** a planner went through 180 corpses on 60 random maps with a squad fit for each, and won 174 of them in 134 turns on average. One and a half times that is 201. Danger hardly matters: the averages for near and far corpses are within 5 turns of each other. `tests/econDay.test.ts` measures it again.
+- **To set it from real play:** the playtest view keeps the turns and minutes of every visit, and the menu there shows the average and the day it asks for.
 - Resting passes days, at camp or at an outpost. Camp menus take no turns.
 
 ## Reach
 
-- Everyone eats 2 food a day. The squad eats from its pack, which holds 5 rations at first and 20 with a full drying rack.
+- Everyone eats 2 food a day, so with the longer day a turn inside costs half the food it did, and a walk costs the same. The squad eats from its pack, which holds 5 rations at first and 20 with a full drying rack.
 - The squad can only set out where the pack still gets it back to camp or an outpost. The way home is always open, even with nothing left to eat, so it is never stranded. Ground out of reach is hazy on the map.
 - **Outposts** go up on a cleared place at least 6 hexes from any other base, for 10 wood and 8 stone, 2 more of each every time. They take a quarter of a day. The pack is filled there from camp's stores, the crew tends the two nearest places that have nobody, and its scouts cover the ring around it.
 - **Later:** vehicles or pack animals, for ground too far for outposts alone.
@@ -290,19 +294,21 @@ The first level of each costs only wood, stone and fiber. The later ones need gi
 
 ## How it expands
 
+With 200 turns in a day all of this comes about a fifth sooner than with 100, because a corpse takes two thirds of a day in place of a day and a half. No map ran short of food on either, so yields, rations and rest are as they were.
+
 Days are from 18 random maps by a scripted player that knows the exact numbers. It does not fight: it waits until its strength matches a corpse, spends 150 turns inside and wins. Ordinary places take the time the advisor guesses. It finished every one. A person will take a different path.
 
-1. **Around camp.** Ordinary places first, then the first building between days 2 and 7.
-2. **The first corpse,** most often between days 9 and 16. The earliest was day 6 and the latest day 21. A person can go in sooner.
-3. **Spreading out.** Every building was finished between days 47 and 90.
-4. **The far lands.** Everything is cleared between days 104 and 125.
+1. **Around camp.** Ordinary places first, then the first building between days 1 and 5.
+2. **The first corpse,** most often around day 10. The earliest was day 5 and the latest day 19. A person can go in sooner.
+3. **Spreading out.** Every building was finished between days 35 and 90, and half of them by day 50.
+4. **The far lands.** Everything is cleared between days 82 and 107.
 
 ## Open questions
 
-- The first corpse was meant to take less than a day. With every turn counted it takes a day to a day and a half at best. Should a day have more turns inside, or the first corpse be smaller?
+- A day is 200 turns from a planner that knows the way. How many turns and minutes does a corpse really take a person, and should the day be longer?
 - Now and then a shot that just grazes a corner is offered but always misses, for heroes and creatures alike. The campaign has the same flaw, so fixing it is a change of its own.
 - Is losing people for good right for guests too, and in ordinary places, or should some come home hurt?
-- Is about 13 days of ordinary places before a safe first corpse the right amount of grind?
+- Is about 10 days of ordinary places before a safe first corpse the right amount of grind?
 - Each giant part comes from one or two kinds of giant, so an unlucky deal can hold up the Ember spear or the drying rack for weeks. Visitors now trade parts. Is that enough, or too easy a way round?
 - The workshop only makes room for materials. Should things be made there, and not only by the Brewer?
 - Is a bag of 4 things the right size, and should companions throw bombs by themselves?

@@ -47,6 +47,8 @@ export interface Stay {
   now: Inside;
   /** The part of a turn not on the clock yet, with something that makes time inside pass slower. */
   part: number;
+  /** Turns the leaders have taken since the squad went in. */
+  acts: number;
   /** How things stood at the entrance, to tell afterwards what it came to. */
   since: { turn: number; log: number; pack: number; people: Person[] };
 }
@@ -673,7 +675,7 @@ export function elapse(s: Econ, turns: number, road = !atBase(s), share = 1): Ec
 
 /** Turns an ordinary place takes, as the camp advisor guesses. What counts is every turn inside (inside.ts). */
 export const guessTurns = (s: Econ, p: Place) =>
-  Math.round(ECON.turnsPerDay * spotDef(p.spot!).clearDays * SIZES[p.size].time * (p.danger ? ECON.wildTime : 1) * (s.items.includes('claw') ? ECON.clawShare : 1));
+  Math.round(spotDef(p.spot!).clearTurns * SIZES[p.size].time * (p.danger ? ECON.wildTime : 1) * (s.items.includes('claw') ? ECON.clawShare : 1));
 
 /** Rations left for the work where the squad stands, once the walk to the nearest base is set aside. */
 export const spareRations = (s: Econ) => Math.max(0, packNow(s) - backSteps(s) * perHex(s));

@@ -23,7 +23,7 @@ export function walkTo(s: Econ, to: number): Econ {
   return s;
 }
 
-/** Turns there and back through a giant's own map, as a planner that knows the way to the heart takes them (100 to 170). */
+/** Turns there and back through a giant's own map, as a planner that knows the way to the heart takes them. A little over the average. */
 export const GIANT_TURNS = 150;
 const turnsIn = (s: Econ, p: Place) => (p.corpse === undefined ? guessTurns(s, p) : GIANT_TURNS);
 const strongEnough = (s: Econ, p: Place) => strengthOf(s) >= p.danger;

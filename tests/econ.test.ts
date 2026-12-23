@@ -440,7 +440,7 @@ describe('people', () => {
   it('go out one to three at a time, chosen at camp, and eat for as many as they are', () => {
     const three = giveJob(s, 'spotter', 'trip');
     expect(squadOf(three)).toHaveLength(3);
-    expect(rationsFor(three, 100)).toBe(3 * ECON.eats);
+    expect(rationsFor(three, ECON.turnsPerDay)).toBe(3 * ECON.eats);
     expect(jobBlock({ ...three, people: [...three.people, guest('mason')] }, 'mason', 'trip')).toMatch(/full/);
     const alone = giveJob(s, 'hunter', 'free');
     expect(alone.lead).toBe('brewer');

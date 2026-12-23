@@ -31,7 +31,7 @@ export function titleOf(s: Econ, p: Place): string {
 }
 
 const DANGERS = ['A small beast or two', 'Some danger', 'Dangerous', 'Very dangerous'];
-const TIMES: [number, string][] = [[0.2, 'An hour or two'], [0.35, 'A few hours'], [0.7, 'About half a day'], [9, 'About a day']];
+const TIMES: [number, string][] = [[0.1, 'An hour or two'], [0.25, 'A few hours'], [9, 'About a third of a day']];
 
 /** How well a found place was sized up, from 1 to 3. */
 export const EYES = ['', 'Vague', 'Rough', 'Clear'];
