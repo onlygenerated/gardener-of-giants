@@ -1,31 +1,20 @@
 import { Fragment, type ReactNode } from 'react';
-import { ECON, amountsText, resName, spotDef, SIZES, type Cost, type ResId } from '../econ/data';
-import { EYES, estimateOf, knownOf, matchWords, perDay, rationWords, titleOf, warningsOf, whereOf, type Estimate } from '../econ/advisor';
+import { ECON, RES, amountsText, spotDef, SIZES, type Amounts, type ResId } from '../econ/data';
+import { EYES, estimateOf, halves, headsUpOf, knownOf, matchOf, payStateOf, perDay, rationsOf, titleOf, whereOf, type Estimate, type Rations } from '../econ/advisor';
 import {
-  dailyOf, findName, findOf, giantAt, guessTurns, isCleared, nameOf, outpostBlock, outpostCost, packNow, payOf, rationsFor, rewardOf, richness, sharpest, spareRations,
-  strengthOf, tended, walkHomeRations, type Econ,
+  OUTPOST_SHORT, dailyOf, findName, findOf, giantAt, guessTurns, isCleared, nameOf, outpostBlock, outpostCost, packNow, payOf, rationsFor, rewardOf, sharpest, spareRations, strengthOf, tended, walkHomeRations, type Econ,
 } from '../econ/economy';
 import { foeHarder, foeHealth } from '../econ/inside';
 import type { Place } from '../econ/world';
-import type { CampView } from './EconCamp';
+import { CostBars, type CampView } from './EconCamp';
 import { JournalTabs } from './EconHeroes';
 import { Glyph } from './EconIcons';
 import { Face } from './EconPeople';
-import { TestBox } from './EconStores';
+import { TestBox, ToolBar } from './EconStores';
+import { HealthBar, Lines, Tag, type Line } from './Stats';
 
 // The economy sandbox's place cards: what is known from afar, the entrance, and a cleared place with its outpost. The
 // player's part speaks in the advisor's words. Exact numbers and hidden names are only in the playtest view's boxes.
-
-export const CostLine = ({ s, a }: { s: Econ; a: Cost }) => (
-  <small>
-    {(Object.entries(a) as [ResId, number][]).map(([r, n], i) => (
-      <span key={r} className={s.stores[r] < n ? 'tone-bad' : ''}>
-        {i > 0 && ', '}
-        {amountsText({ [r]: n })} ({s.stores[r]})
-      </span>
-    ))}
-  </small>
-);
 
 const Row = ({ name, tone = '', children }: { name: string; tone?: string; children: ReactNode }) => (
   <div className="econ-sec">
@@ -45,14 +34,76 @@ const Pips = ({ name, n, of, tone }: { name: string; n: number; of: number; tone
 
 const round = (n: number, places = 2) => String(Math.round(n * 10 ** places) / 10 ** places);
 
-/** One line on what a cleared place pays, whole numbers only. */
-export function paysLine(s: Econ, p: Place, hands: Set<number>): string {
-  const pays = Object.entries(payOf(s, p, hands)).map(([r, n]) => [r, Math.round(n)] as const).filter(([, n]) => n > 0);
-  const amount = pays.length ? amountsText(Object.fromEntries(pays)) : 'a little';
-  const why = p.spot === 'garden' ? 'It looks after itself.' : hands.has(p.id) ? 'Tended.' : 'Nobody is on it, so it pays half.';
-  const thin = p.corpse !== undefined && Object.keys(dailyOf(s, p)).every((r) => richness(s, p, r as ResId) < 0.9);
-  return `Pays about ${amount} a day. ${why}${thin ? ' It is thinning.' : ''}`;
+const NAME = (r: ResId) => RES.find((x) => x.id === r)!.name;
+type Kinds = [ResId, number][];
+
+/** What is taken once, one line for each material. */
+export const Harvest = ({ title = 'Harvestable Resources', a, more = [] }: { title?: string; a: Amounts; more?: Line[] }) => (
+  <Lines title={title} lines={[...(Object.entries(a) as Kinds).map(([r, n]): Line => ({ glyph: r, name: NAME(r), value: Math.round(n) })), ...more]} />
+);
+const dailyLines = (a: Amounts): Line[] => (Object.entries(a) as Kinds).map(([r, n]) => ({ glyph: r, name: NAME(r), value: perDay(n).slice(1) }));
+
+/** What a cleared place pays a day as things are, with the reasons for paying less. */
+export function Yield({ s, p, hands, title = 'Daily Yield', children }: { s: Econ; p: Place; hands: Set<number>; title?: string; children?: ReactNode }) {
+  const { self, idle, worn, thinning } = payStateOf(s, p, hands);
+  return (
+    <Lines
+      title={title}
+      tags={
+        <>
+          {self && <Tag tone="good">Looks after itself</Tag>}
+          {idle && <Tag tone="bad">Half pay: nobody on it</Tag>}
+          {worn && <Tag tone="bad">Half pay: worn tools</Tag>}
+          {thinning && <Tag tone="warn">Thinning</Tag>}
+          {children}
+        </>
+      }
+      lines={dailyLines(payOf(s, p, hands))}
+    />
+  );
 }
+
+/** What a place not cleared yet would give: both lists, with "Unknown" where the numbers will be. */
+function Gives({ p, guess, brief }: { p: Place; guess: Estimate | null; /** Without the tags, for a list of many places. */ brief?: boolean }) {
+  if (!guess) {
+    const giant: Line = { glyph: 'giant', name: 'Giant parts', value: 'Unknown' };
+    return (
+      <>
+        <Lines title="Harvestable Resources" lines={[giant, { glyph: 'star', name: 'A find', value: 'First of its kind' }]} />
+        <Lines title="Expected Daily Yield" tags={<Tag tone="warn">Thins over time</Tag>} lines={[giant]} />
+      </>
+    );
+  }
+  const unknown = guess.gives.map((r): Line => ({ glyph: r, name: NAME(r), value: 'Unknown' }));
+  return (
+    <>
+      {guess.reward ? <Harvest a={guess.reward} /> : <Lines title="Harvestable Resources" lines={unknown} />}
+      <Lines
+        title="Expected Daily Yield"
+        tags={brief ? null : p.spot === 'garden' ? <Tag tone="good">Looks after itself</Tag> : <Tag>Needs 1 person</Tag>}
+        lines={guess.daily ? dailyLines(guess.daily) : unknown}
+      />
+    </>
+  );
+}
+
+const RationLines = ({ x }: { x: Rations }) => (
+  <Lines
+    title="Rations"
+    lines={[
+      { glyph: 'pack', name: 'In the pack', value: halves(x.pack) },
+      { glyph: 'food', name: 'Inside', value: x.inside === null ? 'Unknown' : `about ${halves(x.inside)}` },
+      { glyph: 'tabCamp', name: 'Walk home', value: halves(x.home) },
+      { glyph: 'check', name: x.inside === null ? 'Left for inside' : 'Left over', value: halves(x.left), tone: x.short ? 'bad' : '', note: x.short || x.inside === null ? `food for ${x.turns} turns inside` : undefined },
+    ]}
+  />
+);
+
+const outpostLines = (scouts: boolean): Line[] => [
+  { glyph: 'pack', name: 'Refills the pack' },
+  ...(scouts ? [{ glyph: 'eye', name: 'Finds places within a day' } as const] : []),
+  { glyph: 'person', name: `Tends the ${ECON.outpostCrew} nearest places` },
+];
 
 /** The playtest view's numbers for a place, in one line for the map or the list. */
 export function exactLine(s: Econ, p: Place): string {
@@ -68,7 +119,7 @@ function ExactBox({ s, p, here }: { s: Econ; p: Place; here: boolean }) {
       <br />
       danger {p.danger} · strength {strengthOf(s)} · creatures: health x{round(foeHealth(p.danger))}, blows +{foeHarder(p.danger)}
       <br />
-      {!giant && `guess ${turns} turns = ${round(turns / ECON.turnsPerDay)} d · ${rationWords(rationsFor(s, turns) * ECON.insideEats)} · size x${SIZES[p.size].pays}`}
+      {!giant && `guess ${turns} turns = ${round(turns / ECON.turnsPerDay)} d · ${round(rationsFor(s, turns) * ECON.insideEats, 1)} rations · size x${SIZES[p.size].pays}`}
       {here && (
         <>
           <br />
@@ -106,8 +157,11 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
   const giant = p.corpse !== undefined;
   const exact = test && <ExactBox s={s} p={p} here={here} />;
   const goRow = walk && (
-    <Row name="The walk" tone={walk.far ? 'tone-bad' : ''}>
-      {walk.steps} steps. {walk.far ? `Too far: the pack holds ${rationWords(packNow(s))}, and the squad has to get back. Build an outpost or a better drying rack.` : 'The pack is enough to get there and back.'}
+    <Row name="Steps">
+      <span className="st-line">
+        <b>{walk.steps}</b> <Tag tone={walk.far ? 'bad' : 'good'}>{walk.far ? 'Too far' : 'Pack is enough'}</Tag>
+      </span>
+      {walk.far && <small>Build an outpost or a better drying rack.</small>}
     </Row>
   );
   const buttons = (go: ReactNode) => (
@@ -135,34 +189,26 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
           {outpost && `At the ${title.toLowerCase()}. `}
           {where}
         </p>
-        <Row name="It gives">{paysLine(s, p, tended(s))}</Row>
-        {p.spot !== 'garden' && !tended(s).has(p.id) && (
-          <div className="econ-row">
-            <div>
-              <strong>Nobody is on it</strong>
-              <small>Put someone on it to get full pay.</small>
-            </div>
-            <button type="button" onClick={onPeople}>
+        <Yield s={s} p={p} hands={tended(s)}>
+          {p.spot !== 'garden' && !tended(s).has(p.id) && (
+            <button type="button" className="st-fix" onClick={onPeople}>
               People
             </button>
-          </div>
-        )}
-        {outpost && <Row name="Outpost">The pack is filled here from camp's stores, and the crew tends the {ECON.outpostCrew} nearest places.</Row>}
+          )}
+        </Yield>
+        {outpost && <Lines title="Outpost" lines={outpostLines(false)} />}
         {!here && goRow}
         {here && !outpost && (
-          <div className="econ-row">
-            <div>
-              <strong>Build an outpost</strong>
-              <small>
-                Fills the pack here, so the squad can go farther. Its scouts find every place within a day there and back, and its crew tends the {ECON.outpostCrew} nearest.
-              </small>
-              <CostLine s={s} a={outpostCost(s)} />
-              {block && <small className="tone-bad">{block}</small>}
+          <>
+            <Lines title="Build an outpost" lines={outpostLines(true)} />
+            <CostBars s={s} cost={outpostCost(s)} />
+            <div className="st-build">
+              {block && block !== OUTPOST_SHORT && <Tag tone="bad">{block.replace(/\.$/, '')}</Tag>}
+              <button type="button" className="cs-go" disabled={!!block} onClick={onOutpost}>
+                Build
+              </button>
             </div>
-            <button type="button" disabled={!!block} onClick={onOutpost}>
-              Build
-            </button>
-          </div>
+          </>
         )}
         {exact}
         {buttons(
@@ -185,16 +231,19 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
         {known === 'unseen' && <p>The player cannot see this place yet.</p>}
         {known === 'unknown' && <p>Seen from afar. Nobody can say what it is until the squad gets closer.</p>}
         {giant && (known === 'scouted' || known === 'visited') && (
-          <p>A dead giant. It is clearly bigger than any other place around here, and more dangerous. How big and how dangerous, nobody can say.</p>
+          <>
+            <p>A dead giant.</p>
+            <Row name="Size">Huge?</Row>
+            <Row name="Time">Unknown</Row>
+            <Row name="Danger">Dangerous?</Row>
+          </>
         )}
         {guess && (
           <>
-            <Row name="Gives">
-              <GivesLine guess={guess} />
-            </Row>
-            <Row name="Size">{guess.size ?? 'Hard to say'}</Row>
-            <Row name="Time">{guess.time ?? 'Hard to say'}</Row>
-            <Row name="Danger">{guess.danger ?? 'Hard to say'}</Row>
+            <Gives p={p} guess={guess} />
+            <Row name="Size">{guess.size ?? 'Unknown'}</Row>
+            <Row name="Time">{guess.time ? `${guess.time} (guess)` : 'Unknown'}</Row>
+            <Row name="Danger">{guess.danger ?? 'Unknown'}</Row>
             <p className="setup-lead">
               {s.finder[p.id] ? `The ${s.finder[p.id]}'s guess, from afar.` : "The camp advisor's guess."} {guess.level < 3 && 'Someone sharper could tell more.'}
             </p>
@@ -207,50 +256,67 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
     );
   }
 
-  const weak = strengthOf(s) < p.danger;
   const strength = strengthOf(s);
-  const warnings = warningsOf(s, p);
-  const spare = spareRations(s);
+  const weak = strength < p.danger;
+  const match = matchOf(s, p);
+  const rations = rationsOf(s, p);
+  const { hurt, noHands, worn } = headsUpOf(s, p);
+  const warned = rations.short || noHands || worn || hurt.length > 0;
   return (
     <div className="fight-end econ-card" role="dialog" aria-label={title}>
       <h2>{title}</h2>
       <p className="setup-lead">
         {where} {!giant && spotDef(p.spot!).note} {s.sites[p.id] ? 'You have been inside. What you cleared is still clear.' : giant && 'Nobody has been inside.'}
       </p>
-      <Row name="You get">
-        {giant ? (
-          <>
-            Giant parts, of a kind you learn once inside. The first giant of each kind also holds a find. After that it gives a little each day, less as it thins.
-            {p.beyond !== undefined && ' It lies across the ridge, so clearing it opens a way through.'}
-          </>
-        ) : (
-          <>
-            {amountsText(rewardOf(s, p))} now, then {amountsText(dailyOf(s, p))} a day{p.spot === 'garden' ? '.' : ' while someone tends it.'}
-          </>
-        )}
-      </Row>
-      <Row name="It costs">
-        {giant
-          ? `Every turn inside counts, ${ECON.turnsPerDay} to a day, and nobody can say how many it takes. The walk home takes ${rationWords(walkHomeRations(s))}, which leaves ${rationWords(spare)} for inside.`
-          : `${guess!.time} and about ${rationWords(rationsFor(s, guessTurns(s, p)) * ECON.insideEats)}, by the advisor's guess. Every turn inside counts, ${ECON.turnsPerDay} to a day. The pack has ${rationWords(packNow(s))}, and the walk home takes ${rationWords(walkHomeRations(s))}.`}
-      </Row>
-      <Row name="Ready?" tone={weak ? 'tone-bad' : 'is-good'}>
+      <Gives p={p} guess={guess} />
+      {p.beyond !== undefined && <Lines lines={[{ glyph: 'next', name: 'Opens a way across the ridge' }]} />}
+      <Row name="Time inside">{guess?.time ? `${guess.time} (guess)` : 'Unknown'}</Row>
+      <RationLines x={rations} />
+      <div className="st-block">
+        <div className="st-head">
+          <h3>Ready?</h3>
+          <Tag tone={match.tone}>{match.word}</Tag>
+        </div>
         {(giant || p.danger > 0) && (
           <>
             <Pips name="Danger" n={p.danger} of={Math.max(p.danger, strength)} tone="is-danger" />
             <Pips name="You" n={strength} of={Math.max(p.danger, strength)} tone="is-you" />
           </>
         )}
-        {matchWords(s, p)}
-      </Row>
-      <Row name="Inside">
-        {giant ? 'You walk and fight your way to its heart. It is yours once the creature there falls and you are out again.' : 'Deal with everything that lives there and walk out, and it is yours.'} Walk out any time and come back later. Whoever falls is gone for good.
-      </Row>
-      {warnings.map((w) => (
-        <Row key={w} name="Heads up" tone="is-warn">
-          {w}
-        </Row>
-      ))}
+      </div>
+      <p className="setup-lead st-warning">Whoever falls is gone for good.</p>
+      {(hurt.length > 0 || noHands || worn) && (
+        <div className="st-block">
+          <div className="st-head">
+            <h3>Heads up</h3>
+          </div>
+          {hurt.map((x) => (
+            <div key={x.who.id} className="st-person">
+              <Face who={x.who} size={24} />
+              <span>{x.who.name}</span>
+              <HealthBar now={x.now} of={x.of} />
+            </div>
+          ))}
+          {worn && (
+            <div className="st-person">
+              <Glyph id="tools" size={20} />
+              <span>Tools</span>
+              <ToolBar s={s} />
+              <Tag tone="bad">Half pay</Tag>
+            </div>
+          )}
+          {noHands && (
+            <div className="st-person">
+              <Glyph id="person" size={20} dashed />
+              <span>Nobody is free</span>
+              <Tag tone="warn">Half pay</Tag>
+              <button type="button" className="st-fix" onClick={onPeople}>
+                People
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {test && (
         <>
           {exact}
@@ -263,7 +329,7 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
       )}
       {buttons(
         <button type="button" className="act-go" onClick={() => onClear(false)}>
-          {weak || warnings.length ? 'Go in anyway' : 'Go in'}
+          {weak || warned ? 'Go in anyway' : 'Go in'}
         </button>,
       )}
     </div>
@@ -271,31 +337,6 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
 }
 
 // ---- 11. Known places ----
-
-/** What a place gives: "+6 then 4 /day" for a clear guess, only the kinds for a vaguer one. */
-const GivesLine = ({ guess }: { guess: Estimate }) =>
-  guess.daily ? (
-    <>
-      {(Object.entries(guess.daily) as [ResId, number][]).map(([r, n]) => (
-        <span key={r} className="cs-gives">
-          <Glyph id={r} size={14} label={resName(r)} />
-          {!!guess.reward?.[r] && (
-            <>
-              <b className="is-good">+{guess.reward[r]}</b> then{' '}
-            </>
-          )}
-          <b className="is-good">{perDay(n).slice(1)}</b> /day
-        </span>
-      ))}
-    </>
-  ) : (
-    <span className="cs-gives">
-      {guess.gives.map((r) => (
-        <Glyph key={r} id={r} size={14} />
-      ))}
-      Some {guess.gives.map(resName).join(' and ')}
-    </span>
-  );
 
 const EyeTag = ({ level }: { level: number }) => (
   <span className={`cs-eye-tag is-${EYES[level].toLowerCase()}`}>
@@ -350,28 +391,30 @@ export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProp
               <span className="is-bad">
                 <Glyph id="claws" /> Dangerous?
               </span>
+              <span>
+                <Glyph id="sun" className="is-soft" /> Time unknown
+              </span>
             </>
           )}
-          {guess?.size && (
-            <span>
-              <i className="cs-size" style={{ width: 6 + p.size * 3, height: 6 + p.size * 3 }} /> {guess.size}
-            </span>
+          {guess && (
+            <>
+              <span>
+                <i className={guess.size ? 'cs-size' : 'cs-size is-unsure'} style={guess.size ? { width: 6 + p.size * 3, height: 6 + p.size * 3 } : undefined} /> {guess.size ?? 'Size unknown'}
+              </span>
+              <span>
+                <Glyph id="sun" className="is-soft" /> {guess.time ?? 'Time unknown'}
+              </span>
+              <span className={guess.danger ? (guess.safe ? 'is-good' : 'is-bad') : ''}>
+                <Glyph id="claws" /> {guess.danger ?? 'Danger unknown'}
+              </span>
+            </>
           )}
-          {guess?.time && (
-            <span>
-              <Glyph id="sun" className="is-soft" /> {guess.time}
-            </span>
-          )}
-          {guess && <GivesLine guess={guess} />}
-          {guess?.danger && (
-            <span className={guess.safe ? 'is-good' : 'is-bad'}>
-              <Glyph id="claws" /> {guess.danger}
-            </span>
-          )}
-          {cleared && <span>{paysLine(s, p, hands)}</span>}
+        </span>
+        <span className="st-pair">
+          {guess && <Gives p={p} guess={guess} brief />}
+          {cleared && <Yield s={s} p={p} hands={hands} />}
         </span>
         <small>
-          {guess && guess.level < 3 && (guess.level < 2 ? 'Size, time, danger unknown. ' : 'Danger unknown. ')}
           {s.outposts.includes(p.at) && 'Outpost. '}
           {away(p)}
         </small>

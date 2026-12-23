@@ -1,5 +1,5 @@
-import type { GlyphId } from './EconIcons';
-import { Glyph } from './EconIcons';
+import type { ReactNode } from 'react';
+import { Glyph, type GlyphId } from './EconIcons';
 
 // The shared pieces that show a number to the player. The rules they follow are in docs/showing-stats.md.
 
@@ -27,4 +27,54 @@ export const CostRows = ({ rows }: { rows: CostRow[] }) => (
       </div>
     ))}
   </div>
+);
+
+export type Tone = 'good' | 'warn' | 'bad' | '';
+
+/** A state in a word or two. Red is a loss now, amber a loss soon, green is fine. */
+export const Tag = ({ tone = '', children }: { tone?: Tone; children: ReactNode }) => <span className={`st-tag${tone ? ` is-${tone}` : ''}`}>{children}</span>;
+
+export interface Line {
+  glyph: GlyphId;
+  name: string;
+  /** What it comes to. Left out for a line that is only words. */
+  value?: ReactNode;
+  tone?: Tone;
+  /** In smaller type after the value, such as what the number means in turns. */
+  note?: string;
+}
+
+/** A heading, its tags, and one line for each thing: picture, name, number, with the numbers in a column. */
+export const Lines = ({ title, tags, lines }: { title?: string; tags?: ReactNode; lines: Line[] }) => (
+  <div className="st-block">
+    {title && (
+      <div className="st-head">
+        <h3>{title}</h3>
+        {tags}
+      </div>
+    )}
+    <ul className="st-lines">
+      {lines.map(({ glyph, name, value, tone, note }) => (
+        <li key={name} className={value === undefined ? 'is-words' : ''}>
+          <Glyph id={glyph} />
+          <span>{name}</span>
+          {value !== undefined && <b className={value === 'Unknown' ? 'is-unknown' : tone ? `is-${tone}` : ''}>{value}</b>}
+          {note && <small className={tone ? `is-${tone}` : ''}>{note}</small>}
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
+/** Health as a bar with the numbers beside it. */
+export const HealthBar = ({ now, of }: { now: number; of: number }) => (
+  <span className="st-health" role="img" aria-label={`Health: ${now} of ${of}`}>
+    <Glyph id="heart" className="is-bad" />
+    <span className="st-bar">
+      <i style={{ width: `${Math.min(100, (now / of) * 100)}%` }} />
+    </span>
+    <b>
+      {now}/{of}
+    </b>
+  </span>
 );

@@ -3439,6 +3439,7 @@ span.item-chip.is-empty {
 
 /* Numbers for the player (docs/showing-stats.md). Costs: one bar a row, every bar with the same left edge and length. */
 .st-costs {
+  text-align: left;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -3473,4 +3474,175 @@ span.item-chip.is-empty {
 
 .cs-sheet > .cs-line > b {
   font: 700 14px/1 var(--f-ui);
+}
+
+.st-block {
+  padding: 8px 0;
+  border-top: 1px solid var(--c-boneDeep);
+  text-align: left;
+}
+
+.st-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  margin-bottom: 4px;
+}
+
+.st-head h3 {
+  margin: 0;
+  font: 700 13px/1.2 var(--f-ui);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--c-ink);
+}
+
+/* Picture, name, number, with the numbers in a column. */
+.st-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-lines li {
+  display: grid;
+  grid-template-columns: 16px 104px auto;
+  justify-content: start;
+  align-items: center;
+  column-gap: 8px;
+  font: 14px/1.2 var(--f-ui);
+}
+
+.st-lines .is-words {
+  grid-template-columns: 16px 1fr;
+}
+
+.st-lines b,
+.st-line b,
+.st-health b {
+  font: 700 14px/1.2 var(--f-ui);
+}
+
+.st-lines small {
+  grid-column: 2 / -1;
+  font: 12px/1.3 var(--f-ui);
+  color: var(--c-inkSoft);
+}
+
+.st-lines small.is-bad {
+  color: var(--c-danger);
+}
+
+.st-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.st-tag {
+  padding: 3px 8px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  font: 700 11px/1.1 var(--f-ui);
+  color: var(--c-inkSoft);
+}
+
+.fight-end .st-fix,
+.st-fix {
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+/* Someone or something, its bar, and what it means. */
+.st-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font: 14px/1.2 var(--f-ui);
+}
+
+.st-health {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.st-health .st-bar {
+  flex: 1;
+}
+
+.st-build {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+/* Two lists next to each other, where many cards share a screen. */
+.st-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.st-pair .st-block:only-child {
+  grid-column: 1 / -1;
+}
+
+.st-pair .st-lines li {
+  grid-template-columns: 16px 56px auto;
+  column-gap: 5px;
+  font-size: 13px;
+}
+
+.st-pair .st-lines b {
+  font-size: 13px;
+}
+
+.st-pair .st-head h3 {
+  font-size: 12px;
+}
+
+.cs-size.is-unsure {
+  width: 12px;
+  height: 12px;
+  border: 1.5px dashed var(--c-inkSoft);
+  background: none;
+}
+
+.st-pair .st-block:only-child .st-lines li {
+  grid-template-columns: 16px 104px auto;
+}
+
+.st-block .econ-pips {
+  font: 14px/1.2 var(--f-ui);
+}
+
+/* The buttons stay in reach under a long card. */
+.econ-card .setup-go {
+  position: sticky;
+  bottom: -14px;
+  margin: 10px -14px -14px;
+  padding: 10px 14px 14px;
+  background: var(--c-panel);
+}
+
+.st-lines .is-unknown {
+  font-weight: 400;
+  font-style: italic;
+  color: var(--c-inkSoft);
+}
+
+.st-warning {
+  text-align: left;
 }
