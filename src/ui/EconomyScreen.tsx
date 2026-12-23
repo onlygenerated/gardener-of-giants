@@ -57,6 +57,8 @@ interface Props {
 }
 
 const nothing = () => {};
+/** The list while the page is open. A PR preview has no browser storage, so there it goes no further. */
+let keptRuns: Run[] | null = null;
 const RUNS_KEY = 'gardener-of-giants/economy-runs';
 /** Time inside counts while the page shows and the last touch is no older than this, so a phone left on the table does not. */
 const IDLE_MS = 60_000;
@@ -133,8 +135,9 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   }, [s, test]);
 
   // The playtest view's record of how long real visits take.
-  const [runs, setRuns] = useState<Run[]>(() => readRuns(browserStore(RUNS_KEY).read()));
+  const [runs, setRuns] = useState<Run[]>(() => (keptRuns ??= readRuns(browserStore(RUNS_KEY).read())));
   const keepRuns = (next: Run[]) => {
+    keptRuns = next;
     setRuns(next);
     browserStore(RUNS_KEY).write(JSON.stringify(next));
   };
