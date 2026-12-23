@@ -1,4 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react';
+import { useKept } from '../notes/scene';
 import { BATTLE_MODES, loadBattleMode, saveBattleMode, type BattleMode } from '../settings';
 import {
   armorOptions,
@@ -74,8 +75,8 @@ interface Props {
 }
 
 export function CampScreen({ farmReady, isDesktop, switcher, camp, setCamp, note, onLeave, onNewGame, onLog, overlay }: Props) {
-  const [tab, setTab] = useState<Tab>('squad');
-  const [pick, setPick] = useState<{ hero: KindId; what: 'melee' | 'ranged' | 'armor' } | null>(null);
+  const [tab, setTab] = useKept<Tab>('camp.tab', 'squad');
+  const [pick, setPick] = useKept<{ hero: KindId; what: 'melee' | 'ranged' | 'armor' } | null>('camp.pick', null);
   const [askNew, setAskNew] = useState(false);
   const [battle, setBattle] = useState<BattleMode>(() => loadBattleMode());
   const pickBattle = (mode: BattleMode) => {

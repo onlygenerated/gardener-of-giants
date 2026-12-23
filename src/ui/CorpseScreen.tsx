@@ -62,6 +62,8 @@ import { living, unitById, type FightState } from '../fight/state';
 import { actorOf, turnSpeed, type TurnChoice } from '../fight/turns';
 import { hexEquals, hexKey, type Hex } from '../hex/hex';
 import { linesFor, MOMENTS, type Line } from '../story/story';
+import { useKept, usePaused } from '../notes/scene';
+import { record } from '../notes/trail';
 import { board as boardTheme } from '../theme';
 import type { Replay, ReplayFrame } from './canvas/painter';
 import { withCuts, type AimView, type FeatureView, type MarkView, type PickView, type TargetView, type UnitView } from './canvas/views';
@@ -232,32 +234,32 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   const garden = corpse.site === 'garden';
   const restored = gardenCleared(corpse);
   const exitName = garden ? 'gate' : 'entrance';
-  const [overview, setOverview] = useState<'preview' | 'lookout' | null>(initialOverview ? 'preview' : null);
-  const [currentPhase, setPhase] = useState<Phase>('map');
+  const [overview, setOverview] = useKept<'preview' | 'lookout' | null>('corpse.overview', initialOverview ? 'preview' : null);
+  const [currentPhase, setPhase] = useKept<Phase>('corpse.phase', 'map');
   const phase = restored ? 'restored' : currentPhase;
   const [queue, setQueue] = useState<Hex[]>([]);
   /** Walking to the mouth to leave: arriving there walks out without asking. */
   const [leaving, setLeaving] = useState(false);
-  const [hint, setHintNow] = useState<Hint>(() => ({ text: garden ? 'Tap the tracks to follow them. Return to the gate to leave.' : START_HINT, n: 0 }));
+  const [hint, setHintNow] = useKept<Hint>('corpse.hint', () => ({ text: garden ? 'Tap the tracks to follow them. Return to the gate to leave.' : START_HINT, n: 0 }));
   const setHint = useCallback((text: string) => setHintNow((h) => ({ text, n: h.n + 1 })), []);
   /** When the leader last took a step: the next one comes a steady stepMs later, even when a tap mid-walk changes course. */
   const lastStep = useRef(0);
   /** A lore card or a story pause. */
-  const [card, setCard] = useState<{ title: string; text?: string; lines?: Line[] } | null>(null);
-  const [bloom, setBloom] = useState<{ chamber: Chamber; outcome: BloomOutcome | null } | null>(null);
+  const [card, setCard] = useKept<{ title: string; text?: string; lines?: Line[] } | null>('corpse.card', null);
+  const [bloom, setBloom] = useKept<{ chamber: Chamber; outcome: BloomOutcome | null } | null>('corpse.bloom', null);
   /** The card over the dock that stays until tapped: a creature or hero looked at, or what the last fight gave. */
-  const [look, setLook] = useState<{ unit: string } | { taken: StatLine[] } | null>(null);
-  const [picked, setPickedItem] = useState<string | null>(null);
-  const [packOpen, setPackOpen] = useState(false);
+  const [look, setLook] = useKept<{ unit: string } | { taken: StatLine[] } | null>('corpse.look', null);
+  const [picked, setPickedItem] = useKept<string | null>('corpse.item', null);
+  const [packOpen, setPackOpen] = useKept('corpse.bag', false);
   const [show, setShow] = useState<Show | null>(null);
   /** The companion the player is giving an order to (milestone 17): the next tap on a creature or a hex is the order. */
-  const [orderFor, setOrderFor] = useState<string | null>(null);
+  const [orderFor, setOrderFor] = useKept<string | null>('corpse.orderFor', null);
   /** A targeted dock button that was pressed (Dec 17): its targets are highlighted and the next tap picks one. */
-  const [aiming, setAiming] = useState<BarKey | null>(null);
+  const [aiming, setAiming] = useKept<BarKey | null>('corpse.aiming', null);
   /** The creatures in view when a walk began: a walk stops when another one comes into view (step F1). */
   const walkSeen = useRef<Set<string>>(new Set());
-  const [log, setLog] = useState<LogLine[]>([]);
-  const nextLogId = useRef(1);
+  const [log, setLog] = useKept<LogLine[]>('corpse.log', []);
+  const nextLogId = useRef((log[0]?.id ?? 0) + 1);
   const boardRef = useRef<HexBoardHandle>(null);
   const hexSize = isDesktop ? boardTheme.hexSizeDesktop : boardTheme.hexSizePhone;
 
@@ -266,6 +268,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   const addLog = useCallback((lines: (string | Message)[]) => {
     if (!lines.length) return;
     const msgs: Message[] = lines.map((l) => (typeof l === 'string' ? { text: l, tone: 'plain' } : l));
+    for (const m of msgs) record(m.text);
     setLog((old) => [...msgs.map((m) => ({ id: nextLogId.current++, text: m.text, tone: m.tone })).reverse(), ...old].slice(0, LOG_LIMIT));
     const up = msgs.filter((m) => m.float).map((m) => ({ id: nextLogId.current++, text: m.float!, tone: m.tone }));
     if (!up.length) return;
@@ -273,7 +276,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     const ids = new Set(up.map((f) => f.id));
     window.setTimeout(() => setFloats((old) => old.filter((f) => !ids.has(f.id))), FLOAT_MS);
   }, []);
-  const [logOpen, setLogOpen] = useState(false);
+  const [logOpen, setLogOpen] = useKept('corpse.logOpen', false);
 
   // ---- the dungeon as it stands ----
   const fight = useMemo(() => fightOf(corpse, map), [corpse, map]);
@@ -500,8 +503,9 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   }, [showDone, finishShow]);
 
   // ---- the clock: everyone but the leader acts by themselves ----
+  const paused = usePaused();
   useEffect(() => {
-    if (!ready || !actor) return;
+    if (!ready || !actor || paused) return;
     if (!myTurn) {
       const id = window.setTimeout(playRest, 0);
       return () => window.clearTimeout(id);
@@ -535,7 +539,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
       if (!go || !rest.length) setLeaving(false);
     }, wait);
     return () => window.clearTimeout(id);
-  }, [ready, actor, myTurn, queue, inside, apply, playRest]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, actor, myTurn, queue, inside, apply, playRest, paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Long press: a creature or hero opens its card, and ground says what it is. */
   const lookAt = (h: Hex) => {
@@ -1331,7 +1335,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   }
   return (
     <MapShell className={`corpse ${isDesktop ? 'is-wide' : ''}`} title={title} menu={menu} hint={showCaption && show ? { text: showCaption, n: -1 - show.played.turn.at } : hint} above={lookCard || matePanel || log.length ? <>{lookCard}{matePanel || (log.length > 0 && logStrip)}</> : undefined} tools={bagButton} dock={dock}>
-      <HexBoard ref={boardRef} board={drawnBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={lookAt} noHover={!canAct} follow={leadFollow} scene={layers} />
+      <HexBoard ref={boardRef} board={drawnBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={lookAt} describe={describeHex} noHover={!canAct} follow={leadFollow} scene={layers} />
       {strip}
       <div className="map-toasts" aria-hidden="true">
         {floats.map((f) => (

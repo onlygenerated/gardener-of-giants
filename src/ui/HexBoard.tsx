@@ -5,6 +5,8 @@ import { boardBounds, hexEquals, hexKey, hexToPixel, pixelToHex, type Hex, type 
 import { PressTracker } from '../input/press';
 import { BoardPainter, type CanvasScene } from './canvas/painter';
 import { walkFocus, walkGlide, clampPan, overviewZoom, panToCenter, project, screenToBoard, TILT, TILTED_SCALE, unproject, type Size } from '../input/view';
+import { useStage, usePart, useWas } from '../notes/scene';
+import { record } from '../notes/trail';
 import { board as boardTheme } from '../theme';
 
 export interface HexBoardHandle {
@@ -23,6 +25,8 @@ interface HexBoardProps {
   selected: Hex | null;
   onTap(h: Hex): void;
   onLongPress(h: Hex): void;
+  /** What a hex holds, in words, for playtest notes. */
+  describe?(h: Hex): string;
   /** Hide the hover highlight, while the board is not taking taps. */
   noHover?: boolean;
   /**
@@ -53,7 +57,7 @@ export interface Follow {
  * wheel scrolls the board, two fingers, ctrl or cmd and the wheel, or a trackpad pinch zoom, a long press or right click
  * asks for details. Pan and zoom live in refs and go straight to the painter, so scrolling never re-renders anything.
  */
-export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, onTap, onLongPress, noHover, follow, scene, ref }: HexBoardProps) {
+export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, onTap, onLongPress, describe, noHover, follow, scene, ref }: HexBoardProps) {
   const { tilted } = useMapView();
   const tilt = tilted ? TILT : 1;
   const hexSize = tilted ? baseSize * TILTED_SCALE : baseSize;
@@ -259,6 +263,19 @@ export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, o
     } else glideTo(target, follow.ms, follow.ease);
   }, [followKey, walking, hexSize, bounds]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Playtest notes keep where the camera looks: the ground in the middle of the view, in hex sizes, and the zoom.
+  const lookedAt = useWas<{ x: number; y: number; zoom: number }>('camera');
+  usePart('camera', () => {
+    const mid = screenToBoard({ x: view.current.width / 2, y: view.current.height / 2 }, pan.current);
+    const p = unproject(mid, tilt, zoom.current);
+    return { x: p.x / hexSize, y: p.y / hexSize, zoom: zoom.current };
+  });
+  useLayoutEffect(() => {
+    if (!lookedAt || overview) return;
+    zoom.current = Math.min(boardTheme.zoomMax, Math.max(minimum.current, lookedAt.zoom));
+    centerOnPoint(project({ x: lookedAt.x * hexSize, y: lookedAt.y * hexSize }, tilt));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const hexAtClient = (clientX: number, clientY: number): Hex | null => {
     const box = boxRef.current;
     if (!box) return null;
@@ -267,6 +284,20 @@ export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, o
     const h = pixelToHex(unproject(at, tilt, zoom.current), hexSize);
     return cellAt(board, h) ? h : null;
   };
+
+  const stage = useStage();
+  const spot = useRef<typeof stage.hexAt>(null);
+  spot.current = (x, y) => {
+    const hex = hexAtClient(x, y);
+    return hex && { hex, what: describe?.(hex) ?? '' };
+  };
+  useEffect(() => {
+    const mine: typeof stage.hexAt = (x, y) => spot.current!(x, y);
+    stage.hexAt = mine;
+    return () => {
+      if (stage.hexAt === mine) stage.hexAt = null;
+    };
+  }, [stage]);
 
   // Wheel scrolling needs a non-passive listener so the page itself does not scroll or zoom.
   useEffect(() => {
@@ -382,6 +413,7 @@ export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, o
     if (result.kind === 'tap' || result.kind === 'longPress') {
       const h = hexAtClient(result.at.x, result.at.y);
       if (!h) return;
+      record(`${result.kind === 'tap' ? 'Tapped' : 'Long press on'} hex ${h.q},${h.r}`);
       if (result.kind === 'tap') handlers.current.onTap(h);
       else handlers.current.onLongPress(h);
     }

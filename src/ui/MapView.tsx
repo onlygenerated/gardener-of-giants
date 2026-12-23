@@ -1,9 +1,10 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
+import { useKept } from '../notes/scene';
 
 const MapView = createContext({ tilted: false, toggle: () => {} });
 
 export function MapViewProvider({ children }: { children: ReactNode }) {
-  const [tilted, setTilted] = useState(true);
+  const [tilted, setTilted] = useKept('tilted', true);
   const toggle = () => setTilted(!tilted);
   return <MapView.Provider value={{ tilted, toggle }}>{children}</MapView.Provider>;
 }

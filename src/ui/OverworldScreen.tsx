@@ -6,6 +6,7 @@ import { hexEquals, type Hex } from '../hex/hex';
 import { OVERWORLD, WORLD, type Place } from '../overworld/map';
 import { canEnterHill, findPath, placeAt, returnToCamp, squadOrder, stepTo, type OverworldState } from '../overworld/world';
 import { hasSeen, linesFor, markSeen, type Line, type StoryState } from '../story/story';
+import { useKept, usePaused } from '../notes/scene';
 import { board as boardTheme } from '../theme';
 import { MapShell, RoundButton, type Hint } from './MapShell';
 import { HexBoard, type CanvasLayers, type HexBoardHandle } from './HexBoard';
@@ -48,14 +49,14 @@ interface Props {
 }
 
 export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, onEnter, beenInside, note, report, onReportRead, story, farmReady, onStory, onGarden }: Props) {
-  const [phase, setPhase] = useState<Phase>(report ? 'report' : 'map');
+  const [phase, setPhase] = useKept<Phase>('over.phase', report ? 'report' : 'map');
   const [queue, setQueue] = useState<Hex[]>([]);
-  const [hint, setHintNow] = useState<Hint>(() => ({ text: note || (farmReady ? START_HINT : HOOK_HINT), n: 0 }));
+  const [hint, setHintNow] = useKept<Hint>('over.hint', () => ({ text: note || (farmReady ? START_HINT : HOOK_HINT), n: 0 }));
   const setHint = useCallback((text: string) => setHintNow((h) => ({ text, n: h.n + 1 })), []);
   /** When the squad last took a step: steps keep a steady beat, also when a tap mid-walk changes course. */
   const lastStep = useRef(0);
   /** What the heroes say on the hill card, fixed when the card opens. */
-  const [hillLines, setHillLines] = useState<Line[]>([]);
+  const [hillLines, setHillLines] = useKept<Line[]>('over.lines', []);
   const boardRef = useRef<HexBoardHandle>(null);
   const hexSize = isDesktop ? boardTheme.hexSizeDesktop : boardTheme.hexSizePhone;
   const squadKinds = useMemo(() => world.squad.map((m) => m.kind), [world.squad]);
@@ -86,9 +87,10 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
     else setHint('');
   };
 
+  const paused = usePaused();
   // ---- walking: one step at a time along the queued path ----
   useEffect(() => {
-    if (phase !== 'map' || !queue.length) return;
+    if (phase !== 'map' || !queue.length || paused) return;
     const wait = Math.max(0, lastStep.current + OVERWORLD.stepMs - performance.now());
     const id = window.setTimeout(() => {
       lastStep.current = performance.now();
@@ -105,7 +107,7 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
       }
     }, wait);
     return () => window.clearTimeout(id);
-  }, [phase, queue, world, setWorld, farmReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, queue, world, setWorld, farmReady, paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onTap = (h: Hex) => {
     if (phase !== 'map') return;
@@ -227,7 +229,7 @@ export function OverworldScreen({ isDesktop, switcher, world, setWorld, onHome, 
 
   return (
     <MapShell className="overland" title={here ? here.name : 'The overland'} menu={menu} hint={hint} dock={dock}>
-      <HexBoard ref={boardRef} board={WORLD.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} scene={scene} noHover={phase !== 'map'} follow={{ hex: world.at, ms: OVERWORLD.stepMs + OVERWORLD.slideOverlapMs, ease: 'linear' }} />
+      <HexBoard ref={boardRef} board={WORLD.board} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={onLongPress} describe={(h) => placeAt(h)?.name ?? TERRAIN[cellAt(WORLD.board, h)!.terrain].name} scene={scene} noHover={phase !== 'map'} follow={{ hex: world.at, ms: OVERWORLD.stepMs + OVERWORLD.slideOverlapMs, ease: 'linear' }} />
       {cards}
     </MapShell>
   );

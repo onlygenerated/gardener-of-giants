@@ -31,9 +31,15 @@ Open `/?lab=economy`, or Lab and then **Economy sandbox**. Tap a place to hear w
 
 Open `/?lab=camera&view=3q` on the development server to try the three-quarter camera in an unsaved Lab run. Tap **Top** to look straight down or **¾** to tilt the map again. The same switch is available in the campaign, Board and Fight.
 
+### Make playtest notes
+
+Tap **Note** on the right edge of any screen, tap the spot you mean, and write what you noticed. **All notes** (or **Notes** in a menu) lists them, with a button that copies them all as text to paste into a chat and one that saves a file with the full game state. To see a bug as the player saw it, run the build the note names, choose **Open a file** in the notes list and then **Reopen**.
+
+In code, a screen keeps state with `useKept(name, start)` in place of `useState` when a reopened note should put it back, and `record(text)` adds a line to what happened before a note.
+
 ## Review a pull request
 
-Open the [public preview list](https://onlygenerated.github.io/gardener-of-giants/previews/) to play an open PR without signing in. Each link stays the same as the branch changes. Check the short commit ID on the list to see which build is live. Progress in a preview resets on reload and your released game save stays separate.
+Open the [public preview list](https://onlygenerated.github.io/gardener-of-giants/previews/) to play an open PR without signing in. Each link stays the same as the branch changes. Check the short commit ID on the list to see which build is live. Progress in a preview resets on reload, playtest notes stay, and your released game save stays separate.
 
 After PR checks finish, the Pages workflow on main rebuilds the released game and previews for open branches in this repository, including drafts. It skips forks. Closing a PR removes its preview on the next refresh. You can also run **Publish game** on main to refresh the list.
 

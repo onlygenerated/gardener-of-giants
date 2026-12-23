@@ -9,6 +9,7 @@ import type { FairMap } from '../gen/fair';
 import { DEFAULT_LAB, LAB_SEEDS, fairLine, freshSeed, labFairMap, labMap, labStart, labStarts, rerollSeed, type LabSetup } from '../lab/lab';
 import { HERO_KINDS, UNIT_KINDS, type KindId } from '../fight/rules';
 import { withoutFallen } from '../overworld/world';
+import { useKept, usePart, useWas } from '../notes/scene';
 import { CorpseScreen } from './CorpseScreen';
 import { EconomyScreen } from './EconomyScreen';
 
@@ -36,20 +37,23 @@ export function LabScreen({ isDesktop, switcher }: Props) {
   const query = new URLSearchParams(location.search);
   const giant = giants.find(name => name.toLowerCase() === query.get('lab'));
   const preview = !!giant || query.get('lab') === 'mossback';
-  const [setup, setSetup] = useState<LabSetup>(() => ({ ...DEFAULT_LAB, seed: (preview && Number(query.get('seed'))) || freshSeed() }));
+  const [setup, setSetup] = useKept<LabSetup>('lab.setup', () => ({ ...DEFAULT_LAB, seed: (preview && Number(query.get('seed'))) || freshSeed() }));
   const campaign = useMemo(() => giant ? hornedMossback(setup.seed, CHAMBER_DEFS, giant) : preview ? mossbackMap(setup.seed) : null, [giant, preview, setup.seed]);
   // A repeatable camera comparison on the campaign board, in the Lab's throwaway squad.
-  const [inside, setInside] = useState<Inside | null>(() =>
+  const [inside, setInside] = useKept<Inside | null>('lab.inside', () =>
     campaign ? labStart({ ...setup, start: 'a' }, campaign) : query.get('lab') === 'camera'
       ? labStart({ ...DEFAULT_LAB, start: 'f' }, MOSSBACK_MAP)
       : null,
   );
   const [run, setRun] = useState(0);
   // The economy sandbox: camp and two overland maps with mock clears, no fights.
-  const [economy, setEconomy] = useState(query.get('lab') === 'economy');
-  const [note, setNote] = useState('');
+  const [economy, setEconomy] = useKept('lab.economy', query.get('lab') === 'economy');
+  const [note, setNote] = useKept('lab.note', '');
   const [typed, setTyped] = useState(String(setup.seed));
-  const [fair, setFair] = useState<FairMap | null>(null);
+  // A playtest note only keeps that the map was checked. The same setup makes the same map again.
+  const wasFair = useWas<boolean>('lab.fair');
+  const [fair, setFair] = useState<FairMap | null>(() => (wasFair ? labFairMap(setup) : null));
+  usePart('lab.fair', () => !!inside && !!fair);
   const [checking, setChecking] = useState(false);
   const map = useMemo(() => labMap(setup.seed), [setup.seed]);
 
