@@ -210,8 +210,8 @@ function lineFor(id: string, worth?: (id: string) => string): string {
   return gives ? `${def.name} (${gives})` : def.name;
 }
 
-function whereName(to: KindId | 'pack'): string {
-  return to === 'pack' ? 'the run pack' : `the ${UNIT_KINDS[to].name}`;
+function whereName(to: KindId | 'pack', shared = 'the run pack'): string {
+  return to === 'pack' ? shared : `the ${UNIT_KINDS[to].name}`;
 }
 
 /** True when a turn did something the squad should watch: a shot, a strike, a heal, a cut, a fall. */
@@ -224,6 +224,8 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   // Where a find's worth is known, it is what the player reads: "+3 Food".
   const gain = worth && ((id: string) => worth.lines(id).map((l) => `+${l.value} ${l.name}`).join(', '));
   const worthWords = (id: string) => worthOf(id, worth?.words) || undefined;
+  // The sandbox has one store of food and no rations, so what nobody carries goes in a bag, not a "pack".
+  const whereTo = (to: KindId | 'pack') => whereName(to, worth ? 'the bag' : undefined);
   // A save from before milestone 16 has no dungeon: it is made here, once.
   const inside = useMemo(() => (given.corpse.dungeon ? given : ensureDungeon(given, map)), [given, map]);
   useEffect(() => {
@@ -334,7 +336,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
           save = true;
         }
         if (e.kind === 'vent') lines.push(`Spores sting for ${e.damage}.`);
-        if (e.kind === 'find') lines.push(`${gain ? `${gain(e.item)}: ${itemDef(e.item).name}` : `Found ${itemLine(e.item)}`}. It goes to ${whereName(e.to)}.`);
+        if (e.kind === 'find') lines.push(`${gain ? gain(e.item) : `Found ${itemLine(e.item)}`}. It goes to ${whereTo(e.to)}.`);
         if (e.kind === 'moment') {
           const t = { title: MOMENTS[e.moment].title, lines: linesFor(e.moment, squadKinds) };
           if (e.moment === 'hump' && map.outline) {
@@ -381,7 +383,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
         if (e.kind === 'won') {
           onFightEnd({ where: garden ? 'Garden' : 'Mossback', inside: true, auto: false }, e.report);
           lines.push('The last foe falls.');
-          if (e.loot.length) setLook({ taken: e.loot.flatMap((l): StatLine[] => worth ? worth.lines(l.item).map((x) => ({ ...x, value: `+${x.value}`, note: `Goes to ${whereName(l.to)}` })) : [{ glyph: 'pack', name: itemDef(l.item).name, value: worthWords(l.item), note: `Goes to ${whereName(l.to)}` }]) });
+          if (e.loot.length) setLook({ taken: e.loot.flatMap((l): StatLine[] => worth ? worth.lines(l.item).map((x) => ({ ...x, value: `+${x.value}`, note: `Goes to ${whereTo(l.to)}` })) : [{ glyph: 'pack', name: itemDef(l.item).name, value: worthWords(l.item), note: `Goes to ${whereTo(l.to)}` }]) });
           if (map.sealed && e.chamber.type === 'heart') lines.push('The roots part. A trail leads north.');
           for (const m of e.moments) {
             const t = { title: MOMENTS[m].title, lines: linesFor(m, squadKinds) };
@@ -1075,7 +1077,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
               setPickedItem(null);
             }}
           >
-            To pack
+            {worth ? 'To bag' : 'To pack'}
           </button>
         )}
       </div>
@@ -1084,7 +1086,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
 
   const packRow = (
     <div className="pack-row">
-      <span className="camp-label">Run pack</span>
+      <span className="camp-label">{worth ? 'Bag' : 'Run pack'}</span>
       <div className="item-row">{corpse.pack.length ? corpse.pack.map(itemChip) : <span className="muted">empty</span>}</div>
     </div>
   );
@@ -1156,7 +1158,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
       <h3 className="bag-head">Finds</h3>
       {slotRows}
       {packRow}
-      {itemPanel || <p className="muted item-help">Tap a find to see it, use it, or hand it to someone. Finds in the pack are lost if the whole crew falls.</p>}
+      {itemPanel || <p className="muted item-help">Tap a find to see it, use it, or hand it to someone. Finds in the {worth ? 'bag' : 'pack'} are lost if the whole crew falls.</p>}
     </div>
   );
 
@@ -1252,7 +1254,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
                     const synced = d ? { ...r.inside, corpse: { ...r.inside.corpse, dungeon: { ...d, units: d.units.map((u) => { const m = r.inside.world.squad.find((x) => x.kind === u.id); return m && u.side === 'hero' ? { ...u, hp: m.hp } : u; }) } } } : r.inside;
                     setInside(synced);
                     const f = r.events.find((e) => e.kind === 'find');
-                    if (f && f.kind === 'find') setHint(`Found ${itemLine(f.item)}. It goes to ${whereName(f.to)}.`);
+                    if (f && f.kind === 'find') setHint(`Found ${itemLine(f.item)}. It goes to ${whereTo(f.to)}.`);
                     setBloom({ chamber: bloom.chamber, outcome: r.outcome });
                   }}
                 >

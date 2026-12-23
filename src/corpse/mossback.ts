@@ -383,7 +383,7 @@ const SANDBOX_ITEMS: Record<string, ItemDef> = {
   quill: { name: 'Curled quill', note: 'Nobody can say what it is for.' },
   pearl: { name: 'Bog pearl', note: 'Nobody can say what it is for.' },
 };
-const SANDBOX_ID = /^([a-z]+)-\d+-\d+$/;
+const SANDBOX_ID = /^([a-z]+)-\d+-\d+(?:-([a-z_]+))?$/;
 
 /** A find lying in a chamber: walk onto it to pick it up. */
 export interface FindDef {
@@ -413,8 +413,10 @@ export function herbId(findId: string): string {
 /** An item by id, including a Brewer's extra herbs. */
 export function itemDef(id: string): ItemDef {
   if (ITEMS[id]) return ITEMS[id];
-  const sandbox = SANDBOX_ITEMS[SANDBOX_ID.exec(id)?.[1] ?? ''];
-  if (sandbox) return sandbox;
+  const [, kind = '', named] = SANDBOX_ID.exec(id) ?? [];
+  const sandbox = SANDBOX_ITEMS[kind];
+  // A food or a fiber goes by its own name.
+  if (sandbox) return named ? { ...sandbox, name: named[0].toUpperCase() + named.slice(1).replaceAll('_', ' ') } : sandbox;
   if (id.endsWith('+herb')) {
     const base = ITEMS[id.slice(0, -'+herb'.length)];
     const res = base?.gives ? (Object.keys(base.gives)[0] as keyof Cost) : 'moss';

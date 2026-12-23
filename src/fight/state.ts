@@ -59,6 +59,8 @@ export interface Unit {
   shotBonus?: number;
   markBonus?: number;
   healBonus?: number;
+  /** Taken off each blow and shot, never below 1: a hungry squad (economy sandbox). */
+  weak?: number;
 }
 
 /** What camp hands a hero for one fight (milestone 6). Anything left out is the kind's own value. */
@@ -82,6 +84,8 @@ export interface HeroGear {
   healBonus?: number;
   /** Hexes the hero sees farther on the maps (the Lookout). Fights have no fog, so only the Mossback uses it. */
   sightBonus?: number;
+  /** Taken off each blow and shot, never below 1: a hungry squad (economy sandbox). */
+  weak?: number;
 }
 
 /** `retreated`: a hero left by the board edge and the squad pulled out. The fight is over and the survivors go home. */

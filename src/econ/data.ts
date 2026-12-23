@@ -51,7 +51,7 @@ export const GIANTS: GiantDef[] = [
   { id: 'rootstag', name: 'Rootstag', sprite: 'deer', gives: 'bone', item: { weapon: 'antlerStaff' } },
   { id: 'mireback', name: 'Mireback', sprite: 'rib', gives: 'moss', oddity: 'pearl', resident: { foes: ['vineSnake'], intro: 'One of the vines lets go of its branch, and it has eyes.' }, item: { id: 'charm', name: 'Pearl charm', does: 'Everyone in the squad has 2 more health.' } },
   { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'bone', item: { id: 'claw', name: 'Digging claw', does: 'Clearing takes a quarter less time, inside a giant too.' } },
-  { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'spores', item: { id: 'bladder', name: 'Drift bladder', does: 'The pack holds 5 more rations.' } },
+  { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'spores', item: { id: 'bladder', name: 'Drift bladder', does: 'Food places give a quarter more.' } },
   { id: 'skywhale', name: 'Skywhale', sprite: 'lookout', gives: 'silk', item: { id: 'oilskin', name: 'Oilskin boots', does: 'Walking takes a fifth less time.' } },
 ];
 
@@ -74,7 +74,7 @@ export interface SpotDef {
 }
 
 export const SPOTS: SpotDef[] = [
-  { id: 'garden', name: 'Your garden', sprite: 'garden', note: 'Feeds the first three people.', clearTurns: 33, holds: { food: 6, fiber: 2 }, daily: { food: 7, fiber: 1 }, most: { food: 10, fiber: 2 }, noTools: true },
+  { id: 'garden', name: 'Your garden', sprite: 'garden', note: 'Old beds, gone to seed.', clearTurns: 33, holds: { food: 6, fiber: 2 }, daily: { food: 7, fiber: 1 }, most: { food: 10, fiber: 2 }, noTools: true },
   { id: 'orchard', name: 'Orchard', sprite: 'bloom', note: 'Old fruit trees, still bearing.', clearTurns: 33, holds: { food: 8 }, daily: { food: 2.5 } },
   { id: 'stream', name: 'Stream', sprite: 'vein', note: 'Fish, and grass for rope along the banks.', clearTurns: 33, holds: { food: 4, fiber: 2 }, daily: { food: 1.5, fiber: 0.75 } },
   { id: 'thicket', name: 'Thicket', sprite: 'thicket', note: 'Straight young trunks.', clearTurns: 33, holds: { wood: 6 }, daily: { wood: 2.5 } },
@@ -82,6 +82,17 @@ export const SPOTS: SpotDef[] = [
   { id: 'quarry', name: 'Quarry', sprite: 'stone', note: 'Clean stone close to the surface.', clearTurns: 33, holds: { stone: 5 }, daily: { stone: 1.75 } },
   { id: 'ruins', name: 'Ruins', sprite: 'mouth', note: 'Someone lived here once. Most of it is there to take.', clearTurns: 33, holds: { wood: 8, stone: 8, silk: 1 }, daily: { wood: 0.5, stone: 0.5 } },
 ];
+
+/**
+ * What the food and fiber lying in a place are called. Each place has three of its foods and one of the odd one. They all
+ * feed the same.
+ */
+export const FOODS: Partial<Record<SpotId, { common: string[]; odd: string }>> = {
+  garden: { common: ['Snap peas', 'Squash', 'Runner beans', 'Beets', 'Sweet corn', 'Tomatoes'], odd: 'Moonbeans' },
+  orchard: { common: ['Plums', 'Pears', 'Figs', 'Crabapples', 'Walnuts', 'Quince'], odd: 'Drumfruit' },
+  stream: { common: ['Trout', 'Crayfish', 'Watercress', 'Cattail roots', 'Duck eggs'], odd: 'Glass eels' },
+};
+export const FIBERS = ['Flax', 'Inner bark', 'Rushes'];
 
 /** How big an ordinary place is. Its clear time, what lies in it and its daily pay are all multiplied. */
 export const SIZES = [
@@ -123,9 +134,9 @@ export const BUILDINGS: BuildingDef[] = [
     id: 'rack',
     name: 'Drying rack',
     levels: [
-      { cost: { wood: 10, fiber: 6 }, gives: 'The pack holds 9 rations. Camp stores 50 food.' },
-      { cost: { wood: 16, fiber: 16, moss: 4 }, gives: 'The pack holds 14 rations. Camp stores 75 food.' },
-      { cost: { wood: 24, fiber: 28, silk: 4, moss: 8 }, gives: 'The pack holds 20 rations. Camp stores 100 food.' },
+      { cost: { wood: 10, fiber: 6 }, gives: 'Camp stores 50 food.' },
+      { cost: { wood: 16, fiber: 16, moss: 4 }, gives: 'Camp stores 75 food.' },
+      { cost: { wood: 24, fiber: 28, silk: 4, moss: 8 }, gives: 'Camp stores 100 food.' },
     ],
   },
   {
@@ -157,11 +168,7 @@ export const ECON = {
   oilskinHexTurns: 8,
   /** Hexes the squad sees on the overland. */
   sight: 3,
-  /** Rations in a full pack, by the drying rack's level. */
-  pack: [5, 9, 14, 20],
-  bladderPack: 5,
-  /** The squad can always scrape this much together, so an empty camp is never stuck. */
-  foragePack: 3,
+  /** By the drying rack's level. */
   foodCap: [30, 50, 75, 100],
   /** By the workshop's level. */
   materialCap: [20, 30, 45, 60],
@@ -194,10 +201,13 @@ export const ECON = {
   /** Damage added to each of their blows: this much for each point of danger above the first number. */
   foeHarderFrom: 1.6,
   foeHarderPerDanger: 0.42,
-  /** Share of its rations the squad eats inside a giant or an ordinary place, where it finds the rest. */
-  insideEats: 0.5,
-  /** Turns without food that cost everyone in the squad 1 health. */
-  starveTurns: 20,
+  /** One orchard in this many has fiber lying in it, on top of its food. */
+  fiberOrchards: 3,
+  orchardFiber: 2,
+  /** What the drift bladder makes of the food that places give a day. */
+  bladderFood: 1.25,
+  /** Taken off each blow and shot of a hungry squad, never below 1. It costs no health. */
+  hungryWeak: 1,
   /**
    * What a giant holds, all of it to be carried out: its own part and silk, how much of that the creature at its heart
    * leaves behind, and what else lies in every giant or drops from its other creatures (LOOT and USEFUL in inside.ts).

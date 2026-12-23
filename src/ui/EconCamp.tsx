@@ -3,14 +3,14 @@ import { useKept } from '../notes/scene';
 import { leavesIn, needsOf, perDay, shelvesOf, type Need, type Shelf } from '../econ/advisor';
 import { BUILDINGS, ECON, GIANTS, RES, type BuildingDef, type BuildingId, type Cost, type ResId } from '../econ/data';
 import {
-  atBase, atCamp, beds, build, canBuild, canRepair, dayOf, fillStores, nextLevel, packSize, repair, rest, strengthOf, type Econ,
+  atBase, atCamp, beds, build, canBuild, canRepair, dayOf, fillStores, isHungry, nextLevel, repair, rest, strengthOf, type Econ,
 } from '../econ/economy';
 import { WEAPONS } from '../econ/gear';
 import { visitorDef } from '../econ/people';
 import { Face } from './EconPeople';
 import { Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
 import { Find, StoreBar, TestBox, ToolBar, exact, rateTone } from './EconStores';
-import { CostRows } from './Stats';
+import { CostRows, Tag } from './Stats';
 
 // The economy sandbox's camp screens (player view): Camp home, Stores, Build and Rest. They fill the screen with a tab
 // bar at the bottom. Build and Rest are led by pictures, the others pair a picture with a few words. They can be looked
@@ -138,6 +138,7 @@ const flows = (x: Shelf) => x.sources.length > 0 || RES.find((r) => r.id === x.i
 export const CampSub = ({ s }: { s: Econ }) => (
   <>
     Day {dayOf(s)} · <Glyph id="person" size={14} label="People" /> {s.people.length} <Glyph id="bed" size={14} label="Beds" /> {beds(s)}
+    {isHungry(s) && <Tag tone="bad">Hungry</Tag>}
   </>
 );
 
@@ -180,7 +181,7 @@ export function CampHome({ s, test, news, onView, onFix, onVisitor, onHero, onCh
           <Glyph id="next" className="is-soft" />
         </button>
       ))}
-      {!needs.length && <p className="cs-soft">Nothing today. All is well at camp.</p>}
+      {!needs.length && <p className="cs-soft">Nothing today.{!isHungry(s) && ' All is well at camp.'}</p>}
       <h3>Stores</h3>
       {shelvesOf(s)
         .filter(flows)
@@ -340,17 +341,10 @@ function Gains({ s, id }: { s: Econ; id: BuildingId }) {
   }
   if (id === 'rack') {
     return (
-      <span className="cs-gains">
-        <span>
-          <Glyph id="pack" className="is-soft" />
-          <Gain label="Rations in the pack" now={packSize(s)} more={ECON.pack[next] - ECON.pack[at]}>
-            {(i, dashed) => <i key={i} className={dashed ? 'cs-ration is-dashed' : 'cs-ration'} />}
-          </Gain>
-        </span>
-        <span>
-          <Glyph id="food" className="is-soft" />
-          {chests('Room for food')}
-        </span>
+      <span className="cs-gain">
+        <Glyph id="food" className="is-soft" />
+        <i className="cs-space" />
+        {chests('Room for food')}
       </span>
     );
   }

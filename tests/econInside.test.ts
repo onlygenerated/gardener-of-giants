@@ -4,12 +4,14 @@ import { newCorpse, walkable } from '../src/corpse/corpse';
 import { leaderTurn, playTurn } from '../src/corpse/dungeon';
 import { CHAMBER_DEFS, type Corpse } from '../src/corpse/mossback';
 import { ECON, GIANTS, type ResId } from '../src/econ/data';
-import { giantAt, growthOf, guessTurns, hasLeft, healthNow, healthOf, holdsOf, homeField, isCleared, leftIn, packNow, isOver, newEcon, rest, route, step, strengthOf, type Econ } from '../src/econ/economy';
+import { giantAt, growthOf, guessTurns, hasLeft, healthNow, healthOf, holdsOf, homeField, isCleared, isHungry, leftIn, isOver, newEcon, rest, strengthOf, type Econ } from '../src/econ/economy';
 import { WEAPONS } from '../src/econ/gear';
-import { HEART, enter, foeHarder, foeHealth, gearOf, goOn, haul, foesLeft, isWon, leave, mapOf, plainName, roomsToWin, stillIn, turnsLeft, worthOf } from '../src/econ/inside';
+import { HEART, enter, foeHarder, foeHealth, gearOf, goOn, haul, foesLeft, isWon, leave, mapOf, plainName, roomsToWin, stillIn, worthOf } from '../src/econ/inside';
 import { GUESTS, START_PEOPLE, VISITORS, type Person } from '../src/econ/people';
 import { nearOf, worldOf, type Place } from '../src/econ/world';
+import { shotDamage } from '../src/fight/resolve';
 import { ACTIONS, GUEST_KINDS, SPEED, SPEEDS } from '../src/fight/rules';
+import type { FightState } from '../src/fight/state';
 import { hexEquals } from '../src/hex/hex';
 import { ENTRY_KINDS, entryKind } from '../src/story/story';
 import { throughIt, wayTo } from './econWalk';
@@ -22,7 +24,7 @@ const trio = START_PEOPLE.map((x): Person => ({ ...x, job: 'trip' }));
 
 /** The squad at a giant's entrance on a fully known map, having come from the side of home. */
 function at(p: Place, over: Partial<Econ> = {}): Econ {
-  const s = { ...newEcon(1), explored: new Uint8Array(WORLD.open.length).fill(1), pack: 20, ...over };
+  const s = { ...newEcon(1), explored: new Uint8Array(WORLD.open.length).fill(1), ...over };
   const prev = nearOf(p.at).find((n) => n >= 0 && WORLD.open[n] === 1 && homeField(s).dist[n] >= 0 && n !== p.beyond)!;
   return { ...s, at: p.at, prev };
 }
@@ -92,32 +94,42 @@ describe('inside a giant', () => {
     expect([...GUESTS, ...VISITORS.filter((x) => x.stays)].map((x) => x.id).sort()).toEqual([...GUEST_KINDS].sort());
   });
 
-  it('passes a turn of the day for each of the leader\'s, and the squad eats from its pack', () => {
+  it('passes a turn of the day for each of the leader\'s, and everyone eats', () => {
     const s = at(near);
     const map = mapOf(s, near);
     const i = enter(s);
     const later = wait(i, 100, map);
     expect(later.turn - i.turn).toBe(100);
-    expect(later.pack).toBeCloseTo(i.pack - 2 * ECON.eats * ECON.insideEats * (100 / ECON.turnsPerDay));
-    expect(turnsLeft(i) - turnsLeft(later)).toBe(100);
+    expect((later.owed.eat ?? 0) - (i.owed.eat ?? 0)).toBeCloseTo(i.people.length * ECON.eats * (100 / ECON.turnsPerDay));
     // With the digging claw the same turns take less of the day.
     const quick = wait({ ...i, items: ['claw'] }, 75, map);
     const acts = (x: Econ) => x.inside!.now.corpse.dungeon!.turns.acts.hunter;
     expect(acts(quick)).toBeGreaterThanOrEqual(acts(later) - 1);
   });
 
-  it('weakens a squad with nothing to eat, but never kills it, and it can still walk home', () => {
-    const s = at(near, { pack: 0 });
+  it('turns a squad hungry when the food runs out inside: it hits weaker and loses no health for it', () => {
+    const s = at(near, { stores: { ...newEcon(1).stores, food: 1 } });
     const map = mapOf(s, near);
-    const hungry = wait(enter(s), 3 * ECON.starveTurns, map);
-    expect(hungry.inside!.now.world.squad.map((m) => m.maxHp - m.hp)).toEqual([3, 3]);
-    const long = wait(hungry, 20 * ECON.starveTurns, map);
-    expect(long.inside!.now.world.squad.map((m) => m.hp)).toEqual([1, 1]);
-    let home = leave(long);
-    expect(home.people.map((x) => healthNow(home, x))).toEqual([1, 1, healthOf(home, home.people[2])]);
-    for (let n = 0; n < 200 && home.at !== WORLD.camp; n++) home = step(home, route(home, WORLD.camp)!.path[0]);
-    expect(home.at).toBe(WORLD.camp);
-    expect(home.wounds).toEqual({});
+    // The day is nearly over, with more eaten than the one food in store.
+    const inside = enter({ ...s, turn: ECON.turnsPerDay - 5, owed: { eat: 5 } });
+    const weak = (x: Econ) => [...x.inside!.now.world.squad.map((m) => m.gear!.weak), ...x.inside!.now.corpse.dungeon!.units.filter((u) => u.side === 'hero').map((u) => u.weak ?? 0)];
+    expect(weak(inside)).toEqual([0, 0, 0, 0]);
+    const hungry = wait(inside, 10, map);
+    expect(isHungry(hungry)).toBe(true);
+    expect(weak(hungry)).toEqual([1, 1, 1, 1]);
+    expect(hungry.inside!.now.world.squad.map((m) => m.maxHp - m.hp)).toEqual([0, 0]);
+    // Each blow and shot does 1 less than it did, and never nothing.
+    const fight = hungry.inside!.now.corpse.dungeon!;
+    const [hero] = fight.units.filter((u) => u.side === 'hero');
+    const foe = { ...fight.units.find((u) => u.side === 'foe')!, armor: 0, marked: false };
+    const state = { board: map.board, units: [hero, foe] } as unknown as FightState;
+    const hit = (by: typeof hero, base: number) => shotDamage(state, by, foe, base).damage;
+    const whole = { ...hero, weak: 0 };
+    expect(hit(hero, 6)).toBe(hit(whole, 6) - 1);
+    expect(hit({ ...hero, firstStrike: 0, shotBonus: 0 }, 1)).toBe(1);
+    // Coming out with food ends it.
+    expect(isHungry(leave(goOn(hungry, { ...hungry.inside!.now, corpse: { ...hungry.inside!.now.corpse, pack: ['food-3-1-plums'] } })))).toBe(false);
+    expect(weak(enter({ ...at(near), hungry: 1, stores: { ...s.stores, food: 0 } }))).toEqual([1, 1, 1, 1]);
   });
 
   it('can be left and come back to: finds are kept, and it pays only once its heart is won', () => {
@@ -176,20 +188,12 @@ describe('inside a giant', () => {
     expect(enter(back)).toBe(back);
   });
 
-  it('can be gone back into from the outpost at it, with a pack from the stores', () => {
+  it('can be gone back into from the outpost at it, which makes the squad whole', () => {
     const s = enter(at(near));
     const won = leave(goOn(s, { ...s.inside!.now, corpse: { ...s.inside!.now.corpse, cleared: [HEART] } }));
-    const base = { ...won, outposts: [near.at], pack: 0, wounds: { hunter: 2 } };
-    const inside = enter(base);
-    expect(inside.pack).toBe(packNow(base));
-    expect(inside.stores.food + inside.pack - inside.gathered).toBe(base.stores.food);
-    const later = wait(inside, 40, mapOf(s, near));
-    expect(later.pack).toBeLessThan(inside.pack);
-    expect(turnsLeft(later)).toBeLessThan(turnsLeft(inside));
-    expect(later.starved).toBe(0);
-    const out = leave(later);
-    expect([out.pack, out.wounds]).toEqual([0, {}]);
-    expect(out.stores.food).toBeGreaterThan(inside.stores.food);
+    const base = { ...won, outposts: [near.at], wounds: { hunter: 2 } };
+    const out = leave(wait(enter(base), 40, mapOf(s, near)));
+    expect(out.wounds).toEqual({});
   });
 
   it('loses what those who fell were carrying, and keeps the rest for later', () => {

@@ -135,6 +135,7 @@ export function outfit(units: Unit[], config: ArenaConfig): void {
         if (gear.shotBonus) u.shotBonus = gear.shotBonus;
         if (gear.markBonus) u.markBonus = gear.markBonus;
         if (gear.healBonus) u.healBonus = gear.healBonus;
+        if (gear.weak) u.weak = gear.weak;
       }
       if (config.leader === u.kind && heroCount > 0) u.firstStrike = FIGHT.leaderFirstStrike;
       const hp = config.heroHp?.[u.kind];

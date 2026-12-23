@@ -26,7 +26,7 @@ function turnsThrough(seed: number, p: Place): number | null {
   const fresh = newEcon(seed);
   const people = p.danger <= 4 ? fresh.people : START_PEOPLE.map((x) => ({ ...x, job: 'trip' as const }));
   const gear = GEAR.find(([most]) => p.danger <= most)![1].filter((id) => WEAPONS.some((x) => x.id === id));
-  const s: Econ = { ...fresh, people, weapons: [...new Set([...fresh.weapons, ...gear])], explored: new Uint8Array(w.open.length).fill(1), pack: 40 };
+  const s: Econ = { ...fresh, people, weapons: [...new Set([...fresh.weapons, ...gear])], explored: new Uint8Array(w.open.length).fill(1) };
   const far = (n: number) => (homeField(s).dist[n] < 0 ? 999 : homeField(s).dist[n]);
   const prev = nearOf(p.at).filter((n) => n >= 0 && w.open[n] === 1 && n !== p.beyond).sort((a, b) => far(a) - far(b))[0];
   const done = throughIt(enter({ ...s, at: p.at, prev }), mapOf(s, p));

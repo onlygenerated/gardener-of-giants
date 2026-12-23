@@ -1,6 +1,6 @@
 # Camp economy: days, upkeep and expansion
 
-Status: draft (Dec 23, 2026, thirteenth version)
+Status: draft (Dec 23, 2026, fourteenth version)
 
 Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). There is a sandbox in the Lab (`?lab=economy`). Every place there opens a map of its own, giants and ordinary places alike, walked and fought through with the campaign's [open dungeon fights](../mvp-prd.md#rules-from-milestone-16-open-dungeon-one-leader). The campaign does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
 
@@ -21,6 +21,12 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - **How runs feel comes first.** A run should be fun and short enough to finish one or two in a sitting on a phone. How the game describes the time comes second.
 - **A move inside any place is 1 turn, and a hex on the overland is 10.** A day is about 1.5 times the average number of turns a corpse takes.
 - **The squad can walk out early,** keeps what it found and can come back. A place pays by the day only once it is cleared.
+- **One food store feeds everyone,** at camp or out. There is no pack, no rations and no limit on how far the squad goes, and no message about having enough food or being able to get somewhere. The player learns that food matters by playing.
+- **Running out has clear consequences,** with a note when it happens.
+- **The drying rack lets camp hold more food,** and one find makes food holdings yield more.
+- **A place card says "Time to clear,"** with no line of steps, no "(guess)" and nobody named as having guessed.
+- **Pickups have names,** such as "+3 Snap peas", with one food icon, and they all feed the same. Each place's mix is random, and one of them is odd.
+- **No squad score on screen.** It stays hidden and decides what is said at a hard place.
 - **Camp gets only what the squad carries out.** Clearing a place adds nothing by itself. What the squad misses stays there, and it can go back for it.
 - **No kits.** Gear comes later, when corpses have features that call for it.
 - **No gates at an entrance.** The entrance card warns, and the player decides.
@@ -59,7 +65,7 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 | Quarry | 5 stone | 1.75 stone | 3.5 stone |
 | Ruins | 8 wood, 8 stone, 1 silk | 0.5 wood, 0.5 stone | 1 wood, 1 stone |
 
-These are for a fair-sized place. Every place also has 2 more of its first material, and 4 more with three or four clearings (wood for the ruins). Ordinary places never thin.
+These are for a fair-sized place. Every place also has 2 more of its first material, and 4 more with three or four clearings (wood for the ruins). One orchard in three has 2 fiber lying in it too, on top of its food. Ordinary places never thin.
 
 ## The materials
 
@@ -81,7 +87,7 @@ Each holds 6 of its own part and 3 silk, and what the table under Inside a giant
 | Rootstag | bone | Antler staff: a weapon for the Brewer |
 | Mireback | moss, and a bog pearl | Pearl charm: everyone in the squad has 2 more health |
 | Burrowback | bone | Digging claw: each turn inside a place takes a quarter less of the day |
-| Puffwarden | spore sacs | Drift bladder: pack holds 5 more |
+| Puffwarden | spore sacs | Drift bladder: places give a quarter more food a day |
 | Skywhale | more silk | Oilskin boots: walking takes a fifth less time |
 
 ## Inside a giant
@@ -106,7 +112,16 @@ Each holds 6 of its own part and 3 silk, and what the table under Inside a giant
 
 - **The map** is a clearing at the way in and one to four more behind it, laid out by the campaign's map generator from the game's seed. Each kind of place has its own ground and walls.
 - **It is cleared when nothing in it is left alive** and the squad is out again. What has been cleared stays clear between visits.
-- **Finds:** everything the place holds lies about in its clearings, in pieces of about 3, with something in every clearing. Creatures here leave nothing behind.
+- **Finds:** everything the place holds lies about in its clearings, in pieces of about 3, with something in every clearing. Food comes in at least 4 pieces. Creatures here leave nothing behind.
+- **Names:** food and fiber lying about have names. Each food place has one piece of its odd food, and the rest is up to three of its own, picked for that place. All of them feed the same: the number is the food.
+
+| Place | Its foods | Its odd one |
+|---|---|---|
+| Garden | Snap peas, squash, runner beans, beets, sweet corn, tomatoes | Moonbeans |
+| Orchard | Plums, pears, figs, crabapples, walnuts, quince | Drumfruit |
+| Stream | Trout, crayfish, watercress, cattail roots, duck eggs | Glass eels |
+
+Fiber is flax, inner bark or rushes, wherever it lies.
 - **Numbers** are in `src/econ/sites.ts`.
 
 | | Near camp (danger 0) | Far out (danger 3 and up) |
@@ -129,9 +144,9 @@ Each holds 6 of its own part and 3 silk, and what the table under Inside a giant
 
 - **Time:** each turn the leader takes counts, 200 to a day. Camp goes on meanwhile.
 - **Walking out** is possible whenever nothing is hunting the squad. What it carries goes to camp, and it can come back.
-- **What a find is worth** shows on the map: its material's icon and its amount. Picking it up floats the same thing, such as "+3 Food", and so does what a creature drops. A line at the top counts what the squad carries, which is what the Harvested list shows at the end.
-- **Going back for the rest** works in a cleared place too, as long as something is left. It is not cleared a second time, so it gives no experience and no second unique find. Creatures still alive in a giant's side rooms are still there. From an outpost the squad packs from the stores first.
-- **Food:** the squad eats half rations inside and finds the rest there. A line at the top says how many turns the food lasts with the walk home set aside. With an empty pack everyone loses 1 health every 20 turns, but never the last one, and the squad can always walk home.
+- **What a find is worth** shows on the map: its material's icon and its amount. Picking it up floats the same thing with the food's or fiber's name, such as "+3 Snap peas", and so does what a creature drops. A line at the top counts what the squad carries, which is what the Harvested list shows at the end, with the names of the food in small type under its one Food line.
+- **Going back for the rest** works in a cleared place too, as long as something is left. It is not cleared a second time, so it gives no experience and no second unique find. Creatures still alive in a giant's side rooms are still there. From an outpost the squad fills its bag first.
+- **Food:** everyone goes on eating from camp's store while the squad is inside. A line at the top shows the store, and marks the squad Hungry when it has run out.
 - **What everyone brings:** a hero has the campaign's health, level and armor. A guest has 6 health and 2 more for each point of Toughness after the first, hits 1 harder with Strength 4, and sees 1 hex farther with Agility 4. Traits do nothing yet.
 - **Weapons and the bag** work as the next two sections say.
 - **Wounds** last until the squad is at camp or an outpost.
@@ -139,7 +154,7 @@ Each holds 6 of its own part and 3 silk, and what the table under Inside a giant
 
 ## The weapons
 
-The squad's strength is the power of what it carries, a rough measure for the entrance card: one weapon in each hand, or a two-handed one. Making one takes no time and needs a forge of the right level. The squad picks up the strongest camp owns, unless the player picks something else for someone. The power is this sandbox's own measure, and a weapon's reach and hands are shown next to it. What a weapon does in a fight is listed on its card.
+The squad's strength is the power of what it carries, a rough, hidden measure behind what the squad says at an entrance: one weapon in each hand, or a two-handed one. Making one takes no time and needs a forge of the right level. The squad picks up the strongest camp owns, unless the player picks something else for someone. The power is this sandbox's own measure, and a weapon's reach and hands are shown next to it. What a weapon does in a fight is listed on its card.
 
 | Weapon | Who | Hand | Power | Forge | Cost |
 |---|---|---|---|---|---|
@@ -205,7 +220,7 @@ Camp starts with the Hunter, the Brewer and the Spotter. Guests move in while th
 | Wits | Sizes up new places | Brewer, 3 |
 | Charm | A Trader gets better trades | Hunter, 2 |
 
-- **The expedition** is one to three people, chosen at camp. More people are stronger and eat more, so they reach less far. One of them leads.
+- **The expedition** is one to three people, chosen at camp. More people are stronger. One of them leads.
 - **A Keeper** runs one cleared place and adds a bonus to its default yield. The next table says how much.
 - **An outpost's crew** counts as an average Keeper, with half the bonus, for the two nearest places without one.
 - **The Crafter** makes salves, bombs and torches from what camp has, up to 3 of each.
@@ -248,15 +263,26 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 | Found, best Wits 1: Vague | What it gives, without amounts | "Something huge": bigger and more dangerous than the rest |
 | Found, best Wits 2: Rough | Also its size and how long it takes | The same |
 | Found, best Wits 3: Clear | Also its danger, how much is in it and what it pays | The same |
-| Visited | All of it | "Unknown giant", with the danger next to your strength |
+| Visited | All of it | "Unknown giant" |
 | Cleared | What it pays, and what is still inside | Its name, what it pays, and what is still inside |
 
 - **The ring** around the starting camp is half a day's walk out, 10 steps over open ground, so ridges and water shorten it. Everything in it reads clearly. A new outpost finds the same ring, read by whoever in the party has the best Wits.
 - **On a trip** places are sized up as they come into sight. A sharper look later replaces a duller one.
-- **The Journal** lists the places near camp, those found on trips with who found them, and the cleared ones.
-- **The entrance card** has a list of everything there is to carry out, less what the squad already took, and a list of the expected daily yield, the time inside, and the rations line by line: in the pack, inside, walk home, left over. Danger and your strength stand in two rows with one word for the match. Under Heads up are health bars for the wounded and worn tools. For a corpse the unknown lines say so. The rules of going in are in How camp works, and only "Whoever falls is gone for good" is on the card.
+- **The Journal** lists the places near camp, those found on trips, and the cleared ones. It does not say who sized a place up.
+- **The entrance card** has a list of everything there is to carry out, less what the squad already took, and a list of the expected daily yield and the time to clear. In place of any score, the sharpest in the squad says what they make of it: the more Wits, the clearer they are. Under Heads up are health bars for the wounded, worn tools and hunger. For a corpse the unknown lines say so. The rules of going in are in How camp works, and only "Whoever falls is gone for good" is on the card.
 - **The result card** has one Harvested list of what the squad carried out, then what is still inside, any unique find, and the expected daily yield. After an early walk out of a giant what is still inside is unknown.
 - **The playtest view** is the Test button in the sandbox. It names every place on the whole map with its exact danger, adds the sums behind each card and store, and has shortcuts to clear a place, rest and fill the stores. Clearing a place that way gives everything in it, since nobody walks it. Everything it adds is dashed blue with a TEST tag. The player view is the default.
+
+## What the squad says at an entrance
+
+The squad's strength against the place's danger is worked out as before and never shown. It picks one of four lines by how they compare, and the speaker's Wits (1 to 3) picks how clear it is. `src/econ/advisor.ts` has the words.
+
+| Danger against strength | Wits 1 | Wits 3 |
+|---|---|---|
+| Well under it | "Looks all right, I think." | "Only small trouble here. We are well armed for it." |
+| About even | "I am not sure about this one." | "We are about evenly matched. Salves would help." |
+| A little over | "I do not like how quiet it is." | "We are out-armed here. Better weapons first would be wise." |
+| Far over | "Something feels very wrong here." | "Not all of us would come out. Come back with much better weapons." |
 
 ## Going in unprepared
 
@@ -279,31 +305,36 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 - **To set it from real play:** the playtest view keeps the turns and minutes of every visit, and the menu there shows the average and the day it asks for.
 - Resting passes days, at camp or at an outpost. Camp menus take no turns.
 
-## Reach
+## Food and walking
 
-- Everyone eats 2 food a day, so with the longer day a turn inside costs half the food it did, and a walk costs the same. The squad eats from its pack, which holds 5 rations at first and 20 with a full drying rack.
-- The squad can only set out where the pack still gets it back to camp or an outpost. The way home is always open, even with nothing left to eat, so it is never stranded. Ground out of reach is hazy on the map.
-- **Outposts** go up on a cleared place at least 6 hexes from any other base, for 10 wood and 8 stone, 2 more of each every time. They take a quarter of a day. The pack is filled there from camp's stores, the crew is an average Keeper for the two nearest places without one, and its scouts cover the ring around it.
-- **Later:** vehicles or pack animals, for ground too far for outposts alone.
+- **One store.** Everyone eats 2 food a day from it, wherever they are. A bare camp starts with 20, which is a little over three days for three people.
+- **No limit on walking.** Any ground the squad knows can be walked to, though it takes days off the clock and everyone eats meanwhile.
+- **Running out** is when someone goes without at the end of a day. It is written once, and a small Hungry mark stays until food comes in. While it lasts:
+  - Every blow and shot of the squad does 1 less damage, never below 1. Nobody loses health.
+  - Keepers add nothing. The default yields and the outpost crews go on.
+  - The Crafter makes nothing.
+  - After two days guests at camp start to leave, one a day. The heroes never do.
+- **Nothing warns** that food is running low. The store's shelf shows its amount and what a day takes.
+- **Outposts** go up on a cleared place at least 6 hexes from any other base, for 10 wood and 8 stone, 2 more of each every time. They take a quarter of a day. The squad heals and rests there and fills its bag, the crew is an average Keeper for the two nearest places without one, and its scouts cover the ring around it.
+- **Later:** vehicles or pack animals, to make long walks shorter.
 
 ## Upkeep
 
 - **Keepers:** nobody has to run a place. It gives its default yield either way.
 - **Tools** lose 5 points a day. Under 50% cleared places give half, except the garden. Fixing costs 3 wood and 2 stone.
-- **Hunger:** the Keepers of a hungry camp add nothing. The default yields and the outpost crews go on. After two hungry days guests at camp start to leave. The heroes never do.
 - **Caps:** camp holds 30 food and 20 of each material at first. A full store takes nothing more, and a giant does not thin then.
-- **The garden** feeds three people forever, so a bare camp cannot die. The best Keeper would bring it to 10 food, enough for five, so a bigger camp needs more than the garden.
+- **The garden** feeds three people forever once it is cleared, so a camp that has it cannot go hungry for long. The best Keeper would bring it to 10 food, enough for five, so a bigger camp needs more than the garden.
 
 ## The camp screens
 
-- **Camp home** opens whenever the squad comes home. It starts with what needs you: food running low, a visitor, tools wearing, someone free while a place has no Keeper, a store about to be full. Under that is a shelf for each store: a bar filled against its cap, tomorrow's gain in a paler green, and an amber end when it is nearly full.
-- **Stores** opens from a shelf. One shelf at a time shows what comes in and what goes out. A short line appears only when something needs attention.
+- **Camp home** opens whenever the squad comes home. It starts with what needs you: a visitor, tools wearing, someone free while a place has no Keeper, a store about to be full. Under that is a shelf for each store: a bar filled against its cap, tomorrow's gain in a paler green, and an amber end when it is nearly full.
+- **Stores** opens from a shelf. One shelf at a time shows what comes in and what goes out. A short line appears only when something needs attention. For food that is only once it has run out.
 - **Rest** shows tomorrow on the same bars, with what is used up in stripes, and rests one day or three.
 - **People** is where jobs are given. Tap a slot to fill it, or a person to move them. Each holding has one line and one bar for each thing it gives, such as "Food 2½, max 5": the default in green and the Keeper's bonus in amber. Choosing a Keeper lists what each person would add there. Place cards and the Journal use the same bars.
-- **Set out** is the last look before leaving: who goes and who leads, the bag and the pack.
+- **Set out** is the last look before leaving: who goes and who leads, and the bag.
 - **Crafting** is the other half of Build: the weapons the forge can make, and what the Brewer makes by hand.
 - **The menu** has the camera, how camp works, what happened and a new game. Switches for testing are only there in the playtest view.
-- **On the map** a slim strip shows food, wood, stone, fiber and the pack. A tap opens the shelves.
+- **On the map** a slim strip shows food, wood, stone and fiber, and Hungry beside food when it has run out. A tap opens the shelves.
 
 ## Buildings
 
@@ -312,7 +343,7 @@ The first level of each costs only wood, stone and fiber. The later ones need gi
 | Building | Levels | What it does | Later levels need |
 |---|---|---|---|
 | Guest hut | 3 | Beds 5, 7, 10, with a guest every 2 days | silk |
-| Drying rack | 3 | Pack 9, 14, 20. Food cap 50, 75, 100 | moss, silk |
+| Drying rack | 3 | Food cap 50, 75, 100 | moss, silk |
 | Workshop | 3 | Material cap 30, 45, 60 | bone, silk |
 | Forge | 4 | Makes better weapons | silk, bone |
 
@@ -328,27 +359,25 @@ The first level of each costs only wood, stone and fiber. The later ones need gi
 
 Picking up what it sees adds about 10 turns to a corpse, and everything adds about 90. "Everything" falls short of the whole because sap gets drunk and what the fallen carried is lost.
 
-Days are from 18 random maps by a scripted player that knows the exact numbers. It does not fight: it waits until its strength matches a corpse, spends 160 turns inside, wins, and carries out the share that the planner above does when it picks up what it sees. Ordinary places take the time the advisor guesses. It finished every one, and none ran short of food. A person will take a different path.
+Days are from 18 random maps by a scripted player that knows the exact numbers. It does not fight: it waits until its strength matches a corpse, spends 160 turns inside, wins, and carries out the share that the planner above does when it picks up what it sees. Ordinary places take the time the advisor guesses. It finished every one and never ran out of food, since it clears food places early. A person will take a different path: one who clears no food place goes hungry at the end of day 4.
 
-1. **Around camp.** Ordinary places first, then the first building between days 1 and 5.
-2. **The first corpse,** most often around day 9. The earliest was day 4 and the latest day 15. A person can go in sooner.
-3. **Spreading out.** Every building was finished between days 38 and 106, and on half of the maps by day 60.
-4. **The far lands.** Everything is cleared between days 86 and 112.
+1. **Around camp.** Ordinary places first, then the first building between days 1 and 6.
+2. **The first corpse,** most often around day 6. The earliest was day 4 and the latest day 15. A person can go in sooner.
+3. **Spreading out.** Every building was finished between days 37 and 75, and on half of the maps by day 57.
+4. **The far lands.** Everything is cleared between days 84 and 107.
 
-**What Keepers changed,** for the same player on the same maps. It never moves a Keeper once they have a place.
+**What one food store changed,** for the same player on the same maps. Before had the pack and its travel limit, with half rations inside.
 
-| Day of | Before Keepers: median (range) | With Keepers: median (range) |
+| Day of | With the pack: median (range) | With one store: median (range) |
 |---|---|---|
-| First building | 3 (1 to 5) | 3 (1 to 5) |
-| First corpse | 8.5 (4 to 15) | 8.5 (4 to 15) |
-| Every building at level 1 | 15 (9 to 40) | 17 (9 to 42) |
-| Second forge | 27.5 (15 to 46) | 30 (16 to 46) |
-| Every building finished | 54 (37 to 70) | 59.5 (38 to 106) |
-| Everything cleared | 93 (86 to 106) | 97.5 (86 to 112) |
+| First building | 3 (1 to 5) | 2 (1 to 6) |
+| First corpse | 8.5 (4 to 15) | 6 (4 to 15) |
+| Every building at level 1 | 17 (9 to 42) | 20.5 (7 to 40) |
+| Second forge | 30 (16 to 46) | 28.5 (13 to 45) |
+| Every building finished | 59.5 (38 to 106) | 57 (37 to 75) |
+| Everything cleared | 97.5 (86 to 112) | 95 (84 to 107) |
 
-Most maps finish building 1 to 8 days later. Four of the 18 take 23 to 46 days more.
-
-Before that, with the old automatic payout the same player, on the same maps and spending the same turns, had its first corpse about a day sooner, its second forge two days sooner, its last building four days sooner and the last place one day sooner (medians).
+Keepers, added just before, had slowed the same player's buildings by a few days (median 54 to 59.5) and left its first corpse where it was.
 
 ## Open questions
 
@@ -361,7 +390,7 @@ Before that, with the old automatic payout the same player, on the same maps and
 - Each giant part comes from one or two kinds of giant, so an unlucky deal can hold up the Ember spear or the drying rack for weeks. Visitors now trade parts. Is that enough, or too easy a way round?
 - The workshop only makes room for materials. Should things be made there, and not only by the Brewer?
 - Is a bag of 4 things the right size, and should companions throw bombs by themselves?
-- Levels and armor count in a fight but do not show in the strength on the entrance card. Should they?
+- Levels and armor count in a fight but not in what the squad says at an entrance. Should they?
 - Do the warnings say enough to make going in early a real choice?
 - About 22 outposts is a lot. Should each reach farther, so there are fewer?
 - After about day 50 materials pile up with nothing to buy. Vehicles, weapons, trade and visitors could use them.

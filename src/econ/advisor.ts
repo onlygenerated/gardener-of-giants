@@ -1,14 +1,14 @@
 import { ECON, RES, SIZES, type Amounts, type ResId } from './data';
 import {
-  atBase, canGrow, canMake, capOf, clearedPlaces, dayOf, emptyPlaces, foodLasts, guessTurns, growthOf, healthNow, healthOf, isCleared, isSlowed, isWorn, keepersOf, nameOf, holdsOf, leftIn, rationsFor, richness,
-  packNow, spareRations, squadOf, strengthOf, walkHomeRations, yieldOf, type Econ, type Keeper, type YieldRow,
+  canGrow, canMake, capOf, clearedPlaces, dayOf, emptyPlaces, guessTurns, growthOf, healthNow, healthOf, isCleared, isHungry, isSlowed, isWorn, keepersOf, nameOf, holdsOf, leftIn, richness,
+  sharpest, squadOf, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
 } from './economy';
 import { weaponDef } from './gear';
 import { visitorDef, type Person } from './people';
 import { spotOnPage, worldOf, type Place } from './world';
 
-// What the player is told, in plain words. The camp advisor makes rough guesses about ordinary places and warns at the
-// entrance. Nothing here gives away more than the player may know: a corpse is only ever "bigger" and "more dangerous"
+// What the player is told, in plain words. The camp advisor makes rough guesses about ordinary places, and at an entrance
+// someone in the squad says what they make of it. Nothing here gives away more than the player may know: a corpse is only ever "bigger" and "more dangerous"
 // until the squad stands before it, and nobody ever says how long one takes. Exact numbers belong to the playtest view.
 
 /** unseen: under fog. unknown: seen from afar. scouted: found and sized up, by a base's scouts or by the squad. visited: the squad has stood there. */
@@ -100,50 +100,42 @@ export function matchOf(s: Econ, p: Place): { word: string; tone: 'good' | 'warn
   return { word: gap <= 2 ? 'Hard' : 'Very hard', tone: 'bad' };
 }
 
-/** Spare food for fewer turns than this at a giant's entrance gets a warning, whichever giant it is, so the warning says nothing about how long it takes. */
-const FEW_TURNS = 150;
+/**
+ * What someone says at an entrance, in place of any score: the sharpest in the squad, who says more the sharper they are.
+ * By how the squad measures up (matchOf), then by their Wits from 1 to 3.
+ */
+const SAID: Record<string, string[]> = {
+  Easy: ['Looks all right, I think.', 'Nothing in there we cannot handle.', 'Only small trouble here. We are well armed for it.'],
+  Even: ['I am not sure about this one.', 'This will be a real fight.', 'We are about evenly matched. Salves would help.'],
+  Hard: ['I do not like how quiet it is.', 'Whatever is in there may be too much for us.', 'We are out-armed here. Better weapons first would be wise.'],
+  'Very hard': ['Something feels very wrong here.', 'This is far more than we can handle.', 'Not all of us would come out. Come back with much better weapons.'],
+};
 
-export interface Rations {
-  pack: number;
-  /** The advisor's guess of what is eaten inside. Null for a giant, where nobody can say. */
-  inside: number | null;
-  home: number;
-  /** What the other lines leave, worked out from the numbers as shown so that they add up. */
-  left: number;
-  /** Turns inside that the food lasts for with the walk home set aside. */
-  turns: number;
-  /** Too little for what the advisor guesses, or for a giant. */
-  short: boolean;
-}
-
-/** What the pack holds at an entrance, and where it goes. */
-export function rationsOf(s: Econ, p: Place): Rations {
-  const half = (n: number) => Math.round(n * 2) / 2;
-  const guess = p.corpse === undefined ? guessTurns(s, p) : null;
-  const [pack, home] = [half(packNow(s)), half(walkHomeRations(s))];
-  // Never shown as nothing: going in always costs some.
-  const inside = guess === null ? null : Math.max(0.5, half(rationsFor(s, guess) * ECON.insideEats));
-  const turns = Math.floor(spareRations(s) / (rationsFor(s, 1) * ECON.insideEats));
-  return { pack, inside, home, left: Math.max(0, pack - home - (inside ?? 0)), turns, short: guess === null ? turns < FEW_TURNS : !foodLasts(s, guess) };
+export function saidAt(s: Econ, p: Place): { who: Person; line: string } {
+  const who = sharpest(s);
+  return { who, line: SAID[matchOf(s, p).word][who.wits - 1] };
 }
 
 export interface HeadsUp {
   hurt: { who: Person; now: number; of: number }[];
   /** Worn tools: cleared places give half. */
   worn: boolean;
+  /** No food: the squad hits weaker. */
+  hungry: boolean;
 }
 
-/** Things to know before going in, next to the rations. None of them stops the squad. */
+/** Things to know before going in. None of them stops the squad. */
 export const headsUpOf = (s: Econ): HeadsUp => ({
   hurt: squadOf(s).map((who) => ({ who, now: healthNow(s, who), of: healthOf(s, who) })).filter((x) => x.now < x.of),
   worn: isWorn(s),
+  hungry: isHungry(s),
 });
 
 /** Who keeps a cleared place and what cuts its yield, for the tags beside it. A hungry Keeper is there but adds nothing. */
 export function payStateOf(s: Econ, p: Place, keepers: Map<number, Keeper>): { keeper?: Keeper; hungry: boolean; worn: boolean; thinning: boolean } {
   const mine = s.people.find((x) => x.job === p.id);
   const gives = yieldOf(s, p, undefined);
-  return { keeper: mine ?? keepers.get(p.id), hungry: !!mine && s.hungry > 0, worn: isSlowed(s, p), thinning: p.corpse !== undefined && gives.every((x) => richness(s, p, x.id) < 0.9) };
+  return { keeper: mine ?? keepers.get(p.id), hungry: !!mine && isHungry(s), worn: isSlowed(s, p), thinning: p.corpse !== undefined && gives.every((x) => richness(s, p, x.id) < 0.9) };
 }
 
 // ---- the stores ----
@@ -170,8 +162,6 @@ export interface Shelf {
   eaters: number;
   /** Days until it is full at this rate: 0 when it is full now, null when it never will be. */
   fullIn: number | null;
-  /** Days until it runs out, or null. */
-  emptyIn: number | null;
   /** Only when something needs attention, else ''. */
   note: string;
   tone: 'warn' | 'bad';
@@ -179,8 +169,6 @@ export interface Shelf {
 
 /** A store counts as nearly full this many days before it is. */
 const NEARLY_FULL = 3;
-/** Food that lasts this many days or fewer needs attention. */
-const FOOD_SOON = 5;
 
 const exact = (n: number) => String(Math.round(n * 100) / 100);
 /** Up to two names, then "and 3 more". Two places of the same name are named once. */
@@ -196,7 +184,7 @@ const lower = (p: Source) => (p.place.corpse !== undefined ? `the ${p.name}` : p
 export function shelvesOf(s: Econ): Shelf[] {
   const keepers = keepersOf(s);
   const cleared = clearedPlaces(s).map((p) => ({ p, gives: yieldOf(s, p, keepers.get(p.id)) }));
-  const mouths = s.people.length - (atBase(s) ? 0 : squadOf(s).length);
+  const mouths = s.people.length;
   return RES.flatMap((r): Shelf[] => {
     const from = cleared.flatMap(({ p, gives }) => gives.filter((x) => x.id === r.id).map((x) => ({ p, x })));
     const have = s.stores[r.id];
@@ -210,14 +198,14 @@ export function shelvesOf(s: Econ): Shelf[] {
     const eaten = r.id === 'food' ? mouths * ECON.eats : 0;
     const net = sources.reduce((n, x) => n + x.amount, 0) - eaten;
     const fullIn = have >= cap ? 0 : net > 0 ? Math.ceil((cap - have) / net) : null;
-    const emptyIn = net < 0 ? Math.ceil(have / -net) : null;
     const thin = sources.filter((x) => richness(s, x.place, r.id) < 0.5);
     let [note, tone]: [string, Shelf['tone']] = ['', 'warn'];
-    if (emptyIn !== null) [note, tone] = have <= 0 ? ['Empty, and more is eaten than comes in', 'bad'] : [`Runs out ${inDays(emptyIn)}`, emptyIn <= FOOD_SOON ? 'bad' : 'warn'];
+    // Nothing warns that food is running low. The mark shows once it has run out.
+    if (r.id === 'food' && isHungry(s)) [note, tone] = ['Hungry', 'bad'];
     else if (fullIn === 0 && net > 0) note = 'Full. What comes in goes to waste';
     else if (fullIn !== null && fullIn <= NEARLY_FULL) note = `Full ${inDays(fullIn)}`;
     else if (thin.length && thin.length === sources.length) [note, tone] = [`${upper(list(thin.map(lower)))} ${thin.length > 1 ? 'are' : 'is'} thinning`, 'warn'];
-    return [{ id: r.id, name: r.name, have, cap, net, sources, eaten, eaters: eaten ? mouths : 0, fullIn, emptyIn, note, tone }];
+    return [{ id: r.id, name: r.name, have, cap, net, sources, eaten, eaters: eaten ? mouths : 0, fullIn, note, tone }];
   });
 }
 
@@ -231,7 +219,7 @@ export function perDay(net: number): string {
 
 // ---- what needs the player at camp ----
 
-export type Need = { id: 'tools' | 'visitor' | 'free' | 'level' | 'goal'; title: string; note: string; who?: Person } | { id: 'food' | 'full'; title: string; note: string; shelf: Shelf };
+export type Need = { id: 'tools' | 'visitor' | 'free' | 'level' | 'goal'; title: string; note: string; who?: Person } | { id: 'full'; title: string; note: string; shelf: Shelf };
 
 export const leavesIn = (days: number) => `Leaves in ${days} ${days === 1 ? 'day' : 'days'}`;
 
@@ -239,8 +227,6 @@ export const leavesIn = (days: number) => `Leaves in ${days} ${days === 1 ? 'day
 export function needsOf(s: Econ): Need[] {
   const out: Need[] = [];
   const shelves = shelvesOf(s);
-  const food = shelves.find((x) => x.id === 'food')!;
-  if (food.emptyIn !== null && food.emptyIn <= FOOD_SOON) out.push({ id: 'food', title: food.have > 0 ? 'Food running low' : 'No food left', note: food.have > 0 ? `Gone ${inDays(food.emptyIn)}` : 'Clear a garden, orchard or stream', shelf: food });
   if (s.visitor) {
     const days = s.visitor.leaves - dayOf(s);
     out.push({ id: 'visitor', title: `${visitorDef(s.visitor.id).title} came to trade`, note: leavesIn(days) });
