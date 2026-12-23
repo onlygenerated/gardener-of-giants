@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ARMORS, armorById } from '../camp/items';
 import { XP, pathFor } from '../camp/levels';
 import {
-  atCamp, canGrow, canMake, canMakeGood, choicesFor, forgeMakes, growthOf, healthOf, levelUp, loadOf, loadsOf, makeGood, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, strengthOf, wear, type Econ,
+  atCamp, canGrow, canMake, canMakeGood, choicesFor, forgeMakes, growthOf, healthNow, healthOf, levelUp, loadOf, loadsOf, makeGood, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, strengthOf, wear, type Econ,
 } from '../econ/economy';
 import { WEAPONS, type WeaponDef } from '../econ/gear';
 import { GOODS, TRAITS, type GoodId, type Person } from '../econ/people';
@@ -15,8 +15,8 @@ import { HeroIcon } from './HeroIcon';
 import { useMapView } from './MapView';
 
 // The economy sandbox's screens about heroes and gear: one person's page, the picker for what they carry, crafting,
-// the creatures in the journal, and the menu. Levels, armor and creatures are the campaign's own. Nothing is fought in
-// the sandbox, so health, fight stats, traits, armor and the things in the bag are shown but change nothing here.
+// the creatures in the journal, and the menu. Levels, armor and creatures are the campaign's own, and count inside a
+// giant (src/econ/inside.ts). Traits and the things in the bag are shown but change nothing yet.
 
 /** Strength as the same diamonds the entrance cards use. */
 export const Power = ({ n }: { n: number }) => (
@@ -78,7 +78,7 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
           <span className="cs-line">
             <b>Level {grown.level}</b>
             <span className="cs-gives">
-              <Glyph id="heart" className="is-bad" /> <b>{healthOf(s, who)} health</b>
+              <Glyph id="heart" className="is-bad" /> <b>{healthNow(s, who) < healthOf(s, who) ? `${healthNow(s, who)} of ${healthOf(s, who)}` : healthOf(s, who)} health</b>
             </span>
             <small>{grown.path ? path!.name : who.hero ? HEROES[who.hero].role : 'Guest'}</small>
           </span>
@@ -333,6 +333,15 @@ export const JournalTabs = ({ on, onView }: { on: 'creatures' | 'places'; onView
   </div>
 );
 
+/** Where a creature lives, for those that are in every giant and not only in the Mossback. */
+const LIVES: Partial<Record<KindId, string>> = {
+  mossBoar: 'Inside giants, near the way in',
+  puffcap: 'Inside giants, in rotten wood',
+  glowBeetle: 'Inside giants, in rotten wood',
+  mossLynx: 'Inside giants, in deep moss',
+  orchid: 'At the heart of a giant',
+};
+
 export function CreaturesScreen({ s, onView }: { s: Econ; onView(v: CampView): void }) {
   const [page, setPage] = useState<KindId | null>(null);
   return (
@@ -356,7 +365,7 @@ export function CreaturesScreen({ s, onView }: { s: Econ; onView(v: CampView): v
         )}
       </div>
       {page && (
-        <Sheet title={UNIT_KINDS[page].name} face={<HeroIcon kind={page} />} sub={FIELD_NOTES[page].where} onClose={() => setPage(null)}>
+        <Sheet title={UNIT_KINDS[page].name} face={<HeroIcon kind={page} />} sub={LIVES[page] ?? FIELD_NOTES[page].where} onClose={() => setPage(null)}>
           <p className="cs-quote">{FIELD_NOTES[page].note}</p>
           <p className="cs-line cs-eye">
             <Glyph id="heart" size={18} className="is-bad" /> {UNIT_KINDS[page].hp} health
@@ -375,7 +384,8 @@ const HOW = [
   'Clear places to get what camp needs. Each one then pays a little every day, in full while someone is on it.',
   'Everyone eats. If the food runs out, nobody works and guests leave.',
   'The pack decides how far you can go. An outpost on a cleared place fills it again.',
-  'Giants are dangerous. Better weapons make the squad stronger, and the forge makes them.',
+  'Giants are dangerous. You walk and fight through them turn by turn, and whoever falls is gone for good. Better weapons and armor help.',
+  'Wounds last until the squad is back at camp or at an outpost.',
   'Hazy ground is too far for the pack. Pinch, or hold ctrl and scroll, to zoom.',
 ];
 

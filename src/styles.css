@@ -2097,6 +2097,22 @@ span.item-chip.is-empty {
   top: calc(env(safe-area-inset-top) + 92px);
 }
 
+.is-inside .hint-pill {
+  top: calc(env(safe-area-inset-top) + 92px);
+}
+
+.is-inside .map-toasts {
+  top: calc(env(safe-area-inset-top) + 136px);
+}
+
+.is-inside.is-test .hint-pill {
+  top: calc(env(safe-area-inset-top) + 150px);
+}
+
+.is-inside.is-test .map-toasts {
+  top: calc(env(safe-area-inset-top) + 196px);
+}
+
 .economy.is-test .hint-pill {
   top: auto;
   bottom: calc(env(safe-area-inset-bottom) + 96px);

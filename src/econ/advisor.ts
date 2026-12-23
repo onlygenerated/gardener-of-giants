@@ -1,7 +1,7 @@
 import { ECON, RES, SIZES, spotDef, type Amounts, type ResId } from './data';
 import {
-  atBase, atStake, canGrow, canMake, capOf, clearTurns, clearedPlaces, dailyOf, dayOf, emptyPlaces, foodLasts, growthOf, isCleared, isWorn, nameOf, payOf, rationsFor, rewardOf, richness,
-  spareRations, squadOf, tended, type Econ,
+  atBase, canGrow, canMake, capOf, clearTurns, clearedPlaces, dailyOf, dayOf, emptyPlaces, foodLasts, growthOf, healthNow, healthOf, isCleared, isWorn, nameOf, payOf, rationsFor, rewardOf, richness,
+  spareRations, squadOf, strengthOf, tended, type Econ,
 } from './economy';
 import { weaponDef } from './gear';
 import { visitorDef, type Person } from './people';
@@ -92,18 +92,26 @@ export function chanceWords(risk: number): string {
 const one = (n: number) => String(Math.round(n * 10) / 10);
 export const rationWords = (n: number) => `${one(n)} ${one(n) === '1' ? 'ration' : 'rations'}`;
 
-/** What the squad stands to lose if it is driven out. */
-export const lossWords = (s: Econ, p: Place) => `Half the spare rations${atStake(s, p) ? `, and the ${atStake(s, p)!.name} may not come back` : ''}.`;
+/** How the squad measures up to a giant's creatures, in words. How the fights go is up to the player. */
+export function matchWords(s: Econ, p: Place): string {
+  const gap = p.danger - strengthOf(s);
+  if (gap <= -2) return 'You are more than a match for what lives in there.';
+  if (gap <= 0) return 'An even match. Watch your health.';
+  return gap <= 2 ? 'What lives in there is stronger than you.' : 'What lives in there is far stronger than you.';
+}
 
-/** Spare food under this at a giant's entrance gets a warning, whichever giant it is, so the warning says nothing about how long it takes. */
-const LITTLE_FOOD = 6;
+/** Spare food for fewer turns than this at a giant's entrance gets a warning, whichever giant it is, so the warning says nothing about how long it takes. */
+const FEW_TURNS = 150;
 
 /** Things to know before going in. None of them stops the squad. */
 export function warningsOf(s: Econ, p: Place): string[] {
   const out: string[] = [];
+  const hurt = squadOf(s).filter((x) => healthNow(s, x) < healthOf(s, x));
+  if (hurt.length && p.corpse !== undefined) out.push(`Hurt: ${hurt.map((x) => `the ${x.name} (${healthNow(s, x)} of ${healthOf(s, x)} health)`).join(', ')}. Camp or an outpost makes them whole.`);
   const spare = spareRations(s);
   if (p.corpse !== undefined) {
-    if (spare < LITTLE_FOOD) out.push(`Only ${rationWords(spare)} to spare. If the food runs low inside, the squad turns back with nothing.`);
+    const turns = Math.floor(spare / (rationsFor(s, 1) * ECON.insideEats));
+    if (turns < FEW_TURNS) out.push(`Food for only ${turns} turns inside, with the walk home set aside. With nothing to eat everyone weakens, a little at a time.`);
   } else if (!foodLasts(s, p)) {
     out.push(`This takes ${rationWords(rationsFor(s, clearTurns(s, p)))} and there is only ${one(spare)} to spare. The squad would turn back with nothing.`);
   }

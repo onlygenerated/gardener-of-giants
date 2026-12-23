@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { withGround } from '../board/board';
+import type { Inside } from '../corpse/corpse';
 import { knownOf, estimateOf, titleOf, whereOf } from '../econ/advisor';
 import { ECON, amountsText, spotDef, SIZES } from '../econ/data';
+import { enter, foeHarder, foeHealth, goOn, heartWon, kindOf, leave, mapOf, see, worthLine } from '../econ/inside';
 import {
-  atBase, atCamp, buildOutpost, clearHere, dayOf, field, findName, findOf, giantAt, inReach, isCleared, newEcon, outpostBlock, packNow,
+  atBase, atCamp, buildOutpost, clearHere, dayOf, field, findName, findOf, giantAt, inReach, isCleared, isOver, nameOf, newEcon, outpostBlock, packNow,
   placeHere, rest, rewardOf, roads, route, squadOf, step, strengthOf, tended, type Econ,
 } from '../econ/economy';
 import { LAYOUT, hexOf, nearOf, worldOf, type Place } from '../econ/world';
+import type { Person } from '../econ/people';
 import { hexKey, type Hex } from '../hex/hex';
 import { freshSeed } from '../lab/lab';
 import { OVERWORLD } from '../overworld/map';
@@ -16,20 +19,30 @@ import { KnownPlaces, PlaceCard, exactLine, paysLine } from './EconPlaces';
 import { CraftScreen, CreaturesScreen, EconMenu, HeroScreen } from './EconHeroes';
 import { PeopleScreen, PeopleSub, SetOutScreen, VisitorSheet } from './EconPeople';
 import { Glyph } from './EconIcons';
+import { CorpseScreen } from './CorpseScreen';
 import { BuildScreen, CampFrame, CampHome, CampSub, FixSheet, RestSheet, StoresScreen, type CampView } from './EconCamp';
-import { StoresStrip, TestBox } from './EconStores';
+import { InsideStrip, StoresStrip, TestBox } from './EconStores';
 import { HexBoard, type CanvasLayers } from './HexBoard';
 import { MapShell, RoundButton, type Hint } from './MapShell';
 
 // The economy sandbox (test-only, from the Lab): one big overland under fog, with camp, ordinary places and giants'
-// corpses to clear without a fight. The rules are in src/econ/. The run is kept while the page is open and never
+// corpses. A giant is walked and fought through on the campaign's corpse screen, an ordinary place is cleared at the press
+// of a button. The rules are in src/econ/. The run is kept while the page is open and never
 // touches the save. The Test button adds the playtest view: exact numbers, hidden names and shortcuts, all in dashed
 // blue. Without it the screen shows only what a player would know.
 
 let kept: Econ | null = null;
 let keptTest = new URLSearchParams(location.search).has('playtest');
 
-type Card = { kind: 'place'; place: Place } | { kind: 'done'; place: Place; before: Econ };
+/** How things stood when the squad went in, to say afterwards what it came to. */
+interface Before {
+  turn: number;
+  log: number;
+  pack: number;
+  people: Person[];
+  find: ReturnType<typeof findOf>;
+}
+type Card = { kind: 'place'; place: Place } | { kind: 'done'; place: Place; before: Before };
 
 interface Props {
   isDesktop: boolean;
@@ -38,6 +51,7 @@ interface Props {
   onLab(): void;
 }
 
+const nothing = () => {};
 const KEYS = LAYOUT.hexes.map(hexKey);
 const ALL = new Set(KEYS);
 const round = (n: number, places = 2) => String(Math.round(n * 10 ** places) / 10 ** places);
@@ -188,13 +202,12 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     return out.sort((a, b) => (a.scale ?? 1) - (b.scale ?? 1));
   }, [test, world, s.holdings, s.outposts, s.explored, s.read, s.visited, s.items]); // eslint-disable-line react-hooks/exhaustive-deps
   const slideMs = OVERWORLD.stepMs + OVERWORLD.slideOverlapMs;
-  // Guests have no figure of their own yet, so they walk as the Brewer.
-  const shown = squadOf(s).map((x) => x.hero ?? 'brewer');
+  const shown = squadOf(s).map(kindOf);
   const scene: CanvasLayers = {
     explored,
     vision,
     deepFog: 1,
-    units: [{ id: 'squad', kind: shown[0], side: 'hero', name: squadOf(s).map((x) => x.name).join(', '), hex: hexOf(s.at), hp: 1, maxHp: 1, alive: true, party: shown, bars: shown.map(() => 1) }],
+    units: !shown.length ? [] : [{ id: 'squad', kind: shown[0], side: 'hero', name: squadOf(s).map((x) => x.name).join(', '), hex: hexOf(s.at), hp: 1, maxHp: 1, alive: true, party: shown, bars: shown.map(() => 1) }],
     slide: { ms: slideMs, ease: 'linear' },
     places,
     roads: roadHexes,
@@ -212,6 +225,14 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     return <KnownPlaces s={s} places={shown} test={test} away={away} onOpen={(p) => (closeCamp(), setCard({ kind: 'place', place: p }))} onView={setView} />;
   };
 
+  const newGame = () => {
+    setGoal(null);
+    setCard(null);
+    closeCamp();
+    setS(newEcon(freshSeed()));
+    setHint('A new land, with the giants dealt out again.');
+  };
+
   const placeCard = (p: Place) => {
     const way = p.at === s.at ? null : route(s, p.at);
     return (
@@ -224,8 +245,13 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         onClose={() => setCard(null)}
         onGo={() => go(p.at)}
         onClear={(sure) => {
+          if (p.corpse !== undefined && !sure) {
+            setCard(null);
+            setS(enter(s));
+            return;
+          }
           setS(clearHere(s, sure));
-          setCard({ kind: 'done', place: p, before: s });
+          setCard({ kind: 'done', place: p, before: { turn: s.turn, log: s.log.length, pack: packNow(s), people: s.people, find: findOf(s, p) } });
         }}
         onOutpost={() => setS(buildOutpost(s))}
         onRest={() => setSheet('rest')}
@@ -234,15 +260,30 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     );
   };
 
-  const doneCard = (p: Place, before: Econ) => {
+  const doneCard = (p: Place, before: Before) => {
     const won = isCleared(s, p);
     const giant = giantAt(s, p);
-    const item = won ? findOf(before, p) : null;
-    const found = item && findName(item);
-    const news = s.log.slice(before.log.length, won ? -1 : undefined);
+    const found = won && before.find && findName(before.find);
+    const news = s.log.slice(before.log).filter((l) => !(won && l.text.startsWith(`${nameOf(s, p)} cleared`)));
+    // The squad is where it went in, unless nobody came out.
+    const back = s.at === p.at;
+    const title = won ? `${titleOf(s, p)} cleared` : back ? 'The squad came out again' : isOver(s) ? 'The camp stands empty' : 'Nobody came back';
+    if (isOver(s))
+      return (
+        <div className="fight-end econ-card" role="dialog" aria-label={title}>
+          <h2>{title}</h2>
+          <p className="setup-lead">It is day {dayOf(s)}.</p>
+          <p>Everyone went in, and nobody came out. The moss will have the huts by spring.</p>
+          <div className="setup-go">
+            <button type="button" className="act-go" onClick={newGame}>
+              New game
+            </button>
+          </div>
+        </div>
+      );
     return (
-      <div className="fight-end econ-card" role="dialog" aria-label={won ? `${titleOf(s, p)} cleared` : 'The squad came out again'}>
-        <h2>{won ? `${titleOf(s, p)} cleared` : 'The squad came out again'}</h2>
+      <div className="fight-end econ-card" role="dialog" aria-label={title}>
+        <h2>{title}</h2>
         <p className="setup-lead">It is day {dayOf(s)}.</p>
         {won && giant && <p>It was a {giant.name}.</p>}
         {won && <p>You got {amountsText(rewardOf(s, p))}.</p>}
@@ -258,21 +299,23 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         ))}
         {test && (
           <TestBox className="econ-mono">
-            {s.turn - before.turn} turns = {round((s.turn - before.turn) / ECON.turnsPerDay)} d · pack {packNow(before).toFixed(1)} to {packNow(s).toFixed(1)} · people {before.people.length} to {s.people.length}
+            {s.turn - before.turn} turns = {round((s.turn - before.turn) / ECON.turnsPerDay)} d · pack {before.pack.toFixed(1)} to {packNow(s).toFixed(1)} · people {before.people.length} to {s.people.length}
             {p.spot && ` · ${SIZES[p.size].name.toLowerCase()}`} · strength {strength}
           </TestBox>
         )}
         <div className="setup-go">
-          <button type="button" onClick={() => setCard(null)}>
-            Stay here
-          </button>
+          {back && (
+            <button type="button" onClick={() => setCard(null)}>
+              Stay here
+            </button>
+          )}
           {won && !outpostBlock(s) && (
             <button type="button" onClick={() => setCard({ kind: 'place', place: p })}>
               Outpost
             </button>
           )}
           <button type="button" className="act-go" onClick={() => go(world.camp)}>
-            Head home
+            {back ? 'Head home' : 'To camp'}
           </button>
         </div>
       </div>
@@ -282,13 +325,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const menu = (
     <EconMenu
       s={s}
-      onNew={() => {
-        setGoal(null);
-        setCard(null);
-        closeCamp();
-        setS(newEcon(freshSeed()));
-        setHint('A new land, with the giants dealt out again.');
-      }}
+      onNew={newGame}
     >
       {test && (
         <TestBox className="econ-test-buttons">
@@ -366,6 +403,52 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
       {view === 'places' && placesScreen()}
     </CampFrame>
   );
+
+  // ---- inside a giant ----
+  if (s.inside) {
+    const stay = s.inside;
+    const p = world.places[stay.place];
+    const map = mapOf(s, p);
+    const out = () => setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p) } });
+    const move = (i: Inside) => setS((cur) => goOn(cur, i));
+    return (
+      <div className={`economy-root is-inside${test ? ' is-test' : ''}`}>
+        <CorpseScreen
+          key={`${s.seed}:${p.id}:${stay.since.turn}`}
+          prototypeTitle="Unknown giant"
+          isDesktop={isDesktop}
+          switcher={
+            <>
+              <button type="button" className="menu-item" aria-pressed={test} onClick={() => setTest(!test)}>
+                Playtest view: {test ? 'on' : 'off'}
+              </button>
+              {test && switcher}
+            </>
+          }
+          map={map}
+          inside={stay.now}
+          setInside={move}
+          onCheckpoint={move}
+          onSeen={(kinds) => setS((cur) => see(cur, kinds))}
+          onWalkOut={(i) => {
+            setS((cur) => leave(goOn(cur, i)));
+            out();
+          }}
+          onLost={out}
+          onFallen={nothing}
+          onFightEnd={nothing}
+          worth={worthLine}
+          strip={
+            <InsideStrip
+              s={s}
+              test={test}
+              note={`${nameOf(s, p)} · danger ${p.danger} · health x${round(foeHealth(p.danger))} · blows +${foeHarder(p.danger)} · ${s.turn - stay.since.turn} turns in · heart ${heartWon(stay.now) ? 'won' : 'not won'}`}
+            />
+          }
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="economy-root">

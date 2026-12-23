@@ -218,13 +218,29 @@ export const TRAITS = {
   keenEyeSight: 2,
 };
 
-export type KindId = 'hunter' | 'brewer' | 'spotter' | 'boar' | 'mossBoar' | 'deer' | 'vineSnake' | 'puffcap' | 'glowBeetle' | 'mossLynx' | 'orchid' | 'feedRoot';
+/** People of the economy sandbox who are no heroes (docs/proposals/economy.md). The campaign has none of them. */
+export const GUEST_KINDS = ['weaver', 'mason', 'fisher', 'carver', 'forager', 'tanner', 'piper', 'mapmaker', 'potter', 'drover', 'silkPicker', 'tuskPeddler', 'lostGardener'] as const;
+export type GuestKind = (typeof GUEST_KINDS)[number];
+
+export type KindId = GuestKind | 'hunter' | 'brewer' | 'spotter' | 'boar' | 'mossBoar' | 'deer' | 'vineSnake' | 'puffcap' | 'glowBeetle' | 'mossLynx' | 'orchid' | 'feedRoot';
 
 export const HERO_KINDS: KindId[] = ['hunter', 'brewer', 'spotter'];
 /** The creatures a fight can pick. The orchid brings its feeding roots with it, so the roots are not listed. */
 export const FOE_KINDS: KindId[] = ['boar', 'deer', 'mossBoar', 'vineSnake', 'puffcap', 'glowBeetle', 'mossLynx', 'orchid'];
 
+const GUEST_NAMES: Partial<Record<GuestKind, string>> = { silkPicker: 'Silk Picker', tuskPeddler: 'Peddler', lostGardener: 'Gardener' };
+/** A guest as frail as they come. What makes one tougher or stronger than another is added as gear. */
+const guest = (id: GuestKind): UnitKind => ({
+  name: GUEST_NAMES[id] ?? id[0].toUpperCase() + id.slice(1),
+  side: 'hero',
+  hp: 6,
+  sight: 4,
+  actions: ['step', 'dash', 'cut', 'retreat'],
+  note: 'A guest from camp. No fighter by trade, but handy with whatever weapon is left.',
+});
+
 export const UNIT_KINDS: Record<KindId, UnitKind> = {
+  ...(Object.fromEntries(GUEST_KINDS.map((id) => [id, guest(id)])) as Record<GuestKind, UnitKind>),
   hunter: {
     name: 'Hunter',
     side: 'hero',

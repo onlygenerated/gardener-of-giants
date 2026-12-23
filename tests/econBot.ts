@@ -1,7 +1,7 @@
-import { type BuildingId, type ResId } from '../src/econ/data';
+import { ECON, type BuildingId, type ResId } from '../src/econ/data';
 import {
-  atCamp, build, buildOutpost, canPay, canRepair, clearHere, field, foodLasts, homeField, isCleared, nextLevel, outpostBlock, outpostCost,
-  canMake, fillPlaces, forgeMakes, makeWeapon, repair, rest, riskOf, route, step, strengthOf, type Econ,
+  atCamp, build, buildOutpost, canPay, canRepair, clearHere, elapse, field, foodLasts, homeField, isCleared, nextLevel, outpostBlock, outpostCost,
+  canMake, fillPlaces, forgeMakes, makeWeapon, repair, placeHere, rationsFor, rest, riskOf, route, spareRations, step, strengthOf, win, type Econ,
 } from '../src/econ/economy';
 import { WEAPONS } from '../src/econ/gear';
 import { hexOf, nearOf, worldOf, type Place } from '../src/econ/world';
@@ -9,6 +9,7 @@ import { hexDistance } from '../src/hex/hex';
 
 // A plain scripted player for the economy sandbox: it clears what is near, builds what it can pay for, puts outposts
 // far from the last one and only goes where it is sure to win while there is such a place. It reads the exact numbers, which a player does not see.
+// Giants are not really fought here, which would take too long: tests/econInside.test.ts does that for a few.
 // It checks that the game can be played through.
 
 export function walkTo(s: Econ, to: number): Econ {
@@ -20,6 +21,16 @@ export function walkTo(s: Econ, to: number): Econ {
     s = next;
   }
   return s;
+}
+
+/** Turns there and back through a giant's own map, as a planner that knows the way to the heart takes them (100 to 170). */
+export const GIANT_TURNS = 150;
+const eatsInside = (s: Econ) => rationsFor(s, GIANT_TURNS) * ECON.insideEats;
+
+/** Clears where the squad stands. A giant is not fought here: its turns pass, and the squad wins what it is strong enough for. */
+function clear(s: Econ): Econ {
+  const p = placeHere(s)!;
+  return p.corpse === undefined ? clearHere(s) : win(elapse(s, GIANT_TURNS, true, ECON.insideEats), p);
 }
 
 const ORDER: BuildingId[] = ['workshop', 'rack', 'forge', 'hut'];
@@ -50,7 +61,7 @@ export function turn(s: Econ): Econ {
     const r = steps(p.at);
     if (!r || r.far) return null;
     const there = walkTo(s, p.at);
-    return there.at === p.at && foodLasts(there, p) ? there : null;
+    return there.at === p.at && (p.corpse === undefined ? foodLasts(there, p) : spareRations(there) >= eatsInside(there)) ? there : null;
   };
   // Home for the next forge or weapon as soon as it can be paid for.
   const forge = nextLevel(s, 'forge');
@@ -64,7 +75,7 @@ export function turn(s: Econ): Econ {
   for (const { p } of near.slice(0, 6)) {
     const there = fits(p);
     if (there) {
-      const done = clearHere(there);
+      const done = clear(there);
       return outpostBlock(done) === null && homeField(done).dist[done.at] >= 9 ? buildOutpost(done) : done;
     }
   }
@@ -98,7 +109,7 @@ export function turn(s: Econ): Econ {
     const bold = worldOf(s.seed).places.filter((p) => seen(s, p) && !isCleared(s, p)).sort((a, b) => riskOf(s, a) - riskOf(s, b));
     for (const p of bold.slice(0, 4)) {
       const there = fits(p);
-      if (there) return clearHere(there);
+      if (there && (p.corpse === undefined || strengthOf(there) >= p.danger)) return clear(there);
     }
   }
   const home = walkTo(s, worldOf(s.seed).camp);

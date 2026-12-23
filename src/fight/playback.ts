@@ -1,7 +1,7 @@
 import { hexEquals, type Hex } from '../hex/hex';
 import { frameLines } from './describe';
 import type { Frame } from './resolve';
-import { ACTIONS, FIGHT, UNIT_KINDS, type Side } from './rules';
+import { FIGHT, UNIT_KINDS, type Side } from './rules';
 import type { FightState } from './state';
 
 // What a replay shows at any tick, worked out from the round's frames alone. Nothing here is stored between
@@ -104,7 +104,7 @@ export function playbackAt(fight: FightState, frames: Frame[], tick: number, lin
   for (const f of frames) {
     if (f.tick > tick) break;
     for (const [id, a] of Object.entries(f.after)) units[id] = a;
-    for (const w of f.windups) windups[w.by] = { hexes: w.hexes, damage: ACTIONS[ACTIONS[w.type].strike!].damage ?? 0 };
+    for (const w of f.windups) windups[w.by] = { hexes: w.hexes, damage: w.damage };
     for (const m of f.marks) if (m.ok) marked.add(m.target);
     for (const c of f.cuts) if (c.ok) cuts.push(c.at);
     for (const sh of f.shots) exposed.add(sh.by);
