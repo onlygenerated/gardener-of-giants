@@ -1,21 +1,22 @@
-import { ECON, RES, SIZES, spotDef, type ResId } from './data';
+import { ECON, RES, SIZES, spotDef, type Amounts, type ResId } from './data';
 import {
-  atBase, capOf, clearTurns, clearedPlaces, dailyOf, foodLasts, isCleared, isWorn, losesPerson, nameOf, payOf, peopleAtCamp, rationsFor, richness,
-  spareRations, tended, type Econ,
+  atBase, atStake, capOf, clearTurns, clearedPlaces, dailyOf, dayOf, emptyPlaces, foodLasts, isCleared, isWorn, nameOf, payOf, rationsFor, rewardOf, richness,
+  spareRations, squadOf, tended, type Econ,
 } from './economy';
+import { visitorDef } from './people';
 import { spotOnPage, worldOf, type Place } from './world';
 
 // What the player is told, in plain words. The camp advisor makes rough guesses about ordinary places and warns at the
 // entrance. Nothing here gives away more than the player may know: a corpse is only ever "bigger" and "more dangerous"
 // until the squad stands before it, and nobody ever says how long one takes. Exact numbers belong to the playtest view.
 
-/** unseen: under fog. unknown: seen from afar. scouted: found by a base's scouts. visited: the squad has stood there. */
+/** unseen: under fog. unknown: seen from afar. scouted: found and sized up, by a base's scouts or by the squad. visited: the squad has stood there. */
 export type Known = 'unseen' | 'unknown' | 'scouted' | 'visited' | 'cleared';
 
 export function knownOf(s: Econ, p: Place): Known {
   if (isCleared(s, p)) return 'cleared';
   if (s.visited[p.id]) return 'visited';
-  if (s.scouted[p.id]) return 'scouted';
+  if (s.read[p.id]) return 'scouted';
   return s.explored[p.at] ? 'unknown' : 'unseen';
 }
 
@@ -31,18 +32,41 @@ export function titleOf(s: Econ, p: Place): string {
 const DANGERS = ['Looks quiet', 'Some danger', 'Dangerous', 'Very dangerous'];
 const TIMES: [number, string][] = [[0.2, 'An hour or two'], [0.35, 'A few hours'], [0.7, 'About half a day'], [9, 'About a day']];
 
+/** How well a found place was sized up, from 1 to 3. */
+export const EYES = ['', 'Vague', 'Rough', 'Clear'];
+
 export interface Estimate {
-  size: string;
-  danger: string;
-  time: string;
+  /** 1: only what kind of place it is. 2: also how big and how long it takes. 3: also how dangerous it is and what it pays. */
+  level: number;
+  /** What it gives, without amounts. */
+  gives: ResId[];
+  size?: string;
+  time?: string;
+  danger?: string;
+  safe?: boolean;
+  reward?: Amounts;
+  daily?: Amounts;
 }
 
-/** The advisor's rough guess at an ordinary place, once scouts or the squad have been there. None for a corpse. */
+/** What is known of an ordinary place once it has been found. Standing there makes it clear. None for a corpse. */
 export function estimateOf(s: Econ, p: Place): Estimate | null {
   const known = knownOf(s, p);
   if (p.corpse !== undefined || known === 'unseen' || known === 'unknown') return null;
-  const days = spotDef(p.spot!).clearDays * SIZES[p.size].time;
-  return { size: SIZES[p.size].name, danger: DANGERS[p.danger ? Math.min(DANGERS.length - 1, p.danger - ECON.placeDangerFirst + 1) : 0], time: TIMES.find(([most]) => days <= most)![1] };
+  const level = known === 'scouted' ? s.read[p.id] : 3;
+  const daily = dailyOf(s, p);
+  const out: Estimate = { level, gives: Object.keys(daily) as ResId[] };
+  if (level > 1) {
+    const days = spotDef(p.spot!).clearDays * SIZES[p.size].time;
+    out.size = SIZES[p.size].name;
+    out.time = TIMES.find(([most]) => days <= most)![1];
+  }
+  if (level > 2) {
+    out.danger = DANGERS[p.danger ? Math.min(DANGERS.length - 1, p.danger - ECON.placeDangerFirst + 1) : 0];
+    out.safe = !p.danger;
+    out.reward = rewardOf(s, p);
+    out.daily = daily;
+  }
+  return out;
 }
 
 const COMPASS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
@@ -68,7 +92,7 @@ const one = (n: number) => String(Math.round(n * 10) / 10);
 export const rationWords = (n: number) => `${one(n)} ${one(n) === '1' ? 'ration' : 'rations'}`;
 
 /** What the squad stands to lose if it is driven out. */
-export const lossWords = (s: Econ, p: Place) => `Half the spare rations${losesPerson(s, p) ? ' and one of your people' : ''}.`;
+export const lossWords = (s: Econ, p: Place) => `Half the spare rations${atStake(s, p) ? `, and the ${atStake(s, p)!.name} may not come back` : ''}.`;
 
 /** Spare food under this at a giant's entrance gets a warning, whichever giant it is, so the warning says nothing about how long it takes. */
 const LITTLE_FOOD = 6;
@@ -80,11 +104,9 @@ export function warningsOf(s: Econ, p: Place): string[] {
   if (p.corpse !== undefined) {
     if (spare < LITTLE_FOOD) out.push(`Only ${rationWords(spare)} to spare. If the food runs low inside, the squad turns back with nothing.`);
   } else if (!foodLasts(s, p)) {
-    out.push(`This takes ${rationWords(rationsFor(clearTurns(s, p)))} and there is only ${one(spare)} to spare. The squad would turn back with nothing.`);
+    out.push(`This takes ${rationWords(rationsFor(s, clearTurns(s, p)))} and there is only ${one(spare)} to spare. The squad would turn back with nothing.`);
   }
-  const open = clearedPlaces(s).filter((x) => x.spot !== 'garden').length;
-  const crews = s.outposts.length * ECON.outpostCrew;
-  if (p.spot !== 'garden' && open >= peopleAtCamp(s) + crews) out.push('Everyone at camp already tends a place, so one more will pay half until someone new joins.');
+  if (p.spot !== 'garden' && !s.people.some((x) => x.job === 'free')) out.push('Nobody at camp is free, so this will pay half until you put someone on it.');
   if (isWorn(s)) out.push('The tools are worn. Cleared places pay half until they are fixed.');
   return out;
 }
@@ -142,7 +164,7 @@ const lower = (p: Source) => (p.place.corpse !== undefined ? `the ${p.name}` : p
 export function shelvesOf(s: Econ): Shelf[] {
   const hands = tended(s);
   const cleared = clearedPlaces(s).map((p) => ({ p, pays: payOf(s, p, hands), full: dailyOf(s, p) }));
-  const mouths = atBase(s) ? s.people : s.people - ECON.squad;
+  const mouths = s.people.length - (atBase(s) ? 0 : squadOf(s).length);
   return RES.flatMap((r): Shelf[] => {
     const from = cleared.filter((x) => x.pays[r.id]);
     const have = s.stores[r.id];
@@ -182,7 +204,9 @@ export function perDay(net: number): string {
 
 // ---- what needs the player at camp ----
 
-export type Need = { id: 'tools'; title: string; note: string } | { id: 'food' | 'full'; title: string; note: string; shelf: Shelf };
+export type Need = { id: 'tools' | 'visitor' | 'free'; title: string; note: string } | { id: 'food' | 'full'; title: string; note: string; shelf: Shelf };
+
+export const leavesIn = (days: number) => `Leaves in ${days} ${days === 1 ? 'day' : 'days'}`;
 
 /** The short list at the top of the camp screen, most pressing first. */
 export function needsOf(s: Econ): Need[] {
@@ -190,7 +214,13 @@ export function needsOf(s: Econ): Need[] {
   const shelves = shelvesOf(s);
   const food = shelves.find((x) => x.id === 'food')!;
   if (food.emptyIn !== null && food.emptyIn <= FOOD_SOON) out.push({ id: 'food', title: food.have > 0 ? 'Food running low' : 'No food left', note: food.have > 0 ? `Gone ${inDays(food.emptyIn)}` : 'Clear a garden, orchard or stream', shelf: food });
+  if (s.visitor) {
+    const days = s.visitor.leaves - dayOf(s);
+    out.push({ id: 'visitor', title: `${visitorDef(s.visitor.id).title} came to trade`, note: leavesIn(days) });
+  }
   if (s.tools < ECON.toolsLow) out.push({ id: 'tools', title: isWorn(s) ? 'Tools are worn' : 'Tools wearing', note: isWorn(s) ? 'Places pay half' : 'Fix them' });
+  const free = s.people.filter((x) => x.job === 'free');
+  if (free.length && emptyPlaces(s).length) out.push({ id: 'free', title: free.length === 1 ? `The ${free[0].name} is free` : `${free.length} people are free`, note: 'Give them a place' });
   // One card for the store that fills up first. The shelves under it show the rest.
   const full = shelves.filter((x) => x.id !== 'food' && isNearlyFull(x)).sort((a, b) => a.fullIn! - b.fullIn!)[0];
   if (full) out.push({ id: 'full', title: full.fullIn ? `${full.name} nearly full` : `${full.name} is full`, note: full.fullIn ? `Full ${inDays(full.fullIn)}` : 'More goes to waste', shelf: full });

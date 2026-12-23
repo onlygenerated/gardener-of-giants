@@ -23,6 +23,7 @@ export const WEAPONS: WeaponDef[] = [
   { id: 'boneSpear', name: 'Bone spear', hero: 'hunter', hand: 'melee', power: 1, does: 'Strikes past a companion.' },
   { id: 'huntingBow', name: 'Hunting bow', hero: 'hunter', hand: 'ranged', power: 1, does: 'Quick and aimed shots.' },
   { id: 'gnarledStaff', name: 'Gnarled staff', hero: 'brewer', hand: 'two', power: 1, does: 'A blow up close, and thrown stones.' },
+  { id: 'sling', name: 'Sling', hero: 'spotter', hand: 'ranged', power: 1, does: 'Small stones, thrown fast.' },
   { id: 'stoneSpear', name: 'Stone spear', hero: 'hunter', hand: 'melee', power: 2, does: 'A heavy point that goes through hide.', forge: 1, cost: { wood: 3, stone: 4 } },
   { id: 'longBow', name: 'Long bow', hero: 'hunter', hand: 'ranged', power: 2, does: 'Shoots farther and hits harder.', forge: 1, cost: { wood: 4, fiber: 4 } },
   { id: 'emberSpear', name: 'Ember spear', hero: 'hunter', hand: 'two', power: 5, does: 'Sets moss creatures burning.', forge: 2, cost: { resin: 3, bone: 3 } },
@@ -32,14 +33,17 @@ export const WEAPONS: WeaponDef[] = [
   { id: 'antlerStaff', name: 'Antler staff', hero: 'brewer', hand: 'two', power: 3, does: 'Found in a Rootstag. It strikes hard and never splinters.' },
 ];
 
-/** What the first two heroes have when a game starts. */
-export const START_WEAPONS = ['boneSpear', 'huntingBow', 'gnarledStaff'];
+/** What the first three have when a game starts. */
+export const START_WEAPONS = ['boneSpear', 'huntingBow', 'gnarledStaff', 'sling'];
 
 export const weaponDef = (id: string): WeaponDef => WEAPONS.find((w) => w.id === id)!;
 
-/** The strongest a hero can carry out of what camp owns: a two-handed weapon, or one in each hand. */
-export function bestLoad(owned: string[], hero: HeroId): WeaponDef[] {
-  const best = (hand: WeaponDef['hand']) => WEAPONS.filter((w) => w.hero === hero && w.hand === hand && owned.includes(w.id)).sort((a, b) => b.power - a.power)[0];
+/** Heroes carry their own kind, and the Spotter any bow the Hunter leaves. Someone who is no hero takes anything. */
+export const canCarry = (w: WeaponDef, hero?: HeroId) => !hero || w.hero === hero || (hero === 'spotter' && w.hand === 'ranged');
+
+/** The strongest someone can carry out of these: a two-handed weapon, or one in each hand. */
+export function bestLoad(owned: string[], hero?: HeroId): WeaponDef[] {
+  const best = (hand: WeaponDef['hand']) => WEAPONS.filter((w) => canCarry(w, hero) && w.hand === hand && owned.includes(w.id)).sort((a, b) => b.power - a.power)[0];
   const pair = [best('melee'), best('ranged')].filter((w) => w !== undefined);
   const two = best('two');
   return two && two.power >= loadPower(pair) ? [two] : pair;

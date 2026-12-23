@@ -133,8 +133,8 @@ export const BUILDINGS: BuildingDef[] = [
 export const ECON = {
   turnsPerDay: 100,
   startPeople: 3,
-  /** Heroes who go out together. Camp never drops below this. */
-  squad: 2,
+  /** The most who go out together. One always goes. */
+  squadMost: 3,
   startStores: { food: 20, wood: 8, stone: 4, fiber: 4 } as Amounts,
   /** Food one person eats in a day. */
   eats: 2,
@@ -183,7 +183,7 @@ export const ECON = {
   /** By the guest hut's level. */
   beds: [3, 5, 7, 10],
   guestEvery: 2,
-  /** Days in a row without enough food before a guest leaves. The first three never do. */
+  /** Days in a row without enough food before a guest leaves. The heroes never do. */
   guestLeavesAfter: 2,
   /** A place nobody tends pays this share, and a giant thins as much slower. */
   untended: 0.5,
@@ -194,6 +194,26 @@ export const ECON = {
   wornAt: 50,
   wornPay: 0.5,
   repairCost: { wood: 3, stone: 2 } as Cost,
+  /** Days between visitors, without and with a Trader, how long one stays, and how often one will trade. */
+  visitEvery: 5,
+  visitEveryTrader: 3,
+  visitDays: 2,
+  visitTrades: 3,
+  /**
+   * What a visitor takes and gives in one trade, by the Trader's Charm (first with no Trader): giant parts for giant
+   * parts, everyday stuff for a giant part, a giant part for everyday stuff, everyday stuff for everyday stuff.
+   */
+  barter: {
+    partPart: [[3, 2], [2, 2], [2, 2], [2, 3]],
+    dayPart: [[6, 1], [5, 1], [4, 1], [3, 1]],
+    partDay: [[1, 3], [1, 4], [1, 5], [1, 6]],
+    dayDay: [[4, 2], [3, 2], [2, 2], [2, 3]],
+  } as Record<'partPart' | 'dayPart' | 'partDay' | 'dayDay', [number, number][]>,
+  /** Things a Crafter makes in a day, for each point of Knack, and how many of each kind they keep in stock. */
+  craftPerKnack: 0.5,
+  goodsKept: 3,
+  /** The most salves, bombs and torches the bag holds together. */
+  bag: 4,
 } as const;
 
 export const spotDef = (id: SpotId): SpotDef => SPOTS.find((x) => x.id === id)!;

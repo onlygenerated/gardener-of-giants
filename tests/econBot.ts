@@ -1,7 +1,7 @@
 import { type BuildingId, type ResId } from '../src/econ/data';
 import {
   atCamp, build, buildOutpost, canPay, canRepair, clearHere, field, foodLasts, homeField, isCleared, nextLevel, outpostBlock, outpostCost,
-  canMake, forgeMakes, makeWeapon, repair, rest, riskOf, route, step, strengthOf, type Econ,
+  canMake, fillPlaces, forgeMakes, makeWeapon, repair, rest, riskOf, route, step, strengthOf, type Econ,
 } from '../src/econ/economy';
 import { WEAPONS } from '../src/econ/gear';
 import { hexOf, nearOf, worldOf, type Place } from '../src/econ/world';
@@ -44,7 +44,7 @@ const seen = (s: Econ, p: Place) => s.explored[p.at] === 1;
 
 /** One decision: a clear, an outpost, a look past the fog, or a day at camp. */
 export function turn(s: Econ): Econ {
-  s = shop(s);
+  s = fillPlaces(shop(s));
   const steps = (i: number) => route(s, i);
   const fits = (p: Place) => {
     const r = steps(p.at);

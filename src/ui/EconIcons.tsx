@@ -1,4 +1,5 @@
 import type { ResId, SpotId } from '../econ/data';
+import type { GoodId } from '../econ/people';
 
 // Line icons for the economy sandbox's camp screens, on a 24 by 24 grid. A dashed icon is something not there yet.
 
@@ -26,6 +27,7 @@ const PATHS = {
   giant: 'M2 19c4-8 7-11 10-11s6 3 10 11zM9 12l1-3M13 11l1-3',
   // People and things
   person: 'M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5 21c0-4 3-6.5 7-6.5s7 2.5 7 6.5',
+  mask: 'M6 6h12v7c0 4-3 6-6 6s-6-2-6-6zM9 10.5h2M13 10.5h2M10 15h4M12 3v3',
   bed: 'M2 18V6M2 12h20v6M2 15h20M5 12V9h6v3',
   pack: 'M7 8h10l1 12H6zM9 8V6a3 3 0 0 1 6 0v2',
   chest: 'M4 8h16v12H4zM4 8l2-4h12l2 4M4 14h16M10 11h4',
@@ -34,6 +36,14 @@ const PATHS = {
   bow: 'M6 3c8 3 8 15 0 18M6 3v18M4 12h14M15 9l3 3-3 3',
   staff: 'M6 21 16 7M16 7c-2-3 1-5 3-4s2 4-1 5',
   flail: 'M5 19 13 11M12 6c3-2 7 2 5 5l-3 2-4-4z',
+  jar: 'M7 9h10v11H7zM8 5h8v4H8z',
+  burr: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 9V4M12 20v-5M9 12H4M20 12h-5M10 10 6.5 6.5M17.5 17.5 14 14M10 14l-3.5 3.5M17.5 6.5 14 10',
+  flame: 'M12 21c-4 0-6-3-6-6 0-4 4-6 4-10 3 2 4 4 4 6 1-1 2-2 2-4 2 2 2 5 2 8 0 3-2 6-6 6z',
+  swap: 'M4 8h14l-3-3M20 16H6l3 3',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  shield: 'M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z',
+  claws: 'M7 4l2 16M12 4v16M17 4l-2 16',
+  sling: 'M5 4c0 7 3 11 7 11s7-4 7-11M9 15a3 3 0 0 0 6 0',
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
   // Controls
   menu: 'M4 7h16M4 12h16M4 17h16',
@@ -42,6 +52,7 @@ const PATHS = {
   next: 'M9 5l7 7-7 7',
   check: 'M5 12l4 4 10-10',
   tabCamp: 'M3 20 12 4l9 16zM9.5 20 12 15l2.5 5',
+  tabPeople: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3 3-5 6-5s6 2 6 5M16 11a2.5 2.5 0 1 0 0-5M18 15c2 .5 3 2 3 5',
   tabJournal: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11',
 } satisfies Record<ResId | SpotId | string, string>;
 
@@ -64,5 +75,7 @@ export const Glyph = ({ id, size = 16, dashed, label, className = '' }: Props) =
 
 /** The picture for a weapon, by the kind of thing it is. */
 export const WEAPON_GLYPH: Record<string, GlyphId> = {
-  boneSpear: 'spear', stoneSpear: 'spear', emberSpear: 'spear', ribLance: 'spear', huntingBow: 'bow', longBow: 'bow', gnarledStaff: 'staff', boundStaff: 'staff', antlerStaff: 'staff', sporeFlail: 'flail',
+  boneSpear: 'spear', stoneSpear: 'spear', emberSpear: 'spear', ribLance: 'spear', huntingBow: 'bow', longBow: 'bow', gnarledStaff: 'staff', boundStaff: 'staff', antlerStaff: 'staff', sporeFlail: 'flail', sling: 'sling',
 };
+
+export const GOOD_GLYPH: Record<GoodId, GlyphId> = { salve: 'jar', bomb: 'burr', torch: 'flame' };

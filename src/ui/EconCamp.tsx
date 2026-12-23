@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { needsOf, perDay, shelvesOf, type Need, type Shelf } from '../econ/advisor';
+import { leavesIn, needsOf, perDay, shelvesOf, type Need, type Shelf } from '../econ/advisor';
 import { BUILDINGS, ECON, GIANTS, RES, resName, type BuildingDef, type BuildingId, type Cost, type ResId } from '../econ/data';
 import {
-  atBase, atCamp, beds, build, canBuild, canMake, canRepair, dayOf, fillStores, forgeMakes, loadOf, makeWeapon, nextLevel, packSize, repair, rest, squadOf, strengthOf, type Econ,
+  atBase, atCamp, beds, build, canBuild, canMake, canRepair, dayOf, fillStores, forgeMakes, loadsOf, makeWeapon, nextLevel, packSize, repair, rest, strengthOf, type Econ,
 } from '../econ/economy';
 import { WEAPONS, weaponDef, type WeaponDef } from '../econ/gear';
+import { visitorDef } from '../econ/people';
+import { Face } from './EconPeople';
 import { Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
 import { HalfTag, StoreBar, TestBox, ToolBar, exact, rateTone } from './EconStores';
 
@@ -12,10 +14,11 @@ import { HalfTag, StoreBar, TestBox, ToolBar, exact, rateTone } from './EconStor
 // bar at the bottom. Build and Rest are led by pictures, the others pair a picture with a few words. They can be looked
 // at from anywhere, but building, making and fixing only work at camp.
 
-export type CampView = 'home' | 'stores' | 'build' | 'craft' | 'places';
+export type CampView = 'home' | 'stores' | 'setout' | 'people' | 'build' | 'craft' | 'places';
 
 const TABS: { id: string; label: string; glyph: GlyphId; view: CampView; views: CampView[] }[] = [
-  { id: 'camp', label: 'Camp', glyph: 'tabCamp', view: 'home', views: ['home', 'stores'] },
+  { id: 'camp', label: 'Camp', glyph: 'tabCamp', view: 'home', views: ['home', 'stores', 'setout'] },
+  { id: 'people', label: 'People', glyph: 'tabPeople', view: 'people', views: ['people'] },
   { id: 'build', label: 'Build', glyph: 'tools', view: 'build', views: ['build', 'craft'] },
   { id: 'journal', label: 'Journal', glyph: 'tabJournal', view: 'places', views: ['places'] },
 ];
@@ -89,13 +92,17 @@ export function CampFrame({ view, title, sub, onBack, onView, onMap, menu, testB
 }
 
 /** A sheet that slides over the bottom of a screen. */
-export const Sheet = ({ title, glyph, onClose, children }: { title: string; glyph?: GlyphId; onClose(): void; children: ReactNode }) => (
+export const Sheet = ({ title, glyph, face, sub, onClose, children }: { title: string; glyph?: GlyphId; face?: ReactNode; sub?: string; onClose(): void; children: ReactNode }) => (
   <div className="cs-over">
     <div className="cs-scrim" onClick={onClose} />
     <div className="cs-sheet" role="dialog" aria-label={title}>
       <h2>
         {glyph && <Glyph id={glyph} size={22} />}
-        {title}
+        {face}
+        <span>
+          {title}
+          {sub && <small className="is-warn">{sub}</small>}
+        </span>
       </h2>
       {children}
     </div>
@@ -129,11 +136,11 @@ const flows = (x: Shelf) => x.sources.length > 0 || RES.find((r) => r.id === x.i
 
 export const CampSub = ({ s }: { s: Econ }) => (
   <>
-    Day {dayOf(s)} · <Glyph id="person" size={14} label="People" /> {s.people} <Glyph id="bed" size={14} label="Beds" /> {beds(s)}
+    Day {dayOf(s)} · <Glyph id="person" size={14} label="People" /> {s.people.length} <Glyph id="bed" size={14} label="Beds" /> {beds(s)}
   </>
 );
 
-const NEED_GLYPH = (n: Need): GlyphId => (n.id === 'tools' ? 'tools' : n.shelf.id);
+const NEED_GLYPH = (n: Need): GlyphId => (n.id === 'tools' ? 'tools' : 'shelf' in n ? n.shelf.id : 'person');
 
 interface HomeProps {
   s: Econ;
@@ -142,11 +149,13 @@ interface HomeProps {
   news: string[];
   onView(v: CampView): void;
   onFix(): void;
+  onVisitor(): void;
   onChange(next: Econ): void;
 }
 
-export function CampHome({ s, test, news, onView, onFix, onChange }: HomeProps) {
+export function CampHome({ s, test, news, onView, onFix, onVisitor, onChange }: HomeProps) {
   const needs = needsOf(s);
+  const open = (n: Need) => (n.id === 'tools' ? onFix() : n.id === 'visitor' ? onVisitor() : onView(n.id === 'free' ? 'people' : n.id === 'full' ? 'build' : 'stores'));
   return (
     <>
       {news.map((text, i) => (
@@ -156,13 +165,15 @@ export function CampHome({ s, test, news, onView, onFix, onChange }: HomeProps) 
       ))}
       <h3>Needs you</h3>
       {needs.map((n) => (
-        <button key={n.id} type="button" className="cs-card cs-need" onClick={n.id === 'tools' ? onFix : () => onView(n.id === 'full' ? 'build' : 'stores')}>
-          <Glyph id={NEED_GLYPH(n)} size={18} />
-          <span className="cs-need-text">
+        <button key={n.id} type="button" className="cs-card cs-need" onClick={() => open(n)}>
+          {n.id === 'visitor' ? <Face who={visitorDef(s.visitor!.id)} /> : <Glyph id={NEED_GLYPH(n)} size={18} />}
+          <span className={'shelf' in n || n.id === 'tools' ? 'cs-need-text' : 'cs-need-text is-wide'}>
             {n.title}
             <small>{n.note}</small>
           </span>
-          {n.id === 'tools' ? <ToolBar s={s} /> : <StoreBar x={n.shelf} />}
+          {n.id === 'tools' && <ToolBar s={s} />}
+          {'shelf' in n && <StoreBar x={n.shelf} />}
+          {n.id === 'visitor' && <Glyph id="swap" />}
           <Glyph id="next" className="is-soft" />
         </button>
       ))}
@@ -182,7 +193,7 @@ export function CampHome({ s, test, news, onView, onFix, onChange }: HomeProps) 
             Fill stores
           </button>
           <p className="econ-mono">
-            strength {strengthOf(s)} · tools {s.tools.toFixed(0)}, -{ECON.wearPerDay}/day, x{ECON.wornPay} pay under {ECON.wornAt} · hungry {s.hungry} · next guest {s.people < beds(s) ? `in ${ECON.guestEvery - s.waited} days` : 'needs a bed'} · giants halve every {ECON.halfLife} days, floor {ECON.floor * 100}% · turn {s.turn} · seed {s.seed}
+            strength {strengthOf(s)} · tools {s.tools.toFixed(0)}, -{ECON.wearPerDay}/day, x{ECON.wornPay} pay under {ECON.wornAt} · hungry {s.hungry} · next guest {s.people.length < beds(s) ? `in ${ECON.guestEvery - s.waited} days` : 'needs a bed'} · giants halve every {ECON.halfLife} days, floor {ECON.floor * 100}% · turn {s.turn} · seed {s.seed}
           </p>
         </TestBox>
       )}
@@ -438,9 +449,9 @@ const ORDER: BuildingId[] = ['hut', 'rack', 'workshop', 'forge'];
 
 const HERO_NAMES = { hunter: 'Hunter', brewer: 'Brewer', spotter: 'Spotter' };
 
-/** Weapons only, for now. The squad always carries the strongest camp owns. */
+/** Weapons only, for now. The squad always carries the strongest camp owns. A Crafter makes the rest by themselves. */
 export function CraftScreen({ s, onView, onChange }: BuildProps) {
-  const carried = squadOf(s).flatMap((h) => loadOf(s, h).map((w) => ({ w, h })));
+  const carried = loadsOf(s).flatMap(({ who, load }) => load.map((w) => ({ w, who })));
   const card = (w: WeaponDef) => {
     const ready = forgeMakes(s, w);
     return (
@@ -470,11 +481,11 @@ export function CraftScreen({ s, onView, onChange }: BuildProps) {
       <Away s={s} />
       <h3>The squad carries</h3>
       <div className="cs-card">
-        {carried.map(({ w, h }) => (
+        {carried.map(({ w, who }) => (
           <div key={w.id} className="cs-line">
             <Glyph id={WEAPON_GLYPH[w.id]} size={18} />
             <span className="cs-name">{weaponDef(w.id).name}</span>
-            <small>{HERO_NAMES[h]}</small>
+            <small>{who.name}</small>
             <span className="cs-gap" />
             <Power n={w.power} />
           </div>
@@ -532,6 +543,18 @@ export function RestSheet({ s, onRest, onClose }: { s: Econ; onRest(days: number
           <b className="is-bad">{perDay(-Math.min(s.tools, ECON.wearPerDay))}</b>
           <HalfTag on={false} />
         </div>
+        {s.visitor && (
+          <div className="cs-line cs-rest-visitor">
+            <Face who={visitorDef(s.visitor.id)} />
+            <span className="cs-name">{visitorDef(s.visitor.id).name}</span>
+            <span className="cs-gap" />
+            <span className="is-warn" role="img" aria-label={leavesIn(s.visitor.leaves - dayOf(s))}>
+              {Array.from({ length: s.visitor.leaves - dayOf(s) }, (_, i) => (
+                <Glyph key={i} id="sun" />
+              ))}
+            </span>
+          </div>
+        )}
       </div>
       <div className="cs-buttons">
         <button type="button" onClick={onClose}>

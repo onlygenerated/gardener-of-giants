@@ -3,8 +3,8 @@ import { withGround } from '../board/board';
 import { knownOf, estimateOf, titleOf, whereOf } from '../econ/advisor';
 import { ECON, amountsText, spotDef, SIZES } from '../econ/data';
 import {
-  atBase, atCamp, buildOutpost, clearedPlaces, clearHere, dayOf, field, findName, findOf, giantAt, inReach, isCleared, newEcon, outpostBlock, packNow, packSize,
-  placeHere, reachLeft, rest, rewardOf, roads, route, step, strengthOf, tended, type Econ,
+  atBase, atCamp, buildOutpost, clearHere, dayOf, field, findName, findOf, giantAt, inReach, isCleared, newEcon, outpostBlock, packNow,
+  placeHere, rest, rewardOf, roads, route, squadOf, step, strengthOf, tended, type Econ,
 } from '../econ/economy';
 import { LAYOUT, hexOf, nearOf, worldOf, type Place } from '../econ/world';
 import { hexKey, type Hex } from '../hex/hex';
@@ -12,7 +12,8 @@ import { freshSeed } from '../lab/lab';
 import { OVERWORLD } from '../overworld/map';
 import { board as boardTheme } from '../theme';
 import type { PlaceView } from './canvas/views';
-import { PlaceCard, exactLine, paysLine } from './EconPlaces';
+import { KnownPlaces, PlaceCard, exactLine, paysLine } from './EconPlaces';
+import { PeopleScreen, PeopleSub, SetOutScreen, VisitorSheet } from './EconPeople';
 import { Glyph } from './EconIcons';
 import { BuildScreen, CampFrame, CampHome, CampSub, CraftScreen, FixSheet, RestSheet, StoresScreen, type CampView } from './EconCamp';
 import { StoresStrip, TestBox } from './EconStores';
@@ -50,7 +51,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const [view, setView] = useState<CampView | null>(null);
   /** A way back from the stores: to the map when the strip there opened them. */
   const [fromMap, setFromMap] = useState(false);
-  const [sheet, setSheet] = useState<'rest' | 'fix' | null>(null);
+  const [sheet, setSheet] = useState<'rest' | 'fix' | 'visitor' | null>(null);
   /** What happened over the last rest. */
   const [news, setNews] = useState<string[]>([]);
   const [test, setTest] = useState(keptTest);
@@ -168,7 +169,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
       out.push({
         hex: hexOf(p.at),
         sprite: outpost ? 'camp' : giant ? (cleared ? giant.sprite : 'heart') : spotDef(p.spot!).sprite,
-        label: outpost ? 'Outpost' : vague ? '' : `${p.spot === 'garden' ? 'Garden' : titleOf(s, p)}${cleared ? ' ✓' : guess && p.size !== 1 ? ` · ${guess.size.toLowerCase()}` : ''}`,
+        label: outpost ? 'Outpost' : vague ? '' : `${p.spot === 'garden' ? 'Garden' : titleOf(s, p)}${cleared ? ' ✓' : guess?.size && p.size !== 1 ? ` · ${guess.size.toLowerCase()}` : ''}`,
         calling: false,
         unknown: vague,
         giant: !!giant && !cleared && !vague,
@@ -178,13 +179,15 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     }
     // Larger markers last, so they lie over their neighbors.
     return out.sort((a, b) => (a.scale ?? 1) - (b.scale ?? 1));
-  }, [test, world, s.holdings, s.outposts, s.explored, s.scouted, s.visited, s.items]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [test, world, s.holdings, s.outposts, s.explored, s.read, s.visited, s.items]); // eslint-disable-line react-hooks/exhaustive-deps
   const slideMs = OVERWORLD.stepMs + OVERWORLD.slideOverlapMs;
+  // Guests have no figure of their own yet, so they walk as the Brewer.
+  const shown = squadOf(s).map((x) => x.hero ?? 'brewer');
   const scene: CanvasLayers = {
     explored,
     vision,
     deepFog: 1,
-    units: [{ id: 'squad', kind: 'hunter', side: 'hero', name: 'Hunter, Brewer', hex: hexOf(s.at), hp: 1, maxHp: 1, alive: true, party: ['hunter', 'brewer'], bars: [1, 1] }],
+    units: [{ id: 'squad', kind: shown[0], side: 'hero', name: squadOf(s).map((x) => x.name).join(', '), hex: hexOf(s.at), hp: 1, maxHp: 1, alive: true, party: shown, bars: shown.map(() => 1) }],
     slide: { ms: slideMs, ease: 'linear' },
     places,
     roads: roadHexes,
@@ -196,39 +199,10 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const placesScreen = () => {
     const steps = field(s, [s.at]).dist;
     const reach = inReach(s);
-    const shown = world.places.filter((p) => s.explored[p.at]);
-    const away = (p: Place) => (steps[p.at] < 0 ? 999 : steps[p.at]);
-    shown.sort((a, b) => Number(isCleared(s, a)) - Number(isCleared(s, b)) || away(a) - away(b));
-    return (
-      <>
-        <p className="cs-soft">
-          {clearedPlaces(s).length} cleared, {shown.length} on the map. The pack has {Math.floor(packNow(s))} of {packSize(s)} rations: {reachLeft(s)} {reachLeft(s) === 1 ? 'hex' : 'hexes'} out and back.
-        </p>
-        <div className="econ-list">
-          {shown.map((p) => {
-            const guess = estimateOf(s, p);
-            return (
-              <div key={p.id} className="econ-row">
-                <div>
-                  <strong>
-                    {titleOf(s, p)}
-                    {isCleared(s, p) && ' ✓'}
-                    {s.outposts.includes(p.at) && ' · outpost'}
-                  </strong>
-                  <small>{whereOf(s, p, fromCamp[p.at])}</small>
-                  {isCleared(s, p) ? <small>{paysLine(s, p, hands)}</small> : guess && <small>{`${guess.size}. ${guess.danger}. ${guess.time}.`}</small>}
-                  {!guess && p.corpse !== undefined && !isCleared(s, p) && knownOf(s, p) !== 'unknown' && <small>Bigger and more dangerous than the rest.</small>}
-                  {test && <small className="econ-exact">{exactLine(s, p)}</small>}
-                </div>
-                <button type="button" onClick={() => (closeCamp(), setCard({ kind: 'place', place: p }))}>
-                  {p.at === s.at ? 'Here' : steps[p.at] < 0 ? 'No way' : reach[p.at] ? `${steps[p.at]} steps` : `Far, ${steps[p.at]}`}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </>
-    );
+    const far = (p: Place) => (steps[p.at] < 0 ? 999 : steps[p.at]);
+    const shown = world.places.filter((p) => s.explored[p.at]).sort((a, b) => far(a) - far(b));
+    const away = (p: Place) => `${whereOf(s, p, fromCamp[p.at])}.${p.at === s.at ? ' You are here.' : steps[p.at] < 0 ? ' No way there yet.' : reach[p.at] ? '' : ' Too far for the pack.'}`;
+    return <KnownPlaces s={s} places={shown} test={test} away={away} onOpen={(p) => (closeCamp(), setCard({ kind: 'place', place: p }))} />;
   };
 
   const placeCard = (p: Place) => {
@@ -248,6 +222,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         }}
         onOutpost={() => setS(buildOutpost(s))}
         onRest={() => setSheet('rest')}
+        onPeople={() => open('people')}
       />
     );
   };
@@ -276,7 +251,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         ))}
         {test && (
           <TestBox className="econ-mono">
-            {s.turn - before.turn} turns = {round((s.turn - before.turn) / ECON.turnsPerDay)} d · pack {packNow(before).toFixed(1)} to {packNow(s).toFixed(1)} · people {before.people} to {s.people}
+            {s.turn - before.turn} turns = {round((s.turn - before.turn) / ECON.turnsPerDay)} d · pack {packNow(before).toFixed(1)} to {packNow(s).toFixed(1)} · people {before.people.length} to {s.people.length}
             {p.spot && ` · ${SIZES[p.size].name.toLowerCase()}`} · strength {strength}
           </TestBox>
         )}
@@ -355,15 +330,21 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const campScreen = view && (
     <CampFrame
       view={view}
-      title={{ home: 'Camp', stores: 'Stores', build: 'Build', craft: 'Build', places: 'Journal' }[view]}
-      sub={view === 'home' ? <CampSub s={s} /> : undefined}
-      onBack={view === 'stores' ? () => (fromMap ? closeCamp() : setView('home')) : undefined}
+      title={{ home: 'Camp', stores: 'Stores', setout: 'Set out', people: 'People', build: 'Build', craft: 'Build', places: 'Journal' }[view]}
+      sub={view === 'home' ? <CampSub s={s} /> : view === 'people' ? <PeopleSub s={s} /> : undefined}
+      onBack={view === 'stores' || view === 'setout' ? () => (fromMap ? closeCamp() : setView('home')) : undefined}
       onView={(v) => (setFromMap(false), setView(v))}
       onMap={away && view !== 'home' && !(view === 'stores' && fromMap) ? closeCamp : undefined}
       menu={menu}
       testButton={testButton}
       foot={
-        view === 'home' && (
+        view === 'setout' ? (
+          <div className="cs-buttons">
+            <button type="button" className="cs-amber" onClick={closeCamp}>
+              Leave camp
+            </button>
+          </div>
+        ) : view === 'home' && (
           <div className="cs-buttons">
             {atBase(s) && (
               <button type="button" onClick={() => setSheet('rest')}>
@@ -375,15 +356,17 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
                 Go home
               </button>
             )}
-            <button type="button" className="cs-amber" onClick={closeCamp}>
+            <button type="button" className="cs-amber" onClick={() => (away ? closeCamp() : setView('setout'))}>
               {away ? 'Back to the map' : 'Set out'}
             </button>
           </div>
         )
       }
     >
-      {view === 'home' && <CampHome s={s} test={test} news={news} onView={(v) => (setFromMap(false), setView(v))} onFix={() => setSheet('fix')} onChange={setS} />}
+      {view === 'home' && <CampHome s={s} test={test} news={news} onView={(v) => (setFromMap(false), setView(v))} onFix={() => setSheet('fix')} onVisitor={() => setSheet('visitor')} onChange={setS} />}
       {view === 'stores' && <StoresScreen s={s} test={test} />}
+      {view === 'setout' && <SetOutScreen s={s} onView={(v) => (setFromMap(false), setView(v))} onChange={setS} />}
+      {view === 'people' && <PeopleScreen s={s} onChange={setS} />}
       {view === 'build' && <BuildScreen s={s} onView={setView} onChange={setS} />}
       {view === 'craft' && <CraftScreen s={s} onView={setView} onChange={setS} />}
       {view === 'places' && placesScreen()}
@@ -410,6 +393,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
       </MapShell>
       {campScreen}
       {sheet === 'rest' && <RestSheet s={s} onRest={restFor} onClose={() => setSheet(null)} />}
+      {sheet === 'visitor' && s.visitor && <VisitorSheet s={s} onChange={setS} onClose={() => setSheet(null)} />}
       {sheet === 'fix' && <FixSheet s={s} onChange={setS} onClose={() => setSheet(null)} />}
     </div>
   );
