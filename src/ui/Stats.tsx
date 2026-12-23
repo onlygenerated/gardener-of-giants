@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ACTIONS, SPEED, type ActionId } from '../fight/rules';
 import { Glyph, type GlyphId } from './EconIcons';
 
 // The shared pieces that show a number to the player. The rules they follow are in docs/showing-stats.md.
@@ -78,3 +79,36 @@ export const HealthBar = ({ now, of }: { now: number; of: number }) => (
     </b>
   </span>
 );
+
+/** What a weapon does: one row for each of its blows and shots. */
+export const AttackTable = ({ actions }: { actions: readonly ActionId[] }) => (
+  <table className="st-attacks">
+    <thead>
+      <tr>
+        <th>Attack</th>
+        <th>Damage</th>
+        <th>Reach</th>
+        <th>Speed</th>
+      </tr>
+    </thead>
+    <tbody>
+      {actions.map((id) => (
+        <tr key={id}>
+          <td>{ACTIONS[id].name}</td>
+          <td>{ACTIONS[id].damage}</td>
+          <td>{ACTIONS[id].range ?? 1}</td>
+          <td>{SPEED[id][0].toUpperCase() + SPEED[id].slice(1)}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+);
+
+/** A change to a stat, with its sign: "+1", "−2", "0". */
+export const signed = (n: number) => (n ? `${n > 0 ? '+' : '−'}${Math.abs(n)}` : '0');
+
+/** What armor takes off each hit, and what it does to the wearer's health. */
+export const armorLines = (a: { armor: number; hpBonus: number }): Line[] => [
+  { glyph: 'shield', name: 'Armor', value: signed(a.armor) },
+  { glyph: 'heart', name: 'Health', value: signed(a.hpBonus) },
+];

@@ -81,12 +81,12 @@ export interface ArmorDef {
 }
 
 export const ARMORS: ArmorDef[] = [
-  { id: 'paddedHide', name: 'Padded hide', armor: 0, hpBonus: 2, note: 'Layers of boiled hide. 2 more hit points.' },
-  { id: 'barkPlate', name: 'Bark plate', armor: 1, hpBonus: -2, note: 'Takes 1 off every hit, but it is heavy and the hero has 2 fewer hit points. Hits of 1 still do 1.' },
+  { id: 'paddedHide', name: 'Padded hide', armor: 0, hpBonus: 2, note: 'Layers of boiled hide.' },
+  { id: 'barkPlate', name: 'Bark plate', armor: 1, hpBonus: -2, note: 'Heavy, but it takes the edge off every hit. Hits of 1 still do 1.' },
 ];
 
 /** Plain clothes: no armor, no bonus. Always on hand, so it is not an item in the stockpile. */
-export const FIELD_CLOTHES: ArmorDef = { id: 'fieldClothes', name: 'Field clothes', armor: 0, hpBonus: 0, note: 'Plain clothes. Nothing taken off, nothing added.' };
+export const FIELD_CLOTHES: ArmorDef = { id: 'fieldClothes', name: 'Field clothes', armor: 0, hpBonus: 0, note: 'Plain clothes.' };
 
 export const CAMP = {
   /** What the stockpile holds when the game starts. */

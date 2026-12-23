@@ -8,8 +8,8 @@ import { WEAPONS } from '../econ/gear';
 import { visitorDef } from '../econ/people';
 import { Face } from './EconPeople';
 import { Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
-import { HalfTag, StoreBar, TestBox, ToolBar, exact, rateTone } from './EconStores';
-import { CostRows } from './Stats';
+import { Find, HalfTag, StoreBar, TestBox, ToolBar, exact, rateTone } from './EconStores';
+import { CostRows, Tag } from './Stats';
 
 // The economy sandbox's camp screens (player view): Camp home, Stores, Build and Rest. They fill the screen with a tab
 // bar at the bottom. Build and Rest are led by pictures, the others pair a picture with a few words. They can be looked
@@ -214,24 +214,29 @@ function InAndOut({ x }: { x: Shelf }) {
   });
   return (
     <>
-      <div className="cs-flow">
-        <span>In</span>
+      <div className="st-flow">
+        <h4>In</h4>
         {from.map((f) => (
-          <span key={f.name} className="cs-from">
+          <span key={f.name}>
             <Glyph id={f.glyph} size={18} />
-            {f.glyph === 'garden' ? 'Garden' : f.name}
-            {f.n > 1 && ` ×${f.n}`}
+            <span>
+              {f.glyph === 'garden' ? 'Garden' : f.name}
+              {f.n > 1 && ` ×${f.n}`}
+            </span>
             <b className={f.idle ? 'is-bad' : 'is-good'}>{perDay(f.amount)}</b>
+            {f.idle && <Tag tone="bad">Half pay</Tag>}
           </span>
         ))}
-        {!x.sources.length && <span className="cs-from">Nothing yet</span>}
+        {!x.sources.length && <small>Nothing yet</small>}
       </div>
       {x.eaten > 0 && (
-        <div className="cs-flow">
-          <span>Out</span>
-          <span className="cs-from">
+        <div className="st-flow">
+          <h4>Out</h4>
+          <span>
             <Glyph id="person" size={18} />
-            {x.eaters} {x.eaters === 1 ? 'person eats' : 'people eat'}
+            <span>
+              {x.eaters} {x.eaters === 1 ? 'person eats' : 'people eat'}
+            </span>
             <b className="is-bad">{perDay(-x.eaten)}</b>
           </span>
         </div>
@@ -424,11 +429,13 @@ export function BuildScreen({ s, onView, onChange }: BuildProps) {
       <Away s={s} />
       {[...BUILDINGS].sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id)).map(card)}
       {finds.length > 0 && <h3>Found in giants</h3>}
-      {finds.map((f) => (
-        <p key={f.id} className="cs-find">
-          <strong>{f.name}</strong> {f.does}
-        </p>
-      ))}
+      {finds.length > 0 && (
+        <div className="cs-card">
+          {finds.map((f) => (
+            <Find key={f.id} item={f} />
+          ))}
+        </div>
+      )}
     </>
   );
 }

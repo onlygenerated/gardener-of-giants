@@ -8,7 +8,7 @@ import {
 import { GOODS, visitorDef, type Job, type Person } from '../econ/people';
 import { worldOf, type Place } from '../econ/world';
 import { Sheet, type CampView } from './EconCamp';
-import { GOOD_GLYPH, Glyph, type GlyphId } from './EconIcons';
+import { GOOD_GLYPH, Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
 
 // The economy sandbox's screens about people: who goes out, who tends what and who works at camp (People), the last
 // look before leaving (Set out), and the visitor who came to trade. People is the only place where jobs are given.
@@ -208,7 +208,7 @@ function PickSheet({ s, job, onChange, onClose }: Props & { job: Job; onClose():
   );
 }
 
-const STATS = [
+export const STATS = [
   ['Knack', 'knack', 'crafting'],
   ['Wits', 'wits', 'sizing up places'],
   ['Charm', 'charm', 'bartering'],
@@ -226,10 +226,23 @@ function PersonSheet({ s, who, onChange, onHero, onClose }: Props & { who: Perso
   const stuck = jobBlock(s, who.id, 'free');
   return (
     <Sheet title={who.name} face={<Face who={who} size={44} />} onClose={onClose}>
-      <p className="cs-soft">
-        {who.id === s.lead ? 'Leads the squad' : jobName(s, who)}
-        {load && (load.length ? `. Carries the ${load.map((w) => w.name.toLowerCase()).join(' and the ')}.` : '. Carries no weapon.')}
-      </p>
+      <div className="st-rows">
+        <span>Job</span>
+        <b>{who.id === s.lead ? 'Leads the squad' : jobName(s, who)}</b>
+        {load && (
+          <>
+            <span>Carries</span>
+            <span className="st-carried">
+              {load.map((w) => (
+                <b key={w.id}>
+                  <Glyph id={WEAPON_GLYPH[w.id]} size={18} /> {w.name}
+                </b>
+              ))}
+              {!load.length && <b>No weapon</b>}
+            </span>
+          </>
+        )}
+      </div>
       <div className="cs-stats">
         {STATS.map(([name, key, use]) => (
           <span key={key}>
@@ -373,12 +386,6 @@ export function SetOutScreen({ s, onChange, onView }: Props & { onView(v: CampVi
 
 // ---- 10. Visitor ----
 
-const Swap = ({ take, want, get, give }: { take: number; want: ResId; get: number; give: ResId }) => (
-  <span className="cs-swap" role="img" aria-label={`${take} ${resName(want)} for ${get} ${resName(give)}`}>
-    <Glyph id={want} /> {take} <Glyph id="swap" className="is-soft" /> <Glyph id={give} /> {get}
-  </span>
-);
-
 export function VisitorSheet({ s, onChange, onClose }: Props & { onClose(): void }) {
   /** What they last said, in place of their greeting. */
   const [said, setSaid] = useState<string | null>(null);
@@ -402,13 +409,18 @@ export function VisitorSheet({ s, onChange, onClose }: Props & { onClose(): void
       {row(
         'trade',
         <span className="cs-slot-text">
-          <strong>
-            Trade {resName(v.want)} for {resName(v.give)}
-          </strong>
-          <Swap take={take} want={v.want} get={get} give={v.give} />
-          <small className={short && v.left ? 'is-bad' : ''}>
-            {v.left ? `Camp has ${s.stores[v.want]}. ${v.left === 1 ? 'Once more' : `Up to ${v.left} times`}.` : 'Nothing left to trade.'}
-          </small>
+          <span className="st-rows">
+            <span>You give</span>
+            <b>
+              <Glyph id={v.want} /> {take} {resName(v.want)} <small className={short ? 'is-bad' : ''}>have {s.stores[v.want]}</small>
+            </b>
+            <span>You get</span>
+            <b>
+              <Glyph id={v.give} /> {get} {resName(v.give)}
+            </b>
+            <span>Trades left</span>
+            <StatDots n={v.left} of={Math.max(ECON.visitTrades, v.left)} label="Trades left" />
+          </span>
         </span>,
         <button type="button" className="cs-go" disabled={!canTrade(s)} onClick={() => onChange(trade(s))}>
           Trade
