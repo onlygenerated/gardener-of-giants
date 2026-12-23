@@ -12,7 +12,7 @@ import { hexCorners, hexKey, hexToPixel, type Hex, type Point } from '../../hex/
 import { board as boardTheme, colors, fight as fightTheme } from '../../theme';
 import type { KindId } from '../../fight/rules';
 import { drawArenaUnder, drawCalls, drawGroundMarks, drawHoverAndSelected, drawOverTokens, drawPlaces, drawRoads, drawSprite, drawUnderTokens, spritePath } from './overlays';
-import type { AimView, BlastView, FeatureView, FloaterView, HazardView, MarkView, MoveView, PickView, PlaceView, PlanView, ShotView, StrikeView, TargetView, TokenView, UnitView } from './views';
+import type { AimView, BlastView, FeatureView, FindView, FloaterView, HazardView, MarkView, MoveView, PickView, PlaceView, PlanView, ShotView, StrikeView, TargetView, TokenView, UnitView } from './views';
 
 // The hex board, on canvas (engine steps 2 to 4): every screen's board, its terrain, fog, tokens and overlays, drawn on
 // layered canvases instead of thousands of SVG shapes.
@@ -48,7 +48,7 @@ export interface CanvasScene {
   slide?: { ms: number; ease: 'linear' | 'ease-out' };
   /** On the ground under the fog: they change rarely. */
   features?: FeatureView[];
-  finds?: Hex[];
+  finds?: FindView[];
   tracks?: Hex[];
   places?: PlaceView[];
   roads?: Hex[][];

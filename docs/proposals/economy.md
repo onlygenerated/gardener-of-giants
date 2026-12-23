@@ -128,6 +128,7 @@ Each holds 6 of its own part and 3 silk, and what the table under Inside a giant
 
 - **Time:** each turn the leader takes counts, 200 to a day. Camp goes on meanwhile.
 - **Walking out** is possible whenever nothing is hunting the squad. What it carries goes to camp, and it can come back.
+- **What a find is worth** shows on the map: its material's icon and its amount. Picking it up floats the same thing, such as "+3 Food", and so does what a creature drops. A line at the top counts what the squad carries, which is what the Harvested list shows at the end.
 - **Going back for the rest** works in a cleared place too, as long as something is left. It is not cleared a second time, so it gives no experience and no second unique find. Creatures still alive in a giant's side rooms are still there. From an outpost the squad packs from the stores first.
 - **Food:** the squad eats half rations inside and finds the rest there. A line at the top says how many turns the food lasts with the walk home set aside. With an empty pack everyone loses 1 health every 20 turns, but never the last one, and the squad can always walk home.
 - **What everyone brings:** a hero has the campaign's health, level and armor. A guest has 6 health and 2 more for each point of Toughness after the first, hits 1 harder with Strength 4, and sees 1 hex farther with Agility 4. Traits do nothing yet.

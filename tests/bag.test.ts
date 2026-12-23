@@ -109,4 +109,13 @@ describe('the message log', () => {
     expect(msgs[1].float).toBe('Fight won');
     expect(msgs[1].text).not.toContain(ch.name);
   });
+
+  it('says what finds and drops are worth where that is given', () => {
+    const msgs = eventMessages([
+      { kind: 'find', item: 'food-3-1', to: 'hunter' },
+      { kind: 'won', chamber: chamberById('b')!, loot: [{ item: 'food-2-2', to: 'pack' }], moments: [], report: fightOf(goIn().corpse) },
+    ] as never, (id) => `+${id.split('-')[1]} Food`);
+    expect(msgs.map((m) => m.float)).toEqual(['+3 Food', 'Fight won: +2 Food']);
+    expect(msgs[0].text).toContain('Something to eat');
+  });
 });

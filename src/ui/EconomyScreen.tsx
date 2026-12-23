@@ -514,6 +514,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     const stay = s.inside;
     const p = world.places[stay.place];
     const map = mapOf(s, p);
+    const got = haul(stay.now);
     const out = (end: Run['end'], turns: number, got: Amounts = {}) => {
       const run: Run = { seed: s.seed, place: p.id, name: nameOf(s, p), giant: p.corpse !== undefined, turns, ms: visit.ms, end };
       keepRuns(addRun(runs, run));
@@ -521,7 +522,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     };
     const move = (i: Inside) => setS((cur) => goOn(cur, i));
     return (
-      <div className={`economy-root is-inside${test ? ' is-test' : ''}`}>
+      <div className={`economy-root is-inside${test ? ' is-test' : ''}${Object.keys(got).length ? ' is-carrying' : ''}`}>
         <CorpseScreen
           key={`${s.seed}:${p.id}:${stay.since.turn}`}
           prototypeTitle={titleOf(s, p)}
@@ -553,6 +554,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           strip={
             <InsideStrip
               s={s}
+              got={got}
               test={test}
               note={`${nameOf(s, p)} · danger ${p.danger} · health x${round(foeHealth(p.danger))} · blows +${foeHarder(p.danger)} · ${stay.acts} turns in · rooms ${roomsToWin(s).filter((id) => stay.now.corpse.cleared.includes(id)).length} of ${roomsToWin(s).length}`}
               done={isWon(s) || isCleared(s, p) ? 'Cleared' : ''}

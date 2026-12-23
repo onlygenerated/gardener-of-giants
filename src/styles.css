@@ -2119,6 +2119,34 @@ span.item-chip.is-empty {
   top: calc(env(safe-area-inset-top) + 196px);
 }
 
+/* What the squad carries has a row of its own over the hint. */
+.econ-carrying {
+  gap: 7px;
+  margin-top: -6px;
+}
+
+.econ-carrying span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.is-inside.is-carrying .hint-pill {
+  top: calc(env(safe-area-inset-top) + 122px);
+}
+
+.is-inside.is-carrying .map-toasts {
+  top: calc(env(safe-area-inset-top) + 166px);
+}
+
+.is-inside.is-test.is-carrying .hint-pill {
+  top: calc(env(safe-area-inset-top) + 180px);
+}
+
+.is-inside.is-test.is-carrying .map-toasts {
+  top: calc(env(safe-area-inset-top) + 226px);
+}
+
 .economy.is-test .hint-pill {
   top: auto;
   bottom: calc(env(safe-area-inset-bottom) + 96px);
