@@ -1,7 +1,7 @@
 import { ECON, RES, SIZES, type Amounts, type ResId } from './data';
 import {
-  atBase, canGrow, canMake, capOf, clearedPlaces, dailyOf, dayOf, emptyPlaces, foodLasts, guessTurns, growthOf, healthNow, healthOf, isCleared, isWorn, nameOf, holdsOf, leftIn, payOf, rationsFor, richness,
-  packNow, spareRations, squadOf, strengthOf, tended, walkHomeRations, type Econ,
+  atBase, canGrow, canMake, capOf, clearedPlaces, dayOf, emptyPlaces, foodLasts, guessTurns, growthOf, healthNow, healthOf, isCleared, isSlowed, isWorn, keepersOf, nameOf, holdsOf, leftIn, rationsFor, richness,
+  packNow, spareRations, squadOf, strengthOf, walkHomeRations, yieldOf, type Econ, type Keeper, type YieldRow,
 } from './economy';
 import { weaponDef } from './gear';
 import { visitorDef, type Person } from './people';
@@ -48,7 +48,8 @@ export interface Estimate {
   safe?: boolean;
   /** Everything there is to carry out, less what the squad already has. */
   harvest?: Amounts;
-  daily?: Amounts;
+  /** With nobody there, and the most a Keeper could make of it. */
+  daily?: YieldRow[];
 }
 
 /** What is known of an ordinary place once it has been found. Standing there makes it clear. None for a corpse. */
@@ -56,8 +57,9 @@ export function estimateOf(s: Econ, p: Place): Estimate | null {
   const known = knownOf(s, p);
   if (p.corpse !== undefined || known === 'unseen' || known === 'unknown') return null;
   const level = known === 'scouted' ? s.read[p.id] : 3;
-  const daily = dailyOf(s, p);
-  const out: Estimate = { level, gives: Object.keys(daily) as ResId[], holds: Object.keys(holdsOf(s, p)) as ResId[] };
+  // Worn tools are a matter of today, not of the place.
+  const daily = yieldOf({ ...s, tools: 100 }, p, undefined);
+  const out: Estimate = { level, gives: daily.map((x) => x.id), holds: Object.keys(holdsOf(s, p)) as ResId[] };
   if (level > 1) {
     const days = guessTurns(s, p) / ECON.turnsPerDay;
     out.size = SIZES[p.size].name;
@@ -127,23 +129,21 @@ export function rationsOf(s: Econ, p: Place): Rations {
 
 export interface HeadsUp {
   hurt: { who: Person; now: number; of: number }[];
-  /** Nobody at camp is free to tend it, so it would pay half. */
-  noHands: boolean;
-  /** Worn tools: cleared places pay half. */
+  /** Worn tools: cleared places give half. */
   worn: boolean;
 }
 
 /** Things to know before going in, next to the rations. None of them stops the squad. */
-export const headsUpOf = (s: Econ, p: Place): HeadsUp => ({
+export const headsUpOf = (s: Econ): HeadsUp => ({
   hurt: squadOf(s).map((who) => ({ who, now: healthNow(s, who), of: healthOf(s, who) })).filter((x) => x.now < x.of),
-  noHands: p.spot !== 'garden' && !s.people.some((x) => x.job === 'free'),
   worn: isWorn(s),
 });
 
-/** Why a cleared place pays what it does, for the tags beside its yield. */
-export function payStateOf(s: Econ, p: Place, hands: Set<number>): { self: boolean; idle: boolean; worn: boolean; thinning: boolean } {
-  const self = p.spot === 'garden';
-  return { self, idle: !self && !hands.has(p.id), worn: !self && isWorn(s), thinning: p.corpse !== undefined && Object.keys(dailyOf(s, p)).every((r) => richness(s, p, r as ResId) < 0.9) };
+/** Who keeps a cleared place and what cuts its yield, for the tags beside it. A hungry Keeper is there but adds nothing. */
+export function payStateOf(s: Econ, p: Place, keepers: Map<number, Keeper>): { keeper?: Keeper; hungry: boolean; worn: boolean; thinning: boolean } {
+  const mine = s.people.find((x) => x.job === p.id);
+  const gives = yieldOf(s, p, undefined);
+  return { keeper: mine ?? keepers.get(p.id), hungry: !!mine && s.hungry > 0, worn: isSlowed(s, p), thinning: p.corpse !== undefined && gives.every((x) => richness(s, p, x.id) < 0.9) };
 }
 
 // ---- the stores ----
@@ -152,8 +152,6 @@ export interface Source {
   name: string;
   /** The cleared place it comes from. */
   place: Place;
-  /** Nobody is on it, so it pays half. */
-  idle: boolean;
   amount: number;
   /** The sum behind the amount, for the playtest view. */
   sum: string;
@@ -170,8 +168,6 @@ export interface Shelf {
   /** What is eaten in a day, and by how many. */
   eaten: number;
   eaters: number;
-  /** Some of it comes from a place nobody is on. */
-  idle: boolean;
   /** Days until it is full at this rate: 0 when it is full now, null when it never will be. */
   fullIn: number | null;
   /** Days until it runs out, or null. */
@@ -186,6 +182,7 @@ const NEARLY_FULL = 3;
 /** Food that lasts this many days or fewer needs attention. */
 const FOOD_SOON = 5;
 
+const exact = (n: number) => String(Math.round(n * 100) / 100);
 /** Up to two names, then "and 3 more". Two places of the same name are named once. */
 function list(all: string[]): string {
   const names = [...new Set(all)];
@@ -197,34 +194,30 @@ const lower = (p: Source) => (p.place.corpse !== undefined ? `the ${p.name}` : p
 
 /** Camp's stores as shelves: how full, what tomorrow brings, and what needs attention. Giant parts never had or found are left out. */
 export function shelvesOf(s: Econ): Shelf[] {
-  const hands = tended(s);
-  const cleared = clearedPlaces(s).map((p) => ({ p, pays: payOf(s, p, hands), full: dailyOf(s, p) }));
+  const keepers = keepersOf(s);
+  const cleared = clearedPlaces(s).map((p) => ({ p, gives: yieldOf(s, p, keepers.get(p.id)) }));
   const mouths = s.people.length - (atBase(s) ? 0 : squadOf(s).length);
   return RES.flatMap((r): Shelf[] => {
-    const from = cleared.filter((x) => x.pays[r.id]);
+    const from = cleared.flatMap(({ p, gives }) => gives.filter((x) => x.id === r.id).map((x) => ({ p, x })));
     const have = s.stores[r.id];
     if (r.kind !== 'everyday' && !have && !from.length) return [];
     const cap = capOf(s, r.id);
-    const sources = from.map(({ p, pays, full }): Source => {
+    const sources = from.map(({ p, x }): Source => {
       const rich = richness(s, p, r.id);
-      const idle = p.spot !== 'garden' && !hands.has(p.id);
-      const worn = p.spot !== 'garden' && isWorn(s);
-      const sum = [`${full[r.id]}`, rich < 1 && `x${rich.toFixed(2)} left`, idle && `x${ECON.untended} untended`, worn && `x${ECON.wornPay} worn`].filter(Boolean).join(' ');
-      return { name: nameOf(s, p), place: p, idle, amount: pays[r.id]!, sum };
+      const sum = [`${exact(x.base)} default`, x.bonus && `+ ${exact(x.bonus)} Keeper`, rich < 1 && `(x${rich.toFixed(2)} left)`, isSlowed(s, p) && `(x${ECON.wornPay} worn)`].filter(Boolean).join(' ');
+      return { name: nameOf(s, p), place: p, amount: x.base + x.bonus, sum };
     });
     const eaten = r.id === 'food' ? mouths * ECON.eats : 0;
     const net = sources.reduce((n, x) => n + x.amount, 0) - eaten;
     const fullIn = have >= cap ? 0 : net > 0 ? Math.ceil((cap - have) / net) : null;
     const emptyIn = net < 0 ? Math.ceil(have / -net) : null;
-    const empty = sources.filter((x) => x.idle);
     const thin = sources.filter((x) => richness(s, x.place, r.id) < 0.5);
     let [note, tone]: [string, Shelf['tone']] = ['', 'warn'];
     if (emptyIn !== null) [note, tone] = have <= 0 ? ['Empty, and more is eaten than comes in', 'bad'] : [`Runs out ${inDays(emptyIn)}`, emptyIn <= FOOD_SOON ? 'bad' : 'warn'];
     else if (fullIn === 0 && net > 0) note = 'Full. What comes in goes to waste';
     else if (fullIn !== null && fullIn <= NEARLY_FULL) note = `Full ${inDays(fullIn)}`;
-    else if (thin.length && thin.length === sources.length) [note, tone] = [`${upper(list(thin.map(lower)))} ${thin.length > 1 ? 'are' : 'is'} thinning${empty.length ? ', and nobody is on it' : ''}`, empty.length ? 'bad' : 'warn'];
-    else if (empty.length) [note, tone] = [`Half pay: nobody is on ${list(empty.map(lower))}`, 'bad'];
-    return [{ id: r.id, name: r.name, have, cap, net, sources, eaten, eaters: eaten ? mouths : 0, idle: empty.length > 0, fullIn, emptyIn, note, tone }];
+    else if (thin.length && thin.length === sources.length) [note, tone] = [`${upper(list(thin.map(lower)))} ${thin.length > 1 ? 'are' : 'is'} thinning`, 'warn'];
+    return [{ id: r.id, name: r.name, have, cap, net, sources, eaten, eaters: eaten ? mouths : 0, fullIn, emptyIn, note, tone }];
   });
 }
 
@@ -252,9 +245,9 @@ export function needsOf(s: Econ): Need[] {
     const days = s.visitor.leaves - dayOf(s);
     out.push({ id: 'visitor', title: `${visitorDef(s.visitor.id).title} came to trade`, note: leavesIn(days) });
   }
-  if (s.tools < ECON.toolsLow) out.push({ id: 'tools', title: isWorn(s) ? 'Tools are worn' : 'Tools wearing', note: isWorn(s) ? 'Places pay half' : 'Fix them' });
+  if (s.tools < ECON.toolsLow) out.push({ id: 'tools', title: isWorn(s) ? 'Tools are worn' : 'Tools wearing', note: isWorn(s) ? 'Places give half' : 'Fix them' });
   const free = s.people.filter((x) => x.job === 'free');
-  if (free.length && emptyPlaces(s).length) out.push({ id: 'free', title: free.length === 1 ? `The ${free[0].name} is free` : `${free.length} people are free`, note: 'Give them a place' });
+  if (free.length && emptyPlaces(s).length) out.push({ id: 'free', title: free.length === 1 ? `The ${free[0].name} is free` : `${free.length} people are free`, note: `Make ${free.length === 1 ? 'them a Keeper' : 'them Keepers'}` });
   if (s.goal && canMake(s, weaponDef(s.goal))) out.push({ id: 'goal', title: `${weaponDef(s.goal).name} can be made`, note: 'Your goal' });
   for (const who of s.people.filter((x) => canGrow(s, x))) out.push({ id: 'level', title: `${who.name} can reach level ${growthOf(s, who.id).level + 1}`, note: '', who });
   // One card for the store that fills up first. The shelves under it show the rest.

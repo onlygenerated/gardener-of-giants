@@ -39,26 +39,14 @@ export function StoreBar({ x }: { x: Shelf }) {
   );
 }
 
-/** The tools, with the red mark under which places pay half. `next` stripes what a day wears off. */
+/** The tools, with the red mark under which places give half. `next` stripes what a day wears off. */
 export const ToolBar = ({ s, next }: { s: Econ; next?: boolean }) => (
-  <span className="cs-bar-box" role="img" aria-label={`Tools at ${Math.round(s.tools)} percent. Places pay half below ${ECON.wornAt}`}>
+  <span className="cs-bar-box" role="img" aria-label={`Tools at ${Math.round(s.tools)} percent. Places give half below ${ECON.wornAt}`}>
     <span className="cs-bar">
       <i style={{ width: `${Math.max(0, s.tools - (next ? ECON.wearPerDay : 0))}%` }} />
       {next && <i className="is-loss" style={{ left: `${Math.max(0, s.tools - ECON.wearPerDay)}%`, width: `${Math.min(s.tools, ECON.wearPerDay)}%` }} />}
       <b className="cs-mark" style={{ left: `${ECON.wornAt}%` }} />
     </span>
-  </span>
-);
-
-/** The dashed person that marks a place nobody is on. */
-export const HalfTag = ({ on }: { on: boolean }) => (
-  <span className="cs-half">
-    {on && (
-      <>
-        <Glyph id="person" size={14} dashed label="Nobody is on it" />
-        half
-      </>
-    )}
   </span>
 );
 

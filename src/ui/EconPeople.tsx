@@ -1,17 +1,19 @@
 import type { ReactNode } from 'react';
 import { useKept } from '../notes/scene';
 import { leavesIn, perDay, whereOf } from '../econ/advisor';
-import { ECON, RES, resName, type ResId } from '../econ/data';
+import { ECON, RES, resName, type KeeperSkill } from '../econ/data';
 import {
-  atCamp, bagRoom, beds, canDeal, canGrow, canTrade, clearedPlaces, dayOf, emptyPlaces, fillPlaces, giveJob, inBag, jobBlock, loadsOf, nameOf, offerBed, offerOf, packGood, packNow, packSize, payOf, personOn, setLead,
-  sharpest, squadOf, tended, trade, type Econ,
+  atCamp, bagRoom, beds, canDeal, canGrow, canTrade, clearedPlaces, dayOf, emptyPlaces, fillPlaces, giveJob, inBag, jobBlock, keepersOf, loadsOf, nameOf, offerBed, offerOf, packGood, packNow, packSize, personOn, setLead,
+  sharpest, skillOf, squadOf, trade, yieldOf, type Econ, type YieldRow,
 } from '../econ/economy';
 import { GOODS, visitorDef, type Job, type Person } from '../econ/people';
 import { worldOf, type Place } from '../econ/world';
 import { Sheet, type CampView } from './EconCamp';
+import { DailyBars } from './EconPlaces';
+import { Tag } from './Stats';
 import { GOOD_GLYPH, Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
 
-// The economy sandbox's screens about people: who goes out, who tends what and who works at camp (People), the last
+// The economy sandbox's screens about people: who goes out, who keeps what and who works at camp (People), the last
 // look before leaving (Set out), and the visitor who came to trade. People is the only place where jobs are given.
 
 /** A person as a round mask in their own color. No person: a dashed place for one. */
@@ -36,13 +38,18 @@ export const PeopleSub = ({ s }: { s: Econ }) => (
   </>
 );
 
-const the = (s: Econ, p: Place) => `the ${nameOf(s, p).toLowerCase()}`;
+const the = (s: Econ, p: Place) => (p.spot === 'garden' ? 'the garden' : `the ${nameOf(s, p).toLowerCase()}`);
+
+/** Everything a place gives asks for the same skill of its Keeper. */
+const skillAt = (s: Econ, p: Place): KeeperSkill => RES.find((r) => r.id === yieldOf(s, p, undefined)[0].id)!.skill;
+const SKILL_NAME: Record<KeeperSkill, string> = { strength: 'Strength', agility: 'Agility', knack: 'Knack' };
+const adds = (rows: YieldRow[]) => rows.reduce((n, x) => n + x.bonus, 0);
 const placeOf = (s: Econ, job: number) => worldOf(s.seed).places[job];
 function jobName(s: Econ, who: Person): string {
   if (who.job === 'trip') return 'Goes out';
   if (who.job === 'crafter') return 'Crafter';
   if (who.job === 'trader') return 'Trader';
-  return who.job === 'free' ? 'Free' : `On ${the(s, placeOf(s, who.job))}`;
+  return who.job === 'free' ? 'Free' : `Keeper of ${the(s, placeOf(s, who.job))}`;
 }
 
 const CAMP_JOBS: { id: 'crafter' | 'trader'; name: string; does: string; glyph: GlyphId }[] = [
@@ -57,7 +64,7 @@ interface Props {
   onChange(next: Econ): void;
 }
 
-/** Places with nobody on them shown before the rest are folded away. */
+/** Places without a Keeper shown before the rest are folded away. */
 const EMPTY_SHOWN = 5;
 
 export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: string): void }) {
@@ -68,33 +75,25 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
   const free = s.people.filter((x) => x.job === 'free');
   const manned = s.people.flatMap((x) => (typeof x.job === 'number' ? [placeOf(s, x.job)] : []));
   const empty = emptyPlaces(s);
-  const crews = tended({ ...s, hungry: 0 }).size - manned.length;
-  const shown = [...manned, ...(all ? empty : empty.slice(0, EMPTY_SHOWN))];
-  const hands = tended(s);
+  const keepers = keepersOf(s);
+  const crewed = clearedPlaces(s).filter((p) => keepers.get(p.id) === 'crew');
+  const open = [...empty, ...crewed];
+  const shown = [...manned, ...(all ? open : open.slice(0, EMPTY_SHOWN))];
   const twice = (p: Place) => shown.some((x) => x !== p && nameOf(s, x) === nameOf(s, p));
   const picked = s.people.find((x) => x.id === who);
 
   const holding = (p: Place) => {
     const on = personOn(s, p.id);
     return (
-      <button key={p.id} type="button" className={`cs-card cs-slot${on ? '' : ' is-locked'}`} onClick={() => setSlot(p.id)}>
+      <button key={p.id} type="button" className="cs-card cs-slot cs-holding" onClick={() => setSlot(p.id)}>
         <Glyph id={p.spot ?? 'giant'} size={20} />
         <span className="cs-slot-text">
-          <span className="cs-slot-line">
-            <strong>{nameOf(s, p)}</strong>
-            {(Object.entries(payOf(s, p, hands)) as [ResId, number][]).map(([r, n]) => (
-              <span key={r} className="cs-gives">
-                <b className={on ? 'is-good' : 'is-bad'}>{perDay(n)}</b>
-                <Glyph id={r} size={14} label={resName(r)} />
-              </span>
-            ))}
-            <small>/day</small>
-          </span>
+          <strong>{nameOf(s, p)}</strong>
           {twice(p) && <small>{whereOf(s, p, -1)}</small>}
-          {!on && <small className="is-bad">Nobody on it, so half pay</small>}
         </span>
         <Face who={on} />
-        <span className="cs-who">{on?.name ?? 'Empty'}</span>
+        <span className="cs-who">{on?.name ?? (keepers.has(p.id) ? 'Outpost crew' : 'No Keeper')}</span>
+        <DailyBars rows={yieldOf(s, p, keepers.get(p.id))} />
       </button>
     );
   };
@@ -136,15 +135,18 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
           </div>
         </>
       )}
-      <h3>Holdings</h3>
+      <div className="st-head cs-keepers">
+        <h3>Holdings, by the day</h3>
+        {keepers.size > 0 && <Tag tone="keeper">Added by a Keeper</Tag>}
+        {s.hungry > 0 && manned.length > 0 && <Tag tone="bad">Hungry: your Keepers add nothing</Tag>}
+      </div>
       {shown.map(holding)}
-      {!shown.length && <p className="cs-soft">{clearedPlaces(s).length ? 'The garden looks after itself.' : 'Clear a place, then put someone on it here.'}</p>}
-      {empty.length > EMPTY_SHOWN && (
+      {!shown.length && <p className="cs-soft">Clear a place, then choose its Keeper here.</p>}
+      {open.length > EMPTY_SHOWN && (
         <button type="button" className="cs-more" onClick={() => setAll(!all)}>
-          {all ? 'Show fewer' : `${empty.length - EMPTY_SHOWN} more with nobody on them`}
+          {all ? 'Show fewer' : `${open.length - EMPTY_SHOWN} more places`}
         </button>
       )}
-      {crews > 0 && <p className="cs-soft">Outpost crews look after {crews} more.</p>}
       <h3>Camp jobs</h3>
       {CAMP_JOBS.map((j) => {
         const on = personOn(s, j.id);
@@ -166,15 +168,40 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
   );
 }
 
-/** Fills one slot: everyone who could take it, whoever is free first. */
+/** What someone would add to a place a day, one line for each thing. */
+const Adds = ({ rows }: { rows: YieldRow[] }) => (
+  <span className="cs-adds">
+    {rows.map((x) => (
+      <span key={x.id}>
+        <b>{perDay(x.bonus)}</b> <Glyph id={x.id} size={14} /> {resName(x.id)}
+      </span>
+    ))}
+  </span>
+);
+
+/** Fills one slot: everyone who could take it, whoever is free first, then the best at it. For a place, each with what they would add. */
 function PickSheet({ s, job, onChange, onClose }: Props & { job: Job; onClose(): void }) {
   const on = job === 'trip' ? undefined : personOn(s, job);
-  const title = job === 'trip' ? 'Who goes out?' : job === 'crafter' ? 'Who crafts?' : job === 'trader' ? 'Who trades?' : typeof job === 'number' ? `Who tends ${the(s, placeOf(s, job))}?` : '';
-  const stat = job === 'trip' ? (['Wits', 'wits'] as const) : job === 'crafter' ? (['Knack', 'knack'] as const) : job === 'trader' ? (['Charm', 'charm'] as const) : null;
-  const rows = s.people.filter((x) => x.job !== job).sort((a, b) => Number(b.job === 'free') - Number(a.job === 'free') || (stat ? b[stat[1]] - a[stat[1]] : 0));
+  const title = job === 'trip' ? 'Who goes out?' : job === 'crafter' ? 'Who crafts?' : job === 'trader' ? 'Who trades?' : typeof job === 'number' ? `Who keeps ${the(s, placeOf(s, job))}?` : '';
+  const place = typeof job === 'number' ? placeOf(s, job) : null;
+  const skill = place && skillAt(s, place);
+  const stat = (x: Person): { name: string; n: number; of: number } => {
+    if (skill) return { name: SKILL_NAME[skill], n: skillOf(x, yieldOf(s, place, undefined)[0].id), of: ECON.skillTop[skill] };
+    return job === 'crafter' ? { name: 'Knack', n: x.knack, of: 3 } : job === 'trader' ? { name: 'Charm', n: x.charm, of: 3 } : { name: 'Wits', n: x.wits, of: 3 };
+  };
+  const rows = s.people.filter((x) => x.job !== job).sort((a, b) => Number(b.job === 'free') - Number(a.job === 'free') || stat(b).n - stat(a).n);
   const pick = (id: string, to: Job) => (onChange(giveJob(s, id, to)), onClose());
   return (
     <Sheet title={title} onClose={onClose}>
+      {place && (
+        <>
+          <DailyBars rows={yieldOf(s, place, keepersOf(s).get(place.id))} />
+          <div className="st-head">
+            <h3>Each would add, by the day</h3>
+            {s.hungry > 0 && <Tag tone="bad">Nothing while camp is hungry</Tag>}
+          </div>
+        </>
+      )}
       <div className="cs-pick">
         {rows.map((x) => {
           const block = jobBlock(s, x.id, job);
@@ -185,12 +212,11 @@ function PickSheet({ s, job, onChange, onClose }: Props & { job: Job; onClose():
                 <strong>{x.name}</strong>
                 <small>{block ?? jobName(s, x)}</small>
               </span>
-              {stat && (
-                <span className="cs-stat">
-                  <small>{stat[0]}</small>
-                  <StatDots n={x[stat[1]]} label={stat[0]} />
-                </span>
-              )}
+              <span className="cs-stat">
+                <small>{stat(x).name}</small>
+                <StatDots n={stat(x).n} of={stat(x).of} label={stat(x).name} />
+              </span>
+              {place && <Adds rows={yieldOf(s, place, x)} />}
             </button>
           );
         })}
@@ -210,18 +236,28 @@ function PickSheet({ s, job, onChange, onClose }: Props & { job: Job; onClose():
 }
 
 export const STATS = [
-  ['Knack', 'knack', 'crafting'],
+  ['Knack', 'knack', 'crafting, and keeping giants'],
   ['Wits', 'wits', 'sizing up places'],
   ['Charm', 'charm', 'bartering'],
+] as const;
+
+/** The fight stats that also make a good Keeper of ordinary places. */
+const KEEPS = [
+  ['Strength', 0, 'keeping wood and stone'],
+  ['Agility', 1, 'keeping food and fiber'],
 ] as const;
 
 /** One person: what they are good at, and where they could go instead. */
 function PersonSheet({ s, who, onChange, onHero, onClose }: Props & { who: Person; onHero(): void; onClose(): void }) {
   const load = loadsOf(s).find((x) => x.who.id === who.id)?.load;
-  const jobs: { job: Job; name: string; glyph: GlyphId; at?: string }[] = [
+  const jobs: { job: Job; name: string; glyph: GlyphId; at?: string; gain?: YieldRow[] }[] = [
     { job: 'trip', name: 'Goes out', glyph: 'pack' },
     ...CAMP_JOBS.map((j) => ({ job: j.id, name: j.name, glyph: j.glyph })),
-    ...emptyPlaces(s).slice(0, 3).map((p) => ({ job: p.id, name: nameOf(s, p), glyph: (p.spot ?? 'giant') as GlyphId, at: whereOf(s, p, -1) })),
+    ...emptyPlaces(s)
+      .map((p) => ({ p, gain: yieldOf(s, p, who) }))
+      .sort((a, b) => adds(b.gain) - adds(a.gain))
+      .slice(0, 3)
+      .map(({ p, gain }) => ({ job: p.id, name: `Keeper of ${the(s, p)}`, glyph: (p.spot ?? 'giant') as GlyphId, at: whereOf(s, p, -1), gain })),
     { job: 'free', name: 'Free', glyph: 'bed' },
   ];
   const stuck = jobBlock(s, who.id, 'free');
@@ -252,6 +288,13 @@ function PersonSheet({ s, who, onChange, onHero, onClose }: Props & { who: Perso
             <small>{use}</small>
           </span>
         ))}
+        {KEEPS.map(([name, i, use]) => (
+          <span key={name}>
+            {name}
+            <StatDots n={who.fight[i]} of={5} label={name} />
+            <small>{use}</small>
+          </span>
+        ))}
       </div>
       <div className="cs-buttons">
         <button type="button" onClick={onHero}>
@@ -274,6 +317,7 @@ function PersonSheet({ s, who, onChange, onHero, onClose }: Props & { who: Perso
               <span>
                 {j.name}
                 {(on || j.at) && <small>{on ? `${on.name} would be free` : j.at}</small>}
+                {j.gain && <Adds rows={j.gain} />}
               </span>
             </button>
           );
@@ -291,14 +335,8 @@ function PersonSheet({ s, who, onChange, onHero, onClose }: Props & { who: Perso
 
 // ---- 8. Set out ----
 
-function list(names: string[]): string {
-  const all = [...new Set(names)];
-  return all.length < 3 ? all.join(' and ') : `${all.slice(0, 2).join(', ')} and ${all.length - 2} more`;
-}
-
 export function SetOutScreen({ s, onChange, onView }: Props & { onView(v: CampView): void }) {
   const squad = squadOf(s);
-  const empty = emptyPlaces(s);
   const pack = packNow(s);
   const days = pack / (squad.length * ECON.eats);
   const made = GOODS.some((g) => s.goods[g.id] > 0);
@@ -332,19 +370,6 @@ export function SetOutScreen({ s, onChange, onView }: Props & { onView(v: CampVi
         <span className="cs-gap" />
         <StatDots n={sharpest(s).wits} label="Wits" />
       </p>
-      {empty.length > 0 && (
-        <button type="button" className="cs-card cs-slot cs-warned" onClick={() => onView('people')}>
-          <span className="cs-slot-text">
-            <b className="is-bad">
-              {list(empty.map((p) => nameOf(s, p)))} {empty.length > 1 ? 'pay' : 'pays'} half
-            </b>
-            <small>Nobody is on {empty.length > 1 ? 'them' : 'it'}</small>
-          </span>
-          {empty.slice(0, 3).map((p) => (
-            <Face key={p.id} size={30} />
-          ))}
-        </button>
-      )}
       <h3>
         Bag <small>{packed} of {bagRoom(s)}</small>
       </h3>

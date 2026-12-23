@@ -358,8 +358,9 @@ export function CreaturesScreen({ s, onView }: { s: Econ; onView(v: CampView): v
 
 const HOW = [
   'Camp gets what the squad carries out of a place: pick up what lies about, and take what creatures leave behind. Whatever you miss stays there, and you can go back for it.',
-  'A cleared place pays a little every day, in full while someone is on it.',
-  'Everyone eats. If the food runs out, nobody works and guests leave.',
+  'A cleared place gives its daily yield by itself. A Keeper there adds a bonus: Strength helps with wood and stone, Agility with food and fiber, Knack with giant parts.',
+  `An outpost's crew works as an average Keeper for its ${ECON.outpostCrew} nearest places.`,
+  'Everyone eats. If the food runs out, your Keepers add nothing and guests leave.',
   'The pack decides how far you can go. An outpost on a cleared place fills it again.',
   'Every place is walked and fought through turn by turn, and whoever falls is gone for good. Places near camp are easy. Giants are dangerous, so get better weapons and armor first.',
   `Every turn inside counts, ${ECON.turnsPerDay} to a day. You can walk out any time with what you carry and come back later. What someone carries is lost if they fall.`,

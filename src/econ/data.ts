@@ -12,18 +12,21 @@ export type ResId = 'food' | 'wood' | 'stone' | 'fiber' | 'resin' | 'moss' | 'sp
 export type Cost = Partial<Record<ResId, number>>;
 export type Amounts = Partial<Record<ResId, number>>;
 
-export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: string; kind: 'everyday' | 'part' | 'unknown' }[] = [
-  { id: 'food', name: 'Food', kind: 'everyday' },
-  { id: 'wood', name: 'Wood', kind: 'everyday' },
-  { id: 'stone', name: 'Stone', kind: 'everyday' },
-  { id: 'fiber', name: 'Fiber', kind: 'everyday' },
-  { id: 'resin', name: 'Amber resin', short: 'Resin', kind: 'part' },
-  { id: 'moss', name: 'Moss', kind: 'part' },
-  { id: 'spores', name: 'Spore sacs', kind: 'part' },
-  { id: 'bone', name: 'Bone', kind: 'part' },
-  { id: 'silk', name: 'Silk', kind: 'part' },
-  { id: 'quill', name: 'Curled quill', kind: 'unknown' },
-  { id: 'pearl', name: 'Bog pearl', kind: 'unknown' },
+/** What makes someone a good Keeper: Strength for wood and stone, Agility for food and fiber, Knack for giant parts. */
+export type KeeperSkill = 'strength' | 'agility' | 'knack';
+
+export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: string; kind: 'everyday' | 'part' | 'unknown'; skill: KeeperSkill }[] = [
+  { id: 'food', name: 'Food', kind: 'everyday', skill: 'agility' },
+  { id: 'wood', name: 'Wood', kind: 'everyday', skill: 'strength' },
+  { id: 'stone', name: 'Stone', kind: 'everyday', skill: 'strength' },
+  { id: 'fiber', name: 'Fiber', kind: 'everyday', skill: 'agility' },
+  { id: 'resin', name: 'Amber resin', short: 'Resin', kind: 'part', skill: 'knack' },
+  { id: 'moss', name: 'Moss', kind: 'part', skill: 'knack' },
+  { id: 'spores', name: 'Spore sacs', kind: 'part', skill: 'knack' },
+  { id: 'bone', name: 'Bone', kind: 'part', skill: 'knack' },
+  { id: 'silk', name: 'Silk', kind: 'part', skill: 'knack' },
+  { id: 'quill', name: 'Curled quill', kind: 'unknown', skill: 'knack' },
+  { id: 'pearl', name: 'Bog pearl', kind: 'unknown', skill: 'knack' },
 ];
 
 export type GiantId = 'mossback' | 'rootstag' | 'mireback' | 'burrowback' | 'puffwarden' | 'skywhale';
@@ -63,19 +66,21 @@ export interface SpotDef {
   /** Turns inside with what lies in sight picked up, as the camp advisor guesses for a fair-sized one near camp. What counts is every turn. */
   clearTurns: number;
   holds: Amounts;
+  /** What it gives a day with nobody there. The best Keeper there could be makes that `ECON.keeperMost` times as much, or `most`. */
   daily: Amounts;
-  /** Pays in full without a hand from camp, and whatever state the tools are in. */
-  selfTending?: boolean;
+  most?: Amounts;
+  /** Gives as much with worn tools. */
+  noTools?: boolean;
 }
 
 export const SPOTS: SpotDef[] = [
-  { id: 'garden', name: 'Your garden', sprite: 'garden', note: 'Feeds the first three people and looks after itself.', clearTurns: 33, holds: { food: 6, fiber: 2 }, daily: { food: 7, fiber: 1 }, selfTending: true },
-  { id: 'orchard', name: 'Orchard', sprite: 'bloom', note: 'Old fruit trees, still bearing.', clearTurns: 33, holds: { food: 8 }, daily: { food: 5 } },
-  { id: 'stream', name: 'Stream', sprite: 'vein', note: 'Fish, and grass for rope along the banks.', clearTurns: 33, holds: { food: 4, fiber: 2 }, daily: { food: 3, fiber: 1.5 } },
-  { id: 'thicket', name: 'Thicket', sprite: 'thicket', note: 'Straight young trunks.', clearTurns: 33, holds: { wood: 6 }, daily: { wood: 5 } },
-  { id: 'reeds', name: 'Reed bed', sprite: 'vines', note: 'Tall reeds, good for rope and packs.', clearTurns: 33, holds: { fiber: 6 }, daily: { fiber: 4 } },
-  { id: 'quarry', name: 'Quarry', sprite: 'stone', note: 'Clean stone close to the surface.', clearTurns: 33, holds: { stone: 5 }, daily: { stone: 3.5 } },
-  { id: 'ruins', name: 'Ruins', sprite: 'mouth', note: 'Someone lived here once. Most of it is there to take.', clearTurns: 33, holds: { wood: 8, stone: 8, silk: 1 }, daily: { wood: 1, stone: 1 } },
+  { id: 'garden', name: 'Your garden', sprite: 'garden', note: 'Feeds the first three people.', clearTurns: 33, holds: { food: 6, fiber: 2 }, daily: { food: 7, fiber: 1 }, most: { food: 10, fiber: 2 }, noTools: true },
+  { id: 'orchard', name: 'Orchard', sprite: 'bloom', note: 'Old fruit trees, still bearing.', clearTurns: 33, holds: { food: 8 }, daily: { food: 2.5 } },
+  { id: 'stream', name: 'Stream', sprite: 'vein', note: 'Fish, and grass for rope along the banks.', clearTurns: 33, holds: { food: 4, fiber: 2 }, daily: { food: 1.5, fiber: 0.75 } },
+  { id: 'thicket', name: 'Thicket', sprite: 'thicket', note: 'Straight young trunks.', clearTurns: 33, holds: { wood: 6 }, daily: { wood: 2.5 } },
+  { id: 'reeds', name: 'Reed bed', sprite: 'vines', note: 'Tall reeds, good for rope and packs.', clearTurns: 33, holds: { fiber: 6 }, daily: { fiber: 2 } },
+  { id: 'quarry', name: 'Quarry', sprite: 'stone', note: 'Clean stone close to the surface.', clearTurns: 33, holds: { stone: 5 }, daily: { stone: 1.75 } },
+  { id: 'ruins', name: 'Ruins', sprite: 'mouth', note: 'Someone lived here once. Most of it is there to take.', clearTurns: 33, holds: { wood: 8, stone: 8, silk: 1 }, daily: { wood: 0.5, stone: 0.5 } },
 ];
 
 /** How big an ordinary place is. Its clear time, what lies in it and its daily pay are all multiplied. */
@@ -202,8 +207,9 @@ export const ECON = {
   heartHolds: { own: 4, silk: 2 },
   corpseAlways: { resin: 1, bone: 2, spores: 3 } as Amounts,
   corpseLying: { resin: 7, moss: 2, bone: 1, spores: 1 } as Amounts,
-  corpseDaily: { own: 3, silk: 1 },
-  /** Days of full work after which a giant pays half as much, and the least it ever pays, as a share. */
+  /** With nobody there. */
+  corpseDaily: { own: 1.5, silk: 0.5 },
+  /** Days at the most a giant can give after which it gives half as much, and the least it ever gives, as a share. Giving less thins it slower. */
   halfLife: 4,
   floor: 0.1,
   /** An outpost, bought where the squad stands. Each one after the first costs `outpostMore` on top. */
@@ -212,16 +218,20 @@ export const ECON = {
   outpostDays: 0.25,
   /** Least hexes between two bases. */
   outpostGap: 6,
-  /** Nearest cleared places an outpost's crew tends. */
+  /** Nearest cleared places without a Keeper that an outpost's crew keeps. */
   outpostCrew: 2,
   /** By the guest hut's level. */
   beds: [3, 5, 7, 10],
   guestEvery: 2,
   /** Days in a row without enough food before a guest leaves. The heroes never do. */
   guestLeavesAfter: 2,
-  /** A place nobody tends pays this share, and a giant thins as much slower. */
-  untended: 0.5,
-  /** Tools start at 100 and lose this a day. Under `wornAt` every tended place pays `wornPay`. */
+  /** What the best Keeper there could be makes of a place's daily yield. Others add a share of that bonus, by their skill. */
+  keeperMost: 2,
+  /** Where each skill ends. A Keeper at the end of it brings the whole bonus. */
+  skillTop: { strength: 5, agility: 5, knack: 3 } as Record<KeeperSkill, number>,
+  /** The share of the bonus an outpost's crew brings, as an average Keeper. */
+  crewShare: 0.5,
+  /** Tools start at 100 and lose this a day. Under `wornAt` places give `wornPay` of their yield. */
   wearPerDay: 5,
   /** Under this the camp screen asks for them to be fixed. */
   toolsLow: 75,
