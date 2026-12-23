@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, ECON, GIANTS, RES, SIZES, SPOTS, buildingDef, spotDef, type ResId } from '../src/econ/data';
-import { estimateOf, knownOf, needsOf, perDay, shelvesOf, titleOf, warningsOf } from '../src/econ/advisor';
+import { estimateOf, halves, headsUpOf, knownOf, matchOf, needsOf, payStateOf, perDay, rationsOf, shelvesOf, titleOf } from '../src/econ/advisor';
 import {
   build, buildOutpost, canTrade, clearNow, clearedPlaces, dailyOf, dayOf, emptyPlaces, field, fillPlaces, giantAt, giantsOf, giveJob, guessTurns, homeField, inReach, income, isCleared, isWorn, makeWeapon, newEcon,
   canGrow, choicesFor, growthOf, healthOf, jobBlock, levelUp, loadOf, loadsOf, makeGood, makerOf, pickStrongest, pickWeapon, setGoal, wear, nameOf, offerBed, offerOf, outpostBlock, packGood, outpostCost, packNow, packSize, payOf, rationsFor, reachLeft, repair, rest, richness, roads, route, SCOUT_STEPS, setLead, squadOf, step, strengthOf, tended, trade, type Econ,
@@ -139,7 +139,9 @@ describe('scouting', () => {
     // The warnings at the entrance are the same whichever giant it is, so they give nothing away.
     for (const pack of [2, 5, 20]) {
       const there = on(near, { pack });
-      expect(warningsOf(there, { ...near, danger: 9 })).toEqual(warningsOf(there, near));
+      const told = (p: Place) => [headsUpOf(there, p), rationsOf(there, p)];
+      expect(told({ ...near, danger: 9 })).toEqual(told(near));
+      expect(rationsOf(there, near).inside).toBeNull();
     }
   });
 });
@@ -205,7 +207,7 @@ describe('outposts', () => {
     expect(outpostCost(built).wood).toBeGreaterThan(outpostCost(there).wood!);
     expect(outpostBlock(built)).toMatch(/Too close/);
     expect(outpostBlock(on(site))).toMatch(/cleared/);
-    expect(outpostBlock({ ...there, stores: full(0) })).toMatch(/costs/);
+    expect(outpostBlock({ ...there, stores: full(0) })).toMatch(/too little/);
   });
 
   it('have a crew that tends the nearest places, even when camp is hungry', () => {
@@ -228,9 +230,23 @@ describe('outposts', () => {
 describe('giants', () => {
   it('stop nobody at the entrance, with a warning when food is short or someone is hurt', () => {
     const s = on(near, { pack: 20 });
-    expect(warningsOf(s, near)).toEqual([]);
-    expect(warningsOf({ ...s, pack: 1.5 }, near).join()).toMatch(/Food for only/);
-    expect(warningsOf({ ...s, wounds: { hunter: 3 } }, near).join()).toMatch(/the Hunter \(11 of 14 health\)/);
+    expect(headsUpOf(s, near)).toEqual({ hurt: [], noHands: false, worn: false });
+    expect(rationsOf(s, near).short).toBe(false);
+    expect(rationsOf({ ...s, pack: 1.5 }, near).short).toBe(true);
+    expect(headsUpOf({ ...s, wounds: { hunter: 3 } }, near).hurt).toMatchObject([{ who: { name: 'Hunter' }, now: 11, of: 14 }]);
+    expect(headsUpOf({ ...s, tools: 10 }, near).worn).toBe(true);
+  });
+
+  it('are weighed up in a word, and the rations at any entrance add up as shown', () => {
+    const s = on(near);
+    const word = (danger: number) => matchOf(s, { ...near, danger }).word;
+    const you = strengthOf(s);
+    expect([0, you - 2, you, you + 1, you + 3].map(word)).toEqual(['Easy', 'Easy', 'Even', 'Hard', 'Very hard']);
+    for (const p of home) for (const pack of [2.4, 5, 9]) {
+      const x = rationsOf(on(p, { pack }), p);
+      expect(x.left).toBe(Math.max(0, x.pack - x.inside! - x.home));
+    }
+    expect([0, 0.5, 3, 3.5, 2.2].map(halves)).toEqual(['0', '½', '3', '3½', '2']);
   });
 
   it('can be cleared at once in the playtest view, whatever the danger, for giant parts and a unique find', () => {
@@ -368,11 +384,14 @@ describe('camp', () => {
     expect(dayOf(s)).toBe(41);
   });
 
-  it('pays half where nobody works or the tools are worn', () => {
+  it('pays half where nobody works or the tools are worn, and says why', () => {
     const thicket = spot('thicket');
     const s = rich({ people: busy(thicket), holdings: holdings(home), stores: { ...full(0), food: 30 } });
     expect([...tended(s)]).toEqual([thicket.id]);
     expect(payOf({ ...s, people: START_PEOPLE }, thicket).wood).toBe(payOf(s, thicket).wood! / 2);
+    const why = (x: Econ) => payStateOf(x, thicket, tended(x));
+    expect(why(s)).toEqual({ self: false, idle: false, worn: false, thinning: false });
+    expect(why({ ...s, people: START_PEOPLE, tools: 10 })).toMatchObject({ idle: true, worn: true });
     const worn = { ...s, tools: 10 };
     expect(isWorn(worn)).toBe(true);
     expect(income(worn).wood).toBe(income(s).wood! / 2);

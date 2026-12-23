@@ -117,7 +117,7 @@ The [three-quarter camera](mvp-prd.md#optional-three-quarter-camera-experiment) 
 | Screens | State |
 |---|---|
 | Cost bars on Build, Crafting and Fix the tools (sandbox) | Built |
-| Place cards, the result card and the Journal's places (sandbox) | On paper |
+| Place cards, the result card and the Journal's places (sandbox) | Built |
 | People, gear, visitors and stores (sandbox) | On paper |
 | Fights, the bag, and the campaign's camp | On paper |
 

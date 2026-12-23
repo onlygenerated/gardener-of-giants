@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ARMORS, armorById } from '../camp/items';
 import { XP, pathFor } from '../camp/levels';
+import { ECON } from '../econ/data';
 import {
   atCamp, canGrow, canMake, canMakeGood, choicesFor, forgeMakes, growthOf, healthNow, healthOf, levelUp, loadOf, loadsOf, makeGood, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, strengthOf, wear, type Econ,
 } from '../econ/economy';
@@ -394,6 +395,9 @@ const HOW = [
   'Everyone eats. If the food runs out, nobody works and guests leave.',
   'The pack decides how far you can go. An outpost on a cleared place fills it again.',
   'Every place is walked and fought through turn by turn, and whoever falls is gone for good. Places near camp are easy. Giants are dangerous, so get better weapons and armor first.',
+  `Every turn inside counts, ${ECON.turnsPerDay} to a day. You can walk out any time, keep what you found and come back later.`,
+  'A giant is yours once the creature at its heart falls and the squad is out again. Any other place is yours once nothing in it is left alive. The first giant of each kind also holds a find.',
+  'With nothing left to eat, everyone in the squad weakens a little at a time.',
   'Anyone in the squad can use what is in the bag. Salves heal, burr bombs slow creatures down, and torches burn vines away.',
   'Wounds last until the squad is back at camp or at an outpost.',
   'Hazy ground is too far for the pack. Pinch, or hold ctrl and scroll, to zoom.',

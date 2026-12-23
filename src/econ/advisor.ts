@@ -1,7 +1,7 @@
 import { ECON, RES, SIZES, type Amounts, type ResId } from './data';
 import {
   atBase, canGrow, canMake, capOf, clearedPlaces, dailyOf, dayOf, emptyPlaces, foodLasts, guessTurns, growthOf, healthNow, healthOf, isCleared, isWorn, nameOf, payOf, rationsFor, rewardOf, richness,
-  spareRations, squadOf, strengthOf, tended, type Econ,
+  packNow, spareRations, squadOf, strengthOf, tended, walkHomeRations, type Econ,
 } from './economy';
 import { weaponDef } from './gear';
 import { visitorDef, type Person } from './people';
@@ -82,31 +82,66 @@ export function whereOf(s: Econ, p: Place, steps: number): string {
   return `${walk} ${way} of camp`;
 }
 
-const one = (n: number) => String(Math.round(n * 10) / 10);
-export const rationWords = (n: number) => `${one(n)} ${one(n) === '1' ? 'ration' : 'rations'}`;
+/** To the nearest half, as every amount a player plans with is shown: "3", "½", "3½". */
+export function halves(n: number): string {
+  const all = Math.round(n * 2);
+  return `${Math.floor(all / 2) || (all % 2 ? '' : 0)}${all % 2 ? '½' : ''}`;
+}
 
-/** How the squad measures up to a place's creatures, in words. How the fights go is up to the player. */
-export function matchWords(s: Econ, p: Place): string {
-  if (!p.danger) return 'Only small beasts live here.';
+/** How the squad measures up to a place's creatures. How the fights go is up to the player. */
+export function matchOf(s: Econ, p: Place): { word: string; tone: 'good' | 'warn' | 'bad' } {
   const gap = p.danger - strengthOf(s);
-  if (gap <= -2) return 'You are more than a match for what lives in there.';
-  if (gap <= 0) return 'An even match. Watch your health.';
-  return gap <= 2 ? 'What lives in there is stronger than you.' : 'What lives in there is far stronger than you.';
+  if (!p.danger || gap <= -2) return { word: 'Easy', tone: 'good' };
+  if (gap <= 0) return { word: 'Even', tone: 'warn' };
+  return { word: gap <= 2 ? 'Hard' : 'Very hard', tone: 'bad' };
 }
 
 /** Spare food for fewer turns than this at a giant's entrance gets a warning, whichever giant it is, so the warning says nothing about how long it takes. */
 const FEW_TURNS = 150;
 
-/** Things to know before going in. None of them stops the squad. */
-export function warningsOf(s: Econ, p: Place): string[] {
-  const out: string[] = [];
-  const hurt = squadOf(s).filter((x) => healthNow(s, x) < healthOf(s, x));
-  if (hurt.length) out.push(`Hurt: ${hurt.map((x) => `the ${x.name} (${healthNow(s, x)} of ${healthOf(s, x)} health)`).join(', ')}. Camp or an outpost makes them whole.`);
+export interface Rations {
+  pack: number;
+  /** The advisor's guess of what is eaten inside. Null for a giant, where nobody can say. */
+  inside: number | null;
+  home: number;
+  /** What the other lines leave, worked out from the numbers as shown so that they add up. */
+  left: number;
+  /** Turns inside that the food lasts for with the walk home set aside. */
+  turns: number;
+  /** Too little for what the advisor guesses, or for a giant. */
+  short: boolean;
+}
+
+/** What the pack holds at an entrance, and where it goes. */
+export function rationsOf(s: Econ, p: Place): Rations {
+  const half = (n: number) => Math.round(n * 2) / 2;
+  const guess = p.corpse === undefined ? guessTurns(s, p) : null;
+  const [pack, home] = [half(packNow(s)), half(walkHomeRations(s))];
+  // Never shown as nothing: going in always costs some.
+  const inside = guess === null ? null : Math.max(0.5, half(rationsFor(s, guess) * ECON.insideEats));
   const turns = Math.floor(spareRations(s) / (rationsFor(s, 1) * ECON.insideEats));
-  if (p.corpse !== undefined ? turns < FEW_TURNS : !foodLasts(s, guessTurns(s, p))) out.push(`Food for only ${turns} turns inside, with the walk home set aside. With nothing to eat everyone weakens, a little at a time.`);
-  if (p.spot !== 'garden' && !s.people.some((x) => x.job === 'free')) out.push('Nobody at camp is free, so this will pay half until you put someone on it.');
-  if (isWorn(s)) out.push('The tools are worn. Cleared places pay half until they are fixed.');
-  return out;
+  return { pack, inside, home, left: Math.max(0, pack - home - (inside ?? 0)), turns, short: guess === null ? turns < FEW_TURNS : !foodLasts(s, guess) };
+}
+
+export interface HeadsUp {
+  hurt: { who: Person; now: number; of: number }[];
+  /** Nobody at camp is free to tend it, so it would pay half. */
+  noHands: boolean;
+  /** Worn tools: cleared places pay half. */
+  worn: boolean;
+}
+
+/** Things to know before going in, next to the rations. None of them stops the squad. */
+export const headsUpOf = (s: Econ, p: Place): HeadsUp => ({
+  hurt: squadOf(s).map((who) => ({ who, now: healthNow(s, who), of: healthOf(s, who) })).filter((x) => x.now < x.of),
+  noHands: p.spot !== 'garden' && !s.people.some((x) => x.job === 'free'),
+  worn: isWorn(s),
+});
+
+/** Why a cleared place pays what it does, for the tags beside its yield. */
+export function payStateOf(s: Econ, p: Place, hands: Set<number>): { self: boolean; idle: boolean; worn: boolean; thinning: boolean } {
+  const self = p.spot === 'garden';
+  return { self, idle: !self && !hands.has(p.id), worn: !self && isWorn(s), thinning: p.corpse !== undefined && Object.keys(dailyOf(s, p)).every((r) => richness(s, p, r as ResId) < 0.9) };
 }
 
 // ---- the stores ----
@@ -195,9 +230,8 @@ export const isNearlyFull = (x: Shelf) => x.fullIn !== null && x.fullIn <= NEARL
 
 /** A daily amount for the player, to the nearest half: "+4", "+½", "−2½". */
 export function perDay(net: number): string {
-  const halves = Math.round(Math.abs(net) * 2);
-  if (!halves) return net > 0.05 ? '+¼' : '+0';
-  return `${net < 0 ? '−' : '+'}${Math.floor(halves / 2) || ''}${halves % 2 ? '½' : ''}`;
+  if (Math.abs(net) < 0.25) return net > 0.05 ? '+¼' : '+0';
+  return `${net < 0 ? '−' : '+'}${halves(Math.abs(net))}`;
 }
 
 // ---- what needs the player at camp ----

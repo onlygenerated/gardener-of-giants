@@ -773,12 +773,15 @@ export function outpostCost(s: Econ): Cost {
   return { wood: ECON.outpostCost.wood! + n * ECON.outpostMore.wood!, stone: ECON.outpostCost.stone! + n * ECON.outpostMore.stone! };
 }
 
+/** The cost bars say what is missing, so the card does not repeat this. */
+export const OUTPOST_SHORT = 'Camp has too little to build it.';
+
 /** What stands in the way of an outpost where the squad is, or null when it can be built. */
 export function outpostBlock(s: Econ): string | null {
   const p = placeHere(s);
   if (!p || !isCleared(s, p)) return 'An outpost needs a cleared place.';
   if (bases(s).some((b) => hexDistance(hexOf(b), hexOf(s.at)) < ECON.outpostGap)) return `Too close to ${s.outposts.some((b) => hexDistance(hexOf(b), hexOf(s.at)) < ECON.outpostGap) ? 'another outpost' : 'camp'}.`;
-  if (!canPay(s, outpostCost(s))) return `It costs ${amountsText(outpostCost(s))}.`;
+  if (!canPay(s, outpostCost(s))) return OUTPOST_SHORT;
   if (packNow(s) + EPS < rationsFor(s, ECON.outpostDays * ECON.turnsPerDay)) return 'The pack is too empty to stay and build.';
   return null;
 }

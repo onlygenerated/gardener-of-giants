@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { withGround } from '../board/board';
 import type { Inside } from '../corpse/corpse';
 import { knownOf, estimateOf, titleOf, whereOf } from '../econ/advisor';
-import { ECON, amountsText, spotDef, SIZES } from '../econ/data';
-import { enter, foeHarder, foeHealth, goOn, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine } from '../econ/inside';
+import { ECON, spotDef, SIZES, type Amounts } from '../econ/data';
+import { enter, foeHarder, foeHealth, goOn, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine } from '../econ/inside';
 import {
   atBase, atCamp, buildOutpost, clearNow, dayOf, field, findName, findOf, giantAt, inReach, isCleared, isOver, nameOf, newEcon, outpostBlock, packNow,
   placeHere, rest, rewardOf, roads, route, squadOf, step, strengthOf, tended, type Econ,
@@ -15,13 +15,14 @@ import { freshSeed } from '../lab/lab';
 import { OVERWORLD } from '../overworld/map';
 import { board as boardTheme } from '../theme';
 import type { PlaceView } from './canvas/views';
-import { KnownPlaces, PlaceCard, exactLine, paysLine } from './EconPlaces';
+import { Harvest, KnownPlaces, PlaceCard, Yield, exactLine } from './EconPlaces';
 import { CraftScreen, CreaturesScreen, EconMenu, HeroScreen } from './EconHeroes';
 import { PeopleScreen, PeopleSub, SetOutScreen, VisitorSheet } from './EconPeople';
 import { Glyph } from './EconIcons';
 import { CorpseScreen } from './CorpseScreen';
 import { BuildScreen, CampFrame, CampHome, CampSub, FixSheet, RestSheet, StoresScreen, type CampView } from './EconCamp';
 import { InsideStrip, StoresStrip, Supplies, TestBox } from './EconStores';
+import { Lines } from './Stats';
 import { HexBoard, type CanvasLayers } from './HexBoard';
 import { MapShell, RoundButton, type Hint } from './MapShell';
 
@@ -40,6 +41,8 @@ interface Before {
   pack: number;
   people: Person[];
   find: ReturnType<typeof findOf>;
+  /** What the squad carried out. Nothing when nobody came back. */
+  got: Amounts;
 }
 type Card = { kind: 'place'; place: Place } | { kind: 'done'; place: Place; before: Before };
 
@@ -250,7 +253,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
             return;
           }
           setS(clearNow(s));
-          setCard({ kind: 'done', place: p, before: { turn: s.turn, log: s.log.length, pack: packNow(s), people: s.people, find: findOf(s, p) } });
+          setCard({ kind: 'done', place: p, before: { turn: s.turn, log: s.log.length, pack: packNow(s), people: s.people, find: findOf(s, p), got: {} } });
         }}
         onOutpost={() => setS(buildOutpost(s))}
         onRest={() => setSheet('rest')}
@@ -263,7 +266,8 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     const won = isCleared(s, p);
     const giant = giantAt(s, p);
     const found = won && before.find && findName(before.find);
-    const news = s.log.slice(before.log).filter((l) => !(won && l.text.startsWith(`${nameOf(s, p)} cleared`)));
+    const news = s.log.slice(before.log).filter((l) => !(won && l.text.startsWith(`${nameOf(s, p)} cleared`)) && !/^The squad (carried|walked) out/.test(l.text));
+    const carried = Object.keys(before.got).length > 0;
     // The squad is where it went in, unless nobody came out.
     const back = s.at === p.at;
     const title = won ? `${titleOf(s, p)} cleared` : back ? 'The squad came out again' : isOver(s) ? 'The camp stands empty' : 'Nobody came back';
@@ -285,13 +289,11 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         <h2>{title}</h2>
         <p className="setup-lead">It is day {dayOf(s)}.</p>
         {won && giant && <p>It was a {giant.name}.</p>}
-        {won && <p>You got {amountsText(rewardOf(s, p))}.</p>}
-        {found && (
-          <p>
-            <strong>{found.name}.</strong> {found.does}
-          </p>
-        )}
-        {won && <p>{paysLine(s, p, hands)}</p>}
+        {won && <Harvest title="Harvested" a={rewardOf(s, p)} />}
+        {carried && <Harvest title="Carried out" a={before.got} />}
+        {back && !won && !carried && <p>It carried nothing out.</p>}
+        {found && <Lines title="Found" lines={[{ glyph: 'star', name: found.name, note: found.does }]} />}
+        {won && <Yield s={s} p={p} hands={hands} title="Expected Daily Yield" />}
         {won && p.beyond !== undefined && <p>The way through is open.</p>}
         {news.map((l, i) => (
           <p key={i}>{l.text}</p>
@@ -408,7 +410,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     const stay = s.inside;
     const p = world.places[stay.place];
     const map = mapOf(s, p);
-    const out = () => setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p) } });
+    const out = (got: Amounts = {}) => setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p), got } });
     const move = (i: Inside) => setS((cur) => goOn(cur, i));
     return (
       <div className={`economy-root is-inside${test ? ' is-test' : ''}`}>
@@ -432,9 +434,9 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           onSeen={(kinds) => setS((cur) => see(cur, kinds))}
           onWalkOut={(i) => {
             setS((cur) => leave(goOn(cur, i)));
-            out();
+            out(haul(i));
           }}
-          onLost={out}
+          onLost={() => out()}
           onFallen={nothing}
           onFightEnd={nothing}
           worth={worthLine}

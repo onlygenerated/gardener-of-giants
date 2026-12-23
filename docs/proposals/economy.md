@@ -229,7 +229,7 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 - **The ring** around the starting camp is half a day's walk out, 10 steps over open ground, so ridges and water shorten it. Everything in it reads clearly. A new outpost finds the same ring, read by whoever in the party has the best Wits.
 - **On a trip** places are sized up as they come into sight. A sharper look later replaces a duller one.
 - **The Journal** lists the places near camp, those found on trips with who found them, and the cleared ones.
-- **The entrance card** says what you get, what it costs, whether you are ready, and anything to watch out for, such as wounds or little food. It says how you measure up and that whoever falls is gone. For an ordinary place it gives the advisor's guess of the time and food. For a corpse it says that nobody can tell how long it takes.
+- **The entrance card** has a list of what can be harvested and a list of the expected daily yield, the time inside, and the rations line by line: in the pack, inside, walk home, left over. Danger and your strength stand in two rows with one word for the match. Under Heads up are health bars for the wounded and what would make the place pay half. For a corpse the unknown lines say so. The rules of going in are in How camp works, and only "Whoever falls is gone for good" is on the card.
 - **The playtest view** is the Test button in the sandbox. It names every place on the whole map with its exact danger, adds the sums behind each card and store, and has shortcuts to clear a place, rest and fill the stores. Everything it adds is dashed blue with a TEST tag. The player view is the default.
 
 ## Going in unprepared
