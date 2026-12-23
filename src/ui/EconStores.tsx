@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import { isNearlyFull, perDay, shelvesOf, type Shelf } from '../econ/advisor';
 import { ECON } from '../econ/data';
-import { atBase, dayOf, isWorn, packNow, packSize, reachLeft, strengthOf, type Econ } from '../econ/economy';
+import { atBase, dayOf, inBag, isWorn, packNow, packSize, reachLeft, strengthOf, type Econ } from '../econ/economy';
 import { turnsLeft } from '../econ/inside';
-import { Glyph } from './EconIcons';
+import { GOODS } from '../econ/people';
+import { GOOD_GLYPH, Glyph } from './EconIcons';
 
 // Pieces the economy sandbox's screens share: the store bar, the cost bars, the strip of stores on the map, and the
 // playtest view's box. Everything the player is not meant to see goes in a TestBox, dashed blue with a tag, and only
@@ -126,3 +127,17 @@ export function StoresStrip({ s, test, onOpen }: { s: Econ; test: boolean; onOpe
     </div>
   );
 }
+
+/** What is left in the squad's bag, and what each thing does. */
+export const Supplies = ({ s }: { s: Econ }) => (
+  <>
+    <h3 className="bag-head">Brought along</h3>
+    {GOODS.map((g) => (
+      <p key={g.id} className="cs-line">
+        <Glyph id={GOOD_GLYPH[g.id]} size={18} />
+        <strong>{inBag(s)[g.id]}</strong> {g.name}
+        <small>{g.does}</small>
+      </p>
+    ))}
+  </>
+);

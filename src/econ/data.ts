@@ -182,8 +182,6 @@ export const ECON = {
   /** Damage added to each of their blows: this much for each point of danger above the first number. */
   foeHarderFrom: 1.6,
   foeHarderPerDanger: 0.42,
-  /** Bombs and salves the Brewer takes into a giant. A stand-in until those in the bag work. */
-  flasks: { bomb: 2, salve: 2 },
   /** Share of its rations the squad eats inside a giant or an ordinary place, where it finds the rest. */
   insideEats: 0.5,
   /** Turns without food that cost everyone in the squad 1 health. */

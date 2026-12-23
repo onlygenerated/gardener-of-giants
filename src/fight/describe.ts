@@ -25,7 +25,9 @@ export function frameLines(frame: Frame, s: FightState): string[] {
     if (!h.ok) out.push(`${The(h.by)}'s Salve finds nobody in reach.`);
     else if (h.amount > 0) out.push(`${The(h.by)}'s Salve restores ${h.amount} to the ${name(h.target)}.`);
   }
-  for (const c of frame.cuts) out.push(c.ok ? `${The(c.by)} Cuts down the vines.` : `${The(c.by)}'s Cut finds no vines in reach.`);
+  const burnt = frame.cuts.find((c) => c.burnt);
+  if (burnt) out.push(`${The(burnt.by)}'s torch burns the vines away.`);
+  for (const c of frame.cuts.filter((x) => !x.burnt)) out.push(c.ok ? `${The(c.by)} Cuts down the vines.` : `${The(c.by)}'s Cut finds no vines in reach.`);
   for (const sh of frame.shots) {
     const act = ACTIONS[sh.type].name;
     if (sh.hit) out.push(`${The(sh.by)}'s ${act} hits the ${name(sh.hit)} for ${sh.damage}${sh.cover ? ', halved by cover' : ''}.`);
@@ -33,6 +35,12 @@ export function frameLines(frame: Frame, s: FightState): string[] {
   }
   for (const st of frame.strikes) {
     const act = ACTIONS[st.type].name;
+    // A torch thrown for the vines alone.
+    if (burnt && !st.hits.length) continue;
+    if (ACTIONS[st.type].splash) {
+      out.push(`It splashes ${st.hits.map((h) => `the ${name(h.id)} for ${h.damage}`).join(' and ')}.`);
+      continue;
+    }
     if (st.type === 'bomb') {
       out.push(st.hits.length ? `${The(st.by)}'s Bomb bursts and hits ${st.hits.map((h) => `the ${name(h.id)} for ${h.damage}`).join(' and ')}.` : `${The(st.by)}'s Bomb bursts and hits nothing.`);
       continue;
@@ -40,6 +48,7 @@ export function frameLines(frame: Frame, s: FightState): string[] {
     if (st.hits.length) out.push(`${The(st.by)}'s ${act} hits ${st.hits.map((h) => `the ${name(h.id)} for ${h.damage}`).join(' and ')}.`);
     else out.push(`${The(st.by)}'s ${act} hits nothing.`);
   }
+  for (const id of frame.slowed ?? []) out.push(`${The(id)} is full of burrs and slows down.`);
   for (const id of frame.lit) out.push(`${The(id)} catches fire.`);
   for (const b of frame.burns) out.push(`${The(b.id)} burns for ${b.damage}.`);
   for (const sp of frame.spores) out.push(`${The(sp.id)} breathes in the spores for ${sp.damage}.`);

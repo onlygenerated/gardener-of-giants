@@ -51,6 +51,8 @@ export interface Unit {
   firstStrike?: number;
   /** Rounds of burning left (milestone 12). Burning units take damage as each round ends. */
   burning?: number;
+  /** Rounds of being slowed left (a burr bomb, economy sandbox). */
+  slowed?: number;
   /** Its shots set moss and fungus creatures burning (the Ember spear). */
   ignites?: boolean;
   /** Level-up path bonuses (milestone 12): more damage on every shot, more on the Hunter's mark, more from a salve. */

@@ -1,3 +1,4 @@
+import type { ActionId } from '../fight/rules';
 import type { Cost, ResId } from './data';
 import type { HeroId } from './gear';
 
@@ -103,11 +104,11 @@ export const VISITORS: VisitorDef[] = [
 
 export type GoodId = 'salve' | 'bomb' | 'torch';
 
-/** Things made at camp and packed in the bag. They do nothing yet, since nothing is fought here. */
-export const GOODS: { id: GoodId; name: string; does: string; cost: Cost }[] = [
-  { id: 'salve', name: 'Moss salve', does: 'Heals', cost: { moss: 2 } },
-  { id: 'bomb', name: 'Burr bomb', does: 'Slows', cost: { spores: 2 } },
-  { id: 'torch', name: 'Resin torch', does: 'Burns vines', cost: { resin: 1, fiber: 1 } },
+/** Things made at camp and packed in the bag, and the action each is in a fight (src/fight/rules.ts). Anyone in the squad can use one. */
+export const GOODS: { id: GoodId; name: string; does: string; use: ActionId; cost: Cost }[] = [
+  { id: 'salve', name: 'Moss salve', does: 'Heals 4', use: 'salve', cost: { moss: 2 } },
+  { id: 'bomb', name: 'Burr bomb', does: 'Slows foes', use: 'burrBomb', cost: { spores: 2 } },
+  { id: 'torch', name: 'Resin torch', does: 'Burns vines', use: 'torch', cost: { resin: 1, fiber: 1 } },
 ];
 
 export const visitorDef = (id: string): VisitorDef => VISITORS.find((v) => v.id === id)!;

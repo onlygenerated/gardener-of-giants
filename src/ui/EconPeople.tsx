@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { leavesIn, perDay, whereOf } from '../econ/advisor';
 import { ECON, RES, resName, type ResId } from '../econ/data';
 import {
-  atCamp, beds, canDeal, canGrow, canTrade, clearedPlaces, dayOf, emptyPlaces, fillPlaces, giveJob, jobBlock, loadsOf, nameOf, offerBed, offerOf, packGood, packNow, packSize, payOf, personOn, setLead,
+  atCamp, bagRoom, beds, canDeal, canGrow, canTrade, clearedPlaces, dayOf, emptyPlaces, fillPlaces, giveJob, inBag, jobBlock, loadsOf, nameOf, offerBed, offerOf, packGood, packNow, packSize, payOf, personOn, setLead,
   sharpest, squadOf, tended, trade, type Econ,
 } from '../econ/economy';
 import { GOODS, visitorDef, type Job, type Person } from '../econ/people';
@@ -288,7 +288,8 @@ export function SetOutScreen({ s, onChange, onView }: Props & { onView(v: CampVi
   const pack = packNow(s);
   const days = pack / (squad.length * ECON.eats);
   const made = GOODS.some((g) => s.goods[g.id] > 0);
-  const packed = GOODS.reduce((n, g) => n + Math.min(s.bag[g.id], s.goods[g.id]), 0);
+  const bag = inBag(s);
+  const packed = GOODS.reduce((n, g) => n + bag[g.id], 0);
   return (
     <>
       <div className="cs-card cs-slot">
@@ -330,11 +331,13 @@ export function SetOutScreen({ s, onChange, onView }: Props & { onView(v: CampVi
           ))}
         </button>
       )}
-      <h3>Bag</h3>
-      {!made && <p className="cs-soft">Nothing to pack yet. A Crafter makes salves, bombs and torches.</p>}
+      <h3>
+        Bag <small>{packed} of {bagRoom(s)}</small>
+      </h3>
+      {!made && <p className="cs-soft">Nothing to pack yet. A Crafter makes salves, bombs and torches, and so can you under Build.</p>}
       {made &&
         GOODS.map((g) => {
-          const n = Math.min(s.bag[g.id], s.goods[g.id]);
+          const n = bag[g.id];
           return (
             <div key={g.id} className="cs-line cs-bag">
               <Glyph id={GOOD_GLYPH[g.id]} size={18} />
@@ -345,7 +348,7 @@ export function SetOutScreen({ s, onChange, onView }: Props & { onView(v: CampVi
                 −
               </button>
               <b>{n}</b>
-              <button type="button" className="cs-round" aria-label={`One ${g.name.toLowerCase()} more`} disabled={n >= s.goods[g.id] || packed >= ECON.bag} onClick={() => onChange(packGood(s, g.id, n + 1))}>
+              <button type="button" className="cs-round" aria-label={`One ${g.name.toLowerCase()} more`} disabled={n >= s.goods[g.id] || packed >= bagRoom(s)} onClick={() => onChange(packGood(s, g.id, n + 1))}>
                 +
               </button>
             </div>

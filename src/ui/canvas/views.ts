@@ -19,6 +19,8 @@ export interface UnitView {
   marked?: boolean;
   /** Alight from an Ember spear hit (milestone 12). */
   burning?: boolean;
+  /** Full of burrs (economy sandbox). */
+  slowed?: boolean;
   /** A creature hiding in vines: not drawn, as if it were in the fog. */
   hidden?: boolean;
   /** Fast (step F3): two moves to a hero's one. Drawn with a small double chevron. */

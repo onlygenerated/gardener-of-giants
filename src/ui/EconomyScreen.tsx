@@ -21,7 +21,7 @@ import { PeopleScreen, PeopleSub, SetOutScreen, VisitorSheet } from './EconPeopl
 import { Glyph } from './EconIcons';
 import { CorpseScreen } from './CorpseScreen';
 import { BuildScreen, CampFrame, CampHome, CampSub, FixSheet, RestSheet, StoresScreen, type CampView } from './EconCamp';
-import { InsideStrip, StoresStrip, TestBox } from './EconStores';
+import { InsideStrip, StoresStrip, Supplies, TestBox } from './EconStores';
 import { HexBoard, type CanvasLayers } from './HexBoard';
 import { MapShell, RoundButton, type Hint } from './MapShell';
 
@@ -438,6 +438,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           onFallen={nothing}
           onFightEnd={nothing}
           worth={worthLine}
+          supplies={<Supplies s={s} />}
           strip={
             <InsideStrip
               s={s}

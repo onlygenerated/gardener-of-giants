@@ -382,7 +382,7 @@ export class BoardPainter {
 
   /** Slides the tokens toward where `units` puts them, if anything about them changed. */
   private useUnits(units: UnitView[], scene: Scene) {
-    const key = [scene.leaderId, scene.activeId, scene.targetId, scene.orderingId, scene.hexSize, ...units.map((u) => `${u.id}@${hexKey(u.hex)}:${u.hp}/${u.maxHp}${u.alive ? '' : 'x'}${u.hidden ? 'h' : ''}${u.marked ? 'm' : ''}${u.burning ? 'b' : ''}${u.fast ? 'f' : ''}${u.side === 'foe' && seen(scene.vision, hexKey(u.hex)) ? 'v' : ''}${(u as TokenView).party?.join('+') ?? ''}${(u as TokenView).bars?.map((b) => b.toFixed(2)).join('/') ?? ''}`)].join(' ');
+    const key = [scene.leaderId, scene.activeId, scene.targetId, scene.orderingId, scene.hexSize, ...units.map((u) => `${u.id}@${hexKey(u.hex)}:${u.hp}/${u.maxHp}${u.alive ? '' : 'x'}${u.hidden ? 'h' : ''}${u.marked ? 'm' : ''}${u.burning ? 'b' : ''}${u.slowed ? 's' : ''}${u.fast ? 'f' : ''}${u.side === 'foe' && seen(scene.vision, hexKey(u.hex)) ? 'v' : ''}${(u as TokenView).party?.join('+') ?? ''}${(u as TokenView).bars?.map((b) => b.toFixed(2)).join('/') ?? ''}`)].join(' ');
     if (key === this.unitsKey) return;
     this.unitsKey = key;
     this.retarget(units, scene);
@@ -897,6 +897,26 @@ export class BoardPainter {
         }
         t.drawImage(image, -r, -r, 2 * r, 2 * r);
       } else drawSprite(t, u.kind, { x: 0, y: -1 }, r * 0.72, colors.ink);
+    }
+    if (u.slowed) {
+      // Burrs: a small star of spikes, on the side the fast cue leaves free.
+      t.save();
+      t.translate(-r * 0.66, -r * 0.95);
+      t.beginPath();
+      t.arc(0, 0, 8, 0, Math.PI * 2);
+      t.fillStyle = colors.paper;
+      t.fill();
+      t.strokeStyle = colors.ink;
+      t.lineWidth = 1.2;
+      t.stroke();
+      t.beginPath();
+      for (let k = 0; k < 3; k++) {
+        const a = (k * Math.PI) / 3;
+        t.moveTo(-Math.cos(a) * 5, -Math.sin(a) * 5);
+        t.lineTo(Math.cos(a) * 5, Math.sin(a) * 5);
+      }
+      t.stroke();
+      t.restore();
     }
     if (u.fast) {
       t.save();
