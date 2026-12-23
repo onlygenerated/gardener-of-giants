@@ -333,12 +333,15 @@ export const JournalTabs = ({ on, onView }: { on: 'creatures' | 'places'; onView
   </div>
 );
 
-/** Where a creature lives, for those that are in every giant and not only in the Mossback. */
+/** Where a creature lives, for those the campaign's notes place somewhere else. */
 const LIVES: Partial<Record<KindId, string>> = {
-  mossBoar: 'Inside giants, near the way in',
-  puffcap: 'Inside giants, in rotten wood',
-  glowBeetle: 'Inside giants, in rotten wood',
-  mossLynx: 'Inside giants, in deep moss',
+  boar: 'Gardens, orchards and quiet ground near camp',
+  deer: 'Gardens, orchards and along streams',
+  mossBoar: 'Inside giants, and in wild places far out',
+  vineSnake: 'Hanging vines, by water and in thickets',
+  puffcap: 'Damp ground and old stone, and inside giants',
+  glowBeetle: 'Rotten wood, and wild places far out',
+  mossLynx: 'Deep moss',
   orchid: 'At the heart of a giant',
 };
 
@@ -348,7 +351,7 @@ export function CreaturesScreen({ s, onView }: { s: Econ; onView(v: CampView): v
     <>
       <JournalTabs on="creatures" onView={onView} />
       <p className="cs-soft">
-        {s.creatures.length} of {ENTRY_KINDS.length} seen. {s.creatures.length ? 'Tap one to read its page.' : 'They turn up in the places you clear.'}
+        {s.creatures.length} of {ENTRY_KINDS.length} seen. {s.creatures.length ? 'Tap one to read its page.' : 'They turn up in the places you enter.'}
       </p>
       <div className="cs-creatures">
         {ENTRY_KINDS.map((k) =>
@@ -384,7 +387,7 @@ const HOW = [
   'Clear places to get what camp needs. Each one then pays a little every day, in full while someone is on it.',
   'Everyone eats. If the food runs out, nobody works and guests leave.',
   'The pack decides how far you can go. An outpost on a cleared place fills it again.',
-  'Giants are dangerous. You walk and fight through them turn by turn, and whoever falls is gone for good. Better weapons and armor help.',
+  'Every place is walked and fought through turn by turn, and whoever falls is gone for good. Places near camp are easy. Giants are dangerous, so get better weapons and armor first.',
   'Wounds last until the squad is back at camp or at an outpost.',
   'Hazy ground is too far for the pack. Pinch, or hold ctrl and scroll, to zoom.',
 ];

@@ -12,11 +12,11 @@ import { START_WEAPONS, WEAPONS, bestLoad, canCarry, fits, loadPower, weaponDef,
 import { GOODS, GUESTS, START_PEOPLE, VISITORS, visitorDef, type GoodId, type Job, type Person } from './people';
 import { hexOf, nearOf, worldOf, type Place } from './world';
 
-// The economy sandbox's rules (test-only), plain data with no drawing. A giant's corpse is walked and fought through on
-// its own map (inside.ts). An ordinary place is still cleared at the press of a button, for time and food. The clock is in game turns, 100 to a day. Walking, clearing, every turn inside a giant,
+// The economy sandbox's rules (test-only), plain data with no drawing. Every place is walked and fought through on a map
+// of its own (inside.ts). The clock is in game turns, 100 to a day. Walking, every turn inside a place,
 // building outposts and resting spend turns; camp menus do not. At the end of each day cleared places pay camp, camp eats, tools wear, guests come or go.
 //
-// The squad can only set out where its pack lets it get back to camp or an outpost. Inside a giant it can stay longer than
+// The squad can only set out where its pack lets it get back to camp or an outpost. Inside a place it can stay longer than
 // its food lasts. It can always walk home, but without food everyone loses health. Nothing stops it at an entrance.
 // Camp and every outpost know the places within a day there and back. What is known of a place is in advisor.ts.
 //
@@ -40,7 +40,7 @@ export interface Visitor {
   left: number;
 }
 
-/** The squad inside a giant. */
+/** The squad inside a giant or an ordinary place. */
 export interface Stay {
   /** The place's id. */
   place: number;
@@ -75,10 +75,10 @@ export interface Econ {
   stores: Record<ResId, number>;
   /** Parts of a unit not paid or eaten yet, so small daily amounts add up. */
   owed: Record<string, number>;
-  /** The giant the squad is inside, if any, and what it left behind in the ones it walked out of, by place id. */
+  /** The place the squad is inside, if any, and what it left behind in the ones it walked out of, by place id. */
   inside: Stay | null;
   sites: Record<number, CorpseState>;
-  /** Who fell inside a giant, by id. They never come again. */
+  /** Who fell inside a place, by id. They never come again. */
   fallen: string[];
   /** Health lost, by person. A base makes everyone whole again. */
   wounds: Record<string, number>;
@@ -117,8 +117,6 @@ export interface Econ {
   hungry: number;
   /** Days waited for the next guest. */
   waited: number;
-  /** Dangerous places tried, so each roll of the dice is a new one and a run can be replayed. */
-  tries: number;
   log: { day: number; text: string }[];
 }
 
@@ -128,7 +126,7 @@ export function newEcon(seed: number): Econ {
   return scout({
     seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), read: new Uint8Array(places.length), finder: {}, visited: new Uint8Array(places.length), people: START_PEOPLE, lead: START_PEOPLE[0].id, pack: 0, gathered: 0, stores, owed: {}, inside: null, sites: {}, fallen: [], wounds: {}, starved: 0, holdings: {},
     outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], weapons: START_WEAPONS, picks: {}, armor: { hunter: 'paddedHide' }, growth: {}, goal: null, creatures: [], goods: { salve: 0, bomb: 0, torch: 0 }, bag: { salve: 0, bomb: 0, torch: 0 },
-    crafting: 0, visitor: null, quiet: 0, visits: 0, tools: 100, hungry: 0, waited: 0, tries: 0, log: [],
+    crafting: 0, visitor: null, quiet: 0, visits: 0, tools: 100, hungry: 0, waited: 0, log: [],
   }, true);
 }
 
@@ -672,18 +670,15 @@ export function elapse(s: Econ, turns: number, road = !atBase(s), share = 1): Ec
 
 // ---- clearing ----
 
-/** Turns an ordinary place takes to clear. Inside a giant every turn counts by itself (inside.ts). */
-export const clearTurns = (s: Econ, p: Place) =>
-  Math.round(ECON.turnsPerDay * spotDef(p.spot!).clearDays * SIZES[p.size].time * (s.items.includes('claw') ? ECON.clawShare : 1));
-
-/** The chance that the squad fails at an ordinary place: more for each point of danger above its strength. At a giant it only says how uneven the fight is. */
-export const riskOf = (s: Econ, p: Place) => Math.min(ECON.maxRisk, Math.max(0, p.danger - strengthOf(s)) * ECON.riskPerPoint);
+/** Turns an ordinary place takes, as the camp advisor guesses. What counts is every turn inside (inside.ts). */
+export const guessTurns = (s: Econ, p: Place) =>
+  Math.round(ECON.turnsPerDay * spotDef(p.spot!).clearDays * SIZES[p.size].time * (p.danger ? ECON.wildTime : 1) * (s.items.includes('claw') ? ECON.clawShare : 1));
 
 /** Rations left for the work where the squad stands, once the walk to the nearest base is set aside. */
 export const spareRations = (s: Econ) => Math.max(0, packNow(s) - backSteps(s) * perHex(s));
 export const walkHomeRations = (s: Econ) => backSteps(s) * perHex(s);
-/** Whether the spare rations last for clearing a place. */
-export const foodLasts = (s: Econ, p: Place) => spareRations(s) + EPS >= rationsFor(s, clearTurns(s, p));
+/** Whether the spare rations last for this many turns inside a place. */
+export const foodLasts = (s: Econ, turns: number) => spareRations(s) + EPS >= rationsFor(s, turns) * ECON.insideEats;
 
 /** The one-off find a place holds, or null when it has none left to give. */
 export function findOf(s: Econ, p: Place): GiantDef['item'] | null {
@@ -693,32 +688,10 @@ export function findOf(s: Econ, p: Place): GiantDef['item'] | null {
 }
 export const findName = (item: GiantDef['item']): { name: string; does: string } => ('id' in item ? item : weaponDef(item.weapon));
 
-/**
- * Clears an ordinary place where the squad stands: time passes, then the place is camp's and its reward is handed over.
- * The squad turns back when its food runs out, and can fail when the place is more dangerous than it is strong. A giant
- * has to be fought through (inside.ts). `sure` is the playtest shortcut for both: no time, no food, no dice, no fight.
- */
-export function clearHere(s: Econ, sure = false): Econ {
+/** The playtest shortcut: the place the squad stands at is cleared with no time, no food and no fight. The real way is to go in (inside.ts). */
+export function clearNow(s: Econ): Econ {
   const p = placeHere(s);
-  if (!p || isCleared(s, p)) return s;
-  if (sure) return win(s, p);
-  if (p.corpse !== undefined) return s;
-  const what = nameOf(s, p).toLowerCase();
-  if (!foodLasts(s, p)) {
-    const turns = Math.floor((spareRations(s) / rationsFor(s, 1)) + EPS);
-    return note(elapse(s, turns), `The food ran low at the ${what}. The squad turned back with nothing.`);
-  }
-  let done = elapse(s, clearTurns(s, p));
-  const risk = riskOf(s, p);
-  if (risk > 0) {
-    const dice = createRng(s.seed * 31 + s.tries * 7919 + 1)();
-    done = { ...done, tries: done.tries + 1 };
-    if (dice < risk) {
-      const back = walkHomeRations(s);
-      return note({ ...done, pack: back + Math.max(0, done.pack - back) / 2 }, `The squad was driven out of the ${what}. Half the spare rations are gone.`);
-    }
-  }
-  return win(done, p);
+  return !p || isCleared(s, p) ? s : win(s, p);
 }
 
 /** A place is camp's: its reward goes to the stores, and it pays from now on. */
@@ -733,14 +706,14 @@ export function win(s: Econ, p: Place): Econ {
   return look(note(done, `${nameOf(s, p)} cleared: ${amountsText(reward)}${item ? `, and the ${findName(item).name}` : ''}.`));
 }
 
-/** Everyone who went gains experience. What lives in a giant goes in the journal when it is seen, and what lives in the garden here. */
+/** Everyone who went gains experience. */
 function learn(s: Econ, p: Place): Econ {
   const growth = { ...s.growth };
   for (const { id } of squadOf(s)) {
     const now = growthOf(s, id);
     growth[id] = { ...now, xp: now.xp + (p.corpse === undefined ? ECON.xpPlace : ECON.xpCorpse) };
   }
-  return meet({ ...s, growth }, p.spot === 'garden' ? ['boar', 'deer'] : []);
+  return { ...s, growth };
 }
 
 /** Creatures the squad has seen go in the journal. */

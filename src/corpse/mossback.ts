@@ -366,6 +366,15 @@ export const ITEMS: Record<string, ItemDef> = {
   'e-seeds': { name: 'Bloom seeds', note: 'They rattle like spore sacs.', gives: { sporeSacs: 2 } },
 };
 
+/** Finds in the economy sandbox's ordinary places, by what they are, two of each. What they are worth is in src/econ/data.ts. */
+const SITE_ITEMS: Record<string, ItemDef> = {
+  food: { name: 'Something to eat', note: 'Fruit, roots or a fish. Camp will be glad of it.' },
+  wood: { name: 'Dry timber', note: 'Straight and sound.' },
+  stone: { name: 'Squared stone', note: 'Someone cut this once.' },
+  fiber: { name: 'Bundle of fiber', note: 'Long and tough. Good for rope.' },
+};
+for (const [id, def] of Object.entries(SITE_ITEMS)) for (const n of [1, 2]) ITEMS[`${id}-${n}`] = def;
+
 /** A find lying in a chamber: walk onto it to pick it up. */
 export interface FindDef {
   id: string;

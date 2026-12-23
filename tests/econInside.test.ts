@@ -4,9 +4,9 @@ import { chamberById, walkable } from '../src/corpse/corpse';
 import { autoLeaderChoice, inFight, leaderTurn, playTurn, stepInside } from '../src/corpse/dungeon';
 import { CHAMBER_DEFS, type Corpse } from '../src/corpse/mossback';
 import { ECON, GIANTS } from '../src/econ/data';
-import { clearHere, giantAt, healthNow, healthOf, homeField, isCleared, isOver, newEcon, rest, route, step, strengthOf, type Econ } from '../src/econ/economy';
+import { guessTurns, healthNow, healthOf, homeField, isCleared, isOver, newEcon, rest, route, step, strengthOf, type Econ } from '../src/econ/economy';
 import { WEAPONS } from '../src/econ/gear';
-import { HEART, enter, foeHarder, foeHealth, gearOf, goOn, haul, heartWon, leave, mapOf, turnsLeft } from '../src/econ/inside';
+import { HEART, enter, foeHarder, foeHealth, gearOf, goOn, haul, isWon, leave, mapOf, plainName, roomsToWin, turnsLeft } from '../src/econ/inside';
 import { GUESTS, START_PEOPLE, VISITORS, type Person } from '../src/econ/people';
 import { nearOf, worldOf, type Place } from '../src/econ/world';
 import { GUEST_KINDS } from '../src/fight/rules';
@@ -49,13 +49,14 @@ function playOn(s: Econ, to: Hex, map: Corpse): Econ {
   return goOn(s, stepInside(i, path[0], map).inside);
 }
 
-/** To the heart, and out again with it won. */
+/** Through the rooms that have to be won, and out again. */
 function throughIt(s: Econ, map: Corpse): Econ {
-  const heart = chamberById(HEART, map)!;
-  for (let n = 0; n < 1500 && s.inside && !heartWon(s.inside.now); n++) {
-    const { at: here, dungeon } = s.inside.now.corpse;
-    const left = dungeon!.units.filter((u) => u.alive && u.id.startsWith(`${HEART}:`)).sort((a, b) => hexDistance(a.hex, here) - hexDistance(b.hex, here));
-    s = playOn(s, left[0]?.hex ?? heart.at!, map);
+  for (const room of roomsToWin(s)) {
+    for (let n = 0; n < 1500 && s.inside && !s.inside.now.corpse.cleared.includes(room); n++) {
+      const { at: here, dungeon } = s.inside.now.corpse;
+      const left = dungeon!.units.filter((u) => u.alive && u.id.startsWith(`${room}:`)).sort((a, b) => hexDistance(a.hex, here) - hexDistance(b.hex, here));
+      s = playOn(s, left[0]?.hex ?? chamberById(room, map)!.at!, map);
+    }
   }
   for (let n = 0; n < 600 && s.inside && !hexEquals(s.inside.now.corpse.at, map.mouth); n++) s = playOn(s, map.mouth, map);
   return s;
@@ -91,15 +92,6 @@ describe('inside a giant', () => {
     expect(orchid(last).maxHp).toBeGreaterThan(orchid(near).maxHp);
     expect(orchid(near).maxHp).toBe(Math.round(26 * foeHealth(near.danger)));
     expect(orchid(last).shotBonus).toBe(foeHarder(last.danger));
-  });
-
-  it('holds every creature of the journal that the garden has not, whichever giants they are in', () => {
-    const met = new Set(['boar', 'deer']);
-    for (const g of GIANTS) {
-      const p = CORPSES.find((x) => giantAt(at(x), x)!.id === g.id)!;
-      for (const u of enter(at(p)).inside!.now.corpse.dungeon!.units) if (u.side === 'foe') met.add(entryKind(u.kind));
-    }
-    expect([...met].sort()).toEqual([...ENTRY_KINDS].sort());
   });
 
   it('never tells which giant it is', () => {
@@ -205,6 +197,68 @@ describe('inside a giant', () => {
     expect(done.fallen).toEqual([]);
     expect(done.turn - s.turn).toBeGreaterThan(50);
     expect(done.turn - s.turn).toBeLessThan(250);
-    expect(clearHere(done)).toBe(done);
+    expect(enter(done)).toBe(done);
+  });
+});
+
+describe('inside an ordinary place', () => {
+  const seeds = [1, 2, 3, 4];
+  const all = seeds.flatMap((seed) => worldOf(seed).places.filter((p) => p.spot).map((p) => ({ p, map: mapOf(newEcon(seed), p) })));
+  const foes = ({ map }: (typeof all)[number]) => map.chambers.flatMap((ch) => ch.fight?.foes ?? []);
+
+  it('has one or two weak creatures near camp, and more and stronger ones farther out', () => {
+    for (const x of all.filter(({ p }) => !p.danger)) {
+      expect(foes(x).length, x.p.spot).toBeGreaterThanOrEqual(1);
+      expect(foes(x).length, x.p.spot).toBeLessThanOrEqual(2);
+      expect(foes(x).every((k) => ['boar', 'deer', 'vineSnake', 'puffcap'].includes(k))).toBe(true);
+      expect(x.map.chambers.find((ch) => ch.fight)!.fight!.healthScale).toBe(ECON.weakHealth);
+    }
+    const mean = (wild: boolean) => {
+      const some = all.filter(({ p }) => p.danger > 0 === wild && p.size === 1);
+      return some.reduce((n, x) => n + foes(x).length, 0) / some.length;
+    };
+    expect(mean(true)).toBeGreaterThan(mean(false) + 1);
+    for (const { p } of all) expect(foeHealth(p.danger)).toBeGreaterThanOrEqual(ECON.weakHealth);
+  });
+
+  it('is a map that can be walked all over, new for each place', () => {
+    for (const { p, map } of all) {
+      for (const ch of map.chambers) expect(wayTo(map.mouth, ch.at!, map).length > 0 || hexEquals(map.mouth, ch.at!), `${p.spot} ${p.id} ${ch.id}`).toBe(true);
+      for (const f of map.finds) expect(walkable(f.hex, map)).toBe(true);
+    }
+    const quarries = all.filter(({ p }) => p.spot === 'quarry' && p.size === 1 && !p.danger).slice(0, 3);
+    expect(new Set(quarries.map(({ map }) => map.board.terrain.join(''))).size).toBe(quarries.length);
+  });
+
+  it('shows between them and the giants every creature of the journal', () => {
+    const met = new Set(all.flatMap(foes).map(entryKind));
+    for (const p of CORPSES) for (const u of enter(at(p)).inside!.now.corpse.dungeon!.units) if (u.side === 'foe') met.add(entryKind(u.kind));
+    expect([...met].sort()).toEqual([...ENTRY_KINDS].sort());
+    // The garden has both of the first two.
+    expect(all.filter(({ p }) => p.spot === 'garden').map((x) => foes(x).sort().join())).toEqual(seeds.map(() => 'boar,deer'));
+  });
+
+  it('can be fought through near camp by the first two, in about the time the advisor guesses', () => {
+    for (const p of WORLD.places.filter((x) => x.spot && !x.danger).slice(0, 5)) {
+      const s = at(p);
+      const done = leave(throughIt(enter(s), mapOf(s, p)));
+      expect(isCleared(done, p), p.spot).toBe(true);
+      expect(done.fallen).toEqual([]);
+      const guess = guessTurns(s, p);
+      expect(done.turn - s.turn).toBeGreaterThan(guess / 2);
+      expect(done.turn - s.turn).toBeLessThan(guess * 2);
+    }
+  });
+
+  it('is camp\'s only when nothing is left alive in it', () => {
+    const p = WORLD.places.find((x) => x.spot === 'garden')!;
+    const s = enter(at(p));
+    const won = (cleared: string[]) => ({ ...s, inside: { ...s.inside!, now: { ...s.inside!.now, corpse: { ...s.inside!.now.corpse, cleared } } } });
+    expect(roomsToWin(s)).toEqual(['b', 'c']);
+    expect([isWon(won(['b'])), isWon(won(['b', 'c']))]).toEqual([false, true]);
+    const early = leave(won(['b']));
+    expect(isCleared(early, p)).toBe(false);
+    expect(early.log.at(-1)!.text).toContain(`walked out of the ${plainName(p)}`);
+    expect(isCleared(leave(won(['b', 'c'])), p)).toBe(true);
   });
 });

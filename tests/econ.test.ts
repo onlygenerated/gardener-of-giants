@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BUILDINGS, ECON, GIANTS, RES, SIZES, SPOTS, buildingDef, spotDef, type ResId } from '../src/econ/data';
 import { estimateOf, knownOf, needsOf, perDay, shelvesOf, titleOf, warningsOf } from '../src/econ/advisor';
 import {
-  build, buildOutpost, canTrade, clearHere, clearTurns, clearedPlaces, dailyOf, dayOf, emptyPlaces, field, fillPlaces, giantAt, giantsOf, giveJob, homeField, inReach, income, isCleared, isWorn, makeWeapon, newEcon,
-  canGrow, choicesFor, growthOf, healthOf, jobBlock, levelUp, loadOf, loadsOf, makeGood, makerOf, pickStrongest, pickWeapon, setGoal, wear, nameOf, offerBed, offerOf, outpostBlock, packGood, outpostCost, packNow, packSize, payOf, rationsFor, reachLeft, repair, rest, richness, riskOf, roads, route, SCOUT_STEPS, setLead, squadOf, step, strengthOf, tended, trade, type Econ,
+  build, buildOutpost, canTrade, clearNow, clearedPlaces, dailyOf, dayOf, emptyPlaces, field, fillPlaces, giantAt, giantsOf, giveJob, guessTurns, homeField, inReach, income, isCleared, isWorn, makeWeapon, newEcon,
+  canGrow, choicesFor, growthOf, healthOf, jobBlock, levelUp, loadOf, loadsOf, makeGood, makerOf, pickStrongest, pickWeapon, setGoal, wear, nameOf, offerBed, offerOf, outpostBlock, packGood, outpostCost, packNow, packSize, payOf, rationsFor, reachLeft, repair, rest, richness, roads, route, SCOUT_STEPS, setLead, squadOf, step, strengthOf, tended, trade, type Econ,
 } from '../src/econ/economy';
 import { START_WEAPONS, WEAPONS, bestLoad, loadPower } from '../src/econ/gear';
 import { GOODS, GUESTS, START_PEOPLE, VISITORS, type Job, type Person } from '../src/econ/people';
@@ -231,13 +231,11 @@ describe('giants', () => {
     expect(warningsOf(s, near)).toEqual([]);
     expect(warningsOf({ ...s, pack: 1.5 }, near).join()).toMatch(/Food for only/);
     expect(warningsOf({ ...s, wounds: { hunter: 3 } }, near).join()).toMatch(/the Hunter \(11 of 14 health\)/);
-    // Going in is the only way to clear one: it has no button for that.
-    expect(clearHere(s)).toBe(s);
   });
 
   it('can be cleared at once in the playtest view, whatever the danger, for giant parts and a unique find', () => {
     const s = on(near, { pack: 1.5 });
-    const done = clearHere(s, true);
+    const done = clearNow(s);
     expect(isCleared(done, near)).toBe(true);
     const giant = giantAt(s, near)!;
     const { item } = giant;
@@ -266,17 +264,7 @@ describe('ordinary places', () => {
     expect(dailyOf(s, fair)).toEqual(spotDef('quarry').daily);
     expect(dailyOf(s, small).stone!).toBeLessThan(dailyOf(s, fair).stone!);
     expect(dailyOf(s, large).stone!).toBeGreaterThan(dailyOf(s, fair).stone!);
-    expect(clearTurns(s, large)).toBeGreaterThan(clearTurns(s, small));
-  });
-
-  it('far from camp can drive a weak squad out, but nobody is lost there', () => {
-    const wild = { ...spot('quarry'), danger: 9 };
-    const real = WORLD.places.filter((p) => p.spot && p.danger > 1).at(-1)!;
-    expect(riskOf(rich(), wild)).toBe(ECON.maxRisk);
-    const s = on(real, { holdings: holdings(CORPSES), outposts: [CORPSES.at(-1)!.at], pack: 30 });
-    const lost = Array.from({ length: 40 }, (_, tries) => clearHere({ ...s, tries })).find((x) => !isCleared(x, real))!;
-    expect(lost.people).toEqual(START_PEOPLE);
-    expect(lost.log.at(-1)!.text).toMatch(/driven out/);
+    expect(guessTurns(s, large)).toBeGreaterThan(guessTurns(s, small));
   });
 });
 
@@ -507,7 +495,7 @@ describe('heroes and gear', () => {
   });
 
   it('grow by going along, and take their level at camp', () => {
-    const done = clearHere(on(near), true);
+    const done = clearNow(on(near));
     expect(growthOf(done, 'hunter').xp).toBe(ECON.xpCorpse);
     expect(growthOf(done, 'spotter').xp).toBe(0);
     const ready = { ...s, growth: { hunter: { xp: XP.level2, level: 1, path: null }, mason: { xp: 99, level: 1, path: null } } };
@@ -525,10 +513,6 @@ describe('heroes and gear', () => {
     expect(makerOf(s).id).toBe('brewer');
     expect(makerOf({ ...s, people: [START_PEOPLE[0], guest('weaver')] }).id).toBe('weaver');
     expect(makeGood({ ...s, stores: full(0) }, 'salve').goods.salve).toBe(0);
-  });
-
-  it('meet the garden\'s creatures by clearing it', () => {
-    expect(clearHere(on(spot('garden'))).creatures).toEqual(['boar', 'deer']);
   });
 });
 

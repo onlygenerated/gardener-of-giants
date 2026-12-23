@@ -60,6 +60,7 @@ export interface SpotDef {
   name: string;
   sprite: SpriteId;
   note: string;
+  /** Days inside, as the camp advisor guesses for a fair-sized one. What counts is every turn. */
   clearDays: number;
   reward: Amounts;
   daily: Amounts;
@@ -74,14 +75,14 @@ export const SPOTS: SpotDef[] = [
   { id: 'thicket', name: 'Thicket', sprite: 'thicket', note: 'Straight young trunks.', clearDays: 0.25, reward: { wood: 6 }, daily: { wood: 5 } },
   { id: 'reeds', name: 'Reed bed', sprite: 'vines', note: 'Tall reeds, good for rope and packs.', clearDays: 0.25, reward: { fiber: 6 }, daily: { fiber: 4 } },
   { id: 'quarry', name: 'Quarry', sprite: 'stone', note: 'Clean stone close to the surface.', clearDays: 0.25, reward: { stone: 5 }, daily: { stone: 3.5 } },
-  { id: 'ruins', name: 'Ruins', sprite: 'mouth', note: 'Someone lived here once. Most of it is there to take.', clearDays: 0.5, reward: { wood: 8, stone: 8, silk: 1 }, daily: { wood: 1, stone: 1 } },
+  { id: 'ruins', name: 'Ruins', sprite: 'mouth', note: 'Someone lived here once. Most of it is there to take.', clearDays: 0.25, reward: { wood: 8, stone: 8, silk: 1 }, daily: { wood: 1, stone: 1 } },
 ];
 
 /** How big an ordinary place is. Its clear time, reward and daily pay are all multiplied. */
 export const SIZES = [
   { name: 'Small', time: 0.6, pays: 0.6 },
   { name: 'Fair-sized', time: 1, pays: 1 },
-  { name: 'Large', time: 2, pays: 1.5 },
+  { name: 'Large', time: 1.4, pays: 1.5 },
 ];
 
 export type BuildingId = 'workshop' | 'forge' | 'rack' | 'hut';
@@ -154,9 +155,6 @@ export const ECON = {
   foodCap: [30, 50, 75, 100],
   /** By the workshop's level. */
   materialCap: [20, 30, 45, 60],
-  /** Chance of failing for each point of danger above strength, and the most it can be. */
-  riskPerPoint: 0.35,
-  maxRisk: 0.95,
   /** Danger of a corpse: this much near the first camp, and one more for every so many steps from it, up to a most. */
   corpseDangerNear: 4,
   corpseDangerSteps: 9,
@@ -166,14 +164,19 @@ export const ECON = {
   placeDangerSteps: 30,
   /** Days there and back from camp or a new outpost that its scouts cover. */
   scoutDays: 1,
-  /** What the digging claw makes of the time a place takes, and of each turn inside a giant. */
+  /** What the digging claw makes of each turn inside a place, on the day clock. */
   clawShare: 0.75,
   /** Health the pearl charm gives everyone, what a guest has for each point of Toughness after the first, and the Strength and Agility that make one hit harder and see farther. */
   charmHealth: 2,
   guestHealth: 2,
   guestStrong: 4,
   guestKeen: 4,
-  /** Health of a giant's creatures against the campaign's: at danger 0, and more for each point. */
+  /** Health of the weak creatures in ordinary places near camp, against the campaign's, and how much of its stuff lies about in a place's clearing. */
+  weakHealth: 0.5,
+  /** The advisor's guess of the time in a dangerous place, against one of the same size near camp: it has more clearings. */
+  wildTime: 1.7,
+  siteFind: 2,
+  /** Health of the other creatures against the campaign's: at danger 0, and more for each point. */
   foeHealth: 0.4,
   foeHealthPerDanger: 0.2,
   /** Damage added to each of their blows: this much for each point of danger above the first number. */
@@ -181,7 +184,7 @@ export const ECON = {
   foeHarderPerDanger: 0.42,
   /** Bombs and salves the Brewer takes into a giant. A stand-in until those in the bag work. */
   flasks: { bomb: 2, salve: 2 },
-  /** Share of its rations the squad eats inside a giant, where it finds the rest. */
+  /** Share of its rations the squad eats inside a giant or an ordinary place, where it finds the rest. */
   insideEats: 0.5,
   /** Turns without food that cost everyone in the squad 1 health. */
   starveTurns: 10,

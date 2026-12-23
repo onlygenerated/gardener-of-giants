@@ -182,6 +182,8 @@ interface Props {
   map?: Corpse;
   /** A line under the title, such as the day and the food left (economy sandbox). */
   strip?: ReactNode;
+  /** An ordinary place under the open sky, not a giant. */
+  outdoors?: boolean;
   /** What a find is worth, where that is not the campaign's materials. */
   worth?(item: string): string;
 }
@@ -192,7 +194,7 @@ function capital(t: string): string {
 
 function lineFor(id: string, worth?: (id: string) => string): string {
   const def = itemDef(id);
-  const gives = def.gives ? (worth ? worth(id) : costText(def.gives)) : def.artifact ? 'a story item' : '';
+  const gives = worth ? worth(id) : def.gives ? costText(def.gives) : def.artifact ? 'a story item' : '';
   return gives ? `${def.name} (${gives})` : def.name;
 }
 
@@ -205,7 +207,7 @@ function eventful(p: Played): boolean {
   return p.turn.frames.some((f) => f.shots.length || f.strikes.length || f.windups.length || f.marks.length || f.heals.length || f.cuts.length || f.spores.length || f.burns.length || f.fell.length);
 }
 
-export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP, strip, worth }: Props) {
+export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP, strip, worth, outdoors = false }: Props) {
   const itemLine = (id: string) => lineFor(id, worth);
   // A save from before milestone 16 has no dungeon: it is made here, once.
   const inside = useMemo(() => (given.corpse.dungeon ? given : ensureDungeon(given, map)), [given, map]);
@@ -733,9 +735,9 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     ? { id: show.played, from: show.from, end: show.end, tickMs: FIGHT.replayTickMs, at: replayAt, onTick: (tick) => setShow((cur) => (cur && cur.played === show.played ? { ...cur, tick: Math.max(cur.tick, tick) } : cur)) }
     : null;
   const art = useMemo((): DungeonArt => {
-    const finale = map.chambers.filter((ch) => garden ? ch.fight : ch.type === 'heart').at(-1);
-    return { site: garden ? 'garden' : 'mossback', floorBoard: map.board, seed: corpse.seed, entry: map.mouth, end: finale?.at ?? map.mouth };
-  }, [map, garden, corpse.seed]);
+    const finale = map.chambers.filter((ch) => garden || outdoors ? ch.fight : ch.type === 'heart').at(-1);
+    return { site: garden || outdoors ? 'garden' : 'mossback', floorBoard: map.board, seed: corpse.seed, entry: map.mouth, end: finale?.at ?? map.mouth };
+  }, [map, garden, outdoors, corpse.seed]);
   const layers: CanvasLayers = {
     art,
     explored: overview ? map.outline : explored,
@@ -1175,7 +1177,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
         <div className="fight-end" role="dialog" aria-label="Walk out">
           <h2>The {exitName}</h2>
           <p>
-            Walk out of the {garden ? 'garden' : strip ? 'giant' : prototypeTitle ?? 'Mossback'}? {carried ? `The squad carries ${carried} ${carried === 1 ? 'find' : 'finds'}, and they go to ${strip ? 'camp' : 'the stockpile'}.` : 'The squad carries nothing yet.'} Cleared areas
+            Walk out of the {garden ? 'garden' : strip ? (outdoors ? 'place' : 'giant') : prototypeTitle ?? 'Mossback'}? {carried ? `The squad carries ${carried} ${carried === 1 ? 'find' : 'finds'}, and they go to ${strip ? 'camp' : 'the stockpile'}.` : 'The squad carries nothing yet.'} Cleared areas
             stay cleared.
           </p>
           <div className="setup-go">
