@@ -322,7 +322,8 @@ function tryWorld(rng: Rng): EconWorld | null {
     // Near camp places are of middling size and safe. Farther out they can be anything, and more of them are large.
     const home = NEAR_CAMP.includes(p.spot) && d <= DRAW.nearCamp;
     const size = home ? 1 : Math.min(SIZES.length - 1, Math.floor(rng() * 2.2 + d / 60));
-    return { ...p, id, far: d, size, danger: home ? 0 : Math.max(0, Math.floor(d / ECON.placeDangerSteps + rng() * 1.5 - 0.5)) };
+    const rough = home ? 0 : Math.max(0, Math.floor(d / ECON.placeDangerSteps + rng() * 1.5 - 0.5));
+    return { ...p, id, far: d, size, danger: rough ? rough - 1 + ECON.placeDangerFirst : 0 };
   });
   return { board, camp, places, corpses: places.filter((p) => !p.spot), placeAt, open, far };
 }

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ECON, RES, SIZES, spotDef, type ResId } from '../src/econ/data';
-import { estimateOf, knownOf, shelvesOf, titleOf, warningsOf } from '../src/econ/advisor';
+import { BUILDINGS, ECON, GIANTS, RES, SIZES, SPOTS, buildingDef, spotDef, type ResId } from '../src/econ/data';
+import { estimateOf, knownOf, needsOf, perDay, shelvesOf, titleOf, warningsOf } from '../src/econ/advisor';
 import {
-  buildOutpost, clearHere, clearTurns, clearedPlaces, dailyOf, dayOf, field, foodLasts, giantAt, giantsOf, homeField, inReach, income, isCleared, isWorn, newEcon,
+  build, buildOutpost, clearHere, clearTurns, clearedPlaces, dailyOf, dayOf, field, foodLasts, giantAt, giantsOf, homeField, inReach, income, isCleared, isWorn, makeWeapon, newEcon,
   nameOf, outpostBlock, outpostCost, packNow, packSize, payOf, reachLeft, repair, rest, richness, riskOf, roads, route, SCOUT_STEPS, step, strengthOf, tended, type Econ,
 } from '../src/econ/economy';
+import { START_WEAPONS, WEAPONS, bestLoad, loadPower } from '../src/econ/gear';
 import { WORLD_SIZE, hexOf, nearOf, worldOf, type EconWorld, type Place } from '../src/econ/world';
 import { hexDistance } from '../src/hex/hex';
 import { turn, walkTo } from './econBot';
@@ -39,6 +40,9 @@ function flood(w: EconWorld, through: boolean): Set<number> {
   return met;
 }
 const near = CORPSES[0];
+const armed = (...ids: string[]) => ({ weapons: [...START_WEAPONS, ...ids] });
+/** What a camp with its first forge can carry, from everyday stuff alone. */
+const FORGE_1 = strengthOf({ ...newEcon(1), ...armed('stoneSpear', 'longBow') });
 
 describe('the overland', () => {
   const seeds = Array.from({ length: 60 }, (_, i) => i + 1);
@@ -80,8 +84,8 @@ describe('the overland', () => {
     for (const seed of seeds) {
       const { corpses, places } = worldOf(seed);
       corpses.forEach((p, i) => i && expect(p.danger, `seed ${seed}`).toBeGreaterThanOrEqual(corpses[i - 1].danger));
-      expect(corpses[0].danger).toBeLessThanOrEqual(ECON.strength[1]);
-      for (const p of places) if (p.spot && p.far <= SCOUT_STEPS) expect(p.danger, `seed ${seed}`).toBeLessThanOrEqual(ECON.strength[0]);
+      expect(corpses[0].danger).toBeLessThanOrEqual(FORGE_1);
+      for (const p of places) if (p.spot && p.far <= SCOUT_STEPS) expect(p.danger, `seed ${seed}`).toBeLessThanOrEqual(strengthOf(newEcon(1)));
     }
   });
 
@@ -232,7 +236,7 @@ describe('giants', () => {
   });
 
   it('send the squad back with nothing when the food runs low, still able to get home', () => {
-    const s = on(near, { pack: 2.5, built: { workshop: 0, forge: 4, rack: 0, hut: 0 } });
+    const s = on(near, { pack: 2.5, ...armed('ribLance', 'sporeFlail') });
     expect(foodLasts(s, near)).toBe(false);
     const out = clearHere(s);
     expect(isCleared(out, near)).toBe(false);
@@ -241,16 +245,18 @@ describe('giants', () => {
     expect(walkTo(out, WORLD.camp).at).toBe(WORLD.camp);
   });
 
-  it('are safe with enough strength, and give strange materials and a unique item', () => {
-    const s = on(near, { built: { workshop: 1, forge: 1, rack: 0, hut: 0 } });
+  it('are safe with enough strength, and give giant parts and a unique find', () => {
+    const s = on(near, armed('stoneSpear', 'longBow'));
     expect(strengthOf(s)).toBeGreaterThanOrEqual(near.danger);
     expect(riskOf(s, near)).toBe(0);
     const done = clearHere(s);
     const giant = giantAt(s, near)!;
     expect(isCleared(done, near)).toBe(true);
-    expect(done.items).toEqual([giant.item.id]);
+    const { item } = giant;
+    if ('id' in item) expect(done.items).toEqual([item.id]);
+    else expect(done.weapons).toContain(item.weapon);
     expect(done.stores[giant.gives]).toBeGreaterThan(s.stores[giant.gives]);
-    for (const p of WORLD.places.filter((x) => x.spot)) for (const r of Object.keys(payOf({ ...s, holdings: holdings([p]) }, p))) expect(RES.find((x) => x.id === r)!.strange).toBeFalsy();
+    for (const p of WORLD.places.filter((x) => x.spot)) for (const r of Object.keys(payOf({ ...s, holdings: holdings([p]) }, p))) if (r !== 'silk') expect(RES.find((x) => x.id === r)!.kind).toBe('everyday');
   });
 
   it('can beat a camp that is not ready: half the spare rations and a person are lost', () => {
@@ -316,12 +322,76 @@ describe('the store shelves', () => {
     expect(Math.abs(s.stores.wood - 2 * net)).toBeLessThanOrEqual(home.length);
   });
 
-  it('warn of food running out and of full stores, and leave out strange things never found', () => {
+  it('warn of food running out and of full stores, and leave out giant parts never found', () => {
     const s = rich({ stores: { ...full(0), food: 12 } });
-    expect(shelf(s, 'food')).toMatchObject({ net: -6, note: 'Runs out in 2 days.', tone: 'bad' });
-    expect(shelf(s, 'amber')).toBeUndefined();
+    expect(shelf(s, 'food')).toMatchObject({ net: -6, emptyIn: 2, note: 'Runs out in 2 days', tone: 'bad' });
+    expect(shelf(s, 'resin')).toBeUndefined();
     const heaped = rich({ holdings: holdings([spot('thicket')]), stores: full(20) });
     expect(shelf(heaped, 'wood')!.note).toMatch(/goes to waste/);
+  });
+});
+
+describe('weapons', () => {
+  it('are what makes the squad strong, and the forge only lets camp make them', () => {
+    const s = rich({ built: { workshop: 0, forge: 0, rack: 0, hut: 0 } });
+    expect(makeWeapon(s, 'stoneSpear')).toBe(s);
+    const forge = build(s, 'forge');
+    expect(forge.built.forge).toBe(1);
+    expect(strengthOf(forge)).toBe(strengthOf(s));
+    const made = makeWeapon(forge, 'stoneSpear');
+    expect(strengthOf(made)).toBeGreaterThan(strengthOf(forge));
+    expect(made.stores.stone).toBe(forge.stores.stone - 4);
+    expect(makeWeapon(made, 'stoneSpear')).toBe(made);
+    expect(makeWeapon(made, 'emberSpear')).toBe(made);
+  });
+
+  it('fill a hand each, or both, and a hero takes the stronger choice', () => {
+    expect(bestLoad(['boneSpear', 'stoneSpear', 'huntingBow'], 'hunter').map((w) => w.id)).toEqual(['stoneSpear', 'huntingBow']);
+    expect(bestLoad(['stoneSpear', 'longBow', 'emberSpear'], 'hunter').map((w) => w.id)).toEqual(['emberSpear']);
+    expect(bestLoad([], 'brewer')).toEqual([]);
+  });
+
+  it('can match the most dangerous giant, and each has a way to camp', () => {
+    const every = WEAPONS.map((w) => w.id);
+    expect(loadPower(bestLoad(every, 'hunter')) + loadPower(bestLoad(every, 'brewer'))).toBeGreaterThanOrEqual(ECON.corpseDangerMost);
+    const found = GIANTS.flatMap((g) => ('weapon' in g.item ? [g.item.weapon] : []));
+    for (const w of WEAPONS) expect(START_WEAPONS.includes(w.id) || found.includes(w.id) || (!!w.cost && w.forge! <= buildingDef('forge').levels.length), w.id).toBe(true);
+  });
+});
+
+describe('the materials', () => {
+  it('are four everyday ones, five giant parts and two unknown', () => {
+    expect(['everyday', 'part', 'unknown'].map((k) => RES.filter((r) => r.kind === k).length)).toEqual([4, 5, 2]);
+  });
+
+  it('are all given by some giant or place, and the unknown ones are asked for nowhere', () => {
+    const given = new Set([...GIANTS.flatMap((g) => [g.gives, g.oddity, 'silk']), ...SPOTS.flatMap((p) => Object.keys(p.daily))]);
+    for (const r of RES) expect(given.has(r.id), r.id).toBe(true);
+    const costs = [...BUILDINGS.flatMap((b) => b.levels.map((l) => l.cost)), ...WEAPONS.map((w) => w.cost ?? {}), ECON.repairCost, ECON.outpostCost];
+    for (const c of costs) for (const r of Object.keys(c)) expect(RES.find((x) => x.id === r)!.kind).not.toBe('unknown');
+  });
+
+  it('count both shares for a giant that gives silk', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = newEcon(seed);
+      const whale = worldOf(seed).corpses.find((p) => giantAt(s, p)!.id === 'skywhale')!;
+      expect(dailyOf(s, whale)).toEqual({ silk: ECON.corpseDaily.own + ECON.corpseDaily.silk });
+    }
+  });
+});
+
+describe('what needs you at camp', () => {
+  const ids = (s: Econ) => needsOf(s).map((n) => n.id);
+  it('is food first, then the tools, then the store that fills up soonest', () => {
+    expect(ids(rich({ stores: { ...full(0), food: 28 }, holdings: holdings([spot('garden')]) }))).toEqual([]);
+    expect(ids(rich({ stores: { ...full(0), food: 5 } }))).toEqual(['food']);
+    const busy = rich({ tools: 60, holdings: holdings([spot('thicket')]), stores: { ...full(0), food: 5, wood: 18 } });
+    expect(ids(busy)).toEqual(['food', 'tools', 'full']);
+    expect(needsOf(busy)[2]).toMatchObject({ title: 'Wood nearly full', note: 'Full tomorrow' });
+  });
+
+  it('writes a daily change to the nearest half', () => {
+    expect([4, 0.5, -2.5, 0.1, 0, -6].map(perDay)).toEqual(['+4', '+½', '−2½', '+¼', '+0', '−6']);
   });
 });
 

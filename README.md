@@ -24,7 +24,7 @@ npm run build          # static build in dist/
 
 ### Try the camp economy
 
-Open `/?lab=economy`, or Lab and then **Economy sandbox**. Tap a place to hear what is known of it, walk there and clear it without a fight, and the days pass while camp grows. The overland is one big map under fog, and both the land and the giants are new each game. Scouts from camp and from each outpost you build tell you roughly what lies within a day there and back. The **Test** button (or `&playtest`) adds the exact numbers, the hidden names and some shortcuts. Nothing is saved, and `&seed=5` replays a game. The numbers are in `src/econ/data.ts` and the plan is the [economy draft](docs/proposals/economy.md).
+Open `/?lab=economy`, or Lab and then **Economy sandbox**. Tap a place to hear what is known of it, walk there and clear it without a fight, and the days pass while camp grows. The overland is one big map under fog, and both the land and the giants are new each game. Scouts from camp and from each outpost you build tell you roughly what lies within a day there and back. At camp, tabs lead to the stores, the buildings and the weapons the forge can make. The **Test** button (or `&playtest`) adds the exact numbers, the hidden names and some shortcuts. Nothing is saved, and `&seed=5` replays a game. The numbers are in `src/econ/data.ts` and the plan is the [economy draft](docs/proposals/economy.md).
 
 ### Compare map views
 

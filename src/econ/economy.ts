@@ -4,6 +4,7 @@ import {
   ECON, GIANTS, RES, SIZES, amountsText, buildingDef, spotDef,
   type Amounts, type BuildingId, type Cost, type GiantDef, type ItemId, type ResId,
 } from './data';
+import { START_WEAPONS, bestLoad, loadPower, weaponDef, type HeroId, type WeaponDef } from './gear';
 import { hexOf, nearOf, worldOf, type Place } from './world';
 
 // The economy sandbox's rules (test-only), plain data with no drawing. Nothing is fought: clearing a place spends time
@@ -44,6 +45,8 @@ export interface Econ {
   outposts: number[];
   built: Record<BuildingId, number>;
   items: ItemId[];
+  /** Weapons camp owns, by id. */
+  weapons: string[];
   /** State of the tools, 100 to 0. */
   tools: number;
   /** Days in a row camp has gone short of food. */
@@ -60,7 +63,7 @@ export function newEcon(seed: number): Econ {
   const { camp, open, places } = worldOf(seed);
   return scout({
     seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), scouted: new Uint8Array(places.length), visited: new Uint8Array(places.length), people: ECON.startPeople, pack: 0, gathered: 0, stores, owed: {}, holdings: {},
-    outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], tools: 100, hungry: 0, waited: 0, tries: 0, log: [],
+    outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], weapons: START_WEAPONS, tools: 100, hungry: 0, waited: 0, tries: 0, log: [],
   });
 }
 
@@ -76,7 +79,12 @@ export const packSize = (s: Econ) => ECON.pack[s.built.rack] + (s.items.includes
 export const beds = (s: Econ) => ECON.beds[s.built.hut];
 export const capOf = (s: Econ, id: ResId) => (id === 'food' ? ECON.foodCap[s.built.rack] : ECON.materialCap[s.built.workshop]);
 export const isWorn = (s: Econ) => s.tools < ECON.wornAt;
-export const strengthOf = (s: Econ) => ECON.strength[s.built.forge] + (s.items.includes('staff') ? 1 : 0);
+/** The heroes who go out. */
+export const squadOf = (_s: Econ): HeroId[] => ['hunter', 'brewer'];
+/** What a hero carries: the strongest of what camp owns. */
+export const loadOf = (s: Econ, hero: HeroId): WeaponDef[] => bestLoad(s.weapons, hero);
+/** The squad is as strong as the weapons it carries. */
+export const strengthOf = (s: Econ) => squadOf(s).reduce((n, h) => n + loadPower(loadOf(s, h)), 0);
 /** Everyone at camp now: the squad counts while it is home. */
 export const peopleAtCamp = (s: Econ) => s.people - (atCamp(s) ? 0 : ECON.squad);
 
@@ -310,15 +318,18 @@ export function roads(s: Econ): number[][] {
 const scaled = (amounts: Amounts, p: Place, parts: number): Amounts =>
   Object.fromEntries((Object.entries(amounts) as [ResId, number][]).map(([r, n]) => [r, Math.max(1, Math.round(n * SIZES[p.size].pays * parts)) / parts]));
 
+/** A giant's own part and its silk, which are the same thing for one that gives silk. */
+const withSilk = (own: ResId, n: { own: number; silk: number }): Amounts => (own === 'silk' ? { silk: n.own + n.silk } : { [own]: n.own, silk: n.silk });
+
 /** What a place gives on a full day before it thins. */
 export function dailyOf(s: Econ, p: Place): Amounts {
   const g = giantAt(s, p);
-  return g ? { [g.gives]: ECON.corpseDaily.own, silk: ECON.corpseDaily.silk } : scaled(spotDef(p.spot!).daily, p, 2);
+  return g ? withSilk(g.gives, ECON.corpseDaily) : scaled(spotDef(p.spot!).daily, p, 2);
 }
 
 export function rewardOf(s: Econ, p: Place): Amounts {
   const g = giantAt(s, p);
-  return g ? { [g.gives]: ECON.corpseReward.own, silk: ECON.corpseReward.silk } : scaled(spotDef(p.spot!).reward, p, 1);
+  return g ? { ...withSilk(g.gives, ECON.corpseReward), ...(g.oddity ? { [g.oddity]: 1 } : {}) } : scaled(spotDef(p.spot!).reward, p, 1);
 }
 
 /** How rich a giant still is in one thing, from 1 down to its floor. Ordinary places never thin. */
@@ -438,6 +449,14 @@ export const foodLasts = (s: Econ, p: Place) => spareRations(s) + EPS >= rations
 /** Someone lost on a failed corpse expedition: nobody with the charm, or when only the squad is left. */
 export const losesPerson = (s: Econ, p: Place) => p.corpse !== undefined && !s.items.includes('charm') && s.people > ECON.squad;
 
+/** The one-off find a place holds, or null when it has none left to give. */
+export function findOf(s: Econ, p: Place): GiantDef['item'] | null {
+  const item = giantAt(s, p)?.item;
+  if (!item) return null;
+  return ('id' in item ? s.items.includes(item.id) : s.weapons.includes(item.weapon)) ? null : item;
+}
+export const findName = (item: GiantDef['item']): { name: string; does: string } => ('id' in item ? item : weaponDef(item.weapon));
+
 /**
  * The mock clear where the squad stands: time passes, then the place is camp's and its reward is handed over. The squad
  * turns back when its food runs out, and can fail when the place is more dangerous than it is strong. `sure` is the
@@ -470,24 +489,20 @@ export function clearHere(s: Econ, sure = false): Econ {
   const reward = rewardOf(s, p);
   const stores = { ...done.stores };
   for (const [r, n] of Object.entries(reward) as [ResId, number][]) stores[r] += n;
-  const item = giant && !done.items.includes(giant.item.id) ? giant.item : null;
-  done = { ...done, stores, holdings: { ...done.holdings, [p.id]: { worked: {} } }, items: item ? [...done.items, item.id] : done.items };
-  return look(note(done, `${nameOf(s, p)} cleared: ${amountsText(reward)}${item ? `, and the ${item.name}` : ''}.`));
+  const item = findOf(done, p);
+  done = { ...done, stores, holdings: { ...done.holdings, [p.id]: { worked: {} } } };
+  if (item && 'id' in item) done = { ...done, items: [...done.items, item.id] };
+  else if (item) done = { ...done, weapons: [...done.weapons, item.weapon] };
+  return look(note(done, `${nameOf(s, p)} cleared: ${amountsText(reward)}${item ? `, and the ${findName(item).name}` : ''}.`));
 }
 
 // ---- spending ----
 
-const strange = (s: Econ) => RES.filter((r) => r.strange).reduce((n, r) => n + s.stores[r.id], 0);
-export const haveOf = (s: Econ, r: ResId | 'any') => (r === 'any' ? strange(s) : s.stores[r]);
-export const canPay = (s: Econ, cost: Cost) => (Object.entries(cost) as [ResId | 'any', number][]).every(([r, n]) => haveOf(s, r) >= n);
+export const canPay = (s: Econ, cost: Cost) => (Object.entries(cost) as [ResId, number][]).every(([r, n]) => s.stores[r] >= n);
 
 function pay(s: Econ, cost: Cost): Econ {
   const stores = { ...s.stores };
-  for (const [r, n] of Object.entries(cost) as [ResId | 'any', number][]) {
-    if (r !== 'any') stores[r] -= n;
-    // Any giant material will do: take from whatever there is most of.
-    else for (let i = 0; i < n; i++) stores[RES.filter((x) => x.strange).reduce((a, b) => (stores[b.id] > stores[a.id] ? b : a)).id] -= 1;
-  }
+  for (const [r, n] of Object.entries(cost) as [ResId, number][]) stores[r] -= n;
   return { ...s, stores };
 }
 
@@ -500,6 +515,17 @@ export function build(s: Econ, id: BuildingId): Econ {
   if (!canBuild(s, id)) return s;
   const level = s.built[id] + 1;
   return note({ ...pay(s, nextLevel(s, id)!.cost), built: { ...s.built, [id]: level } }, `Built: ${buildingDef(id).name}${level > 1 ? `, level ${level}` : ''}.`);
+}
+
+/** Whether camp's forge is good enough for a weapon it can make. */
+export const forgeMakes = (s: Econ, w: WeaponDef) => w.forge !== undefined && s.built.forge >= w.forge;
+export const canMake = (s: Econ, w: WeaponDef) => atCamp(s) && forgeMakes(s, w) && !s.weapons.includes(w.id) && canPay(s, w.cost!);
+
+/** Makes a weapon at the forge. It takes no turns. */
+export function makeWeapon(s: Econ, id: string): Econ {
+  const w = weaponDef(id);
+  if (!canMake(s, w)) return s;
+  return note({ ...pay(s, w.cost!), weapons: [...s.weapons, id] }, `Made: ${w.name}.`);
 }
 
 export const canRepair = (s: Econ) => atCamp(s) && s.tools < 100 && canPay(s, ECON.repairCost);
@@ -533,4 +559,4 @@ export function buildOutpost(s: Econ): Econ {
 export const rest = (s: Econ, days: number): Econ => (atBase(s) ? elapse(s, days * ECON.turnsPerDay) : s);
 
 /** The playtest shortcut: every store filled to its cap. */
-export const fillStores = (s: Econ): Econ => ({ ...s, stores: Object.fromEntries(RES.map((r) => [r.id, Math.max(s.stores[r.id], capOf(s, r.id))])) as Econ['stores'] });
+export const fillStores = (s: Econ): Econ => ({ ...s, stores: Object.fromEntries(RES.map((r) => [r.id, r.kind === 'unknown' ? s.stores[r.id] : Math.max(s.stores[r.id], capOf(s, r.id))])) as Econ['stores'] });

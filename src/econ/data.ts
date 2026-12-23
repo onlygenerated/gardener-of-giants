@@ -3,46 +3,50 @@ import type { SpriteId } from '../art/sprites';
 // The economy sandbox's numbers (test-only, opened from the Lab). Everything the mock economy uses is in this file, so
 // balance is an edit and not a search. The plan behind them is the draft in docs/proposals/economy.md.
 
-/** Practical stuff comes from ordinary places. Strange stuff comes only from giants: silk from all, the rest from one kind each. */
-export type ResId = 'food' | 'wood' | 'stone' | 'fiber' | 'silk' | 'amber' | 'heartwood' | 'pearl' | 'shell' | 'drift' | 'skyOil';
-/** A cost can also ask for `any`: that many of any one-giant materials, in any mix. */
-export type Cost = Partial<Record<ResId | 'any', number>>;
+/**
+ * Everyday stuff comes from ordinary places, and giant parts only from giants. The last two are still unknown: camp keeps
+ * them, and nobody can say yet what they are for.
+ */
+export type ResId = 'food' | 'wood' | 'stone' | 'fiber' | 'resin' | 'moss' | 'spores' | 'bone' | 'silk' | 'quill' | 'pearl';
+export type Cost = Partial<Record<ResId, number>>;
 export type Amounts = Partial<Record<ResId, number>>;
 
-export const RES: { id: ResId; name: string; strange?: boolean }[] = [
-  { id: 'food', name: 'Food' },
-  { id: 'wood', name: 'Wood' },
-  { id: 'stone', name: 'Stone' },
-  { id: 'fiber', name: 'Fiber' },
-  { id: 'silk', name: 'Silk' },
-  { id: 'amber', name: 'Sun amber', strange: true },
-  { id: 'heartwood', name: 'Heartwood', strange: true },
-  { id: 'pearl', name: 'Bog pearl', strange: true },
-  { id: 'shell', name: 'Shell plate', strange: true },
-  { id: 'drift', name: 'Drift spores', strange: true },
-  { id: 'skyOil', name: 'Sky oil', strange: true },
+export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: string; kind: 'everyday' | 'part' | 'unknown' }[] = [
+  { id: 'food', name: 'Food', kind: 'everyday' },
+  { id: 'wood', name: 'Wood', kind: 'everyday' },
+  { id: 'stone', name: 'Stone', kind: 'everyday' },
+  { id: 'fiber', name: 'Fiber', kind: 'everyday' },
+  { id: 'resin', name: 'Amber resin', short: 'Resin', kind: 'part' },
+  { id: 'moss', name: 'Moss', kind: 'part' },
+  { id: 'spores', name: 'Spore sacs', kind: 'part' },
+  { id: 'bone', name: 'Bone', kind: 'part' },
+  { id: 'silk', name: 'Silk', kind: 'part' },
+  { id: 'quill', name: 'Curled quill', kind: 'unknown' },
+  { id: 'pearl', name: 'Bog pearl', kind: 'unknown' },
 ];
 
 export type GiantId = 'mossback' | 'rootstag' | 'mireback' | 'burrowback' | 'puffwarden' | 'skywhale';
-export type ItemId = 'lamp' | 'staff' | 'charm' | 'claw' | 'bladder' | 'oilskin';
+export type ItemId = 'lamp' | 'charm' | 'claw' | 'bladder' | 'oilskin';
 
 export interface GiantDef {
   id: GiantId;
   name: string;
   sprite: SpriteId;
-  /** The strange material only this kind gives. */
+  /** The giant part it gives, next to the silk that all of them give. */
   gives: ResId;
-  /** Found in the first of its kind to be cleared. */
-  item: { id: ItemId; name: string; does: string };
+  /** Something nobody knows the use of, one in each of this kind. */
+  oddity?: ResId;
+  /** Found in the first of its kind to be cleared: a thing that helps from then on, or a weapon. */
+  item: { id: ItemId; name: string; does: string } | { weapon: string };
 }
 
 export const GIANTS: GiantDef[] = [
-  { id: 'mossback', name: 'Mossback', sprite: 'hill', gives: 'amber', item: { id: 'lamp', name: 'Sun amber lamp', does: 'The squad sees 1 hex farther.' } },
-  { id: 'rootstag', name: 'Rootstag', sprite: 'deer', gives: 'heartwood', item: { id: 'staff', name: 'Antler staff', does: 'Strength goes up by 1.' } },
-  { id: 'mireback', name: 'Mireback', sprite: 'rib', gives: 'pearl', item: { id: 'charm', name: 'Pearl charm', does: 'A failed expedition no longer costs a person.' } },
-  { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'shell', item: { id: 'claw', name: 'Digging claw', does: 'Clearing takes a quarter less time.' } },
-  { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'drift', item: { id: 'bladder', name: 'Drift bladder', does: 'The pack holds 5 more rations.' } },
-  { id: 'skywhale', name: 'Skywhale', sprite: 'lookout', gives: 'skyOil', item: { id: 'oilskin', name: 'Oilskin boots', does: 'Walking takes a fifth less time.' } },
+  { id: 'mossback', name: 'Mossback', sprite: 'hill', gives: 'resin', oddity: 'quill', item: { id: 'lamp', name: 'Resin lamp', does: 'The squad sees 1 hex farther.' } },
+  { id: 'rootstag', name: 'Rootstag', sprite: 'deer', gives: 'bone', item: { weapon: 'antlerStaff' } },
+  { id: 'mireback', name: 'Mireback', sprite: 'rib', gives: 'moss', oddity: 'pearl', item: { id: 'charm', name: 'Pearl charm', does: 'A failed expedition no longer costs a person.' } },
+  { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'bone', item: { id: 'claw', name: 'Digging claw', does: 'Clearing takes a quarter less time.' } },
+  { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'spores', item: { id: 'bladder', name: 'Drift bladder', does: 'The pack holds 5 more rations.' } },
+  { id: 'skywhale', name: 'Skywhale', sprite: 'lookout', gives: 'silk', item: { id: 'oilskin', name: 'Oilskin boots', does: 'Walking takes a fifth less time.' } },
 ];
 
 export type SpotId = 'garden' | 'orchard' | 'stream' | 'thicket' | 'reeds' | 'quarry' | 'ruins';
@@ -92,18 +96,18 @@ export const BUILDINGS: BuildingDef[] = [
     name: 'Workshop',
     levels: [
       { cost: { wood: 10, stone: 6 }, gives: 'Room for 30 of each material.' },
-      { cost: { wood: 18, stone: 14, any: 4 }, gives: 'Room for 45 of each material.' },
-      { cost: { wood: 30, stone: 24, silk: 4, any: 8 }, gives: 'Room for 60 of each material.' },
+      { cost: { wood: 18, stone: 14, bone: 2 }, gives: 'Room for 45 of each material.' },
+      { cost: { wood: 30, stone: 24, silk: 4, bone: 6 }, gives: 'Room for 60 of each material.' },
     ],
   },
   {
     id: 'forge',
     name: 'Forge',
     levels: [
-      { cost: { wood: 8, stone: 12, fiber: 4 }, gives: 'Strength 3.' },
-      { cost: { wood: 14, stone: 20, silk: 4, any: 6 }, gives: 'Strength 5.' },
-      { cost: { wood: 20, stone: 32, silk: 8, any: 12 }, gives: 'Strength 7.' },
-      { cost: { wood: 30, stone: 45, silk: 14, any: 20 }, gives: 'Strength 9.' },
+      { cost: { wood: 6, stone: 8 }, gives: 'Makes a stone spear and a long bow.' },
+      { cost: { wood: 14, stone: 20, silk: 4 }, gives: 'Makes an ember spear and a silk-bound staff.' },
+      { cost: { wood: 20, stone: 32, silk: 8, bone: 4 }, gives: 'Makes a spore flail.' },
+      { cost: { wood: 30, stone: 45, silk: 14, bone: 6 }, gives: 'Makes a rib lance.' },
     ],
   },
   {
@@ -111,8 +115,8 @@ export const BUILDINGS: BuildingDef[] = [
     name: 'Drying rack',
     levels: [
       { cost: { wood: 10, fiber: 6 }, gives: 'The pack holds 9 rations. Camp stores 50 food.' },
-      { cost: { wood: 16, fiber: 16, any: 4 }, gives: 'The pack holds 14 rations. Camp stores 75 food.' },
-      { cost: { wood: 24, fiber: 28, silk: 4, any: 8 }, gives: 'The pack holds 20 rations. Camp stores 100 food.' },
+      { cost: { wood: 16, fiber: 16, moss: 4 }, gives: 'The pack holds 14 rations. Camp stores 75 food.' },
+      { cost: { wood: 24, fiber: 28, silk: 4, moss: 8 }, gives: 'The pack holds 20 rations. Camp stores 100 food.' },
     ],
   },
   {
@@ -120,8 +124,8 @@ export const BUILDINGS: BuildingDef[] = [
     name: 'Guest hut',
     levels: [
       { cost: { wood: 12, fiber: 8, stone: 6 }, gives: 'Beds for 5.' },
-      { cost: { wood: 20, fiber: 16, stone: 12, any: 4 }, gives: 'Beds for 7.' },
-      { cost: { wood: 32, fiber: 28, stone: 20, any: 8 }, gives: 'Beds for 10.' },
+      { cost: { wood: 20, fiber: 16, stone: 12, silk: 2 }, gives: 'Beds for 7.' },
+      { cost: { wood: 32, fiber: 28, stone: 20, silk: 8 }, gives: 'Beds for 10.' },
     ],
   },
 ];
@@ -147,21 +151,20 @@ export const ECON = {
   foodCap: [30, 50, 75, 100],
   /** By the workshop's level. */
   materialCap: [20, 30, 45, 60],
-  /** By the forge's level. */
-  strength: [1, 3, 5, 7, 9],
   /** Chance of failing for each point of danger above strength, and the most it can be. */
   riskPerPoint: 0.35,
   maxRisk: 0.95,
   /** Danger of a corpse: this much near the first camp, and one more for every so many steps from it, up to a most. */
-  corpseDangerNear: 2,
+  corpseDangerNear: 4,
   corpseDangerSteps: 9,
-  corpseDangerMost: 9,
-  /** Danger of an ordinary place: about one for every so many steps. */
+  corpseDangerMost: 11,
+  /** Danger of an ordinary place: none near camp, then this much, and about one more for every so many steps. */
+  placeDangerFirst: 3,
   placeDangerSteps: 30,
   /** Days there and back from camp or a new outpost that its scouts cover. */
   scoutDays: 1,
   /** Days to clear a corpse: a base and a bit for each point of danger. */
-  corpseDays: 0.5,
+  corpseDays: 0.3,
   corpseDaysPerDanger: 0.1,
   clawShare: 0.75,
   corpseReward: { own: 6, silk: 3 },
@@ -186,6 +189,8 @@ export const ECON = {
   untended: 0.5,
   /** Tools start at 100 and lose this a day. Under `wornAt` every tended place pays `wornPay`. */
   wearPerDay: 5,
+  /** Under this the camp screen asks for them to be fixed. */
+  toolsLow: 75,
   wornAt: 50,
   wornPay: 0.5,
   repairCost: { wood: 3, stone: 2 } as Cost,
@@ -194,9 +199,9 @@ export const ECON = {
 export const spotDef = (id: SpotId): SpotDef => SPOTS.find((x) => x.id === id)!;
 export const giantDef = (id: GiantId): GiantDef => GIANTS.find((x) => x.id === id)!;
 export const buildingDef = (id: BuildingId): BuildingDef => BUILDINGS.find((x) => x.id === id)!;
-export const resName = (id: ResId | 'any'): string => (id === 'any' ? 'any giant material' : RES.find((x) => x.id === id)!.name.toLowerCase());
+export const resName = (id: ResId): string => RES.find((x) => x.id === id)!.name.toLowerCase();
 
 /** "8 wood, 1.5 fiber". */
 export function amountsText(a: Cost): string {
-  return (Object.entries(a) as [ResId | 'any', number][]).filter(([, n]) => n > 0).map(([id, n]) => `${Math.round(n * 100) / 100} ${resName(id)}`).join(', ');
+  return (Object.entries(a) as [ResId, number][]).filter(([, n]) => n > 0).map(([id, n]) => `${Math.round(n * 100) / 100} ${resName(id)}`).join(', ');
 }

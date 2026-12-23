@@ -1,6 +1,6 @@
 # Camp economy: days, upkeep and expansion
 
-Status: draft (Dec 22, 2026, fourth version)
+Status: draft (Dec 22, 2026, fifth version)
 
 Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). There is a sandbox in the Lab (`?lab=economy`) where places are cleared without a fight. The campaign does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
 
@@ -23,6 +23,9 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - A camp advisor makes rough guesses about ordinary places: size, danger and time.
 - Exact numbers are for testing and are kept apart from what the player sees.
 - Camp's stores are shown as shelves, with a slim strip on the map.
+- **The camp screens** follow the [13 mockups](https://claude.ai/artifact/8FMVJU3hoZHWFxeymkVee3), with tabs along the bottom. Build and Rest are led by pictures. The others balance pictures with short words.
+- **Eleven materials,** listed below.
+- **The forge only makes weapons,** and the squad is as strong as the weapons it carries.
 - Dirt roads run to cleared places. Outposts are built on the overland and extend the range.
 
 ## The land
@@ -31,7 +34,7 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - The outer edge is closed by ridges and water. Inside, ridges and waters wander across the land. Some have a gap, and some have a corpse lying across the only way through.
 - **Every map promises:** a garden, a thicket, a quarry, a stream and an orchard within 9 steps of camp, and a corpse within 10. Between a fifth and just over half of the land can be reached before any corpse is cleared, and all of it in the end.
 - There are 58 to 66 ordinary places and 20 to 24 corpses. The six corpses nearest camp are always six different giants.
-- **Danger grows with distance.** A corpse has danger 2 near camp and 1 more for about every 9 steps, up to 9. An ordinary place near camp is quiet. Far out it has some danger too, about 1 for every 30 steps.
+- **Danger grows with distance.** A corpse has danger 4 near camp and 1 more for about every 9 steps, up to 11. An ordinary place near camp is quiet. Far out it can have danger 3 or a little more.
 - **Ordinary places come in three sizes:** small, fair-sized and large. A large one pays half as much again and takes twice as long. The far ones tend to be larger.
 - The squad sees 3 hexes around it.
 
@@ -47,18 +50,44 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 
 These are for a fair-sized place. It takes a quarter of a day to clear, ruins half a day. Ordinary places never thin.
 
+## The materials
+
+| Kind | Materials | Where from |
+|---|---|---|
+| Everyday | food, wood, stone, fiber | Ordinary places |
+| Giant parts | amber resin, moss, spore sacs, bone, silk | Giants. Silk comes from all of them |
+| Still unknown | curled quill, bog pearl | One in each Mossback, one in each Mireback |
+
+Sinew counts as bone, dry bristle as fiber and sun amber as amber resin. Heartwood, shell plate, drift spores and sky oil are gone. Nothing asks for the two unknown ones yet, and the stores screen says so.
+
 ## The giants
 
-Each gives 6 of its own material and 3 silk when cleared, then 3 and 1 a day. A giant pays half as much after 4 days of full work, down to a tenth. The first of each kind also gives a unique item.
+Each gives 6 of its own part and 3 silk when cleared, then 3 and 1 a day. A giant pays half as much after 4 days of full work, down to a tenth. The first of each kind also gives a unique find.
 
-| Giant | Material | Unique item |
+| Giant | Part | Unique find |
 |---|---|---|
-| Mossback | sun amber | Sun amber lamp: see 1 hex farther |
-| Rootstag | heartwood | Antler staff: strength +1 |
-| Mireback | bog pearl | Pearl charm: a failed expedition costs no one |
-| Burrowback | shell plate | Digging claw: clearing takes a quarter less time |
-| Puffwarden | drift spores | Drift bladder: pack holds 5 more |
-| Skywhale | sky oil | Oilskin boots: walking takes a fifth less time |
+| Mossback | amber resin, and a curled quill | Resin lamp: see 1 hex farther |
+| Rootstag | bone | Antler staff: a weapon for the Brewer |
+| Mireback | moss, and a bog pearl | Pearl charm: a failed expedition costs no one |
+| Burrowback | bone | Digging claw: clearing takes a quarter less time |
+| Puffwarden | spore sacs | Drift bladder: pack holds 5 more |
+| Skywhale | more silk | Oilskin boots: walking takes a fifth less time |
+
+## The weapons
+
+The squad's strength is the power of what it carries: one weapon in each hand, or a two-handed one. Making one takes no time and needs a forge of the right level. The squad picks up the strongest camp owns.
+
+| Weapon | Who | Hand | Power | Forge | Cost |
+|---|---|---|---|---|---|
+| Bone spear, Hunting bow | Hunter | one each | 1 each | none | at the start |
+| Gnarled staff | Brewer | two | 1 | none | at the start |
+| Stone spear | Hunter | melee | 2 | 1 | 3 wood, 4 stone |
+| Long bow | Hunter | ranged | 2 | 1 | 4 wood, 4 fiber |
+| Ember spear | Hunter | two | 5 | 2 | 3 amber resin, 3 bone |
+| Silk-bound staff | Brewer | two | 2 | 2 | 4 wood, 3 silk |
+| Spore flail | Brewer | two | 4 | 3 | 6 wood, 5 spore sacs, 4 silk |
+| Rib lance | Hunter | two | 7 | 4 | 10 bone, 6 amber resin, 6 silk |
+| Antler staff | Brewer | two | 3 | none | found in a Rootstag |
 
 ## What the player knows
 
@@ -76,14 +105,14 @@ Each gives 6 of its own material and 3 silk when cleared, then 3 and 1 a day. A 
 
 ## Going in unprepared
 
-- **Too weak:** camp's strength starts at 1 and rises with the forge to 3, 5, 7 and 9. Each point of danger over strength is a 35% chance of failing, 95% at most. Failing costs half the spare rations and, at a corpse, one person.
+- **Too weak:** the squad starts with strength 3. The best weapons of each forge level bring it to 5, 7, 9 and 11. Each point of danger over strength is a 35% chance of failing, 95% at most. Failing costs half the spare rations and, at a corpse, one person.
 - **Too little food:** the squad turns back with nothing when only the food for the walk home is left.
 - The squad of two always comes home.
 
 ## The clock
 
 - 100 turns make a day. A hex takes 5 turns, so 20 hexes are a day's walk.
-- A corpse takes half a day plus a tenth for each point of danger: 0.7 days for the first, 1.4 for the last. The player is never told.
+- A corpse takes a third of a day plus a tenth for each point of danger: 0.7 days for the first, 1.4 for the last. The player is never told.
 - Resting passes days, at camp or at an outpost. Camp menus take no turns.
 
 ## Reach
@@ -103,33 +132,35 @@ Each gives 6 of its own material and 3 silk when cleared, then 3 and 1 a day. A 
 
 ## The stores
 
-- **On the camp screen** each store is a shelf: a bar filled against its cap, tomorrow's gain in a paler green, and a short note such as "Runs out in 3 days". A tap on a shelf lists where it comes from.
+- **Camp home** opens whenever the squad comes home. It starts with what needs you: food running low, tools wearing, a store about to be full. Under that is a shelf for each store: a bar filled against its cap, tomorrow's gain in a paler green, an amber end when it is nearly full, and a dashed person marked "half" when nobody is on a place that feeds it.
+- **Stores** opens from a shelf. One shelf at a time shows what comes in and what goes out. A short line appears only when something needs attention.
+- **Rest** shows tomorrow on the same bars, with what is used up in stripes, and rests one day or three.
 - **On the map** a slim strip shows food, wood, stone, fiber and the pack. A tap opens the shelves.
 
 ## Buildings
 
-The first level of each costs only wood, stone and fiber. The later ones need giant materials of any kind.
+The first level of each costs only wood, stone and fiber. The later ones need giant parts. Each card shows what there is now, what the next level adds in dashes, and one bar for each material filling toward its cost.
 
-| Building | Levels | What it does |
-|---|---|---|
-| Workshop | 3 | Material cap 30, 45, 60. Gear could be made here later |
-| Forge | 4 | Strength 3, 5, 7, 9 |
-| Drying rack | 3 | Pack 9, 14, 20. Food cap 50, 75, 100 |
-| Guest hut | 3 | Beds 5, 7, 10, with a guest every 2 days |
+| Building | Levels | What it does | Later levels need |
+|---|---|---|---|
+| Guest hut | 3 | Beds 5, 7, 10, with a guest every 2 days | silk |
+| Drying rack | 3 | Pack 9, 14, 20. Food cap 50, 75, 100 | moss, silk |
+| Workshop | 3 | Material cap 30, 45, 60 | bone, silk |
+| Forge | 4 | Makes better weapons | silk, bone |
 
 ## How it expands
 
-Days are from about 60 random maps by a scripted player that knows the exact numbers and waits until a corpse is safe. It finished every one. A person will take a different path.
+Days are from 48 random maps by a scripted player that knows the exact numbers and waits until a corpse is safe. It finished every one. A person will take a different path.
 
-1. **Around camp.** Ordinary places first, then the first building between days 1 and 11.
-2. **The first corpse,** most often between days 8 and 16.
-3. **Spreading out.** Every building is finished between days 35 and 98.
-4. **The far lands.** Everything is cleared between days 82 and 116, with 16 to 27 outposts.
+1. **Around camp.** Ordinary places first, then the first building between days 1 and 7.
+2. **The first corpse,** most often between days 7 and 13. The earliest was day 5 and the latest day 17.
+3. **Spreading out.** Every building is finished between days 34 and 96.
+4. **The far lands.** Everything is cleared between days 86 and 118, with 15 to 27 outposts.
 
 ## Open questions
 
-- Is about 12 days of ordinary places before a safe first corpse the right amount of grind?
-- With no kits, does anything but the forge decide when a corpse is worth trying?
+- Is about 10 days of ordinary places before a safe first corpse the right amount of grind?
+- Each giant part comes from one or two kinds of giant, so an unlucky deal can hold up the Ember spear or the drying rack for weeks. Is that a good reason to explore, or should visitors trade parts?
 - Without kits the workshop only makes room for materials. Is that enough until there is gear?
 - Do the warnings say enough to make going in early a real choice?
 - About 22 outposts is a lot. Should each reach farther, so there are fewer?
