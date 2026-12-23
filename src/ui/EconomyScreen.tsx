@@ -7,7 +7,7 @@ import { ECON, spotDef, SIZES, type Amounts } from '../econ/data';
 import { enter, foeHarder, foeHealth, goOn, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine, worthOf } from '../econ/inside';
 import {
   atBase, atCamp, buildOutpost, clearNow, dayOf, field, findOf, giantAt, inReach, isCleared, isOver, nameOf, newEcon, outpostBlock, packNow,
-  leftIn, placeHere, rest, roads, route, squadOf, step, strengthOf, tended, type Econ,
+  keepersOf, leftIn, placeHere, rest, roads, route, squadOf, step, strengthOf, type Econ,
 } from '../econ/economy';
 import { LAYOUT, hexOf, nearOf, worldOf, type Place } from '../econ/world';
 import type { Person } from '../econ/people';
@@ -179,7 +179,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     };
   }, [visitKey, paused, wasVisit]);
 
-  const hands = useMemo(() => tended(s), [s]);
+  const keepers = useMemo(() => keepersOf(s), [s]);
   const fromCamp = useMemo(() => field(s, [world.camp]).dist, [s, world]);
   const camp = atCamp(s);
   const here = placeHere(s);
@@ -393,7 +393,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           </div>
         )}
         {back && <Leftovers s={s} p={p} />}
-        {won && <Yield s={s} p={p} hands={hands} title="Expected Daily Yield" />}
+        {won && <Yield s={s} p={p} keepers={keepers} title="Expected Daily Yield" />}
         {won && p.beyond !== undefined && <p>The way through is open.</p>}
         {news.map((l, i) => (
           <p key={i}>{l.text}</p>

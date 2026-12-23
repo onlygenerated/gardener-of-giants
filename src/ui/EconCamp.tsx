@@ -9,8 +9,8 @@ import { WEAPONS } from '../econ/gear';
 import { visitorDef } from '../econ/people';
 import { Face } from './EconPeople';
 import { Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
-import { Find, HalfTag, StoreBar, TestBox, ToolBar, exact, rateTone } from './EconStores';
-import { CostRows, Tag } from './Stats';
+import { Find, StoreBar, TestBox, ToolBar, exact, rateTone } from './EconStores';
+import { CostRows } from './Stats';
 
 // The economy sandbox's camp screens (player view): Camp home, Stores, Build and Rest. They fill the screen with a tab
 // bar at the bottom. Build and Rest are led by pictures, the others pair a picture with a few words. They can be looked
@@ -127,7 +127,6 @@ const ShelfRow = ({ x, name, onTap, open }: { x: Shelf; name: string; onTap(): v
     <b>{x.have}</b>
     <StoreBar x={x} />
     <Rate x={x} />
-    <HalfTag on={x.idle} />
   </button>
 );
 
@@ -211,7 +210,7 @@ function InAndOut({ x }: { x: Shelf }) {
   // Places of the same name share one entry.
   const from = [...new Set(x.sources.map((f) => f.name))].map((name) => {
     const same = x.sources.filter((f) => f.name === name);
-    return { name, glyph: same[0].place.spot ?? ('giant' as const), n: same.length, amount: same.reduce((n, f) => n + f.amount, 0), idle: same.some((f) => f.idle) };
+    return { name, glyph: same[0].place.spot ?? ('giant' as const), n: same.length, amount: same.reduce((n, f) => n + f.amount, 0) };
   });
   return (
     <>
@@ -224,8 +223,7 @@ function InAndOut({ x }: { x: Shelf }) {
               {f.glyph === 'garden' ? 'Garden' : f.name}
               {f.n > 1 && ` ×${f.n}`}
             </span>
-            <b className={f.idle ? 'is-bad' : 'is-good'}>{perDay(f.amount)}</b>
-            {f.idle && <Tag tone="bad">Half pay</Tag>}
+            <b className="is-good">{perDay(f.amount)}</b>
           </span>
         ))}
         {!x.sources.length && <small>Nothing yet</small>}
@@ -464,7 +462,6 @@ export function RestSheet({ s, onRest, onClose }: { s: Econ; onRest(days: number
             <span className="cs-name">{shortName(x.id)}</span>
             <StoreBar x={x} />
             <b className={rateTone(x)}>{perDay(x.net)}</b>
-            <HalfTag on={x.idle} />
           </div>
         ))}
         <div className="cs-line">
@@ -472,7 +469,6 @@ export function RestSheet({ s, onRest, onClose }: { s: Econ; onRest(days: number
           <span className="cs-name">Tools</span>
           <ToolBar s={s} next />
           <b className="is-bad">{perDay(-Math.min(s.tools, ECON.wearPerDay))}</b>
-          <HalfTag on={false} />
         </div>
         {s.visitor && (
           <div className="cs-line cs-rest-visitor">
@@ -509,7 +505,7 @@ export function FixSheet({ s, onChange, onClose }: { s: Econ; onChange(next: Eco
         <ToolBar s={s} />
         <b>{Math.round(s.tools)}%</b>
       </div>
-      <p className="cs-soft">Below the red mark, cleared places pay half.</p>
+      <p className="cs-soft">Below the red mark, cleared places give half.</p>
       <CostBars s={s} cost={ECON.repairCost} />
       {!atCamp(s) && <p className="cs-soft">Go to camp to fix them.</p>}
       <div className="cs-buttons">

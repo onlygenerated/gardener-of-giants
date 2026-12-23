@@ -12,7 +12,7 @@ Rules 1 to 4 come from Phil's own feedback. Rules 5 to 10 were suggested to go w
 4. **A picture keeps its word.** An icon, dot or bar has its name next to it. Build and Rest can lean on pictures more, because Phil approved them that way.
 5. **The heading carries the time.** "Harvestable Resources" is what you take now. "Expected Daily Yield" is what comes every day. Never mix the two on one line.
 6. **Same order on every line:** picture, name, number. Numbers line up in a column.
-7. **State is a short tag, with its fix.** For example "Half pay" and a button to People. Red is a loss now, amber is a loss soon, green is fine. The tag's words say it too, so color is never the only sign.
+7. **State is a short tag, with its fix.** For example "Tools wearing" and a button to fix them. What is normal gets no tag: a place without a Keeper is not a loss. Red is a loss now, amber is a loss soon, green is fine. The tag's words say it too, so color is never the only sign.
 8. **Say it once.** If a bar shows what is missing, no line repeats it. Rules of the game, like how many turns are in a day, live in How camp works and not on every card.
 9. **One word and one rounding.** It is always health, not HP or hit points. Daily amounts round to the nearest half everywhere.
 10. **A guess looks like a guess.** Show "Unknown" or a dashed shape in the same row the number will fill later. Never show a number the player has not earned.
@@ -24,6 +24,7 @@ Rules 1 to 4 come from Phil's own feedback. Rules 5 to 10 were suggested to go w
 | What you get or pay | A heading and one line for each resource |
 | A cost you are saving for | Stacked bars, with have/need at the end |
 | An amount against a limit | One bar, with the number beside it |
+| A daily yield | One bar for each resource, filled toward its max: the place's own part in green, its Keeper's in amber, then "2½, max 5" |
 | Up to about 20 whole things, like rations or beds | Slots: solid for what you have, dashed for what you could have |
 | A rating, like Wits or Reach | Dots, with the name |
 | Two things to weigh up, like danger and your strength | Two lines, one under the other, starting at the same edge |

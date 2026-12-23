@@ -32,9 +32,9 @@ export const CostRows = ({ rows }: { rows: CostRow[] }) => (
   </div>
 );
 
-export type Tone = 'good' | 'warn' | 'bad' | '';
+export type Tone = 'good' | 'warn' | 'bad' | 'keeper' | '';
 
-/** A state in a word or two. Red is a loss now, amber a loss soon, green is fine. */
+/** A state in a word or two. Red is a loss now, amber a loss soon, green is fine. One for a Keeper has a swatch of their part of the bars. */
 export const Tag = ({ tone = '', children }: { tone?: Tone; children: ReactNode }) => <span className={`st-tag${tone ? ` is-${tone}` : ''}`}>{children}</span>;
 
 export interface Line {
@@ -66,6 +66,34 @@ export const Lines = ({ title, tags, lines }: { title?: string; tags?: ReactNode
         </li>
       ))}
     </ul>
+  </div>
+);
+
+export interface YieldLine {
+  glyph: GlyphId;
+  name: string;
+  /** What comes in with nobody there, what the Keeper adds, and the most there could be. */
+  base: number;
+  bonus: number;
+  most: number;
+}
+
+/** A daily yield: one bar for each resource, all of one length. The place's own part is green and the Keeper's amber. `text` writes an amount. */
+export const YieldBars = ({ rows, text }: { rows: YieldLine[]; text(n: number): string }) => (
+  <div className="st-costs st-yield" role="list">
+    {rows.map(({ glyph, name, base, bonus, most }) => (
+      <div key={name} role="listitem" aria-label={`${name}: ${text(base + bonus)} a day${bonus ? `, ${text(bonus)} of it from the Keeper` : ''}, max ${text(most)}`}>
+        <Glyph id={glyph} />
+        <span className="st-name">{name}</span>
+        <span className="st-bar">
+          <i style={{ width: `${(base / most) * 100}%` }} />
+          <i className="is-bonus" style={{ left: `${(base / most) * 100}%`, width: `${(bonus / most) * 100}%` }} />
+        </span>
+        <span>
+          <b>{text(base + bonus)}</b>, max {text(most)}
+        </span>
+      </div>
+    ))}
   </div>
 );
 

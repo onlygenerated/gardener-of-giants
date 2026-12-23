@@ -92,7 +92,7 @@ All of these are in the design doc under "Speed, loot, camp, party, stats and si
 | Speed scale and weapons | On paper |
 | Loot and items | On paper |
 | The Unweaving (world lore) | On paper |
-| Camp economy | On paper. A test-only sandbox is in the Lab, with real fights inside giants and ordinary places, its own weapons, and salves, bombs and torches that work (`?lab=economy`), a day of 200 turns, and pay only for what the squad carries out, for judging the [economy draft](proposals/economy.md). The campaign does not use it. |
+| Camp economy | On paper. A test-only sandbox is in the Lab, with real fights inside giants and ordinary places, its own weapons, and salves, bombs and torches that work (`?lab=economy`), a day of 200 turns, pay only for what the squad carries out, and Keepers who add to a place's default yield, for judging the [economy draft](proposals/economy.md). The campaign does not use it. |
 | Party | On paper |
 | Stats, traits and roles | On paper |
 | Bigger maps and sight | Built (traits are hooks only until Stats, traits and roles) |
@@ -120,6 +120,7 @@ The [three-quarter camera](mvp-prd.md#optional-three-quarter-camera-experiment) 
 | Cost bars on Build, Crafting and Fix the tools (sandbox) | Built |
 | Place cards, the result card and the Journal's places (sandbox) | Built |
 | People, gear, visitors and stores (sandbox) | Built |
+| Yield bars with a default, a Keeper's bonus and a max (sandbox) | Built |
 | Fights, the bag, and the campaign's camp | Built |
 
 ## Proposals

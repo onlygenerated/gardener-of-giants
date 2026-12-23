@@ -2701,20 +2701,6 @@ span.item-chip.is-empty {
   color: var(--c-inkSoft);
 }
 
-.cs-half {
-  flex: none;
-  width: 38px;
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  font: 600 11px/1 var(--f-ui);
-  color: var(--c-danger);
-}
-
-.cs-half .econ-glyph {
-  color: var(--c-inkSoft);
-}
-
 .cs-note {
   margin: 2px 0 0 24px;
   font: 12px/1.3 var(--f-ui);
@@ -3187,11 +3173,6 @@ span.item-chip.is-empty {
   font: 14px/1.3 var(--f-body);
 }
 
-.cs-warned {
-  border: 1.5px dashed var(--c-danger);
-  background: none;
-}
-
 .cs-bag > b {
   min-width: 24px;
   font: 700 16px/1 var(--f-ui);
@@ -3448,6 +3429,70 @@ span.item-chip.is-empty {
   position: absolute;
   inset: 0 auto 0 0;
   background: var(--c-mossDeep);
+}
+
+/* A daily yield: the place's own part, then its Keeper's in a second color. */
+.st-yield > div {
+  grid-template-columns: 16px 82px minmax(40px, 1fr) 84px;
+}
+
+.st-yield .is-bonus {
+  background: var(--c-amber);
+}
+
+.st-tag.is-keeper {
+  color: var(--c-ink);
+}
+
+.st-tag.is-keeper::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 3px;
+  background: var(--c-amber);
+  vertical-align: -1px;
+}
+
+/* Bars need the whole width, so everything beside them goes under one another. */
+.st-pair:has(> .is-wide) > * {
+  grid-column: 1 / -1;
+}
+
+.cs-holding {
+  flex-wrap: wrap;
+}
+
+.cs-holding .st-costs {
+  flex: 1 0 100%;
+}
+
+.cs-keepers {
+  margin: 0;
+}
+
+.cs-adds {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font: 13px/1.2 var(--f-ui);
+}
+
+.cs-adds > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cs-adds b {
+  font: 700 14px/1.2 var(--f-ui);
+}
+
+.cs-pick .cs-adds {
+  width: 84px;
 }
 
 .cs-sheet > .cs-line > b {

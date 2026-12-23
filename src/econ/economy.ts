@@ -21,12 +21,12 @@ import { hexOf, nearOf, worldOf, type Place } from './world';
 // its food lasts. It can always walk home, but without food everyone loses health. Nothing stops it at an entrance.
 // Camp and every outpost know the places within a day there and back. What is known of a place is in advisor.ts.
 //
-// Everyone at camp has a job the player gave them: out with the squad, on a cleared place, crafting or trading. A cleared
-// place nobody is on pays half. Who is in the squad also decides how much it eats, how strong it is and how well it
+// Everyone at camp has a job the player gave them: out with the squad, the Keeper of a cleared place, crafting or trading.
+// A cleared place gives its daily yield with nobody there, and a Keeper adds a bonus by their skill. Who is in the squad also decides how much it eats, how strong it is and how well it
 // sizes up what it finds.
 
 export interface Holding {
-  /** Days of full work done on each thing it gives, which is what thins a giant. */
+  /** Days of the most it can give, taken from each thing, which is what thins a giant. */
   worked: Amounts;
 }
 
@@ -231,7 +231,7 @@ export function jobBlock(s: Econ, id: string, job: Job): string | null {
     if (job !== 'trip' && squad.length === 1) return 'Someone has to go out.';
     if (job === 'trip' && who.job !== 'trip' && squad.length >= ECON.squadMost) return `The squad is full: ${ECON.squadMost} is the most.`;
   }
-  if (typeof job === 'number' && (!s.holdings[job] || selfTending(worldOf(s.seed).places[job]))) return 'There is no work there.';
+  if (typeof job === 'number' && !s.holdings[job]) return 'There is no work there.';
   return null;
 }
 
@@ -245,16 +245,23 @@ export function giveJob(s: Econ, id: string, job: Job): Econ {
 }
 export const setLead = (s: Econ, id: string): Econ => (s.people.some((x) => x.id === id && x.job === 'trip') ? { ...s, lead: id } : s);
 
-/** Cleared places that need someone and have nobody, the best paying first. */
+/** Cleared places with neither a Keeper nor an outpost's crew, those a Keeper could add the most to first. */
 export function emptyPlaces(s: Econ): Place[] {
-  const hands = tended({ ...s, hungry: 0 });
-  return clearedPlaces(s).filter((p) => !selfTending(p) && !hands.has(p.id)).sort((a, b) => worthOf(s, b) - worthOf(s, a));
+  const kept = keepersOf({ ...s, hungry: 0 });
+  return clearedPlaces(s).filter((p) => !kept.has(p.id)).sort((a, b) => worthOf(s, b) - worthOf(s, a));
 }
-/** Sends everyone who is free to the best paying places that have nobody. */
+/** Makes everyone who is free a Keeper, each time the one and the place that add the most together. */
 export function fillPlaces(s: Econ): Econ {
-  const empty = emptyPlaces(s);
+  let empty = emptyPlaces(s);
+  let free = s.people.filter((x) => x.job === 'free');
   let next = s;
-  for (const x of s.people.filter((p) => p.job === 'free')) if (empty.length) next = giveJob(next, x.id, empty.shift()!.id);
+  while (empty.length && free.length) {
+    const pairs = free.flatMap((who) => empty.map((p) => ({ who, p, adds: worthOf(s, p, who) })));
+    const best = pairs.reduce((a, b) => (b.adds > a.adds + EPS ? b : a));
+    next = giveJob(next, best.who.id, best.p.id);
+    empty = empty.filter((p) => p !== best.p);
+    free = free.filter((x) => x !== best.who);
+  }
   return next;
 }
 
@@ -508,17 +515,25 @@ export function roads(s: Econ): number[][] {
 
 // ---- what cleared places pay ----
 
-/** Amounts for an ordinary place of its size, rounded to whole units or to halves. */
+/** Amounts for an ordinary place of its size, rounded to whole units or to parts of one. */
 const scaled = (amounts: Amounts, p: Place, parts: number): Amounts =>
   Object.fromEntries((Object.entries(amounts) as [ResId, number][]).map(([r, n]) => [r, Math.max(1, Math.round(n * SIZES[p.size].pays * parts)) / parts]));
 
 /** A giant's own part and its silk, which are the same thing for one that gives silk. */
 const withSilk = (own: ResId, n: { own: number; silk: number }): Amounts => (own === 'silk' ? { silk: n.own + n.silk } : { [own]: n.own, silk: n.silk });
 
-/** What a place gives on a full day before it thins. */
+/** Each amount changed by a rule of its own. */
+const mapped = (a: Amounts, to: (r: ResId, n: number) => number): Amounts => Object.fromEntries((Object.entries(a) as [ResId, number][]).map(([r, n]) => [r, to(r, n)]));
+
+/** What a place gives a day with nobody there, before it thins. */
 export function dailyOf(s: Econ, p: Place): Amounts {
   const g = giantAt(s, p);
-  return g ? withSilk(g.gives, ECON.corpseDaily) : scaled(spotDef(p.spot!).daily, p, 2);
+  return g ? withSilk(g.gives, ECON.corpseDaily) : scaled(spotDef(p.spot!).daily, p, 4);
+}
+/** What it would give with the best Keeper there could be, before it thins. */
+export function mostOf(s: Econ, p: Place): Amounts {
+  const most = p.spot && spotDef(p.spot).most;
+  return most ? scaled(most, p, 4) : mapped(dailyOf(s, p), (_, n) => n * ECON.keeperMost);
 }
 
 /** Amounts put together, leaving out what there is none of. */
@@ -543,46 +558,83 @@ export function richness(s: Econ, p: Place, res: ResId): number {
   return p.corpse === undefined ? 1 : Math.max(ECON.floor, 0.5 ** ((s.holdings[p.id]?.worked[res] ?? 0) / ECON.halfLife));
 }
 
-const selfTending = (p: Place) => !!p.spot && !!spotDef(p.spot).selfTending;
 export const clearedPlaces = (s: Econ) => worldOf(s.seed).places.filter((p) => isCleared(s, p));
 
-/** What a place would pay a day with someone on it, all told. Stores that are full count for nothing. */
-const worthOf = (s: Econ, p: Place) => (Object.entries(dailyOf(s, p)) as [ResId, number][]).reduce((n, [r, v]) => n + (s.stores[r] < capOf(s, r) ? v * richness(s, p, r) : 0), 0);
+/** Someone camp sent, or an outpost's crew. */
+export type Keeper = Person | 'crew';
+
+/** Someone's skill for one thing. */
+export const skillOf = (who: Person, r: ResId): number => {
+  const { skill } = RES.find((x) => x.id === r)!;
+  return skill === 'knack' ? who.knack : who.fight[skill === 'strength' ? 0 : 1];
+};
+/** The share of the best bonus a Keeper brings, from 0 to 1. */
+const keeperShare = (k: Keeper, r: ResId) => (k === 'crew' ? ECON.crewShare : skillOf(k, r) / ECON.skillTop[RES.find((x) => x.id === r)!.skill]);
+
+/** What someone adds a day as the Keeper of a place, before it thins. */
+const bonusOf = (s: Econ, p: Place, k: Keeper): Amounts => {
+  const daily = dailyOf(s, p);
+  return mapped(mostOf(s, p), (r, n) => (n - daily[r]!) * keeperShare(k, r));
+};
+
+/** What a Keeper would add to a place a day, all told: this one, or the best there could be. Stores that are full count for nothing. */
+const worthOf = (s: Econ, p: Place, who?: Person) => {
+  const adds = who ? bonusOf(s, p, who) : mapped(mostOf(s, p), (r, n) => n - dailyOf(s, p)[r]!);
+  return (Object.entries(adds) as [ResId, number][]).reduce((n, [r, v]) => n + (s.stores[r] < capOf(s, r) ? v * richness(s, p, r) : 0), 0);
+};
 
 /**
- * The places with someone on them: those the player put someone on, and for each outpost the nearest of the rest, which
- * its crew takes by itself. A hungry camp sends nobody.
+ * Who keeps each place, by its id: the Keepers the player chose, and for each outpost its crew at the nearest places
+ * without one. The Keepers of a hungry camp add nothing, so they are left out. Outpost crews feed themselves.
  */
-export function tended(s: Econ): Set<number> {
-  const mine = new Set(s.people.flatMap((x) => (typeof x.job === 'number' && isCleared(s, worldOf(s.seed).places[x.job]) ? [x.job] : [])));
+export function keepersOf(s: Econ): Map<number, Keeper> {
+  const mine = new Map<number, Keeper>(s.people.flatMap((x) => (typeof x.job === 'number' && isCleared(s, worldOf(s.seed).places[x.job]) ? [[x.job, x] as const] : [])));
   const crews = crewed(s, mine);
-  return s.hungry > 0 ? crews : new Set([...mine, ...crews]);
+  return s.hungry > 0 ? crews : new Map([...mine, ...crews]);
 }
-function crewed(s: Econ, taken: Set<number>): Set<number> {
-  const out = new Set<number>();
+function crewed(s: Econ, taken: Map<number, Keeper>): Map<number, Keeper> {
+  const out = new Map<number, Keeper>();
   if (!s.outposts.length) return out;
-  const open = clearedPlaces(s).filter((p) => !selfTending(p) && !taken.has(p.id));
+  const open = clearedPlaces(s).filter((p) => !taken.has(p.id));
   for (const o of s.outposts) {
     const near = open.filter((p) => !out.has(p.id)).sort((a, b) => hexDistance(hexOf(a.at), hexOf(o)) - hexDistance(hexOf(b.at), hexOf(o)));
-    for (const p of near.slice(0, ECON.outpostCrew)) out.add(p.id);
+    for (const p of near.slice(0, ECON.outpostCrew)) out.set(p.id, 'crew');
   }
   return out;
 }
 
-/** What a place pays a day right now, before the stores' cap. */
-export function payOf(s: Econ, p: Place, hands = tended(s)): Amounts {
-  if (!isCleared(s, p)) return {};
-  const daily = dailyOf(s, p);
-  if (selfTending(p)) return daily;
-  const share = (hands.has(p.id) ? 1 : ECON.untended) * (isWorn(s) ? ECON.wornPay : 1);
-  return Object.fromEntries((Object.entries(daily) as [ResId, number][]).map(([r, n]) => [r, n * richness(s, p, r) * share]));
+const needsTools = (p: Place) => !p.spot || !spotDef(p.spot).noTools;
+/** Worn tools cut what this place gives. */
+export const isSlowed = (s: Econ, p: Place) => isWorn(s) && needsTools(p);
+
+export interface YieldRow {
+  id: ResId;
+  /** With nobody there, what the Keeper adds to that, and what the best Keeper with sound tools would bring it to. */
+  base: number;
+  bonus: number;
+  most: number;
 }
+
+/** What a place gives a day as rich as it is now, before the stores' cap. */
+export function yieldOf(s: Econ, p: Place, keeper: Keeper | undefined): YieldRow[] {
+  const most = mostOf(s, p);
+  const bonus = keeper ? bonusOf(s, p, keeper) : {};
+  const tools = isSlowed(s, p) ? ECON.wornPay : 1;
+  return (Object.entries(dailyOf(s, p)) as [ResId, number][]).map(([id, n]) => {
+    const rich = richness(s, p, id);
+    return { id, base: n * rich * tools, bonus: (bonus[id] ?? 0) * rich * tools, most: most[id]! * rich };
+  });
+}
+
+/** What a cleared place pays a day right now, before the stores' cap. */
+export const payOf = (s: Econ, p: Place, keepers = keepersOf(s)): Amounts =>
+  isCleared(s, p) ? Object.fromEntries(yieldOf(s, p, keepers.get(p.id)).map((x) => [x.id, x.base + x.bonus])) : {};
 
 /** Everything camp takes in on a day like today. */
 export function income(s: Econ): Amounts {
-  const hands = tended(s);
+  const keepers = keepersOf(s);
   const out: Amounts = {};
-  for (const p of clearedPlaces(s)) for (const [r, n] of Object.entries(payOf(s, p, hands)) as [ResId, number][]) out[r] = (out[r] ?? 0) + n;
+  for (const p of clearedPlaces(s)) for (const [r, n] of Object.entries(payOf(s, p, keepers)) as [ResId, number][]) out[r] = (out[r] ?? 0) + n;
   return out;
 }
 
@@ -591,10 +643,11 @@ export function income(s: Econ): Amounts {
 /** The end of a day: places pay, camp eats, tools wear, guests come or go. */
 function endDay(s: Econ): Econ {
   let next: Econ = { ...s, stores: { ...s.stores }, owed: { ...s.owed }, holdings: { ...s.holdings } };
-  const hands = tended(s);
+  const keepers = keepersOf(s);
   for (const p of clearedPlaces(s)) {
     const worked = { ...s.holdings[p.id].worked };
-    for (const [r, n] of Object.entries(payOf(s, p, hands)) as [ResId, number][]) {
+    const adds = keepers.has(p.id) ? bonusOf(s, p, keepers.get(p.id)!) : {};
+    for (const [r, n] of Object.entries(payOf(s, p, keepers)) as [ResId, number][]) {
       // A full store takes nothing, so nothing is dug and a giant does not thin.
       const room = capOf(s, r) - next.stores[r];
       if (room <= 0) continue;
@@ -603,7 +656,7 @@ function endDay(s: Econ): Econ {
       const whole = Math.floor(due + EPS);
       next.stores[r] += Math.min(whole, room);
       next.owed[key] = due - whole;
-      worked[r] = (worked[r] ?? 0) + (hands.has(p.id) ? 1 : ECON.untended);
+      worked[r] = (worked[r] ?? 0) + (dailyOf(s, p)[r]! + (adds[r] ?? 0)) / mostOf(s, p)[r]!;
     }
     next.holdings[p.id] = { worked };
   }
@@ -613,12 +666,12 @@ function endDay(s: Econ): Econ {
   const short = next.stores.food < due;
   next.stores.food = Math.max(0, next.stores.food - due);
   next.hungry = short ? next.hungry + 1 : 0;
-  if (short && next.hungry === 1) next = note(next, 'Camp ran short of food. Nobody from camp tends anything until it eats.');
+  if (short && next.hungry === 1) next = note(next, 'Camp ran short of food. Keepers add nothing until it eats.');
   const guest = next.people.filter((x) => !x.hero && x.job !== 'trip').at(-1);
   if (next.hungry >= ECON.guestLeavesAfter && guest) next = note({ ...next, people: next.people.filter((x) => x !== guest), hungry: 1 }, `The ${guest.name} was hungry and left camp.`);
 
   next.tools = Math.max(0, s.tools - ECON.wearPerDay);
-  if (isWorn(next) && !isWorn(s)) next = note(next, 'The tools are worn. Cleared places pay half until they are fixed.');
+  if (isWorn(next) && !isWorn(s)) next = note(next, 'The tools are worn. Cleared places give half until they are fixed.');
 
   if (next.people.length < beds(next) && !short && next.stores.food >= next.people.length * ECON.eats) {
     next.waited += 1;

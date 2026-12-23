@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from 'react';
 import { ECON, RES, amountsText, spotDef, SIZES, type Amounts, type ResId } from '../econ/data';
 import { EYES, estimateOf, halves, headsUpOf, knownOf, matchOf, payStateOf, perDay, rationsOf, titleOf, whereOf, type Estimate, type HeadsUp, type Rations } from '../econ/advisor';
 import {
-  OUTPOST_SHORT, dailyOf, findName, findOf, giantAt, guessTurns, hasLeft, isCleared, leftIn, nameOf, outpostBlock, outpostCost, packNow, payOf, rationsFor, sharpest, spareRations, strengthOf, tended, walkHomeRations, type Econ,
+  OUTPOST_SHORT, dailyOf, findName, findOf, giantAt, guessTurns, hasLeft, isCleared, keepersOf, leftIn, mostOf, nameOf, outpostBlock, outpostCost, packNow, personOn, rationsFor, sharpest, spareRations, strengthOf, walkHomeRations, yieldOf, type Econ, type Keeper, type YieldRow,
 } from '../econ/economy';
 import { foeHarder, foeHealth, foesLeft } from '../econ/inside';
 import type { Place } from '../econ/world';
@@ -11,7 +11,7 @@ import { JournalTabs } from './EconHeroes';
 import { Glyph } from './EconIcons';
 import { Face } from './EconPeople';
 import { TestBox, ToolBar } from './EconStores';
-import { HealthBar, Lines, Tag, type Line } from './Stats';
+import { HealthBar, Lines, Tag, YieldBars, type Line } from './Stats';
 
 // The economy sandbox's place cards: what is known from afar, the entrance, and a cleared place with its outpost. The
 // player's part speaks in the advisor's words. Exact numbers and hidden names are only in the playtest view's boxes.
@@ -35,7 +35,6 @@ const Pips = ({ name, n, of, tone }: { name: string; n: number; of: number; tone
 const round = (n: number, places = 2) => String(Math.round(n * 10 ** places) / 10 ** places);
 
 const NAME = (r: ResId) => RES.find((x) => x.id === r)!.name;
-type Kinds = [ResId, number][];
 
 /** What is taken once, one line for each material in the stores' order. */
 export const harvestLines = (a: Amounts): Line[] => RES.filter((r) => a[r.id]).map((r) => ({ glyph: r.id, name: r.name, value: Math.round(a[r.id]!) }));
@@ -46,30 +45,31 @@ export const Harvest = ({ title = 'Harvestable Resources', a, none = 'Nothing le
 /** What the squad left behind. Nobody can say how much that is in a giant that is not cleared. */
 export const Leftovers = ({ s, p }: { s: Econ; p: Place }) =>
   estimateOf(s, p) || isCleared(s, p) ? <Harvest title="Still inside" a={leftIn(s, p)} /> : <Lines title="Still inside" lines={[{ glyph: 'giant', name: 'Giant parts', value: 'Unknown' }]} />;
-const dailyLines = (a: Amounts): Line[] => (Object.entries(a) as Kinds).map(([r, n]) => ({ glyph: r, name: NAME(r), value: perDay(n).slice(1) }));
+/** An amount for a day, without its sign. */
+const aDay = (n: number) => perDay(n).slice(1);
+/** What a place gives a day, one bar for each thing. */
+export const DailyBars = ({ rows }: { rows: YieldRow[] }) => <YieldBars text={aDay} rows={rows.map((x) => ({ glyph: x.id, name: NAME(x.id), base: x.base, bonus: x.bonus, most: x.most }))} />;
 
-/** What a cleared place pays a day as things are, with the reasons for paying less. */
-export function Yield({ s, p, hands, title = 'Daily Yield', children }: { s: Econ; p: Place; hands: Set<number>; title?: string; children?: ReactNode }) {
-  const { self, idle, worn, thinning } = payStateOf(s, p, hands);
+/** What a cleared place gives a day as things are, who its Keeper is, and what cuts it. */
+export function Yield({ s, p, keepers, title = 'Daily Yield', children }: { s: Econ; p: Place; keepers: Map<number, Keeper>; title?: string; children?: ReactNode }) {
+  const { keeper, hungry, worn, thinning } = payStateOf(s, p, keepers);
   return (
-    <Lines
-      title={title}
-      tags={
-        <>
-          {self && <Tag tone="good">Looks after itself</Tag>}
-          {idle && <Tag tone="bad">Half pay: nobody on it</Tag>}
-          {worn && <Tag tone="bad">Half pay: worn tools</Tag>}
-          {thinning && <Tag tone="warn">Thinning</Tag>}
-          {children}
-        </>
-      }
-      lines={dailyLines(payOf(s, p, hands))}
-    />
+    <div className="st-block is-wide">
+      <div className="st-head">
+        <h3>{title}</h3>
+        {keeper && <Tag tone={hungry ? '' : 'keeper'}>Keeper: {keeper === 'crew' ? 'outpost crew' : keeper.name}</Tag>}
+        {hungry && <Tag tone="bad">Hungry: adds nothing</Tag>}
+        {worn && <Tag tone="bad">Halved: worn tools</Tag>}
+        {thinning && <Tag tone="warn">Thinning</Tag>}
+        {children}
+      </div>
+      <DailyBars rows={yieldOf(s, p, keepers.get(p.id))} />
+    </div>
   );
 }
 
 /** What a place not cleared yet would give: both lists, with "Unknown" where the numbers will be. */
-function Gives({ p, guess, brief }: { p: Place; guess: Estimate | null; /** Without the tags, for a list of many places. */ brief?: boolean }) {
+function Gives({ guess }: { guess: Estimate | null }) {
   if (!guess) {
     const giant: Line = { glyph: 'giant', name: 'Giant parts', value: 'Unknown' };
     return (
@@ -83,11 +83,16 @@ function Gives({ p, guess, brief }: { p: Place; guess: Estimate | null; /** With
   return (
     <>
       {guess.harvest ? <Harvest a={guess.harvest} /> : <Lines title="Harvestable Resources" lines={unknown(guess.holds)} />}
-      <Lines
-        title="Expected Daily Yield"
-        tags={brief ? null : p.spot === 'garden' ? <Tag tone="good">Looks after itself</Tag> : <Tag>Needs 1 person</Tag>}
-        lines={guess.daily ? dailyLines(guess.daily) : unknown(guess.gives)}
-      />
+      {guess.daily ? (
+        <div className="st-block is-wide">
+          <div className="st-head">
+            <h3>Expected Daily Yield</h3>
+          </div>
+          <DailyBars rows={guess.daily} />
+        </div>
+      ) : (
+        <Lines title="Expected Daily Yield" lines={unknown(guess.gives)} />
+      )}
     </>
   );
 }
@@ -107,7 +112,7 @@ const RationLines = ({ x }: { x: Rations }) => (
 const outpostLines = (scouts: boolean): Line[] => [
   { glyph: 'pack', name: 'Refills the pack' },
   ...(scouts ? [{ glyph: 'eye', name: 'Finds places within a day' } as const] : []),
-  { glyph: 'person', name: `Tends the ${ECON.outpostCrew} nearest places` },
+  { glyph: 'person', name: `An average Keeper for the ${ECON.outpostCrew} nearest places` },
 ];
 
 /** The playtest view's numbers for a place, in one line for the map or the list. */
@@ -133,7 +138,7 @@ function ExactBox({ s, p, here }: { s: Econ; p: Place; here: boolean }) {
       )}
       <br />
       inside {amountsText(leftIn(s, p)) || 'nothing'}
-      {findOf(s, p) && ` + ${findName(findOf(s, p)!).name}`} · daily {amountsText(dailyOf(s, p))}
+      {findOf(s, p) && ` + ${findName(findOf(s, p)!).name}`} · daily {amountsText(dailyOf(s, p))}, most {amountsText(mostOf(s, p))}
       {giant && ` · halves every ${ECON.halfLife} d, floor ${ECON.floor * 100}%`}
     </TestBox>
   );
@@ -221,7 +226,7 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
     const block = outpostBlock(s);
     const back = here && hasLeft(s, p);
     const alive = foesLeft(s, p);
-    const { hurt } = headsUpOf(s, p);
+    const { hurt } = headsUpOf(s);
     return (
       <div className="fight-end econ-card" role="dialog" aria-label={title}>
         <h2>{outpost ? 'Outpost' : title}</h2>
@@ -229,8 +234,8 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
           {outpost && `At the ${title.toLowerCase()}. `}
           {where}
         </p>
-        <Yield s={s} p={p} hands={tended(s)}>
-          {p.spot !== 'garden' && !tended(s).has(p.id) && (
+        <Yield s={s} p={p} keepers={keepersOf(s)}>
+          {!personOn(s, p.id) && (
             <button type="button" className="st-fix" onClick={onPeople}>
               People
             </button>
@@ -302,7 +307,7 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
         )}
         {guess && (
           <>
-            <Gives p={p} guess={guess} />
+            <Gives guess={guess} />
             <Row name="Size">{guess.size ?? 'Unknown'}</Row>
             <Row name="Time">{guess.time ? `${guess.time} (guess)` : 'Unknown'}</Row>
             <Row name="Danger">{guess.danger ?? 'Unknown'}</Row>
@@ -320,20 +325,20 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
 
   const weak = strengthOf(s) < p.danger;
   const rations = rationsOf(s, p);
-  const { hurt, noHands, worn } = headsUpOf(s, p);
-  const warned = rations.short || noHands || worn || hurt.length > 0;
+  const { hurt, worn } = headsUpOf(s);
+  const warned = rations.short || worn || hurt.length > 0;
   return (
     <div className="fight-end econ-card" role="dialog" aria-label={title}>
       <h2>{title}</h2>
       <p className="setup-lead">
         {where} {!giant && spotDef(p.spot!).note} {s.sites[p.id] ? 'You have been inside. What you cleared is still clear.' : giant && 'Nobody has been inside.'}
       </p>
-      <Gives p={p} guess={guess} />
+      <Gives guess={guess} />
       {p.beyond !== undefined && <Lines lines={[{ glyph: 'next', name: 'Opens a way across the ridge' }]} />}
       <Row name="Time inside">{guess?.time ? `${guess.time} (guess)` : 'Unknown'}</Row>
       <RationLines x={rations} />
       <Ready s={s} p={p} />
-      {(hurt.length > 0 || noHands || worn) && (
+      {(hurt.length > 0 || worn) && (
         <div className="st-block">
           <div className="st-head">
             <h3>Heads up</h3>
@@ -344,17 +349,7 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
               <Glyph id="tools" size={20} />
               <span>Tools</span>
               <ToolBar s={s} />
-              <Tag tone="bad">Half pay</Tag>
-            </div>
-          )}
-          {noHands && (
-            <div className="st-person">
-              <Glyph id="person" size={20} dashed />
-              <span>Nobody is free</span>
-              <Tag tone="warn">Half pay</Tag>
-              <button type="button" className="st-fix" onClick={onPeople}>
-                People
-              </button>
+              <Tag tone="bad">Halves daily yields</Tag>
             </div>
           )}
         </div>
@@ -398,7 +393,7 @@ interface KnownProps {
 
 /** Every place found, by who found it, and how well each one was sized up. */
 export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProps) {
-  const hands = tended(s);
+  const keepers = keepersOf(s);
   const open = places.filter((p) => !isCleared(s, p));
   const groups: [string, Place[]][] = [
     ['From camp', open.filter((p) => s.read[p.id] && !s.finder[p.id])],
@@ -453,9 +448,9 @@ export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProp
           )}
         </span>
         <span className="st-pair">
-          {guess && <Gives p={p} guess={guess} brief />}
+          {guess && <Gives guess={guess} />}
           {cleared && hasLeft(s, p) && <Leftovers s={s} p={p} />}
-          {cleared && <Yield s={s} p={p} hands={hands} />}
+          {cleared && <Yield s={s} p={p} keepers={keepers} />}
         </span>
         <small>
           {s.outposts.includes(p.at) && 'Outpost. '}

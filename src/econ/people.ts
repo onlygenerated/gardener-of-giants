@@ -5,7 +5,7 @@ import type { HeroId } from './gear';
 // The sandbox's people: the three who start camp, the guests who move in, the visitors who come to barter, and the
 // things a Crafter makes. The stats for camp are the design doc's (docs/mvp-prd.md, "Stats, traits and roles").
 
-/** What someone does: goes out with the squad, has a job at camp, tends a cleared place (its id), or nothing yet. */
+/** What someone does: goes out with the squad, has a job at camp, is the Keeper of a cleared place (its id), or nothing yet. */
 export type Job = 'trip' | 'crafter' | 'trader' | 'free' | number;
 
 export type TraitId = 'brave' | 'keenEye' | 'steadyHands' | 'thickHide' | 'lightStep';
@@ -24,11 +24,11 @@ export interface Person {
   /** One of the campaign's heroes, with weapons of their own. The others carry what the heroes leave. */
   hero?: HeroId;
   color: string;
-  /** Each from 1 to 3. Knack: how fast they craft. Wits: how well they size up new places. Charm: how well they barter. */
+  /** Each from 1 to 3. Knack: how fast they craft, and how good a Keeper they are at a giant. Wits: how well they size up new places. Charm: how well they barter. */
   knack: number;
   wits: number;
   charm: number;
-  /** Strength, Agility and Toughness, from 1 to 5. */
+  /** Strength, Agility and Toughness, from 1 to 5. The first two also make a good Keeper of ordinary places. */
   fight: [number, number, number];
   trait: TraitId;
   job: Job;
