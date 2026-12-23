@@ -146,9 +146,11 @@ function isHero(u: Unit): boolean {
 function chamberCreatures(ch: Chamber, map: Corpse): Unit[] {
   const roster = arenaRoster({ heroes: [], foes: ch.fight!.foes });
   const at = foePlaces(ch, roster, [], undefined, map);
-  const cap = ch.fight!.healthCap;
+  const { healthCap: cap, healthScale: scale, harder } = ch.fight!;
   return roster.map((r, i) => {
     const unit = makeUnit(`${ch.id}:${r.id}`, r.kind, at[i], r.name);
+    if (scale) unit.hp = unit.maxHp = Math.max(1, Math.round(unit.maxHp * scale));
+    if (harder) unit.shotBonus = harder;
     if (cap) unit.hp = unit.maxHp = Math.min(cap, unit.maxHp);
     return unit;
   });

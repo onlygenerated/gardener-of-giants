@@ -199,6 +199,10 @@ export const ROOM_TYPES: Record<RoomType, string> = {
 export interface ChamberFight {
   /** Health cap for young or weakened creatures in the opening encounters. */
   healthCap?: number;
+  /** Health of its creatures against the usual, for tougher or weaker ones. Missing means 1. */
+  healthScale?: number;
+  /** Added to every blow of these creatures (economy sandbox). */
+  harder?: number;
   foes: KindId[];
   /**
    * Runs on its own (milestone 9): the squad plays it by a stance and the player watches, steps in or takes over.

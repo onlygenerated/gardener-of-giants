@@ -1,3 +1,4 @@
+import { GUESTS, VISITORS } from '../econ/people';
 import type { KindId } from '../fight/rules';
 
 const ink = '#202d32';
@@ -5,6 +6,9 @@ const bone = '#fff2cc';
 const gold = '#ffbf46';
 const jade = '#118375';
 const coral = '#b53d45';
+
+/** Cloaks of the economy sandbox's guests, in each one's own color. */
+const CLOAKS = new Map([...GUESTS, ...VISITORS].map((x) => [x.id, x.color]));
 
 /** One resting pose per kind. The painter moves the whole token for slides and attacks. */
 export function portrait(kind: KindId, pixels: number, detail: boolean) {
@@ -85,6 +89,13 @@ export function portrait(kind: KindId, pixels: number, detail: boolean) {
     case 'feedRoot':
       paint(ink, 'M4 90L25 48L12 12L38 39L50 1L57 52L92 14L77 66L98 88L56 74Z');
       paint(coral, 'M27 66L46 36L52 61L76 47L57 68Z');
+      break;
+    default:
+      // A guest from camp: hooded, with a walking stick.
+      paint(ink, 'M30 30L36 9L50 4L64 9L70 30L62 40L80 60L76 92H24L20 60L38 40Z');
+      paint(CLOAKS.get(kind) ?? bone, 'M38 13L50 8L62 13L66 29L50 24L34 29Z M50 40L74 62L70 86H30L26 62Z');
+      if (detail) paint(bone, 'M40 29L50 26L60 29L57 38H43Z');
+      paint(ink, 'M84 20H90V94H84Z');
   }
   return image;
 }

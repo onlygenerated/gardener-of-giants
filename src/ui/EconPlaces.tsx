@@ -1,10 +1,11 @@
 import { Fragment, type ReactNode } from 'react';
 import { ECON, amountsText, resName, spotDef, SIZES, type Cost, type ResId } from '../econ/data';
-import { EYES, chanceWords, estimateOf, knownOf, lossWords, perDay, rationWords, titleOf, warningsOf, whereOf, type Estimate } from '../econ/advisor';
+import { EYES, chanceWords, estimateOf, knownOf, matchWords, perDay, rationWords, titleOf, warningsOf, whereOf, type Estimate } from '../econ/advisor';
 import {
   clearTurns, dailyOf, findName, findOf, giantAt, isCleared, nameOf, outpostBlock, outpostCost, packNow, payOf, rationsFor, rewardOf, richness, riskOf, sharpest, spareRations,
   strengthOf, tended, walkHomeRations, type Econ,
 } from '../econ/economy';
+import { foeHarder, foeHealth } from '../econ/inside';
 import type { Place } from '../econ/world';
 import type { CampView } from './EconCamp';
 import { JournalTabs } from './EconHeroes';
@@ -55,21 +56,25 @@ export function paysLine(s: Econ, p: Place, hands: Set<number>): string {
 
 /** The playtest view's numbers for a place, in one line for the map or the list. */
 export function exactLine(s: Econ, p: Place): string {
-  const days = `${round(clearTurns(s, p) / ECON.turnsPerDay)}d`;
-  return p.spot ? `${nameOf(s, p)} · ${SIZES[p.size].name.toLowerCase()} · d${p.danger} · ${days}` : `${nameOf(s, p)} · d${p.danger} · ${days}`;
+  return p.spot ? `${nameOf(s, p)} · ${SIZES[p.size].name.toLowerCase()} · d${p.danger} · ${round(clearTurns(s, p) / ECON.turnsPerDay)}d` : `${nameOf(s, p)} · d${p.danger}`;
 }
 
 function ExactBox({ s, p, here }: { s: Econ; p: Place; here: boolean }) {
   const giant = giantAt(s, p);
-  const turns = clearTurns(s, p);
+  const turns = giant ? 0 : clearTurns(s, p);
   return (
     <TestBox className="econ-mono">
       <b>{nameOf(s, p)}</b> · place {p.id} · {p.far} steps from the first camp
       <br />
-      danger {p.danger} · strength {strengthOf(s)} · fail {Math.round(riskOf(s, p) * 100)}%
+      danger {p.danger} · strength {strengthOf(s)}{!giant && ` · fail ${Math.round(riskOf(s, p) * 100)}%`}
       <br />
-      clear {turns} turns = {round(turns / ECON.turnsPerDay)} d · {rationWords(rationsFor(s, turns))}
-      {p.spot && ` · size x${SIZES[p.size].pays}`}
+      {giant ? (
+        `creatures: health x${round(foeHealth(p.danger))}, blows +${foeHarder(p.danger)}`
+      ) : (
+        <>
+          clear {turns} turns = {round(turns / ECON.turnsPerDay)} d · {rationWords(rationsFor(s, turns))} · size x{SIZES[p.size].pays}
+        </>
+      )}
       {here && (
         <>
           <br />
@@ -216,7 +221,7 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
     <div className="fight-end econ-card" role="dialog" aria-label={title}>
       <h2>{title}</h2>
       <p className="setup-lead">
-        {where} {giant ? 'Nobody has been inside.' : spotDef(p.spot!).note}
+        {where} {!giant ? spotDef(p.spot!).note : s.sites[p.id] ? 'You have been inside. What you cleared is still clear.' : 'Nobody has been inside.'}
       </p>
       <Row name="You get">
         {giant ? (
@@ -232,7 +237,7 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
       </Row>
       <Row name="It costs">
         {giant
-          ? `Nobody can say how long this takes. The walk home takes ${rationWords(walkHomeRations(s))}, which leaves ${rationWords(spare)} for the work.`
+          ? `Every turn inside counts, ${ECON.turnsPerDay} to a day, and nobody can say how many it takes. The walk home takes ${rationWords(walkHomeRations(s))}, which leaves ${rationWords(spare)} for inside.`
           : `${guess!.time} and about ${rationWords(rationsFor(s, clearTurns(s, p)))}. The pack has ${rationWords(packNow(s))}, and the walk home takes ${rationWords(walkHomeRations(s))}.`}
       </Row>
       <Row name="Ready?" tone={risk > 0 ? 'tone-bad' : 'is-good'}>
@@ -242,11 +247,16 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
             <Pips name="You" n={strength} of={Math.max(p.danger, strength)} tone="is-you" />
           </>
         )}
-        {!giant && !p.danger ? 'Safe. Nothing here fights back.' : chanceWords(risk)}
+        {giant ? matchWords(s, p) : !p.danger ? 'Safe. Nothing here fights back.' : chanceWords(risk)}
       </Row>
-      {risk > 0 && (
+      {giant && (
+        <Row name="Inside">
+          You walk and fight your way to its heart. It is yours once the creature there falls and you are out again. Walk out any time and come back later. Whoever falls is gone for good.
+        </Row>
+      )}
+      {!giant && risk > 0 && (
         <Row name="If it fails" tone="tone-bad">
-          You lose {lossWords(s, p).replace(/^H/, 'h')}
+          You lose half the spare rations.
         </Row>
       )}
       {warnings.map((w) => (
@@ -259,7 +269,7 @@ export function PlaceCard({ s, p, test, fromCamp, walk, onClose, onGo, onClear, 
           {exact}
           <TestBox className="econ-test-buttons">
             <button type="button" onClick={() => onClear(true)}>
-              Clear now: no time, food or risk
+              Clear now: no fight, time, food or risk
             </button>
           </TestBox>
         </>

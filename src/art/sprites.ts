@@ -1,3 +1,5 @@
+import { GUEST_KINDS, type GuestKind } from '../fight/rules';
+
 // The art folder. Placeholder sprites are SVG path data in a unit box from -1 to 1, drawn in ink
 // and scaled to the hex. Each one has a distinct shape so it reads at phone size without color.
 // A later art pass swaps these for real drawings without touching the board code.
@@ -9,7 +11,11 @@ export interface Sprite {
   fill?: boolean;
 }
 
+/** Everyone from camp who is no hero: a head and shoulders under a hood. */
+const guest: Sprite = { d: 'M-0.55 0.6 Q-0.5 0.05 0 0.02 Q0.5 0.05 0.55 0.6 Z M-0.28 -0.3 a0.28 0.28 0 1 0 0.56 0 a0.28 0.28 0 1 0 -0.56 0' };
+
 export const sprites = {
+  ...(Object.fromEntries(GUEST_KINDS.map((id) => [id, guest])) as Record<GuestKind, Sprite>),
   // Three grass ticks.
   meadow: { d: 'M-0.45 0.3 L-0.55 -0.05 M-0.05 0.3 L0 -0.2 M0.4 0.3 L0.5 -0.05' },
   // A fern frond: a curved stem with leaflets.

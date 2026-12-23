@@ -64,6 +64,8 @@ export interface WindupEvent {
   type: Action['type'];
   target: string;
   hexes: Hex[];
+  /** What the strike will do to whoever stands there. */
+  damage: number;
 }
 
 export interface CutEvent {
@@ -254,9 +256,9 @@ export function markExtra(s: FightState): number {
   return Math.max(0, ...s.units.filter((u) => u.alive && u.side === 'hero').map((u) => u.markBonus ?? 0));
 }
 
-/** Damage a shot does to `unit`. A hero's level-up path can add to every shot (milestone 12). */
+/** Damage a shot does to `unit`. A hero's level-up path (milestone 12) or its weapon can add to every shot, and so can a sandbox giant's danger for its creatures. */
 export function shotDamage(s: FightState, shooter: Unit, unit: Unit, base: number): { damage: number; cover: boolean } {
-  return hitDamage(s, shooter, unit, base + (shooter.side === 'hero' ? (shooter.shotBonus ?? 0) : 0), true);
+  return hitDamage(s, shooter, unit, base + (shooter.shotBonus ?? 0), true);
 }
 
 /**
@@ -303,8 +305,9 @@ export function playTick(next: FightState, starting: Map<string, Action>, tick: 
     else {
       const hexes = markHexes(next, u.hex, target.hex, def.shape ?? 'arc');
       const strike = def.strike!;
-      u.pending = { strike, hexes, damage: ACTIONS[strike].damage ?? 0 };
-      frame.windups.push({ by: id, type: a.type, target: target.id, hexes });
+      const damage = (ACTIONS[strike].damage ?? 0) + (u.shotBonus ?? 0);
+      u.pending = { strike, hexes, damage };
+      frame.windups.push({ by: id, type: a.type, target: target.id, hexes, damage });
     }
   }
 

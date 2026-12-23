@@ -1,7 +1,7 @@
 import type { TerrainId } from '../board/terrain';
 import { hexEquals, hexKey, hexesInRange, type Hex } from '../hex/hex';
 import { planFoes } from './ai';
-import { ARENA, FIGHT, FOE_KINDS, HERO_KINDS, UNIT_KINDS, type KindId } from './rules';
+import { ARENA, FIGHT, FOE_KINDS, GUEST_KINDS, HERO_KINDS, UNIT_KINDS, type KindId } from './rules';
 import { updateExplored } from './sight';
 import { boardFrom, makeUnit, type FightState, type HeroGear, type Unit } from './state';
 
@@ -101,7 +101,7 @@ const FOE_SLOTS: Hex[] = [
 /** The units a config fights with, in lane order: heroes in the order of HERO_KINDS, then creatures in the order of FOE_KINDS. */
 export function arenaRoster(config: ArenaConfig): { id: string; kind: KindId; name: string }[] {
   const out: { id: string; kind: KindId; name: string }[] = [];
-  for (const kind of HERO_KINDS.filter((k) => config.heroes.includes(k))) out.push({ id: kind, kind, name: UNIT_KINDS[kind].name });
+  for (const kind of [...HERO_KINDS, ...GUEST_KINDS].filter((k) => config.heroes.includes(k))) out.push({ id: kind, kind, name: UNIT_KINDS[kind].name });
   for (const kind of FOE_KINDS.filter((k) => config.foes.includes(k))) {
     if (kind === 'glowBeetle') for (let i = 1; i <= ARENA.swarmSize; i++) out.push({ id: `${kind}${i}`, kind, name: `${UNIT_KINDS[kind].name} ${i}` });
     else if (kind === 'orchid') {

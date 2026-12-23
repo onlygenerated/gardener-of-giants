@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { isNearlyFull, perDay, shelvesOf, type Shelf } from '../econ/advisor';
 import { ECON } from '../econ/data';
-import { atBase, isWorn, packNow, packSize, reachLeft, strengthOf, type Econ } from '../econ/economy';
+import { atBase, dayOf, isWorn, packNow, packSize, reachLeft, strengthOf, type Econ } from '../econ/economy';
+import { turnsLeft } from '../econ/inside';
 import { Glyph } from './EconIcons';
 
 // Pieces the economy sandbox's screens share: the store bar, the cost bars, the strip of stores on the map, and the
@@ -57,6 +58,34 @@ export const HalfTag = ({ on }: { on: boolean }) => (
     )}
   </span>
 );
+
+/** Fewer turns of food than this is shown in red. */
+const LOW_TURNS = 40;
+
+/** Inside a giant: the day, the pack, and how long the food lasts before only the walk home is left. */
+export function InsideStrip({ s, test, note }: { s: Econ; test: boolean; note: string }) {
+  const left = turnsLeft(s);
+  const hungry = s.pack <= 0;
+  return (
+    <div className="econ-strip">
+      <div className="econ-chips" role="status">
+        <span className="econ-chip" title="Day">
+          <Glyph id="sun" />
+          {dayOf(s)}
+          <small>
+            {s.turn % ECON.turnsPerDay}/{ECON.turnsPerDay}
+          </small>
+        </span>
+        <span className="econ-chip" title="Pack">
+          <Glyph id="pack" />
+          {Math.floor(s.pack)}
+          <small className={left <= LOW_TURNS ? 'is-bad' : ''}>{hungry ? 'Hungry: everyone weakens' : left > 0 ? `food for ${left} turns` : 'Only enough to get home'}</small>
+        </span>
+      </div>
+      {test && <TestBox className="econ-mono">{note}</TestBox>}
+    </div>
+  );
+}
 
 /** The map's strip: the four everyday stores with tomorrow's change, and the pack. A tap opens the stores. */
 export function StoresStrip({ s, test, onOpen }: { s: Econ; test: boolean; onOpen(): void }) {

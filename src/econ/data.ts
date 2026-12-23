@@ -37,18 +37,18 @@ export interface GiantDef {
   gives: ResId;
   /** Something nobody knows the use of, one in each of this kind. */
   oddity?: ResId;
-  /** Creatures of the campaign's journal that live in it. */
-  creatures?: KindId[];
   /** Found in the first of its kind to be cleared: a thing that helps from then on, or a weapon. */
   item: { id: ItemId; name: string; does: string } | { weapon: string };
+  /** Lives near the way in, where the other giants have a moss boar. */
+  resident?: { foes: KindId[]; intro: string };
 }
 
 export const GIANTS: GiantDef[] = [
-  { id: 'mossback', name: 'Mossback', sprite: 'hill', gives: 'resin', oddity: 'quill', creatures: ['mossBoar', 'mossLynx', 'orchid'], item: { id: 'lamp', name: 'Resin lamp', does: 'The squad sees 1 hex farther.' } },
+  { id: 'mossback', name: 'Mossback', sprite: 'hill', gives: 'resin', oddity: 'quill', item: { id: 'lamp', name: 'Resin lamp', does: 'The squad sees 1 hex farther.' } },
   { id: 'rootstag', name: 'Rootstag', sprite: 'deer', gives: 'bone', item: { weapon: 'antlerStaff' } },
-  { id: 'mireback', name: 'Mireback', sprite: 'rib', gives: 'moss', oddity: 'pearl', creatures: ['vineSnake'], item: { id: 'charm', name: 'Pearl charm', does: 'A failed expedition no longer costs a person.' } },
-  { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'bone', creatures: ['glowBeetle'], item: { id: 'claw', name: 'Digging claw', does: 'Clearing takes a quarter less time.' } },
-  { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'spores', creatures: ['puffcap'], item: { id: 'bladder', name: 'Drift bladder', does: 'The pack holds 5 more rations.' } },
+  { id: 'mireback', name: 'Mireback', sprite: 'rib', gives: 'moss', oddity: 'pearl', resident: { foes: ['vineSnake'], intro: 'One of the vines lets go of its branch, and it has eyes.' }, item: { id: 'charm', name: 'Pearl charm', does: 'Everyone in the squad has 2 more health.' } },
+  { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'bone', item: { id: 'claw', name: 'Digging claw', does: 'Clearing takes a quarter less time, inside a giant too.' } },
+  { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'spores', item: { id: 'bladder', name: 'Drift bladder', does: 'The pack holds 5 more rations.' } },
   { id: 'skywhale', name: 'Skywhale', sprite: 'lookout', gives: 'silk', item: { id: 'oilskin', name: 'Oilskin boots', does: 'Walking takes a fifth less time.' } },
 ];
 
@@ -166,10 +166,25 @@ export const ECON = {
   placeDangerSteps: 30,
   /** Days there and back from camp or a new outpost that its scouts cover. */
   scoutDays: 1,
-  /** Days to clear a corpse: a base and a bit for each point of danger. */
-  corpseDays: 0.3,
-  corpseDaysPerDanger: 0.1,
+  /** What the digging claw makes of the time a place takes, and of each turn inside a giant. */
   clawShare: 0.75,
+  /** Health the pearl charm gives everyone, what a guest has for each point of Toughness after the first, and the Strength and Agility that make one hit harder and see farther. */
+  charmHealth: 2,
+  guestHealth: 2,
+  guestStrong: 4,
+  guestKeen: 4,
+  /** Health of a giant's creatures against the campaign's: at danger 0, and more for each point. */
+  foeHealth: 0.4,
+  foeHealthPerDanger: 0.2,
+  /** Damage added to each of their blows: this much for each point of danger above the first number. */
+  foeHarderFrom: 1.6,
+  foeHarderPerDanger: 0.42,
+  /** Bombs and salves the Brewer takes into a giant. A stand-in until those in the bag work. */
+  flasks: { bomb: 2, salve: 2 },
+  /** Share of its rations the squad eats inside a giant, where it finds the rest. */
+  insideEats: 0.5,
+  /** Turns without food that cost everyone in the squad 1 health. */
+  starveTurns: 10,
   corpseReward: { own: 6, silk: 3 },
   corpseDaily: { own: 3, silk: 1 },
   /** Days of full work after which a giant pays half as much, and the least it ever pays, as a share. */

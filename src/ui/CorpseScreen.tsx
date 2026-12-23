@@ -180,16 +180,20 @@ interface Props {
   onSeen(kinds: KindId[]): void;
   /** The campaign or Lab board for this run. */
   map?: Corpse;
+  /** A line under the title, such as the day and the food left (economy sandbox). */
+  strip?: ReactNode;
+  /** What a find is worth, where that is not the campaign's materials. */
+  worth?(item: string): string;
 }
 
 function capital(t: string): string {
   return t[0].toUpperCase() + t.slice(1);
 }
 
-function itemLine(id: string): string {
+function lineFor(id: string, worth?: (id: string) => string): string {
   const def = itemDef(id);
-  const worth = def.gives ? costText(def.gives) : def.artifact ? 'a story item' : '';
-  return worth ? `${def.name} (${worth})` : def.name;
+  const gives = def.gives ? (worth ? worth(id) : costText(def.gives)) : def.artifact ? 'a story item' : '';
+  return gives ? `${def.name} (${gives})` : def.name;
 }
 
 function whereName(to: KindId | 'pack'): string {
@@ -201,7 +205,8 @@ function eventful(p: Played): boolean {
   return p.turn.frames.some((f) => f.shots.length || f.strikes.length || f.windups.length || f.marks.length || f.heals.length || f.cuts.length || f.spores.length || f.burns.length || f.fell.length);
 }
 
-export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP }: Props) {
+export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP, strip, worth }: Props) {
+  const itemLine = (id: string) => lineFor(id, worth);
   // A save from before milestone 16 has no dungeon: it is made here, once.
   const inside = useMemo(() => (given.corpse.dungeon ? given : ensureDungeon(given, map)), [given, map]);
   useEffect(() => {
@@ -401,7 +406,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
       }
       return go;
     },
-    [map, garden, leaving, onFightEnd, onCheckpoint, setInside, onFallen, onLost, onWalkOut, addLog],
+    [map, garden, leaving, worth, onFightEnd, onCheckpoint, setInside, onFallen, onLost, onWalkOut, addLog],
   );
 
   /**
@@ -1170,7 +1175,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
         <div className="fight-end" role="dialog" aria-label="Walk out">
           <h2>The {exitName}</h2>
           <p>
-            Walk out of the {garden ? 'garden' : prototypeTitle ?? 'Mossback'}? {carried ? `The squad carries ${carried} ${carried === 1 ? 'find' : 'finds'}, and they go to the stockpile.` : 'The squad carries nothing yet.'} Cleared areas
+            Walk out of the {garden ? 'garden' : strip ? 'giant' : prototypeTitle ?? 'Mossback'}? {carried ? `The squad carries ${carried} ${carried === 1 ? 'find' : 'finds'}, and they go to ${strip ? 'camp' : 'the stockpile'}.` : 'The squad carries nothing yet.'} Cleared areas
             stay cleared.
           </p>
           <div className="setup-go">
@@ -1231,6 +1236,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   return (
     <MapShell className={`corpse ${isDesktop ? 'is-wide' : ''}`} title={title} menu={menu} hint={showCaption && show ? { text: showCaption, n: -1 - show.played.turn.at } : hint} above={matePanel || (log.length ? logStrip : undefined)} tools={bagButton} dock={dock}>
       <HexBoard ref={boardRef} board={drawnBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={(h) => setHint(describeHex(h))} noHover={!canAct} follow={leadFollow} scene={layers} />
+      {strip}
       <div className="map-toasts" aria-hidden="true">
         {floats.map((f) => (
           <div key={f.id} className={`map-toast tone-${f.tone}`}>
