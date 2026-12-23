@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { leavesIn, needsOf, perDay, shelvesOf, type Need, type Shelf } from '../econ/advisor';
-import { BUILDINGS, ECON, GIANTS, RES, resName, type BuildingDef, type BuildingId, type Cost, type ResId } from '../econ/data';
+import { BUILDINGS, ECON, GIANTS, RES, type BuildingDef, type BuildingId, type Cost, type ResId } from '../econ/data';
 import {
   atBase, atCamp, beds, build, canBuild, canRepair, dayOf, fillStores, nextLevel, packSize, repair, rest, strengthOf, type Econ,
 } from '../econ/economy';
@@ -9,6 +9,7 @@ import { visitorDef } from '../econ/people';
 import { Face } from './EconPeople';
 import { Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
 import { HalfTag, StoreBar, TestBox, ToolBar, exact, rateTone } from './EconStores';
+import { CostRows } from './Stats';
 
 // The economy sandbox's camp screens (player view): Camp home, Stores, Build and Rest. They fill the screen with a tab
 // bar at the bottom. Build and Rest are led by pictures, the others pair a picture with a few words. They can be looked
@@ -296,25 +297,9 @@ export function StoresScreen({ s, test }: { s: Econ; test: boolean }) {
 
 // ---- 3. Build ----
 
-/** One bar for each material, filling toward its cost, with a check when there is enough. */
+/** What something costs against what camp has. */
 export const CostBars = ({ s, cost }: { s: Econ; cost: Cost }) => (
-  <div className="cs-costs">
-    {(Object.entries(cost) as [ResId, number][]).map(([r, n]) => {
-      const have = s.stores[r];
-      return (
-        <div key={r} role="img" aria-label={`${resName(r)}: ${have} of ${n}`}>
-          <Glyph id={r} />
-          <span className="cs-cost">
-            <i style={{ width: `${Math.min(100, (have / n) * 100)}%` }} />
-          </span>
-          <span className={have < n ? 'is-bad' : ''}>
-            {have}/{n}
-          </span>
-          {have >= n ? <Glyph id="check" className="is-good" /> : <span className="cs-check" />}
-        </div>
-      );
-    })}
-  </div>
+  <CostRows rows={(Object.entries(cost) as [ResId, number][]).map(([r, need]) => ({ glyph: r, name: RES.find((x) => x.id === r)!.name, have: s.stores[r], need }))} />
 );
 
 const Dots = ({ n, of }: { n: number; of: number }) => (
@@ -512,7 +497,10 @@ export function RestSheet({ s, onRest, onClose }: { s: Econ; onRest(days: number
 export function FixSheet({ s, onChange, onClose }: { s: Econ; onChange(next: Econ): void; onClose(): void }) {
   return (
     <Sheet title="Fix the tools" glyph="tools" onClose={onClose}>
-      <ToolBar s={s} />
+      <div className="cs-line">
+        <ToolBar s={s} />
+        <b>{Math.round(s.tools)}%</b>
+      </div>
       <p className="cs-soft">Below the red mark, cleared places pay half.</p>
       <CostBars s={s} cost={ECON.repairCost} />
       {!atCamp(s) && <p className="cs-soft">Go to camp to fix them.</p>}

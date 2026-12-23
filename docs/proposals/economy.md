@@ -279,7 +279,7 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 
 ## Buildings
 
-The first level of each costs only wood, stone and fiber. The later ones need giant parts. Each card shows what there is now, what the next level adds in dashes, and one bar for each material filling toward its cost.
+The first level of each costs only wood, stone and fiber. The later ones need giant parts. Each card shows what there is now, what the next level adds in dashes, and one bar for each material filling toward its cost, stacked so they all start at the same edge.
 
 | Building | Levels | What it does | Later levels need |
 |---|---|---|---|
