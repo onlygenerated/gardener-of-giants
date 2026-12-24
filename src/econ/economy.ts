@@ -13,6 +13,7 @@ import { DEEPEST, FOCUSES, dangerOf, exploreRate, hasSpecialty, hidesMine, infes
 import { siteExtra } from './sites';
 import { GOODS, GUESTS, SKILLS, START_PEOPLE, VISITORS, visitorDef, type GoodId, type Job, type Person, type Skill } from './people';
 import { hexOf, nearOf, worldOf, type Place } from './world';
+import type { Auto } from './squad';
 
 // The economy sandbox's rules (test-only), plain data with no drawing. Every place is walked and fought through on a map
 // of its own (inside.ts). The clock is in game turns, 100 to a day. Walking, every turn inside a place,
@@ -52,6 +53,8 @@ export interface Stay {
   acts: number;
   /** How things stood at the entrance, to tell afterwards what it came to. */
   since: { turn: number; log: number; people: Person[] };
+  /** The squad's orders and what it remembers, when it goes through the place by itself (squad.ts). */
+  auto?: Auto;
 }
 
 export interface Econ {

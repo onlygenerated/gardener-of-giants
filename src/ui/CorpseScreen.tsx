@@ -192,6 +192,25 @@ interface Props {
   outdoors?: boolean;
   /** What a find is worth, where that is not the campaign's materials: in words, and as lines. */
   worth?: { words(item: string): string; lines(item: string): StatLine[] };
+  pilot?: Pilot;
+  /** One more button, over the dock. */
+  extra?: ReactNode;
+}
+
+/** The squad plays by itself, and this screen shows it (economy sandbox). The leader's turns come from `next`, not from taps. */
+export interface Pilot {
+  /** How fast turns are shown. `skip` plays on without showing them. */
+  speed: number | 'skip';
+  /** What the squad is doing, in a word or two. */
+  doing: string;
+  /** Stopped until the player chooses, on `card`. */
+  card: ReactNode;
+  /** In place of the action buttons. */
+  dock: ReactNode;
+  /** The leader's turn has come: what it does, and the dungeon it does it in. Null when it stopped. */
+  next(): { inside: Inside; choice: TurnChoice } | null;
+  /** Plays on for a moment with nothing shown, and gives what happened. */
+  skip(): DungeonEvent[];
 }
 
 function capital(t: string): string {
@@ -219,7 +238,10 @@ function eventful(p: Played): boolean {
   return p.turn.frames.some((f) => f.shots.length || f.strikes.length || f.windups.length || f.marks.length || f.heals.length || f.cuts.length || f.spores.length || f.burns.length || f.fell.length);
 }
 
-export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP, strip, worth, supplies, outdoors = false }: Props) {
+export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP, strip, worth, supplies, outdoors = false, pilot, extra }: Props) {
+  const auto = !!pilot;
+  const skipping = pilot?.speed === 'skip';
+  const pace = typeof pilot?.speed === 'number' ? pilot.speed : 1;
   const itemLine = (id: string) => lineFor(id, worth?.words);
   // Where a find's worth is known, it is what the player reads: "+3 Food".
   const gain = worth && ((id: string) => worth.lines(id).map((l) => `+${l.value} ${l.name}`).join(', '));
@@ -287,7 +309,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   const actor = actorOf(fight);
   const myTurn = !!actor && actor.id === world.leader;
   const ready = !overview && phase === 'map' && !show;
-  const canAct = ready && myTurn && !queue.length;
+  const canAct = ready && myTurn && !queue.length && !auto;
 
   const explored = useMemo(() => new Set(corpse.explored), [corpse.explored]);
   const tracks = useMemo(() => {
@@ -304,8 +326,8 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   const units = drawn.units;
   const leadHex = units.find((u) => u.id === world.leader && u.alive)?.hex;
   const leadFollow = useMemo(
-    () => (leadHex ? { hex: leadHex, route: hunted || show ? undefined : queue, stepMs: MOSSBACK.stepMs, ms: MOSSBACK.stepMs + MOSSBACK.slideOverlapMs, ease: 'linear' as const } : null),
-    [leadHex?.q, leadHex?.r, queue, hunted, show], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (leadHex ? { hex: leadHex, route: hunted || show ? undefined : queue, stepMs: MOSSBACK.stepMs, ms: (MOSSBACK.stepMs + MOSSBACK.slideOverlapMs) / pace, ease: 'linear' as const } : null),
+    [leadHex?.q, leadHex?.r, queue, hunted, show, pace], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const seenFoe = (id: string): boolean => {
     const v = units.find((u) => u.id === id);
@@ -337,6 +359,8 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
         }
         if (e.kind === 'vent') lines.push(`Spores sting for ${e.damage}.`);
         if (e.kind === 'find') lines.push(`${gain ? gain(e.item) : `Found ${itemLine(e.item)}`}. It goes to ${whereTo(e.to)}.`);
+        // A squad on its own does not stop to look at things, and leaves a bloom alone.
+        if (auto && (e.kind === 'moment' || e.kind === 'card' || e.kind === 'bloom')) continue;
         if (e.kind === 'moment') {
           const t = { title: MOMENTS[e.moment].title, lines: linesFor(e.moment, squadKinds) };
           if (e.moment === 'hump' && map.outline) {
@@ -383,7 +407,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
         if (e.kind === 'won') {
           onFightEnd({ where: garden ? 'Garden' : 'Mossback', inside: true, auto: false }, e.report);
           lines.push('The last foe falls.');
-          if (e.loot.length) setLook({ taken: e.loot.flatMap((l): StatLine[] => worth ? worth.lines(l.item).map((x) => ({ ...x, value: `+${x.value}`, note: `Goes to ${whereTo(l.to)}` })) : [{ glyph: 'pack', name: itemDef(l.item).name, value: worthWords(l.item), note: `Goes to ${whereTo(l.to)}` }]) });
+          if (e.loot.length && !auto) setLook({ taken: e.loot.flatMap((l): StatLine[] => worth ? worth.lines(l.item).map((x) => ({ ...x, value: `+${x.value}`, note: `Goes to ${whereTo(l.to)}` })) : [{ glyph: 'pack', name: itemDef(l.item).name, value: worthWords(l.item), note: `Goes to ${whereTo(l.to)}` }]) });
           if (map.sealed && e.chamber.type === 'heart') lines.push('The roots part. A trail leads north.');
           for (const m of e.moments) {
             const t = { title: MOMENTS[m].title, lines: linesFor(m, squadKinds) };
@@ -428,7 +452,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
       }
       return go;
     },
-    [map, garden, leaving, worth, onFightEnd, onCheckpoint, setInside, onFallen, onLost, onWalkOut, addLog],
+    [map, garden, leaving, auto, worth, onFightEnd, onCheckpoint, setInside, onFallen, onLost, onWalkOut, addLog],
   );
 
   /**
@@ -452,15 +476,16 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
 
   /** Plays the next turn (the leader's with `choice`), showing its effects on the board first when it is worth watching. */
   const playOne = useCallback(
-    (choice?: TurnChoice) => {
-      const r = playTurn(inside, choice, map);
-      if (!worthWatching(r, inside)) {
-        addLog(turnMessages(fight, r));
+    (choice?: TurnChoice, from: Inside = inside) => {
+      const r = playTurn(from, choice, map);
+      const before = from === inside ? fight : fightOf(from.corpse, map);
+      if (!worthWatching(r, from)) {
+        addLog(turnMessages(before, r));
         apply(r.inside, r.events);
         return;
       }
       const last = r.turn.frames[r.turn.frames.length - 1];
-      setShow({ before: fight, played: r, from: r.turn.at - 1, tick: r.turn.at - 1, end: last.tick + TURNS.linger });
+      setShow({ before, played: r, from: r.turn.at - 1, tick: r.turn.at - 1, end: last.tick + TURNS.linger });
     },
     [inside, fight, apply, worthWatching, map, addLog], // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -500,14 +525,41 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   }, [show, apply, addLog]);
   useEffect(() => {
     if (!showDone) return;
-    const id = window.setTimeout(finishShow, TURNS.restMs);
+    const id = window.setTimeout(finishShow, skipping ? 0 : TURNS.restMs / pace);
     return () => window.clearTimeout(id);
-  }, [showDone, finishShow]);
+  }, [showDone, finishShow, skipping, pace]);
 
   // ---- the clock: everyone but the leader acts by themselves ----
   const paused = usePaused();
+  const pilotRef = useRef(pilot);
+  pilotRef.current = pilot;
+  // Whatever the player was about to do is dropped when the squad goes on by itself.
+  useEffect(() => {
+    if (!auto) return;
+    setQueue([]);
+    setLeaving(false);
+    setOrderFor(null);
+    setAiming(null);
+    setPhase('map');
+    setLook(null);
+  }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (skipping) setShow((cur) => (cur && cur.tick < cur.end ? { ...cur, tick: cur.end } : cur));
+  }, [skipping, show]);
   useEffect(() => {
     if (!ready || !actor || paused) return;
+    if (pilot) {
+      // The squad on its own. It waits while a card, the bag or the log is open.
+      if (pilot.card || packOpen || logOpen) return;
+      const own = pilotRef.current!;
+      const run = skipping ? () => addLog(eventMessages(own.skip(), gain)) : !myTurn ? playRest : () => {
+        lastStep.current = performance.now();
+        const go = own.next();
+        if (go) playOne(go.choice, go.inside);
+      };
+      const id = window.setTimeout(run, skipping || !myTurn ? 0 : Math.max(0, lastStep.current + MOSSBACK.stepMs / pace - performance.now()));
+      return () => window.clearTimeout(id);
+    }
     if (!myTurn) {
       const id = window.setTimeout(playRest, 0);
       return () => window.clearTimeout(id);
@@ -541,7 +593,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
       if (!go || !rest.length) setLeaving(false);
     }, wait);
     return () => window.clearTimeout(id);
-  }, [ready, actor, myTurn, queue, inside, apply, playRest, paused]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, actor, myTurn, queue, inside, apply, playRest, paused, pilot, packOpen, logOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Long press: a creature or hero opens its card, and ground says what it is. */
   const lookAt = (h: Hex) => {
@@ -626,6 +678,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   const skipShow = () => setShow((cur) => (cur ? { ...cur, tick: cur.end } : cur));
   const onTap = (h: Hex) => {
     if (show) return skipShow();
+    if (pilot) return;
     if (phase !== 'map') return;
     setLeaving(false);
     const there = units.find((u) => u.alive && hexEquals(u.hex, h));
@@ -772,7 +825,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     };
   }, [played, shownBefore, vision]);
   const replay: Replay | null = show && !showDone && replayAt
-    ? { id: show.played, from: show.from, end: show.end, tickMs: FIGHT.replayTickMs, at: replayAt, onTick: (tick) => setShow((cur) => (cur && cur.played === show.played ? { ...cur, tick: Math.max(cur.tick, tick) } : cur)) }
+    ? { id: show.played, from: show.from, end: show.end, tickMs: FIGHT.replayTickMs / pace, at: replayAt, onTick: (tick) => setShow((cur) => (cur && cur.played === show.played ? { ...cur, tick: Math.max(cur.tick, tick) } : cur)) }
     : null;
   const art = useMemo((): DungeonArt => {
     const finale = map.chambers.filter((ch) => garden || outdoors ? ch.fight : ch.type === 'heart').at(-1);
@@ -788,7 +841,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     activeId: show?.played.turn.by ?? null,
     targetId,
     orderingId: orderFor,
-    slide: { ms: MOSSBACK.stepMs + MOSSBACK.slideOverlapMs, ease: 'linear' },
+    slide: { ms: (MOSSBACK.stepMs + MOSSBACK.slideOverlapMs) / pace, ease: 'linear' },
     features,
     finds: overview ? [] : findViews,
     tracks: overview ? [] : tracks,
@@ -936,7 +989,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
 
   const walking = queue.length > 0;
   const carried = Object.values(corpse.slots).reduce((a, l) => a + (l?.length ?? 0), 0) + corpse.pack.length;
-  const dock = (
+  const dock = pilot ? pilot.dock : (
     <>
       {walking && <RoundButton icon="stop" label="Stop walking" onClick={() => (setQueue([]), setLeaving(false))} />}
       {!walking && !hunted && phase === 'map' && <RoundButton icon="out" label={`Walk out: back to the ${exitName}, and out with what the squad carries.`} onClick={walkOutNow} />}
@@ -1181,6 +1234,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
 
   const cards = (
     <>
+      {pilot?.card}
       {logOpen && (
         <div className="fight-end log-sheet" role="dialog" aria-label="Message log">
           <h2>Message log</h2>
@@ -1336,7 +1390,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     );
   }
   return (
-    <MapShell className={`corpse ${isDesktop ? 'is-wide' : ''}`} title={title} menu={menu} hint={showCaption && show ? { text: showCaption, n: -1 - show.played.turn.at } : hint} above={lookCard || matePanel || log.length ? <>{lookCard}{matePanel || (log.length > 0 && logStrip)}</> : undefined} tools={bagButton} dock={dock}>
+    <MapShell className={`corpse ${isDesktop ? 'is-wide' : ''}`} title={title} menu={menu} hint={showCaption && show ? { text: showCaption, n: -1 - show.played.turn.at } : pilot ? { text: '', n: 0 } : hint} above={lookCard || matePanel || log.length || pilot || extra ? <>{lookCard}{extra}{pilot && !pilot.card && <p className="squad-doing" role="status">{pilot.doing}</p>}{matePanel || (log.length > 0 && logStrip)}</> : undefined} tools={bagButton} dock={dock}>
       <HexBoard ref={boardRef} board={drawnBoard} hexSize={hexSize} selected={null} onTap={onTap} onLongPress={lookAt} describe={describeHex} noHover={!canAct} follow={leadFollow} scene={layers} />
       {strip}
       <div className="map-toasts" aria-hidden="true">

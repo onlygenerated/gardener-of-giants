@@ -374,6 +374,57 @@ The squad's strength against the place's danger is worked out as before and neve
 
 - **At an ordinary place** near camp the starting pair won all 50 easy places a planner tried, with hardly a scratch. In dangerous ones the first two forges' weapons and three people won 47 of 50 with an empty bag and lost 18 people in all. With 4 salves they won all 50 and lost 7.
 
+## The squad on its own
+
+A test Phil asked for on Dec 24, 2026: is choosing the squad, its gear and its orders more fun than steering every fight? The entrance has a second button, "Let the squad clear it". Going in by hand is unchanged, and so are the fight rules, the day clock and what a place pays. `src/econ/squad.ts` has the rules.
+
+| Order | One way | The other way |
+|---|---|---|
+| Fight | Aggressive: walk up to whatever hunts them | Careful: stand and shoot while it comes, and use salves from three fifths of health down |
+| Take | Everything: every room and every find | Straight for the goal: only what has to fall, and finds within 3 steps of the way |
+| Leave | When someone is badly hurt: pull back, also from a fight | Never |
+
+- **It knows only what it has seen.** It walks to the edge of the fog, to finds in sight, and to creatures it sees or remembers.
+- **What everyone carries counts.** It fights with their weapons, health and levels, and uses the salves, bombs and torches in the bag.
+- **Watching** is on the normal map at 1x or 4x. Skip plays on to the next stop or the end.
+- **Take over** works at any time, also in a fight. The player leads from the leader's next turn, and can hand the lead back.
+- **Stops:** three at the most in one visit. Someone is badly hurt (two fifths of their health or less) and nothing hunts the squad, a side room has something in it, a fight is ahead and someone is worn, or the last fight of a giant is ahead. The choices are Push on, Rest or Look inside, and Leave.
+- **A rest** takes 20 turns of the day and gives everyone 3 health. It ends early if something comes.
+- **The result card** shows how everyone came out and who fell, what was won and what was carried out.
+- **If it gets nowhere** for 110 turns it heads out. If it cannot get out either, it asks the player to take over. That has not happened in any test since it was tuned.
+- These visits are not in the playtest view's list of runs, since they say nothing about how long a place takes a person.
+
+How it does, pushing on at every stop and leaving when someone is badly hurt:
+
+| Squad and place | Order | Won | Came out early | Nobody came back | People lost | Turns |
+|---|---|---|---|---|---|---|
+| First two, ordinary places near camp, everything | Careful | 368 of 368 | 0 | 0 | 0 | 38 |
+| The same | Aggressive | 368 of 368 | 0 | 0 | 0 | 37 |
+| First two, the nearest giant, straight for the goal | Careful | 15 of 25 | 8 | 2 | 8 | 178 |
+| The same | Aggressive | 14 of 25 | 10 | 1 | 8 | 177 |
+| Three with forged weapons (the first two up to danger 4), ordinary places far out, everything | Careful | 96 of 127 | 21 | 10 | 44 | 73 |
+| The same | Aggressive | 91 of 127 | 23 | 13 | 58 | 68 |
+
+The bag was empty in all of them. Taking everything out of a giant is about 430 to 470 turns, more than two days, because it does not know the way.
+
+Those were measured before the harder places near camp, the extra creature in every giant, the four skills and the mines. With all of them in, on the same orders:
+
+| Squad and place | Order | Won | Came out early | Nobody came back | People lost | Turns |
+|---|---|---|---|---|---|---|
+| First two, easy places near camp (danger 0) | Either | 280 of 280 | 0 | 0 | 0 | 37 |
+| First two, harder places near camp (danger 2) | Careful | 36 of 49 | 9 | 4 | 11 | 61 |
+| The same | Aggressive | 38 of 49 | 10 | 1 | 12 | 61 |
+| Three with first weapons, winning back an overrun quarry | Either | 10 of 10 | 0 | 0 | 0 | 50 to 52 |
+| The same, a mine's second layer | Careful | 8 of 10 | 2 | 0 | 2 | 58 |
+| The same | Aggressive | 10 of 10 | 0 | 0 | 0 | 59 |
+| Three with the first forge's weapons, a mine's bottom layer | Careful | 8 of 10 | 2 | 0 | 6 | 74 |
+| The same | Aggressive | 5 of 10 | 5 | 0 | 10 | 59 |
+| Three with the iron spear and crossbow, the bottom layer | Careful | 6 of 10 | 4 | 0 | 8 | 68 |
+| The same | Aggressive | 7 of 10 | 3 | 0 | 4 | 69 |
+
+- **In a mine** the squad is sent into a new layer or an overrun quarry the same way as into any place. Nobody has read what a new layer holds, so with the order to take everything it looks into every corner.
+- **It gives no warning before a mine's boss.** The stop before the last fight is only for giants.
+
 ## The clock
 
 - 200 turns make a day. A hex takes 10 turns, so 20 hexes are a day's walk. With the oilskin boots a hex takes 8.
@@ -484,7 +535,7 @@ It found a first tunnel on 15 maps, around day 42 (22 to 87), and killed a boss 
 
 - A map has 5 to 16 quarries, so a big camp may win one back every couple of weeks. Is that a story or a chore? Fewer mines or slower infestations would both ease it.
 - Iron piles up once the tools and both weapons are made. Should later buildings ask for it?
-
+- Is sending the squad in with orders more fun than steering it? At the easy places near camp the orders make no difference yet, since the first two win everything there.
 - A day is 200 turns from a planner that knows the way. How many turns and minutes does a corpse really take a person, and should the day be longer?
 - Should a squad that never comes out lose everything it had picked up, now that this is all camp gets? Or should some of it lie where they fell?
 - Is it worth walking all of a giant? The last quarter of what it holds takes a planner 80 more turns.

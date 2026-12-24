@@ -196,12 +196,14 @@ interface Props {
   onGo(): void;
   onClear(sure: boolean): void;
   onChange(next: Econ): void;
+  /** The squad goes in by itself, once it has its orders. */
+  onSend(): void;
   onOutpost(): void;
   onRest(): void;
   onPeople(): void;
 }
 
-export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, onChange, onOutpost, onRest, onPeople }: Props) {
+export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, onChange, onSend, onOutpost, onRest, onPeople }: Props) {
   const known = knownOf(s, p);
   const title = titleOf(s, p);
   const here = s.at === p.at;
@@ -298,6 +300,11 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
                 {tunnel ? 'Go down' : 'Go back in'}
               </button>
             )}
+            {back && (
+              <button type="button" className="act-go is-wide" onClick={onSend}>
+                {tunnel ? 'Let the squad clear it' : 'Let the squad fetch it'}
+              </button>
+            )}
           </>,
         )}
       </div>
@@ -365,6 +372,9 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
           )}
           <button type="button" className="act-go" onClick={() => onClear(false)}>
             {weak || warned ? 'Go in anyway' : 'Go in'}
+          </button>
+          <button type="button" className="act-go is-wide" onClick={onSend}>
+            Let the squad clear it
           </button>
         </>,
       )}
