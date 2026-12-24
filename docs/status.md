@@ -92,7 +92,7 @@ All of these are in the design doc under "Speed, loot, camp, party, stats and si
 | Speed scale and weapons | On paper |
 | Loot and items | On paper |
 | The Unweaving (world lore) | On paper |
-| Camp economy | On paper. A test-only sandbox is in the Lab, with real fights inside giants and ordinary places, its own weapons, and salves, bombs and torches that work (`?lab=economy`), a day of 200 turns, pay only for what the squad carries out, and Keepers who add to a place's default yield, for judging the [economy draft](proposals/economy.md). The campaign does not use it. |
+| Camp economy | On paper. A test-only sandbox is in the Lab, with real fights inside giants and ordinary places, its own weapons, and salves, bombs and torches that work (`?lab=economy`), a day of 200 turns, pay only for what the squad carries out, Keepers who add to a place's default yield, one food store with no pack or travel limit, named food and no squad score on screen, for judging the [economy draft](proposals/economy.md). The campaign does not use it. |
 | Party | On paper |
 | Stats, traits and roles | On paper |
 | Bigger maps and sight | Built (traits are hooks only until Stats, traits and roles) |

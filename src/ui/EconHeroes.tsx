@@ -4,7 +4,7 @@ import { ARMORS, armorById } from '../camp/items';
 import { pathFor } from '../camp/levels';
 import { ECON } from '../econ/data';
 import {
-  atCamp, canGrow, canMake, canMakeGood, choicesFor, forgeMakes, growthOf, healthNow, healthOf, levelUp, loadOf, loadsOf, makeGood, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, strengthOf, wear, type Econ,
+  atCamp, canGrow, canMake, canMakeGood, choicesFor, forgeMakes, growthOf, healthNow, healthOf, levelUp, loadOf, loadsOf, makeGood, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, wear, type Econ,
 } from '../econ/economy';
 import { WEAPONS, attacksOf, type WeaponDef } from '../econ/gear';
 import { GOODS, TRAITS, type GoodId, type Person } from '../econ/people';
@@ -280,11 +280,6 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
             </div>
           )),
         )}
-        <div className="cs-line cs-total">
-          <span className="cs-name">Together</span>
-          <span className="cs-gap" />
-          <Power n={strengthOf(s)} />
-        </div>
       </div>
     </>
   );
@@ -360,15 +355,13 @@ const HOW = [
   'Camp gets what the squad carries out of a place: pick up what lies about, and take what creatures leave behind. Whatever you miss stays there, and you can go back for it.',
   'A cleared place gives its daily yield by itself. A Keeper there adds a bonus: Strength helps with wood and stone, Agility with food and fiber, Knack with giant parts.',
   `An outpost's crew works as an average Keeper for its ${ECON.outpostCrew} nearest places.`,
-  'Everyone eats. If the food runs out, your Keepers add nothing and guests leave.',
-  'The pack decides how far you can go. An outpost on a cleared place fills it again.',
+  'Everyone eats from camp\'s one store of food, wherever they are.',
   'Every place is walked and fought through turn by turn, and whoever falls is gone for good. Places near camp are easy. Giants are dangerous, so get better weapons and armor first.',
   `Every turn inside counts, ${ECON.turnsPerDay} to a day. You can walk out any time with what you carry and come back later. What someone carries is lost if they fall.`,
   'A giant is yours once the creature at its heart falls and the squad is out again. Any other place is yours once nothing in it is left alive. The first giant of each kind also holds a find.',
-  'With nothing left to eat, everyone in the squad weakens a little at a time.',
   'Anyone in the squad can use what is in the bag. Salves heal, burr bombs slow creatures down, and torches burn vines away.',
   'Wounds last until the squad is back at camp or at an outpost.',
-  'Hazy ground is too far for the pack. Pinch, or hold ctrl and scroll, to zoom.',
+  'Pinch, or hold ctrl and scroll, to zoom.',
 ];
 
 /** The player's menu. What is only for testing comes in as children. */

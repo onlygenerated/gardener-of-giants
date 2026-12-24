@@ -10,15 +10,15 @@ import { hornedMossback } from '../gen/horned';
 import { hexDistance } from '../hex/hex';
 import { newOverworld, withHeroes } from '../overworld/world';
 import { ECON, amountsText, spotDef, type Amounts, type GiantDef, type ResId } from './data';
-import { bank, elapse, giantAt, growthOf, healthBonus, healthOf, hasLeft, holdsOf, hungerOf, inBag, isCleared, loadOf, meet, note, packNow, packUp, placeHere, rationsFor, settle, spareRations, squadOf, sum, win, type Econ, type Stay } from './economy';
+import { bank, elapse, giantAt, growthOf, healthBonus, healthOf, hasLeft, holdsOf, inBag, isCleared, isHungry, loadOf, meet, note, packBag, placeHere, settle, squadOf, sum, win, type Econ, type Stay } from './economy';
 import { GOODS, type GoodId, type Person } from './people';
-import { findId, findWorth, siteMap } from './sites';
+import { findId, findName, findWorth, siteMap } from './sites';
 import { createRng } from '../rng';
 import { worldOf, type Place } from './world';
 
 // Inside a place (economy sandbox, test-only): a giant, or an ordinary place with a small map of its own (sites.ts). The
 // squad walks the map and fights in the campaign's open dungeon (src/corpse/dungeon.ts), with the health, armor, level and weapons its people have at camp. Every turn the
-// leader takes is a turn on the day clock, so camp goes on meanwhile and the squad eats from its pack.
+// leader takes is a turn on the day clock, so camp goes on meanwhile and everyone eats.
 //
 // A giant is camp's once the creature at its heart is down, an ordinary place once every creature is, and the squad is
 // out again. Camp gets only what the squad carries out: things lying about, and what creatures leave behind. The squad can
@@ -121,6 +121,7 @@ export function gearOf(s: Econ, who: Person): HeroGear {
     ignites: held.some((w) => w.ignites),
     shotBonus: (learned.shotBonus ?? 0) + (!who.hero && strength >= ECON.guestStrong ? 1 : 0),
     sightBonus: (learned.sightBonus ?? 0) + (!who.hero && agility >= ECON.guestKeen ? 1 : 0),
+    weak: isHungry(s) ? ECON.hungryWeak : 0,
     stock: stockOf(inBag(s)),
   };
 }
@@ -129,14 +130,14 @@ export function gearOf(s: Econ, who: Person): HeroGear {
 export function enter(from: Econ): Econ {
   const p = placeHere(from);
   if (!p || from.inside || (isCleared(from, p) && !hasLeft(from, p))) return from;
-  // At an outpost it packs first, as it does for the road.
-  const s = packUp(from);
+  // At an outpost it fills the bag first, as it does for the road.
+  const s = packBag(from);
   const map = mapOf(s, p);
   const squad = squadOf(s);
   const fresh = withHeroes(newOverworld([kindOf(squad[0])]), squad.map((x) => ({ kind: kindOf(x), gear: gearOf(s, x) })), kindOf(squad[0]));
   const world = { ...fresh, squad: fresh.squad.map((m) => ({ ...m, hp: Math.max(1, m.maxHp - (s.wounds[m.kind] ?? 0)) })) };
   const now = ensureDungeon({ world, corpse: enterCorpse(world, s.sites[p.id] ?? newCorpse(map.board.layout.size + p.id, map), map) }, map);
-  return { ...s, inside: { place: p.id, now, part: 0, acts: 0, since: { turn: s.turn, log: s.log.length, pack: packNow(s), people: s.people } } };
+  return { ...s, inside: { place: p.id, now, part: 0, acts: 0, since: { turn: s.turn, log: s.log.length, people: s.people } } };
 }
 
 export const placeInside = (s: Econ): Place => worldOf(s.seed).places[s.inside!.place];
@@ -147,13 +148,12 @@ export const foesLeft = (s: Econ, p: Place) => !isCleared(s, p) || (!p.spot && C
 /** Whether the place the squad is inside is won, once it is out. */
 export const isWon = (s: Econ) => roomsToWin(s).every((id) => s.inside!.now.corpse.cleared.includes(id));
 
-/** The squad's health in the dungeon, all of it lowered by what hunger took. */
-function weaken(now: Inside, by: number): Inside {
-  const less = (hp: number) => Math.max(1, hp - by);
+/** The squad turns hungry, or eats again: what each of them hits with follows. */
+function setWeak(now: Inside, weak: number): Inside {
   const d = now.corpse.dungeon;
   return {
-    world: { ...now.world, squad: now.world.squad.map((m) => ({ ...m, hp: less(m.hp) })) },
-    corpse: d ? { ...now.corpse, dungeon: { ...d, units: d.units.map((u) => (u.side === 'hero' && u.alive ? { ...u, hp: less(u.hp) } : u)) } } : now.corpse,
+    world: { ...now.world, squad: now.world.squad.map((m) => ({ ...m, gear: { ...m.gear, weak } })) },
+    corpse: d ? { ...now.corpse, dungeon: { ...d, units: d.units.map((u) => (u.side === 'hero' ? { ...u, weak } : u)) } } : now.corpse,
   };
 }
 
@@ -183,7 +183,7 @@ function share(s: Econ, now: Inside): { s: Econ; now: Inside } {
   };
 }
 
-/** The dungeon moved on to `now`: the clock, the pack and camp follow, and whoever fell is gone. */
+/** The dungeon moved on to `now`: the clock and camp follow, and whoever fell is gone. */
 export function goOn(s: Econ, now: Inside): Econ {
   if (!s.inside || s.inside.now === now) return s;
   ({ s, now } = share(s, now));
@@ -193,9 +193,9 @@ export function goOn(s: Econ, now: Inside): Econ {
   const acts = (i: Inside) => i.corpse.dungeon?.turns.acts[lead] ?? 0;
   const took = Math.max(0, acts(now) - acts(stay.now));
   const due = stay.part + took * (s.items.includes('claw') ? ECON.clawShare : 1);
-  let next = elapse(s, Math.floor(due), true, ECON.insideEats);
-  const hunger = hungerOf(next) - hungerOf(s);
-  next = { ...next, inside: { ...stay, acts: stay.acts + took, part: due - Math.floor(due), now: hunger ? weaken(now, hunger) : now } };
+  let next = elapse(s, Math.floor(due));
+  const hungry = isHungry(next);
+  next = { ...next, inside: { ...stay, acts: stay.acts + took, part: due - Math.floor(due), now: hungry !== isHungry(s) ? setWeak(now, hungry ? ECON.hungryWeak : 0) : now } };
   const fell = squadOf(s).filter((x) => !now.world.squad.some((m) => m.kind === x.id));
   if (fell.length) next = bury(next, fell);
   return now.world.squad.length ? { ...next, lead: now.world.leader } : lose(next);
@@ -227,9 +227,6 @@ function lose(s: Econ): Econ {
     left: { ...s.left, [stay.place]: stillIn(mapOf(s, placeInside(s)), stay.now.corpse) },
     at: camp,
     prev: camp,
-    pack: 0,
-    gathered: 0,
-    starved: 0,
     goods: Object.fromEntries(GOODS.map((g) => [g.id, s.goods[g.id] - s.carry[g.id]])) as Econ['goods'],
     people: s.people.map((x) => (x === next ? { ...x, job: 'trip' as const } : x)),
     lead: next?.id ?? '',
@@ -238,6 +235,10 @@ function lose(s: Econ): Econ {
 
 /** What the squad carries out, by material. */
 export const haul = (now: Inside): Amounts => sum(...carried(now.corpse).map(worthOf));
+/** The names of the food among these things, each once. */
+export const foodNames = (items: string[]): string[] => [...new Set(items.filter((id) => worthOf(id).food).flatMap((id) => findName(id) ?? []))];
+/** The food still lying in a place, by name. */
+export const foodLeft = (s: Econ, p: Place): string[] => foodNames(mapOf(s, p).finds.filter((f) => !s.sites[p.id]?.taken.includes(f.id)).map((f) => f.id));
 
 /** What to call a place in a sentence, giving nothing away. */
 export const plainName = (p: Place) => (!p.spot ? 'giant' : p.spot === 'garden' ? 'garden' : spotDef(p.spot).name.toLowerCase());
@@ -263,9 +264,6 @@ export function leave(s: Econ): Econ {
 
 /** Creatures seen inside go in the journal. */
 export const see = (s: Econ, kinds: KindId[]): Econ => meet(s, kinds.map((k) => (k === 'feedRoot' ? 'orchid' : k)));
-
-/** Turns inside until only the walk home is left in the pack. */
-export const turnsLeft = (s: Econ) => Math.floor(spareRations(s) / (rationsFor(s, 1) * ECON.insideEats) + 1e-6);
 
 /** What a find is worth to camp, for the bag. */
 export const worthLine = (item: string) => amountsText(worthOf(item));

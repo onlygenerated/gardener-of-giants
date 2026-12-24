@@ -1,6 +1,6 @@
-import { ECON, type Amounts, type BuildingId, type ResId } from '../src/econ/data';
+import { type Amounts, type BuildingId, type ResId } from '../src/econ/data';
 import {
-  atCamp, bank, build, buildOutpost, canPay, canRepair, capOf, elapse, field, foodLasts, giantAt, homeField, income, isCleared, leftIn, nextLevel, outpostBlock, outpostCost,
+  atCamp, bank, build, buildOutpost, canPay, canRepair, capOf, elapse, field, giantAt, homeField, income, isCleared, leftIn, nextLevel, outpostBlock, outpostCost,
   canMake, fillPlaces, forgeMakes, makeWeapon, repair, placeHere, guessTurns, rest, route, step, strengthOf, win, type Econ,
 } from '../src/econ/economy';
 import { WEAPONS } from '../src/econ/gear';
@@ -15,8 +15,8 @@ import { hexDistance } from '../src/hex/hex';
 export function walkTo(s: Econ, to: number): Econ {
   for (let n = 0; n < 400 && s.at !== to; n++) {
     const r = route(s, to);
-    if (!r || r.far) return s;
-    const next = step(s, r.path[0]);
+    if (!r) return s;
+    const next = step(s, r[0]);
     if (next === s) return s;
     s = next;
   }
@@ -48,7 +48,7 @@ function carry(s: Econ, p: Place): Econ {
 /** Clears where the squad stands. Nothing is really fought here: the turns pass, and the squad wins what it is strong enough for. */
 function clear(s: Econ): Econ {
   const p = placeHere(s)!;
-  return win(carry(elapse(s, turnsIn(s, p), true, ECON.insideEats), p), p);
+  return win(carry(elapse(s, turnsIn(s, p)), p), p);
 }
 
 const ORDER: BuildingId[] = ['workshop', 'rack', 'forge', 'hut'];
@@ -80,10 +80,9 @@ export function turn(s: Econ): Econ {
   s = fillPlaces(shop(s));
   const steps = (i: number) => route(s, i);
   const fits = (p: Place) => {
-    const r = steps(p.at);
-    if (!r || r.far) return null;
+    if (!steps(p.at)) return null;
     const there = walkTo(s, p.at);
-    return there.at === p.at && foodLasts(there, turnsIn(there, p)) ? there : null;
+    return there.at === p.at ? there : null;
   };
   // Home for the next forge or weapon as soon as it can be paid for.
   const forge = nextLevel(s, 'forge');
@@ -93,7 +92,7 @@ export function turn(s: Econ): Econ {
     if (home.at === worldOf(s.seed).camp) return shop(home);
   }
   const open = worldOf(s.seed).places.filter((p) => seen(s, p) && !isCleared(s, p) && strongEnough(s, p));
-  const near = open.map((p) => ({ p, d: steps(p.at)?.path.length ?? 999 })).sort((a, b) => (b.p.corpse !== undefined ? 1 : 0) - (a.p.corpse !== undefined ? 1 : 0) || a.d - b.d);
+  const near = open.map((p) => ({ p, d: steps(p.at)?.length ?? 999 })).sort((a, b) => (b.p.corpse !== undefined ? 1 : 0) - (a.p.corpse !== undefined ? 1 : 0) || a.d - b.d);
   for (const { p } of near.slice(0, 6)) {
     const there = fits(p);
     if (there) {
@@ -121,7 +120,7 @@ export function turn(s: Econ): Econ {
   edges.sort((a, b) => hexDistance(hexOf(a), hexOf(s.at)) - hexDistance(hexOf(b), hexOf(s.at)));
   for (const i of edges.filter((_, n) => n < 12 || n % 9 === 0).slice(0, 30)) {
     const r = steps(i);
-    if (r && !r.far) {
+    if (r) {
       const there = walkTo(s, i);
       if (there.at === i && there.at !== s.at) return there;
     }

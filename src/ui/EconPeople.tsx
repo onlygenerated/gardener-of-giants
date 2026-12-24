@@ -3,7 +3,7 @@ import { useKept } from '../notes/scene';
 import { leavesIn, perDay, whereOf } from '../econ/advisor';
 import { ECON, RES, resName, type KeeperSkill } from '../econ/data';
 import {
-  atCamp, bagRoom, beds, canDeal, canGrow, canTrade, clearedPlaces, dayOf, emptyPlaces, fillPlaces, giveJob, inBag, jobBlock, keepersOf, loadsOf, nameOf, offerBed, offerOf, packGood, packNow, packSize, personOn, setLead,
+  atCamp, bagRoom, beds, canDeal, canGrow, canTrade, clearedPlaces, dayOf, emptyPlaces, fillPlaces, giveJob, inBag, isHungry, jobBlock, keepersOf, loadsOf, nameOf, offerBed, offerOf, packGood, personOn, setLead,
   sharpest, skillOf, squadOf, trade, yieldOf, type Econ, type YieldRow,
 } from '../econ/economy';
 import { GOODS, visitorDef, type Job, type Person } from '../econ/people';
@@ -138,7 +138,7 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
       <div className="st-head cs-keepers">
         <h3>Holdings, by the day</h3>
         {keepers.size > 0 && <Tag tone="keeper">Added by a Keeper</Tag>}
-        {s.hungry > 0 && manned.length > 0 && <Tag tone="bad">Hungry: your Keepers add nothing</Tag>}
+        {isHungry(s) && manned.length > 0 && <Tag tone="bad">Hungry: your Keepers add nothing</Tag>}
       </div>
       {shown.map(holding)}
       {!shown.length && <p className="cs-soft">Clear a place, then choose its Keeper here.</p>}
@@ -198,7 +198,7 @@ function PickSheet({ s, job, onChange, onClose }: Props & { job: Job; onClose():
           <DailyBars rows={yieldOf(s, place, keepersOf(s).get(place.id))} />
           <div className="st-head">
             <h3>Each would add, by the day</h3>
-            {s.hungry > 0 && <Tag tone="bad">Nothing while camp is hungry</Tag>}
+            {isHungry(s) && <Tag tone="bad">Nothing while camp is hungry</Tag>}
           </div>
         </>
       )}
@@ -337,8 +337,6 @@ function PersonSheet({ s, who, onChange, onHero, onClose }: Props & { who: Perso
 
 export function SetOutScreen({ s, onChange, onView }: Props & { onView(v: CampView): void }) {
   const squad = squadOf(s);
-  const pack = packNow(s);
-  const days = pack / (squad.length * ECON.eats);
   const made = GOODS.some((g) => s.goods[g.id] > 0);
   const bag = inBag(s);
   const packed = GOODS.reduce((n, g) => n + bag[g.id], 0);
@@ -393,19 +391,6 @@ export function SetOutScreen({ s, onChange, onView }: Props & { onView(v: CampVi
             </div>
           );
         })}
-      <h3>Pack</h3>
-      <div className="cs-line">
-        <span className="cs-gain" role="img" aria-label={`${pack} of ${packSize(s)} rations`}>
-          {Array.from({ length: packSize(s) }, (_, i) => (
-            <i key={i} className={i < pack ? 'cs-ration' : 'cs-ration is-dashed'} />
-          ))}
-        </span>
-        <span className="cs-gap" />
-        <small>
-          {pack} {pack === 1 ? 'ration' : 'rations'} · about {days < 1 ? 'half a day' : `${perDay(days).slice(1)} ${days < 1.25 ? 'day' : 'days'}`}
-        </small>
-      </div>
-      {pack < packSize(s) && <p className="cs-soft">Camp has too little food to fill the pack.</p>}
     </>
   );
 }

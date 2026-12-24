@@ -46,12 +46,21 @@ export function turnMessages(before: FightState, played: Played): Message[] {
 
 /**
  * What the corpse's own events say that the turn lines do not: finds, rooms cleared, creatures giving up. `gain` says what
- * an item is worth ("+3 Food") where that matters more than its name (the economy sandbox).
+ * an item is worth ("+3 Food") where that matters more than its name (the economy sandbox), and what the squad does not
+ * split between its heroes goes in a bag there.
  */
+function findText(item: string, gain?: (item: string) => string): string {
+  const { name } = itemDef(item);
+  if (!gain) return `Found ${name}`;
+  // "+3 Snap peas" has said its name already.
+  const worth = gain(item);
+  return worth.endsWith(name) ? worth : `${worth}: ${name}`;
+}
+
 export function eventMessages(events: DungeonEvent[], gain?: (item: string) => string): Message[] {
   const out: Message[] = [];
   for (const e of events) {
-    if (e.kind === 'find') out.push({ text: `${gain ? `${gain(e.item)}: ` : 'Found '}${itemDef(e.item).name}. It goes to ${e.to === 'pack' ? 'the run pack' : `the ${UNIT_KINDS[e.to].name}`}.`, tone: 'good', float: gain ? gain(e.item) : `Found ${itemDef(e.item).name}` });
+    if (e.kind === 'find') out.push({ text: `${findText(e.item, gain)}. It goes to ${e.to === 'pack' ? (gain ? 'the bag' : 'the run pack') : `the ${UNIT_KINDS[e.to].name}`}.`, tone: 'good', float: gain ? gain(e.item) : `Found ${itemDef(e.item).name}` });
     if (e.kind === 'won') {
       const loot = e.loot.map((l) => (gain ? gain(l.item) : itemDef(l.item).name));
       out.push({ text: `The last foe falls.${loot.length ? ` Taken: ${loot.join(', ')}.` : ''}`, tone: 'good', float: `Fight won${loot.length ? `: ${loot.join(', ')}` : ''}` });

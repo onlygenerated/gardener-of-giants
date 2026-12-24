@@ -262,8 +262,12 @@ export function markExtra(s: FightState): number {
 
 /** Damage a shot does to `unit`. A hero's level-up path (milestone 12) or its weapon can add to every shot, and so can a sandbox giant's danger for its creatures. */
 export function shotDamage(s: FightState, shooter: Unit, unit: Unit, base: number): { damage: number; cover: boolean } {
-  return hitDamage(s, shooter, unit, base + (shooter.shotBonus ?? 0), true);
+  const hit = hitDamage(s, shooter, unit, base + (shooter.shotBonus ?? 0), true);
+  return { ...hit, damage: weakened(shooter, hit.damage) };
 }
+
+/** A blow or shot from a hungry hero does less, though never nothing. */
+const weakened = (by: Unit, damage: number): number => (by.weak ? Math.max(1, damage - by.weak) : damage);
 
 /** A curtain of vines: the hex and every one that hangs together with it. Empty when there are none at `at`. */
 export function vinesFrom(board: Board, at: Hex): Hex[] {
@@ -324,7 +328,7 @@ export function playTick(next: FightState, starting: Map<string, Action>, tick: 
     else {
       const hexes = markHexes(next, u.hex, target.hex, def.shape ?? 'arc');
       const strike = def.strike!;
-      const damage = (ACTIONS[strike].damage ?? 0) + (u.shotBonus ?? 0);
+      const damage = weakened(u, (ACTIONS[strike].damage ?? 0) + (u.shotBonus ?? 0));
       u.pending = { strike, hexes, damage };
       frame.windups.push({ by: id, type: a.type, target: target.id, hexes, damage });
     }
@@ -378,8 +382,9 @@ export function playTick(next: FightState, starting: Map<string, Action>, tick: 
         u.firstStrike = 0;
         if (def.splash) {
           const near = next.units.filter((v) => v.alive && v !== hit.unit && v.side !== u.side && hexDistance(v.hex, hit.unit.hex) === 1);
-          for (const v of near) dealt.push({ unit: v, damage: def.splash });
-          if (near.length) frame.strikes.push({ by: id, type: a.type, hexes: near.map((v) => ({ ...v.hex })), hits: near.map((v) => ({ id: v.id, damage: def.splash! })) });
+          const splash = weakened(u, def.splash);
+          for (const v of near) dealt.push({ unit: v, damage: splash });
+          if (near.length) frame.strikes.push({ by: id, type: a.type, hexes: near.map((v) => ({ ...v.hex })), hits: near.map((v) => ({ id: v.id, damage: splash })) });
         }
       }
       frame.shots.push(ev);

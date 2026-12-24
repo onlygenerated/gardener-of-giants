@@ -4,7 +4,7 @@ import { chamberById, type Inside } from '../corpse/corpse';
 import { MOSSBACK_MAP, itemDef } from '../corpse/mossback';
 import { titleOf } from '../econ/advisor';
 import { ECON, amountsText, type Amounts } from '../econ/data';
-import { atCamp, dayOf, growthOf, healthNow, healthOf, inBag, loadOf, packNow, placeHere, squadOf, type Econ } from '../econ/economy';
+import { atCamp, dayOf, growthOf, healthNow, healthOf, inBag, isHungry, loadOf, placeHere, squadOf, type Econ } from '../econ/economy';
 import { GOODS } from '../econ/people';
 import { worldOf } from '../econ/world';
 import { UNIT_KINDS } from '../fight/rules';
@@ -59,7 +59,8 @@ function econFacts(s: Econ, view: unknown): Fact[] {
     { name: 'Map seed', value: String(s.seed) },
     ...(s.inside ? insideFacts(s.inside.now) : [{ name: 'Squad', value: squad.join('; ') }]),
     { name: 'Stores', value: Object.keys(stores).length ? amountsText(stores) : 'empty' },
-    { name: 'Pack', value: and([`${Math.round(packNow(s) * 10) / 10} rations`, ...bag]) },
+    { name: 'Bag', value: bag.length ? bag.join(', ') : 'empty' },
+    ...(isHungry(s) ? [{ name: 'Food', value: 'hungry' }] : []),
   ];
 }
 

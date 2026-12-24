@@ -4,12 +4,14 @@ import { TERRAIN } from '../board/terrain';
 import type { Inside } from '../corpse/corpse';
 import { knownOf, estimateOf, titleOf, whereOf } from '../econ/advisor';
 import { ECON, spotDef, SIZES, type Amounts } from '../econ/data';
-import { enter, foeHarder, foeHealth, goOn, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine, worthOf } from '../econ/inside';
+import { enter, foeHarder, foeHealth, foodLeft, foodNames, goOn, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine, worthOf } from '../econ/inside';
 import {
-  atBase, atCamp, buildOutpost, clearNow, dayOf, field, findOf, giantAt, inReach, isCleared, isOver, nameOf, newEcon, outpostBlock, packNow,
+  HUNGER_NOTE, atBase, atCamp, buildOutpost, clearNow, dayOf, field, findOf, giantAt, isCleared, isOver, nameOf, newEcon, outpostBlock,
   keepersOf, leftIn, placeHere, rest, roads, route, squadOf, step, strengthOf, type Econ,
 } from '../econ/economy';
-import { LAYOUT, hexOf, nearOf, worldOf, type Place } from '../econ/world';
+import { findName } from '../econ/sites';
+import { carried } from '../corpse/corpse';
+import { LAYOUT, hexOf, worldOf, type Place } from '../econ/world';
 import type { Person } from '../econ/people';
 import { hexKey, type Hex } from '../hex/hex';
 import { freshSeed } from '../lab/lab';
@@ -43,11 +45,12 @@ let keptTest = new URLSearchParams(location.search).has('playtest');
 interface Before {
   turn: number;
   log: number;
-  pack: number;
   people: Person[];
   find: ReturnType<typeof findOf>;
   /** What the squad carried out. Nothing when nobody came back. */
   got: Amounts;
+  /** The food in it, by name. */
+  foods?: string[];
   /** It was camp's already, and the squad went back for what was left. */
   again?: boolean;
   /** How long it really took. */
@@ -73,7 +76,7 @@ let visit = { key: '', ms: 0 };
 const minutes = (ms: number) => `${(ms / 60_000).toFixed(1)} min`;
 const ENDS = { cleared: 'cleared', left: 'walked out', lost: 'nobody came back' };
 /** What a find inside a place is worth at camp. */
-const WORTH = { words: worthLine, lines: (item: string) => harvestLines(worthOf(item)) };
+const WORTH = { words: worthLine, lines: (item: string) => harvestLines(worthOf(item)).map((x) => ({ ...x, name: findName(item) ?? x.name })) };
 const KEYS = LAYOUT.hexes.map(hexKey);
 const ALL = new Set(KEYS);
 const round = (n: number, places = 2) => String(Math.round(n * 10 ** places) / 10 ** places);
@@ -144,9 +147,13 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   }, [s, test, replay]);
   const told = useRef(s.log.length);
   useEffect(() => {
-    for (const l of s.log.slice(told.current)) record(l.text);
+    for (const l of s.log.slice(told.current)) {
+      record(l.text);
+      // Said once, when it happens.
+      if (l.text === HUNGER_NOTE) setHint(l.text);
+    }
     told.current = s.log.length;
-  }, [s.log]);
+  }, [s.log, setHint]);
 
   // The playtest view's record of how long real visits take.
   const [runs, setRuns] = useState<Run[]>(() => (keptRuns ??= readRuns(browserStore(RUNS_KEY).read())));
@@ -195,10 +202,9 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     if (goal === null || paused) return;
     const id = window.setTimeout(() => {
       const way = s.at === goal ? null : route(s, goal);
-      const next = way && !way.far ? step(s, way.path[0]) : s;
+      const next = way ? step(s, way[0]) : s;
       if (next === s) {
         setGoal(null);
-        if (s.at !== goal) setHint('The pack would not get the squad back from any farther.');
         return;
       }
       setS(next);
@@ -243,11 +249,10 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
       arrive(s);
       return;
     }
-    const way = route(s, to);
-    if (way && !way.far) setGoal(to);
+    if (route(s, to)) setGoal(to);
     else {
       setGoal(null);
-      setHint(way ? 'Too far: the pack would not get the squad there and back. Build an outpost or a better drying rack.' : 'No way there yet.');
+      setHint('No way there yet.');
     }
   };
   // A tap on a place says what is known of it. A tap on open ground walks there.
@@ -264,13 +269,6 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
 
   // ---- the map ----
   const explored = useMemo(() => (reveal ? ALL : new Set(KEYS.filter((_, i) => s.explored[i] || (test && world.placeAt[i] >= 0)))), [reveal, test, world, s.explored]);
-  // Ground the pack cannot reach lies under a light haze. Rock and water clear with the ground next to them.
-  const vision = useMemo(() => {
-    if (reveal) return ALL;
-    const reach = inReach(s);
-    const clear = (i: number) => s.explored[i] && (reach[i] || (!world.open[i] && nearOf(i).some((n) => n >= 0 && reach[n] === 1)));
-    return new Set(KEYS.filter((_, i) => clear(i) || (test && world.placeAt[i] >= 0)));
-  }, [reveal, test, world, s]);
   const tracks = useMemo(() => roads(s), [s.holdings, s.outposts, s.explored]); // eslint-disable-line react-hooks/exhaustive-deps
   const roadHexes = useMemo(() => tracks.map((t) => t.map(hexOf)), [tracks]);
   const board = useMemo(() => withGround(world.board, roadHexes.flat().map((h) => [h, 'meadow'] as const)), [world, roadHexes]);
@@ -303,23 +301,23 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const shown = squadOf(s).map(kindOf);
   const scene: CanvasLayers = {
     explored,
-    vision,
+    // All the squad knows is clear: no ground is out of its reach.
+    vision: explored,
     deepFog: 1,
     units: !shown.length ? [] : [{ id: 'squad', kind: shown[0], side: 'hero', name: squadOf(s).map((x) => x.name).join(', '), hex: hexOf(s.at), hp: 1, maxHp: 1, alive: true, party: shown, bars: shown.map(() => 1) }],
     slide: { ms: slideMs, ease: 'linear' },
     places,
     roads: roadHexes,
-    path: goal !== null ? [s.at, ...(route(s, goal)?.path ?? [])].map(hexOf) : [],
+    path: goal !== null ? [s.at, ...(route(s, goal) ?? [])].map(hexOf) : [],
     pathEnd: false,
   };
 
   // ---- the cards ----
   const placesScreen = () => {
     const steps = field(s, [s.at]).dist;
-    const reach = inReach(s);
     const far = (p: Place) => (steps[p.at] < 0 ? 999 : steps[p.at]);
     const shown = world.places.filter((p) => s.explored[p.at]).sort((a, b) => far(a) - far(b));
-    const away = (p: Place) => `${whereOf(s, p, fromCamp[p.at])}.${p.at === s.at ? ' You are here.' : steps[p.at] < 0 ? ' No way there yet.' : reach[p.at] ? '' : ' Too far for the pack.'}`;
+    const away = (p: Place) => `${whereOf(s, p, fromCamp[p.at])}.${p.at === s.at ? ' You are here.' : steps[p.at] < 0 ? ' No way there yet.' : ''}`;
     return <KnownPlaces s={s} places={shown} test={test} away={away} onOpen={(p) => (closeCamp(), setCard({ kind: 'place', place: p }))} onView={setView} />;
   };
 
@@ -332,14 +330,13 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   };
 
   const placeCard = (p: Place) => {
-    const way = p.at === s.at ? null : route(s, p.at);
     return (
       <PlaceCard
         s={s}
         p={p}
         test={test}
         fromCamp={fromCamp[p.at]}
-        walk={way && { steps: way.path.length, far: way.far }}
+        way={p.at !== s.at && !!route(s, p.at)}
         onClose={() => setCard(null)}
         onGo={() => go(p.at)}
         onClear={(sure) => {
@@ -349,7 +346,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
             return;
           }
           setS(clearNow(s));
-          setCard({ kind: 'done', place: p, before: { turn: s.turn, log: s.log.length, pack: packNow(s), people: s.people, find: findOf(s, p), got: leftIn(s, p) } });
+          setCard({ kind: 'done', place: p, before: { turn: s.turn, log: s.log.length, people: s.people, find: findOf(s, p), got: leftIn(s, p), foods: foodLeft(s, p) } });
         }}
         onOutpost={() => setS(buildOutpost(s))}
         onRest={() => setSheet('rest')}
@@ -383,7 +380,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         <h2>{title}</h2>
         <p className="setup-lead">It is day {dayOf(s)}.</p>
         {won && giant && <p>It was a {giant.name}.</p>}
-        {back && <Harvest title="Harvested" a={before.got} none="Nothing" />}
+        {back && <Harvest title="Harvested" a={before.got} foods={before.foods} none="Nothing" />}
         {won && before.find && (
           <div className="st-block">
             <div className="st-head">
@@ -400,7 +397,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         ))}
         {test && (
           <TestBox className="econ-mono">
-            {s.turn - before.turn} turns = {round((s.turn - before.turn) / ECON.turnsPerDay)} d · pack {before.pack.toFixed(1)} to {packNow(s).toFixed(1)} · people {before.people.length} to {s.people.length}
+            {s.turn - before.turn} turns = {round((s.turn - before.turn) / ECON.turnsPerDay)} d · food {s.stores.food} · people {before.people.length} to {s.people.length}
             {before.run && ` · you took ${before.run.turns} turns in ${minutes(before.run.ms)}`}
             {p.spot && ` · ${SIZES[p.size].name.toLowerCase()}`} · strength {strength}
           </TestBox>
@@ -515,10 +512,10 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     const p = world.places[stay.place];
     const map = mapOf(s, p);
     const got = haul(stay.now);
-    const out = (end: Run['end'], turns: number, got: Amounts = {}) => {
+    const out = (end: Run['end'], turns: number, got: Amounts = {}, foods: string[] = []) => {
       const run: Run = { seed: s.seed, place: p.id, name: nameOf(s, p), giant: p.corpse !== undefined, turns, ms: visit.ms, end };
       keepRuns(addRun(runs, run));
-      setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p), got, run, again: isCleared(s, p) } });
+      setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p), got, foods, run, again: isCleared(s, p) } });
     };
     const move = (i: Inside) => setS((cur) => goOn(cur, i));
     return (
@@ -544,7 +541,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           onWalkOut={(i) => {
             const last = goOn(s, i);
             setS((cur) => leave(goOn(cur, i)));
-            out(isWon(last) && !isCleared(s, p) ? 'cleared' : 'left', last.inside!.acts, haul(i));
+            out(isWon(last) && !isCleared(s, p) ? 'cleared' : 'left', last.inside!.acts, haul(i), foodNames(carried(i.corpse)));
           }}
           onLost={() => out('lost', stay.acts)}
           onFallen={nothing}

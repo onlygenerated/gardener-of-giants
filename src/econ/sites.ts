@@ -5,7 +5,7 @@ import { generateCorpse } from '../gen/generate';
 import type { RoomRecipe } from '../gen/recipes';
 import { hexEquals, hexKey } from '../hex/hex';
 import { createRng } from '../rng';
-import { ECON, type Amounts, type ResId, type SpotId } from './data';
+import { ECON, FIBERS, FOODS, type Amounts, type ResId, type SpotId } from './data';
 
 // The small maps of ordinary places (economy sandbox, test-only): a clearing at the way in and one to four more behind
 // it, laid out by the same generator as the campaign's garden (src/gen/generate.ts). Each kind of place has its own
@@ -73,19 +73,47 @@ const roomsIn = (size: number, danger: number) => (danger ? SITE.wildRooms : SIT
 /** What lies in a place on top of what it holds by its kind and size. */
 export const siteExtra = (spot: SpotId, size: number, danger: number): Amounts => ({ [SITES[spot].find]: ECON.siteExtra * Math.ceil(roomsIn(size, danger) / 2) });
 
-/** Something that can be carried out: so much of one material. `n` tells it from others in the same place. */
-export const findId = (r: ResId, amount: number, n: number) => `${r}-${amount}-${n}`;
+const FIND = /^([a-z]+)-(\d+)-\d+(?:-([a-z_]+))?$/;
+/** Something that can be carried out: so much of one material. `n` tells it from others in the same place, and `name` is what it is called. */
+export const findId = (r: ResId, amount: number, n: number, name?: string) => `${r}-${amount}-${n}${name ? `-${name.toLowerCase().replaceAll(' ', '_')}` : ''}`;
 /** What such a thing is worth, or null for any other item. */
 export function findWorth(item: string): Amounts | null {
-  const [, r, n] = /^([a-z]+)-(\d+)-\d+$/.exec(item) ?? [];
+  const [, r, n] = FIND.exec(item) ?? [];
   return r ? { [r]: Number(n) } : null;
 }
+/** What a food or a fiber is called, such as "Snap peas", or null for anything else. */
+export function findName(item: string): string | null {
+  const name = FIND.exec(item)?.[3]?.replaceAll('_', ' ');
+  return name ? name[0].toUpperCase() + name.slice(1) : null;
+}
 
-/** So much of everything, split into things to pick up, none much bigger than ECON.findSize. No more than two of a material for each clearing. */
-function split(all: Amounts, rooms: number): string[] {
+/** Food comes in at least this many pieces, so that a place's mix shows. */
+const FOOD_PIECES = 4;
+
+/** Takes one of a list at random. */
+const draw = <T>(from: T[], rng: () => number): T => from.splice(Math.floor(rng() * from.length), 1)[0];
+
+/** Names for so many pieces of a place's food, or of its fiber: one odd thing and up to three others, or any fiber. */
+function namesFor(spot: SpotId, r: ResId, pieces: number, rng: () => number): (string | undefined)[] {
+  if (r === 'fiber') return Array.from({ length: pieces }, () => FIBERS[Math.floor(rng() * FIBERS.length)]);
+  const food = r === 'food' ? FOODS[spot] : undefined;
+  if (!food) return Array.from({ length: pieces }, () => undefined);
+  const left = [...food.common];
+  const three = [draw(left, rng), draw(left, rng), draw(left, rng)];
+  const odd = Math.floor(rng() * pieces);
+  return Array.from({ length: pieces }, (_, i) => (i === odd ? food.odd : three[(i > odd ? i - 1 : i) % three.length]));
+}
+
+/**
+ * So much of everything, split into things to pick up, none much bigger than ECON.findSize. No more than two of a material
+ * for each clearing, but food comes in at least FOOD_PIECES. Foods and fibers have names.
+ */
+function split(spot: SpotId, all: Amounts, rooms: number, rng: () => number): string[] {
   return (Object.entries(all) as [ResId, number][]).flatMap(([r, n]) => {
-    const parts = Math.max(1, Math.min(Math.round(n / ECON.findSize), rooms * 2));
-    return Array.from({ length: parts }, (_, i) => findId(r, Math.floor((n + i) / parts), i + 1));
+    const even = Math.min(Math.round(n / ECON.findSize), rooms * 2);
+    const parts = Math.max(1, r === 'food' ? Math.min(n, Math.max(even, FOOD_PIECES)) : even);
+    const names = namesFor(spot, r, parts, rng);
+    return names.map((name, i) => findId(r, Math.floor((n + i) / parts), i + 1, name));
   });
 }
 
@@ -112,7 +140,7 @@ export function siteMap(spot: SpotId, size: number, danger: number, seed: number
   const map = generateCorpse(seed, recipes);
   // The clearings take turns, so every one of them has something, away from its middle.
   const rooms = map.chambers.slice(1).map((ch) => ({ ch, spots: ch.hexes.filter((h) => map.board.byKey.get(hexKey(h))?.terrain === 'meadow' && !hexEquals(h, ch.at!)) }));
-  const finds = split(holds, rooms.length).map((id, n) => {
+  const finds = split(spot, holds, rooms.length, createRng(seed ^ 0x7a3d19)).map((id, n) => {
     const { ch, spots } = rooms[n % rooms.length];
     const [hex] = spots.splice(Math.floor(rng() * spots.length), 1);
     return { id, at: [0, 0] as [number, number], hex, chamber: ch.id };

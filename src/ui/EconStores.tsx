@@ -2,8 +2,7 @@ import type { ReactNode } from 'react';
 import { isNearlyFull, perDay, shelvesOf, type Shelf } from '../econ/advisor';
 import { ECON, RES, type Amounts, type GiantDef, type ItemId } from '../econ/data';
 import { attacksOf, weaponDef } from '../econ/gear';
-import { atBase, dayOf, inBag, isWorn, packNow, packSize, reachLeft, strengthOf, type Econ } from '../econ/economy';
-import { turnsLeft } from '../econ/inside';
+import { dayOf, inBag, isHungry, isWorn, strengthOf, type Econ } from '../econ/economy';
 import { GOODS } from '../econ/people';
 import { GOOD_GLYPH, Glyph, WEAPON_GLYPH } from './EconIcons';
 import { AttackTable, Lines, type Line } from './Stats';
@@ -50,13 +49,8 @@ export const ToolBar = ({ s, next }: { s: Econ; next?: boolean }) => (
   </span>
 );
 
-/** Fewer turns of food than this is shown in red. */
-const LOW_TURNS = 40;
-
-/** Inside a place: whether it is won, the day, the pack, how long the food lasts before only the walk home is left, and what the squad carries (`got`). */
+/** Inside a place: whether it is won, the day, the food in camp's store, and what the squad carries (`got`). */
 export function InsideStrip({ s, got, test, note, done }: { s: Econ; got: Amounts; test: boolean; note: string; done: string }) {
-  const left = turnsLeft(s);
-  const hungry = s.pack <= 0;
   return (
     <div className="econ-strip">
       <div className="econ-chips" role="status">
@@ -67,10 +61,10 @@ export function InsideStrip({ s, got, test, note, done }: { s: Econ; got: Amount
             {s.turn % ECON.turnsPerDay}/{ECON.turnsPerDay}
           </small>
         </span>
-        <span className="econ-chip" title="Pack">
-          <Glyph id="pack" />
-          {Math.floor(s.pack)}
-          <small className={left <= LOW_TURNS ? 'is-bad' : ''}>{hungry ? 'Hungry: everyone weakens' : left > 0 ? `food for ${left} turns` : 'Only enough to get home'}</small>
+        <span className="econ-chip" title="Food">
+          <Glyph id="food" label="Food" />
+          {s.stores.food}
+          {isHungry(s) && <small className="is-bad">Hungry: hits weaker</small>}
         </span>
         {done && <span className="econ-chip is-done">{done}</span>}
       </div>
@@ -90,7 +84,7 @@ export function InsideStrip({ s, got, test, note, done }: { s: Econ; got: Amount
   );
 }
 
-/** The map's strip: the four everyday stores with tomorrow's change, and the pack. A tap opens the stores. */
+/** The map's strip: the four everyday stores with tomorrow's change. A tap opens the stores. */
 export function StoresStrip({ s, test, onOpen }: { s: Econ; test: boolean; onOpen(): void }) {
   const shelves = shelvesOf(s);
   const main = shelves.filter((x) => x.id === 'food' || x.id === 'wood' || x.id === 'stone' || x.id === 'fiber');
@@ -102,13 +96,9 @@ export function StoresStrip({ s, test, onOpen }: { s: Econ; test: boolean; onOpe
             <Glyph id={x.id} />
             {x.have}
             <small className={rateTone(x)}>{Math.round(x.net * 2) ? perDay(x.net) : ''}</small>
+            {x.id === 'food' && isHungry(s) && <small className="is-bad">Hungry</small>}
           </span>
         ))}
-        <span className="econ-chip" title="Pack">
-          <Glyph id="pack" />
-          {Math.floor(packNow(s))}
-          <small className={!atBase(s) && reachLeft(s) < 2 ? 'is-bad' : ''}>{reachLeft(s)} hex</small>
-        </span>
         {isWorn(s) && (
           <span className="econ-chip" title="Tools">
             <Glyph id="tools" />
@@ -120,7 +110,7 @@ export function StoresStrip({ s, test, onOpen }: { s: Econ; test: boolean; onOpe
         <TestBox className="econ-mono">
           {shelves.map((x) => `${x.name.toLowerCase()} ${x.have}/${x.cap} ${exact(x.net)}`).join(' · ')}
           <br />
-          pack {packNow(s).toFixed(1)}/{packSize(s)} · people {s.people.length} · strength {strengthOf(s)} · tools {s.tools.toFixed(0)} · turn {s.turn} · seed {s.seed}
+          eats {s.people.length * ECON.eats} a day · people {s.people.length} · strength {strengthOf(s)} · tools {s.tools.toFixed(0)} · turn {s.turn} · seed {s.seed}
         </TestBox>
       )}
     </div>
@@ -146,7 +136,7 @@ const FIND_STATS: Record<ItemId, Line> = {
   lamp: { glyph: 'eye', name: 'Sight', value: '+1' },
   charm: { glyph: 'heart', name: 'Squad health', value: `+${ECON.charmHealth}` },
   claw: { glyph: 'sun', name: 'Time inside', value: `−${Math.round((1 - ECON.clawShare) * 100)}%` },
-  bladder: { glyph: 'pack', name: 'Pack', value: `+${ECON.bladderPack} rations` },
+  bladder: { glyph: 'food', name: 'Food from places', value: `+${Math.round((ECON.bladderFood - 1) * 100)}%` },
   oilskin: { glyph: 'tabCamp', name: 'Walking time', value: `−${Math.round((1 - ECON.oilskinHexTurns / ECON.hexTurns) * 100)}%` },
 };
 /** Something found in a giant: its name, then what it does. A weapon has its attacks. */

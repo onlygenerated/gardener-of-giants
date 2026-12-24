@@ -94,7 +94,7 @@ describe('the bag on a trip', () => {
 
   it('stays as it was packed on the road, and fills up again at a base', () => {
     const s = packGood(home, 'salve', 2);
-    const out = step(s, route(s, giant.at)!.path[0]);
+    const out = step(s, route(s, giant.at)![0]);
     expect(atBase(out)).toBe(false);
     expect(inBag({ ...out, goods: { ...out.goods, salve: 9 }, bag: { salve: 4, bomb: 0, torch: 0 } }).salve).toBe(2);
     expect(inBag({ ...out, at: w.camp, goods: { ...out.goods, salve: 1 } }).salve).toBe(1);
@@ -103,7 +103,7 @@ describe('the bag on a trip', () => {
   it('is for anyone in the squad, and what one of them uses is gone for all and from camp\'s count', () => {
     const carry = { salve: 2, bomb: 1, torch: 1 };
     const prev = nearOf(giant.at).find((n) => n >= 0 && w.open[n] === 1 && homeField(home).dist[n] >= 0 && n !== giant.beyond)!;
-    const s = enter({ ...home, at: giant.at, prev, pack: 20, carry, wounds: { hunter: 6 } });
+    const s = enter({ ...home, at: giant.at, prev, carry, wounds: { hunter: 6 } });
     const map = mapOf(s, giant);
     const units = s.inside!.now.corpse.dungeon!.units.filter((u) => u.side === 'hero');
     expect(units).toHaveLength(3);

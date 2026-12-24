@@ -2245,7 +2245,8 @@ span.item-chip.is-empty {
 /* Place cards: a name on the left, what it means on the right. */
 .econ-sec {
   display: grid;
-  grid-template-columns: 82px 1fr;
+  /* Wide enough for "Time to clear" on one line. */
+  grid-template-columns: 112px 1fr;
   gap: 8px;
   padding: 7px 0;
   border-top: 1px solid var(--c-boneDeep);
@@ -2280,12 +2281,31 @@ span.item-chip.is-empty {
   transform: rotate(45deg);
 }
 
-.econ-pips .is-danger {
-  background: var(--c-danger);
-}
-
 .econ-pips .is-you {
   background: var(--c-mossDeep);
+}
+
+/* A squad member's line at an entrance. */
+.econ-said {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--c-boneDeep);
+  text-align: left;
+}
+
+.econ-said p {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  font: italic 15px/1.4 var(--f-body);
+}
+
+.econ-said strong {
+  font: 700 12px/1.3 var(--f-ui);
+  color: var(--c-inkSoft);
 }
 
 .econ-list {
@@ -2820,25 +2840,12 @@ span.item-chip.is-empty {
   background: var(--c-ink);
 }
 
-.cs-gain,
-.cs-gains > span {
+.cs-gain {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   min-width: 0;
-}
-
-.cs-gains {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.cs-gains > span {
-  flex-wrap: nowrap;
-  gap: 5px;
 }
 
 .cs-gain > b {
@@ -2849,18 +2856,6 @@ span.item-chip.is-empty {
 
 .cs-gain .is-dashed {
   color: #4d6441;
-}
-
-.cs-ration {
-  width: 8px;
-  height: 16px;
-  border: 1px solid var(--c-ink);
-  background: var(--c-amber);
-}
-
-.cs-ration.is-dashed {
-  border: 1px dashed #4d6441;
-  background: none;
 }
 
 .cs-space {
@@ -3215,7 +3210,6 @@ span.item-chip.is-empty {
   color: var(--c-aim);
 }
 
-.cs-by,
 .cs-eye-tag {
   display: inline-flex;
   align-items: center;
