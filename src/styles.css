@@ -4157,3 +4157,97 @@ button .cs-face.is-empty {
 :root .topline-menu:disabled {
   background: none;
 }
+
+/* The squad on its own (economy sandbox): its orders, the bar while the player watches, and what it is doing. */
+.squad-order {
+  padding: 8px 0;
+  border-top: 1px solid var(--c-boneDeep);
+}
+
+.squad-order h3 {
+  margin: 0 0 6px;
+}
+
+.squad-order p {
+  margin: 6px 0 0;
+  font: 13px/1.35 var(--f-ui);
+}
+
+.squad-order .cs-seg button {
+  min-height: 44px;
+  padding: 4px 8px;
+}
+
+.squad-orders .cs-seg button + button,
+.squad-watch .cs-seg button + button {
+  border-left: 1.5px solid var(--c-ink);
+}
+
+.squad-watch {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 0 6px;
+  pointer-events: auto;
+}
+
+.squad-watch .cs-seg {
+  flex: 1;
+  background: var(--c-panel);
+}
+
+.squad-watch .cs-seg button {
+  min-height: 48px;
+}
+
+.squad-take {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 14px;
+  background: var(--c-panel);
+  font: 700 14px/1.2 var(--f-ui);
+  color: var(--c-ink);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.squad-take:disabled {
+  border-color: var(--c-inkSoft);
+  background: var(--c-paperDeep);
+  color: var(--c-inkSoft);
+}
+
+.squad-take.is-wide {
+  width: 100%;
+  margin-top: 14px;
+}
+
+.squad-back {
+  min-height: 44px;
+  margin-bottom: 6px;
+}
+
+.squad-doing {
+  width: fit-content;
+  margin: 0 0 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--c-ink);
+  border-radius: 10px;
+  background: var(--c-panel);
+  font: 700 13px/1.4 var(--f-ui);
+}
+
+.econ-card .setup-go:has(.is-wide) {
+  flex-wrap: wrap;
+}
+
+.econ-card .setup-go .is-wide {
+  flex-basis: 100%;
+}
+
+.econ-card .setup-go button {
+  padding: 0 8px;
+  white-space: nowrap;
+}

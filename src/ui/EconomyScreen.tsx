@@ -2,17 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { terrainOf, withGround } from '../board/board';
 import { TERRAIN } from '../board/terrain';
 import type { Inside } from '../corpse/corpse';
+import { leaderTurn } from '../corpse/dungeon';
 import { knownOf, estimateOf, titleOf, whereOf } from '../econ/advisor';
 import { ECON, spotDef, SIZES, type Amounts } from '../econ/data';
 import { enter, foeHarder, foeHealth, foodLeft, foodNames, goOn, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine, worthOf } from '../econ/inside';
 import {
-  HUNGER_NOTE, atBase, atCamp, buildOutpost, clearNow, dayOf, field, findOf, giantAt, isCleared, isOver, nameOf, newEcon, outpostBlock,
+  HUNGER_NOTE, atBase, atCamp, buildOutpost, clearNow, dayOf, field, healthNow, healthOf, findOf, giantAt, isCleared, isOver, nameOf, newEcon, outpostBlock,
   keepersOf, leftIn, placeHere, rest, roads, route, squadOf, step, strengthOf, type Econ,
 } from '../econ/economy';
 import { findName } from '../econ/sites';
 import { carried } from '../corpse/corpse';
 import { LAYOUT, hexOf, worldOf, type Place } from '../econ/world';
 import type { Person } from '../econ/people';
+import { FIRST_ORDERS, answer, drive, handBack, runOn, sendIn, takeOver, type Orders } from '../econ/squad';
 import { hexKey, type Hex } from '../hex/hex';
 import { freshSeed } from '../lab/lab';
 import { OVERWORLD } from '../overworld/map';
@@ -24,7 +26,8 @@ import { Harvest, harvestLines, KnownPlaces, Leftovers, PlaceCard, Yield, exactL
 import { CraftScreen, CreaturesScreen, EconMenu, HeroScreen } from './EconHeroes';
 import { PeopleScreen, PeopleSub, SetOutScreen, VisitorSheet } from './EconPeople';
 import { Glyph } from './EconIcons';
-import { CorpseScreen } from './CorpseScreen';
+import { AskCard, OrdersCard, SquadHealth, WatchBar, type Speed } from './EconSquad';
+import { CorpseScreen, type Pilot } from './CorpseScreen';
 import { BuildScreen, CampFrame, CampHome, CampSub, FixSheet, RestSheet, StoresScreen, type CampView } from './EconCamp';
 import { Find, InsideStrip, StoresStrip, Supplies, TestBox } from './EconStores';
 import { HexBoard, type CanvasLayers } from './HexBoard';
@@ -53,10 +56,12 @@ interface Before {
   foods?: string[];
   /** It was camp's already, and the squad went back for what was left. */
   again?: boolean;
+  /** Who the squad was, when it went through the place by itself. */
+  own?: Person[];
   /** How long it really took. */
   run?: Run;
 }
-type Card = { kind: 'place'; place: Place } | { kind: 'done'; place: Place; before: Before };
+type Card = { kind: 'place' | 'orders'; place: Place } | { kind: 'done'; place: Place; before: Before };
 
 interface Props {
   isDesktop: boolean;
@@ -73,6 +78,8 @@ const RUNS_KEY = 'gardener-of-giants/economy-runs';
 const IDLE_MS = 60_000;
 /** The visit being timed: which one, and the time on the screen so far. */
 let visit = { key: '', ms: 0 };
+/** How long the squad plays on between two looks at the map, when skipping. */
+const SKIP_MS = 60;
 const minutes = (ms: number) => `${(ms / 60_000).toFixed(1)} min`;
 const ENDS = { cleared: 'cleared', left: 'walked out', lost: 'nobody came back' };
 /** What a find inside a place is worth at camp. */
@@ -135,6 +142,10 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const [sheet, setSheet] = useKept<'rest' | 'fix' | 'visitor' | null>('econ.sheet', null);
   /** What happened over the last rest. */
   const [news, setNews] = useKept<string[]>('econ.news', []);
+  /** The orders the squad got last, how fast it is watched, and whether the player takes the lead on its next turn. */
+  const [orders, setOrders] = useKept<Orders>('econ.orders', FIRST_ORDERS);
+  const [speed, setSpeed] = useKept<Speed>('econ.speed', 1);
+  const [taking, setTaking] = useState(false);
   const [test, setTest] = useKept('econ.test', keptTest);
   const [lifted, setLifted] = useKept('econ.lifted', false);
   const reveal = test && lifted;
@@ -348,6 +359,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           setS(clearNow(s));
           setCard({ kind: 'done', place: p, before: { turn: s.turn, log: s.log.length, people: s.people, find: findOf(s, p), got: leftIn(s, p), foods: foodLeft(s, p) } });
         }}
+        onSend={() => setCard({ kind: 'orders', place: p })}
         onOutpost={() => setS(buildOutpost(s))}
         onRest={() => setSheet('rest')}
         onPeople={() => open('people')}
@@ -358,7 +370,9 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   const doneCard = (p: Place, before: Before) => {
     const won = isCleared(s, p) && !before.again;
     const giant = giantAt(s, p);
-    const news = s.log.slice(before.log).filter((l) => !(won && l.text.startsWith(`${nameOf(s, p)} cleared`)) && !/^The squad (carried|walked) out/.test(l.text));
+    const news = s.log.slice(before.log).filter((l) => !(won && l.text.startsWith(`${nameOf(s, p)} cleared`)) && !/^The squad (carried|walked) out/.test(l.text) && !(before.own && / fell\.$/.test(l.text)));
+    // How everyone came out who went in by themselves.
+    const crew = before.own && <SquadHealth title="The squad" all={before.own.map((who) => ({ who, now: s.people.some((x) => x.id === who.id) ? healthNow(s, who) : 0, of: healthOf(s, who) }))} />;
     // The squad is where it went in, unless nobody came out.
     const back = s.at === p.at;
     const title = won ? `${titleOf(s, p)} cleared` : back ? 'The squad came out again' : isOver(s) ? 'The camp stands empty' : 'Nobody came back';
@@ -367,6 +381,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         <div className="fight-end econ-card" role="dialog" aria-label={title}>
           <h2>{title}</h2>
           <p className="setup-lead">It is day {dayOf(s)}.</p>
+          {crew}
           <p>Everyone went in, and nobody came out. The moss will have the huts by spring.</p>
           <div className="setup-go">
             <button type="button" className="act-go" onClick={newGame}>
@@ -380,6 +395,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         <h2>{title}</h2>
         <p className="setup-lead">It is day {dayOf(s)}.</p>
         {won && giant && <p>It was a {giant.name}.</p>}
+        {crew}
         {back && <Harvest title="Harvested" a={before.got} foods={before.foods} none="Nothing" />}
         {won && before.find && (
           <div className="st-block">
@@ -512,12 +528,47 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     const p = world.places[stay.place];
     const map = mapOf(s, p);
     const got = haul(stay.now);
+    const { auto } = stay;
     const out = (end: Run['end'], turns: number, got: Amounts = {}, foods: string[] = []) => {
       const run: Run = { seed: s.seed, place: p.id, name: nameOf(s, p), giant: p.corpse !== undefined, turns, ms: visit.ms, end };
-      keepRuns(addRun(runs, run));
-      setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p), got, foods, run, again: isCleared(s, p) } });
+      // The record is of how long places take the player.
+      if (!auto) keepRuns(addRun(runs, run));
+      setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p), got, foods, ...(auto ? { own: stay.since.people.filter((x) => x.job === 'trip') } : { run }), again: isCleared(s, p) } });
     };
     const move = (i: Inside) => setS((cur) => goOn(cur, i));
+    const walkOut = (last: Econ) => {
+      const { now, acts } = last.inside!;
+      setS(leave(last));
+      out(isWon(last) && !isCleared(s, p) ? 'cleared' : 'left', acts, haul(now), foodNames(carried(now.corpse)));
+    };
+    const take = () => {
+      setTaking(false);
+      setS((cur) => takeOver(cur));
+    };
+    const pilot: Pilot | undefined = !auto?.on
+      ? undefined
+      : {
+          speed,
+          doing: taking ? 'You lead from the next turn' : auto.rest ? `Resting, ${auto.rest} turns left` : auto.doing,
+          card: auto.ask && <AskCard s={s} onAnswer={(a) => setS((cur) => answer(cur, a))} onTake={take} />,
+          dock: !auto.ask && <WatchBar speed={speed} taking={taking} onSpeed={setSpeed} onTake={() => setTaking(true)} />,
+          next: () => {
+            if (taking) return take(), null;
+            const d = drive(s);
+            if (d.do === 'out') return walkOut(d.s), null;
+            setS(d.s);
+            return d.do === 'turn' ? { inside: d.s.inside!.now, choice: d.choice } : null;
+          },
+          skip: () => {
+            if (taking && leaderTurn(stay.now, map)) return take(), [];
+            const until = performance.now() + SKIP_MS;
+            const r = runOn(s, () => taking || performance.now() > until);
+            if (r.stop === 'out') walkOut(r.s);
+            else setS(r.s);
+            if (r.stop === 'lost') out('lost', stay.acts);
+            return r.events;
+          },
+        };
     return (
       <div className={`economy-root is-inside${test ? ' is-test' : ''}${Object.keys(got).length ? ' is-carrying' : ''}`}>
         <CorpseScreen
@@ -547,6 +598,8 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           onFallen={nothing}
           onFightEnd={nothing}
           worth={WORTH}
+          pilot={pilot}
+          extra={auto && !pilot && <button type="button" className="squad-take squad-back" onClick={() => setS(handBack(s))}>Let the squad go on</button>}
           supplies={<Supplies s={s} />}
           strip={
             <InsideStrip
@@ -582,6 +635,22 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
       />
       <StoresStrip s={s} test={test} onOpen={() => open('stores')} />
       {card?.kind === 'place' && placeCard(card.place)}
+      {card?.kind === 'orders' && (
+        <OrdersCard
+          title={titleOf(s, card.place)}
+          orders={orders}
+          fetching={isCleared(s, card.place)}
+          onChange={setOrders}
+          onClose={() => setCard({ kind: 'place', place: card.place })}
+          onSend={() => {
+            setCard(null);
+            setTaking(false);
+            // Each visit starts where it can be seen.
+            if (speed === 'skip') setSpeed(1);
+            setS(sendIn(enter(s), isCleared(s, card.place) ? { ...orders, take: 'all' } : orders));
+          }}
+        />
+      )}
       {card?.kind === 'done' && doneCard(card.place, card.before)}
       </MapShell>
       {campScreen}
