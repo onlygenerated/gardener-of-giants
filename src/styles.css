@@ -2773,26 +2773,20 @@ span.item-chip.is-empty {
   background: var(--c-ink);
 }
 
+.cs-level {
+  margin-left: auto;
+}
+
 .cs-gain {
-  display: inline-flex;
-  flex-wrap: wrap;
+  display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
   min-width: 0;
+  font: 14px/1.3 var(--f-ui);
 }
 
-.cs-gain > b {
-  margin: 0 3px;
-  font: 700 14px/1 var(--f-ui);
-  color: #4d6441;
-}
-
-.cs-gain .is-dashed {
-  color: #4d6441;
-}
-
-.cs-space {
-  width: 8px;
+.cs-gain .econ-glyph {
+  flex: none;
 }
 
 .cs-tag {

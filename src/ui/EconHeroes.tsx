@@ -25,14 +25,13 @@ const HEROES = { hunter: { name: 'Hunter', role: 'Melee' }, brewer: { name: 'Bre
 
 type Slot = 'melee' | 'ranged' | 'armor';
 
-/** Every skill once, with everything it is good for. A guest's fight stats count in a fight; a hero's numbers there are their own. */
+/** Every skill once, with everything it is good for. */
 const skillsOf = (who: Person): { name: string; n: number; of: number; good: string }[] => {
   const [strength, agility, toughness] = who.fight;
-  const guest = !who.hero;
   return [
-    { name: 'Strength', n: strength, of: 5, good: `Keeping wood and stone${guest ? `. From ${ECON.guestStrong}, shots hit 1 harder` : ''}` },
-    { name: 'Agility', n: agility, of: 5, good: `Keeping food and fiber${guest ? `. From ${ECON.guestKeen}, sees 1 hex farther` : ''}` },
-    { name: 'Toughness', n: toughness, of: 5, good: guest ? `${ECON.guestHealth} more health for each point after the first` : 'More health, for guests only' },
+    { name: 'Strength', n: strength, of: 5, good: `Keeping wood and stone. From ${ECON.strongAt}, shots hit 1 harder` },
+    { name: 'Agility', n: agility, of: 5, good: `Keeping food and fiber. From ${ECON.keenAt}, sees 1 hex farther` },
+    { name: 'Toughness', n: toughness, of: 5, good: 'More health' },
     { name: 'Knack', n: who.knack, of: 3, good: 'Crafting, and keeping giant parts' },
     { name: 'Wits', n: who.wits, of: 3, good: 'Sizing up places' },
     { name: 'Charm', n: who.charm, of: 3, good: 'Bartering' },

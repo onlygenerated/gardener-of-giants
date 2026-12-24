@@ -183,11 +183,13 @@ export const ECON = {
   scoutDays: 1,
   /** What the digging claw makes of each turn inside a place, on the day clock. */
   clawShare: 0.75,
-  /** Health the pearl charm gives everyone, what a guest has for each point of Toughness after the first, and the Strength and Agility that make one hit harder and see farther. */
+  /** Health the pearl charm gives everyone, what anyone has for each point of Toughness after the first, and the Strength and Agility that make one hit harder and see farther. */
   charmHealth: 2,
-  guestHealth: 2,
-  guestStrong: 4,
-  guestKeen: 4,
+  toughHealth: 2,
+  strongAt: 4,
+  keenAt: 4,
+  /** A hero's health before Toughness: the campaign's, less what their Toughness adds here. */
+  heroHealth: { hunter: 8, brewer: 10, spotter: 8 },
   /** Health of the weak creatures in ordinary places near camp, against the campaign's. */
   weakHealth: 0.5,
   /** The advisor's guess of the time in a dangerous place, against one of the same size near camp: it has more clearings. */

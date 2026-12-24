@@ -9,7 +9,7 @@ Rules 1 to 4 come from Phil's own feedback. Rules 5 to 10 were suggested to go w
 1. **One fact, one line.** Put a heading first, then one line for each thing. A number the player plans with never sits inside a sentence.
 2. **Costs are bars, stacked.** One bar for each material, one under another, all starting at the same left edge and the same length. Never two bars side by side.
 3. **Show it before you say it.** Use a bar, slots, dots or a list where one fits, and words only for what a picture cannot say.
-4. **A picture keeps its word.** An icon, dot or bar has its name next to it. Build and Rest can lean on pictures more, because Phil approved them that way.
+4. **A picture keeps its word.** An icon, dot or bar has its name next to it. Rest can lean on pictures more, because Phil approved it that way. A Build card has one icon, a label and numbers ("Beds 3 → 5"), with the level in words.
 5. **The heading carries the time.** "Harvestable Resources" is what you take now. "Expected Daily Yield" is what comes every day. Never mix the two on one line.
 6. **Same order on every line:** picture, name, number. Numbers line up in a column.
 7. **State is a short tag, with its fix.** For example "Tools wearing" and a button to fix them. What is normal gets no tag: a place without a Keeper is not a loss. Red is a loss now, amber is a loss soon, green is fine. The tag's words say it too, so color is never the only sign.

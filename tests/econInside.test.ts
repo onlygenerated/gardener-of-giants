@@ -82,6 +82,17 @@ describe('inside a giant', () => {
     expect(gearOf(grown, trio[0])).not.toEqual(gearOf(s, trio[0]));
   });
 
+  it('gives heroes the rules guests have, with the same health totals as the campaign', () => {
+    const s = at(near, { people: trio });
+    // The campaign's 12, 12 and 10, with the Hunter's padded hide.
+    expect(s.people.map((x) => healthOf(s, x))).toEqual([14, 12, 10]);
+    expect(enter(s).inside!.now.world.squad.map((m) => m.maxHp)).toEqual([14, 12, 10]);
+    expect(trio.map((x) => [gearOf(s, x).shotBonus, gearOf(s, x).sightBonus])).toEqual([[0, 0], [0, 0], [0, 1]]);
+    const tough = { ...trio[0], fight: [4, 2, 4] as Person['fight'] };
+    expect(healthOf(s, tough)).toBe(healthOf(s, trio[0]) + ECON.toughHealth);
+    expect(gearOf(s, tough).shotBonus).toBe(1);
+  });
+
   it('knows a way to fight with every weapon, and everyone who can come along', () => {
     // Nothing the forge makes does less than what the same hero starts with at the same reach, blow for blow.
     const worth = (w: (typeof WEAPONS)[number], melee: boolean) => Math.max(0, ...weaponById(w.fights ?? w.id).actions.filter((a) => !!ACTIONS[a].melee === melee).map((a) => ACTIONS[a].damage! / SPEEDS[SPEED[a]]));

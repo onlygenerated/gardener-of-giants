@@ -206,11 +206,13 @@ export function levelUp(s: Econ, id: string): Econ {
   const now = growthOf(s, id);
   return note({ ...s, growth: { ...s.growth, [id]: { ...now, level: now.level + 1, path: path.id } } }, `The ${who.name} is a ${path.name} now.`);
 }
-/** What someone's armor, level and toughness add to the health of their kind, and what the charm adds for everyone. */
-export const healthBonus = (s: Econ, who: Person) =>
-  armorById(s.armor[who.id] ?? null).hpBonus + (PATHS[growthOf(s, who.id).path ?? '']?.hp ?? 0) + (who.hero ? 0 : (who.fight[2] - 1) * ECON.guestHealth) + (s.items.includes('charm') ? ECON.charmHealth : 0);
-/** Health in a fight, when whole. */
-export const healthOf = (s: Econ, who: Person) => UNIT_KINDS[who.id as KindId].hp + healthBonus(s, who);
+/** Health in a fight, when whole: their own, what armor, level and Toughness add, and the charm for everyone. */
+export const healthOf = (s: Econ, who: Person) =>
+  (who.hero ? ECON.heroHealth[who.hero] : UNIT_KINDS[who.id as KindId].hp) +
+  (who.fight[2] - 1) * ECON.toughHealth +
+  armorById(s.armor[who.id] ?? null).hpBonus +
+  (PATHS[growthOf(s, who.id).path ?? '']?.hp ?? 0) +
+  (s.items.includes('charm') ? ECON.charmHealth : 0);
 /** Health as it stands. */
 export const healthNow = (s: Econ, who: Person) => Math.max(1, healthOf(s, who) - (s.wounds[who.id] ?? 0));
 

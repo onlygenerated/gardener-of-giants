@@ -8,7 +8,7 @@ import {
 import { WEAPONS } from '../econ/gear';
 import { visitorDef } from '../econ/people';
 import { Face } from './EconPeople';
-import { Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
+import { Glyph, type GlyphId } from './EconIcons';
 import { Find, StoreBar, TestBox, ToolBar, exact, rateTone } from './EconStores';
 import { CostRows, Tag } from './Stats';
 
@@ -307,69 +307,28 @@ export const CostBars = ({ s, cost }: { s: Econ; cost: Cost }) => (
   <CostRows rows={(Object.entries(cost) as [ResId, number][]).map(([r, need]) => ({ glyph: r, name: RES.find((x) => x.id === r)!.name, have: s.stores[r], need }))} />
 );
 
-const Dots = ({ n, of }: { n: number; of: number }) => (
-  <span className="cs-dots" role="img" aria-label={`Level ${n} of ${of}`}>
-    {Array.from({ length: of }, (_, i) => (
-      <i key={i} className={i < n ? 'is-on' : ''} />
-    ))}
-  </span>
-);
-
-/** What there is now, and dashed after a plus, what the next level adds. */
-const Gain = ({ label, now, more, children }: { label: string; now: number; more: number; children(i: number, dashed: boolean): ReactNode }) => (
-  <span className="cs-gain" role="img" aria-label={`${label}: ${now}${more ? `, plus ${more}` : ''}`}>
-    {Array.from({ length: now }, (_, i) => children(i, false))}
-    {more > 0 && <b>+</b>}
-    {Array.from({ length: more }, (_, i) => children(now + i, true))}
-  </span>
-);
-
-function Gains({ s, id }: { s: Econ; id: BuildingId }) {
+/** One icon, what it is, and the number now and after the next level. The forge names what it adds. */
+function Gain({ s, id }: { s: Econ; id: BuildingId }) {
   const at = s.built[id];
   const next = nextLevel(s, id) ? at + 1 : at;
-  const chests = (label: string) => (
-    <Gain label={label} now={at + 1} more={next - at}>
-      {(i, dashed) => <Glyph key={i} id="chest" size={18} dashed={dashed} />}
-    </Gain>
-  );
-  if (id === 'hut') {
-    return (
-      <Gain label="Beds" now={ECON.beds[at]} more={ECON.beds[next] - ECON.beds[at]}>
-        {(i, dashed) => <Glyph key={i} id="bed" size={18} dashed={dashed} />}
-      </Gain>
-    );
-  }
-  if (id === 'rack') {
-    return (
-      <span className="cs-gain">
-        <Glyph id="food" className="is-soft" />
-        <i className="cs-space" />
-        {chests('Room for food')}
-      </span>
-    );
-  }
-  if (id === 'workshop') {
-    return (
-      <span className="cs-gain">
-        <Glyph id="wood" className="is-soft" />
-        <Glyph id="stone" className="is-soft" />
-        <Glyph id="fiber" className="is-soft" />
-        <i className="cs-space" />
-        {chests('Room for materials')}
-      </span>
-    );
-  }
-  const known = WEAPONS.filter((w) => w.forge && w.forge <= at);
-  const coming = WEAPONS.filter((w) => w.forge === next && next > at);
+  const change = (by: readonly number[]) => (next > at ? `${by[at]} → ${by[next]}` : `${by[at]}`);
+  const names = (keep: (forge: number) => boolean) => WEAPONS.filter((w) => w.forge && keep(w.forge)).map((w) => w.name).join(', ');
+  const [glyph, label, value]: [GlyphId, string, string] =
+    id === 'hut'
+      ? ['bed', 'Beds', change(ECON.beds)]
+      : id === 'rack'
+        ? ['food', 'Food storage', change(ECON.foodCap)]
+        : id === 'workshop'
+          ? ['chest', 'Storage per material', change(ECON.materialCap)]
+          : next > at
+            ? ['anvil', 'New:', names((forge) => forge === next)]
+            : ['anvil', 'Makes:', names((forge) => forge <= at)];
   return (
-    <span className="cs-gain" role="img" aria-label={`${known.length ? `Makes: ${known.map((w) => w.name).join(', ')}. ` : ''}${coming.length ? `Next: ${coming.map((w) => w.name).join(', ')}` : ''}`}>
-      {known.map((w) => (
-        <Glyph key={w.id} id={WEAPON_GLYPH[w.id]} size={20} />
-      ))}
-      {coming.length > 0 && known.length > 0 && <b>+</b>}
-      {coming.map((w) => (
-        <Glyph key={w.id} id={WEAPON_GLYPH[w.id]} size={20} dashed className="is-good" />
-      ))}
+    <span className="cs-gain">
+      <Glyph id={glyph} size={18} />
+      <span>
+        {label} <b>{value}</b>
+      </span>
     </span>
   );
 }
@@ -401,10 +360,10 @@ export function BuildScreen({ s, onView, onChange }: BuildProps) {
       <div key={b.id} className="cs-card cs-build">
         <div className="cs-line">
           <strong>{b.name}</strong>
-          <Dots n={now} of={b.levels.length} />
+          <small className="cs-level">{now ? `Level ${now} of ${b.levels.length}` : `Not built · ${b.levels.length} levels`}</small>
         </div>
         <div className="cs-line">
-          <Gains s={s} id={b.id} />
+          <Gain s={s} id={b.id} />
           {next && (
             <button type="button" className="cs-go" disabled={!canBuild(s, b.id)} aria-label={`${now ? 'Improve' : 'Build'} the ${b.name.toLowerCase()}. ${next.gives}`} onClick={() => onChange(build(s, b.id))}>
               {now ? 'Improve' : 'Build'}
