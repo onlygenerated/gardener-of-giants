@@ -40,7 +40,7 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - Places near the starting camp read clearly. Later finds depend on the best Wits in the party, and the sharpest person there makes the call.
 - Exact numbers are for testing and are kept apart from what the player sees.
 - Camp's stores are shown as shelves, with a slim strip on the map.
-- **The camp screens** follow the [13 mockups](https://claude.ai/artifact/8FMVJU3hoZHWFxeymkVee3), with tabs along the bottom. Build and Rest are led by pictures. The others balance pictures with short words.
+- **The camp screens** follow the [13 mockups](https://claude.ai/artifact/8FMVJU3hoZHWFxeymkVee3), with tabs along the bottom. Rest is led by pictures. The others, Build among them, balance pictures with short words.
 - **Eleven materials,** listed below.
 - **The forge only makes weapons,** and the squad is as strong as the weapons it carries.
 - Dirt roads run to cleared places. Outposts are built on the overland and extend the range.
@@ -147,7 +147,7 @@ Fiber is flax, inner bark or rushes, wherever it lies.
 - **What a find is worth** shows on the map: its material's icon and its amount. Picking it up floats the same thing with the food's or fiber's name, such as "+3 Snap peas", and so does what a creature drops. A line at the top counts what the squad carries, which is what the Harvested list shows at the end, with the names of the food in small type under its one Food line.
 - **Going back for the rest** works in a cleared place too, as long as something is left. It is not cleared a second time, so it gives no experience and no second unique find. Creatures still alive in a giant's side rooms are still there. From an outpost the squad fills its bag first.
 - **Food:** everyone goes on eating from camp's store while the squad is inside. A line at the top shows the store, and marks the squad Hungry when it has run out.
-- **What everyone brings:** a hero has the campaign's health, level and armor. A guest has 6 health and 2 more for each point of Toughness after the first, hits 1 harder with Strength 4, and sees 1 hex farther with Agility 4. Traits do nothing yet.
+- **What everyone brings:** skills count the same for heroes and guests: 2 health for each point of Toughness after the first, shots that hit 1 harder from Strength 4, and sight 1 hex farther from Agility 4 (today only the Spotter among the heroes). A hero's own health is lowered to match, so their totals are the campaign's. A guest starts from 6 health. Level and armor are the campaign's. Traits do nothing yet.
 - **Weapons and the bag** work as the next two sections say.
 - **Wounds** last until the squad is at camp or an outpost.
 - **Losses:** the weapons and armor of the fallen come home, and the lead passes on. What someone carried is lost when they fall. If nobody comes out, everything they found is lost, and what they had not picked up is still there. Someone at camp takes over. With nobody at camp the game is over.
@@ -339,7 +339,7 @@ The squad's strength against the place's danger is worked out as before and neve
 
 ## Buildings
 
-The first level of each costs only wood, stone and fiber. The later ones need giant parts. Each card shows what there is now, what the next level adds in dashes, and one bar for each material filling toward its cost, stacked so they all start at the same edge.
+The first level of each costs only wood, stone and fiber. The later ones need giant parts. Each card says its level ("Level 1 of 3"), the number now and after the next level ("Beds 3 → 5") or the weapons the forge adds, and one bar for each material filling toward its cost, stacked so they all start at the same edge.
 
 | Building | Levels | What it does | Later levels need |
 |---|---|---|---|

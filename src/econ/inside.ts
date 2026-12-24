@@ -1,3 +1,4 @@
+import { UNIT_KINDS } from '../fight/rules';
 import { armorById, kitWith, weaponById } from '../camp/items';
 import { pathGear } from '../camp/levels';
 import { carried, enterCorpse, newCorpse, type CorpseState, type Inside } from '../corpse/corpse';
@@ -10,7 +11,7 @@ import { hornedMossback } from '../gen/horned';
 import { hexDistance } from '../hex/hex';
 import { newOverworld, withHeroes } from '../overworld/world';
 import { ECON, amountsText, spotDef, type Amounts, type GiantDef, type ResId } from './data';
-import { bank, elapse, giantAt, growthOf, healthBonus, healthOf, hasLeft, holdsOf, inBag, isCleared, isHungry, loadOf, meet, note, packBag, placeHere, settle, squadOf, sum, win, type Econ, type Stay } from './economy';
+import { bank, elapse, giantAt, growthOf, healthOf, hasLeft, holdsOf, inBag, isCleared, isHungry, loadOf, meet, note, packBag, placeHere, settle, squadOf, sum, win, type Econ, type Stay } from './economy';
 import { GOODS, type GoodId, type Person } from './people';
 import { findId, findName, findWorth, siteMap } from './sites';
 import { createRng } from '../rng';
@@ -114,13 +115,14 @@ export function gearOf(s: Econ, who: Person): HeroGear {
     // The campaign's Brewer brings flasks of its own. Here what is in the bag is for anyone.
     kit: [...kitWith(kindOf(who), melee, ranged).filter((a) => a !== 'bomb' && a !== 'salve'), ...GOODS.map((g) => g.use)],
     armor: armorById(s.armor[who.id] ?? null).armor,
-    hpBonus: healthBonus(s, who),
+    // A fight starts from the campaign's health for their kind.
+    hpBonus: healthOf(s, who) - UNIT_KINDS[kindOf(who)].hp,
     melee: melee?.id ?? null,
     ranged: ranged?.id ?? null,
     spares: [],
     ignites: held.some((w) => w.ignites),
-    shotBonus: (learned.shotBonus ?? 0) + (!who.hero && strength >= ECON.guestStrong ? 1 : 0),
-    sightBonus: (learned.sightBonus ?? 0) + (!who.hero && agility >= ECON.guestKeen ? 1 : 0),
+    shotBonus: (learned.shotBonus ?? 0) + (strength >= ECON.strongAt ? 1 : 0),
+    sightBonus: (learned.sightBonus ?? 0) + (agility >= ECON.keenAt ? 1 : 0),
     weak: isHungry(s) ? ECON.hungryWeak : 0,
     stock: stockOf(inBag(s)),
   };
