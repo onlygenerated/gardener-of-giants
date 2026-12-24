@@ -100,6 +100,16 @@ describe('the overland', () => {
     }
   });
 
+  it('has both harder and easier places near camp in every game, with an easy garden', () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const near = worldOf(seed).places.filter((p) => p.spot && p.far <= SCOUT_STEPS);
+      expect(near.some((p) => p.danger === ECON.hardDanger), `seed ${seed}`).toBe(true);
+      expect(near.some((p) => p.spot !== 'garden' && !p.danger), `seed ${seed}`).toBe(true);
+      expect(near.find((p) => p.spot === 'garden')!.danger, `seed ${seed}`).toBe(0);
+      for (const p of worldOf(seed).places) if (p.spot && p.far > SCOUT_STEPS) expect(p.danger, `seed ${seed}`).not.toBe(ECON.hardDanger);
+    }
+  });
+
   it('deals the giants anew for each seed, with the six nearest all different', () => {
     for (let seed = 1; seed <= 20; seed++) expect(new Set(giantsOf(seed).slice(0, 6).map((g) => g.id)).size).toBe(6);
     expect(giantsOf(5)).toEqual(giantsOf(5));

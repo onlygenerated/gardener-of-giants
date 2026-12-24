@@ -60,16 +60,17 @@ export const SITE = {
 
 /** Its creatures by clearing. The kinds take turns, so a place with two clearings has two kinds. */
 function foesOf(def: SiteDef, danger: number, rooms: number, rng: () => number): KindId[][] {
-  const pool = danger ? [...def.strong, ...def.weak] : def.weak;
+  const pool = danger === ECON.hardDanger ? def.strong : danger ? [...def.strong, ...def.weak] : def.weak;
   const from = Math.floor(rng() * pool.length);
   return Array.from({ length: rooms }, (_, i) => {
     const first = pool[(from + i) % pool.length];
-    return danger && rng() < danger * SITE.second ? [first, pool[(from + i + 1) % pool.length]] : [first];
+    const chance = danger === ECON.hardDanger ? ECON.hardSecond : danger * SITE.second;
+    return danger && rng() < chance ? [first, pool[(from + i + 1) % pool.length]] : [first];
   });
 }
 
 /** Clearings behind the way in. */
-const roomsIn = (size: number, danger: number) => (danger ? SITE.wildRooms : SITE.rooms)[size];
+const roomsIn = (size: number, danger: number) => (danger === ECON.hardDanger ? SITE.rooms[size] + 1 : (danger ? SITE.wildRooms : SITE.rooms)[size]);
 /** What lies in a place on top of what it holds by its kind and size. */
 export const siteExtra = (spot: SpotId, size: number, danger: number): Amounts => ({ [SITES[spot].find]: ECON.siteExtra * Math.ceil(roomsIn(size, danger) / 2) });
 

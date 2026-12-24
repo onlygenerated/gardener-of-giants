@@ -532,7 +532,7 @@ const hasFiber = (seed: number, p: Place) => p.spot === 'orchard' && createRng(s
 export function holdsOf(s: Econ, p: Place): Amounts {
   const g = giantAt(s, p);
   if (!g) return sum(scaled(spotDef(p.spot!).holds, p, 1), siteExtra(p.spot!, p.size, p.danger), hasFiber(s.seed, p) ? { fiber: ECON.orchardFiber } : {});
-  return sum(withSilk(g.gives, ECON.corpseHolds), g.oddity ? { [g.oddity]: 1 } : {}, { [g.gives]: ECON.corpseLying[g.gives] ?? 0 }, ECON.corpseAlways);
+  return sum(withSilk(g.gives, ECON.corpseHolds), g.oddity ? { [g.oddity]: 1 } : {}, { [g.gives]: (ECON.corpseLying[g.gives] ?? 0) + ECON.extraDrop }, ECON.corpseAlways);
 }
 /** What is still in it, after what the squad took and what was lost with those who fell. */
 export const leftIn = (s: Econ, p: Place): Amounts => s.left[p.id] ?? holdsOf(s, p);

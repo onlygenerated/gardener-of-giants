@@ -192,6 +192,16 @@ export const ECON = {
   heroHealth: { hunter: 8, brewer: 10, spotter: 8 },
   /** Health of the weak creatures in ordinary places near camp, against the campaign's. */
   weakHealth: 0.5,
+  /**
+   * Harder places near camp. Their danger, which no other ordinary place has. Their creatures' health against the
+   * campaign's (between the weak ones and those far out), what each blow does on top, and the chance that a clearing
+   * holds a second kind. And how much of the easy places near camp are made harder.
+   */
+  hardDanger: 2,
+  hardHealth: 0.75,
+  hardBlows: 1,
+  hardSecond: 0.45,
+  hardShare: 0.5,
   /** The advisor's guess of the time in a dangerous place, against one of the same size near camp: it has more clearings. */
   wildTime: 1.7,
   /** Lies in every ordinary place on top of what it holds, for every two clearings, and about how much lies in one spot. */
@@ -217,6 +227,9 @@ export const ECON = {
    */
   corpseHolds: { own: 6, silk: 3 },
   heartHolds: { own: 4, silk: 2 },
+  /** One more creature lives in a side room of every giant, this many hexes or more off the way to its heart, and leaves this much of the giant's own part on top. */
+  extraOff: 8,
+  extraDrop: 2,
   corpseAlways: { resin: 1, bone: 2, spores: 3 } as Amounts,
   corpseLying: { resin: 7, moss: 2, bone: 1, spores: 1 } as Amounts,
   /** With nobody there. */

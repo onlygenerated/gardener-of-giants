@@ -4,7 +4,7 @@ import { TERRAIN } from '../board/terrain';
 import type { Inside } from '../corpse/corpse';
 import { knownOf, estimateOf, titleOf, whereOf } from '../econ/advisor';
 import { ECON, spotDef, SIZES, type Amounts } from '../econ/data';
-import { enter, foeHarder, foeHealth, foodLeft, foodNames, goOn, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine, worthOf } from '../econ/inside';
+import { enter, foeHarder, foeHealth, siteHealth, siteHarder, foodLeft, foodNames, goOn, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine, worthOf } from '../econ/inside';
 import {
   HUNGER_NOTE, atBase, atCamp, buildOutpost, clearNow, dayOf, field, findOf, giantAt, isCleared, isOver, nameOf, newEcon, outpostBlock,
   keepersOf, leftIn, placeHere, rest, roads, route, squadOf, step, strengthOf, type Econ,
@@ -553,7 +553,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
               s={s}
               got={got}
               test={test}
-              note={`${nameOf(s, p)} · danger ${p.danger} · health x${round(foeHealth(p.danger))} · blows +${foeHarder(p.danger)} · ${stay.acts} turns in · rooms ${roomsToWin(s).filter((id) => stay.now.corpse.cleared.includes(id)).length} of ${roomsToWin(s).length}`}
+              note={`${nameOf(s, p)} · danger ${p.danger} · health x${round((p.spot ? siteHealth : foeHealth)(p.danger))} · blows +${(p.spot ? siteHarder : foeHarder)(p.danger)} · ${stay.acts} turns in · rooms ${roomsToWin(s).filter((id) => stay.now.corpse.cleared.includes(id)).length} of ${roomsToWin(s).length}`}
               done={isWon(s) || isCleared(s, p) ? 'Cleared' : ''}
             />
           }

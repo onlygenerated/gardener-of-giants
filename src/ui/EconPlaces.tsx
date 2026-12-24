@@ -4,7 +4,7 @@ import { EYES, estimateOf, headsUpOf, knownOf, payStateOf, perDay, saidAt, title
 import {
   OUTPOST_SHORT, dailyOf, findName, findOf, giantAt, guessTurns, hasLeft, isCleared, keepersOf, leftIn, mostOf, nameOf, outpostBlock, outpostCost, personOn, sharpest, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
 } from '../econ/economy';
-import { foeHarder, foeHealth, foesLeft } from '../econ/inside';
+import { foeHarder, foeHealth, foesLeft, siteHealth, siteHarder } from '../econ/inside';
 import type { Place } from '../econ/world';
 import { CostBars, type CampView } from './EconCamp';
 import { JournalTabs } from './EconHeroes';
@@ -107,7 +107,7 @@ function ExactBox({ s, p }: { s: Econ; p: Place }) {
     <TestBox className="econ-mono">
       <b>{nameOf(s, p)}</b> · place {p.id} · {p.far} steps from the first camp
       <br />
-      danger {p.danger} · weapon power {strengthOf(s)} · creatures: health x{round(foeHealth(p.danger))}, blows +{foeHarder(p.danger)}
+      danger {p.danger} · weapon power {strengthOf(s)} · creatures: health x{round((p.spot ? siteHealth : foeHealth)(p.danger))}, blows +{(p.spot ? siteHarder : foeHarder)(p.danger)}
       <br />
       {!giant && `guess ${turns} turns = ${round(turns / ECON.turnsPerDay)} d · size x${SIZES[p.size].pays}`}
       <br />

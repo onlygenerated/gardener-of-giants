@@ -66,7 +66,7 @@ export function estimateOf(s: Econ, p: Place): Estimate | null {
     out.time = TIMES.find(([most]) => days <= most)![1];
   }
   if (level > 2) {
-    out.danger = DANGERS[p.danger ? Math.min(DANGERS.length - 1, p.danger - ECON.placeDangerFirst + 1) : 0];
+    out.danger = DANGERS[p.danger ? Math.max(1, Math.min(DANGERS.length - 1, p.danger - ECON.placeDangerFirst + 1)) : 0];
     out.safe = !p.danger;
     out.harvest = leftIn(s, p);
     out.daily = daily;

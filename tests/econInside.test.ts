@@ -12,7 +12,7 @@ import { nearOf, worldOf, type Place } from '../src/econ/world';
 import { shotDamage } from '../src/fight/resolve';
 import { ACTIONS, GUEST_KINDS, SPEED, SPEEDS } from '../src/fight/rules';
 import type { FightState } from '../src/fight/state';
-import { hexEquals } from '../src/hex/hex';
+import { hexDistance, hexEquals } from '../src/hex/hex';
 import { ENTRY_KINDS, entryKind } from '../src/story/story';
 import { throughIt, wayTo } from './econWalk';
 
@@ -59,6 +59,20 @@ describe('inside a giant', () => {
     expect(orchid(last).maxHp).toBeGreaterThan(orchid(near).maxHp);
     expect(orchid(near).maxHp).toBe(Math.round(26 * foeHealth(near.danger)));
     expect(orchid(last).shotBonus).toBe(foeHarder(last.danger));
+  });
+
+  it('has one more creature, in a side room well off the way to its heart, that leaves some of its part behind', () => {
+    for (const p of CORPSES) {
+      const s = at(p);
+      const map = mapOf(s, p);
+      const quiet = map.chambers.filter((ch) => ch.fight && 'cegh'.includes(ch.id));
+      expect(quiet.length, `${p.id}`).toBe(1);
+      const heart = map.chambers.find((ch) => ch.id === HEART)!.at!;
+      expect(Math.min(...wayTo(map.mouth, heart, map).map((h) => hexDistance(h, quiet[0].hexes[0]))), `${p.id}`).toBeGreaterThanOrEqual(ECON.extraOff - 1);
+      const gives = giantAt(s, p)!.gives;
+      expect(worthOf(quiet[0].fight!.loot[0])).toEqual({ [gives]: ECON.extraDrop });
+      expect(stillIn(map, newCorpse(1, map))).toEqual(holdsOf(s, p));
+    }
   });
 
   it('never tells which giant it is', () => {

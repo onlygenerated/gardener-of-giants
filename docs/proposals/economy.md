@@ -15,7 +15,7 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - **One big map, no regions.** What matters about a place is its distance from the starting camp. The land is new each game, and its edges cannot be crossed.
 - Corpses are dealt out at random each game. This fits the roadmap, which draws the first corpse from six species.
 - **Fights count.** Going into a corpse opens its real map and the open-dungeon fights, with one leader and the others following. The result takes the place of the dice.
-- **Ordinary places are fought through too,** on small random maps that suit them. Near camp there are one or two weak creatures, with more and stronger ones farther out.
+- **Ordinary places are fought through too,** on small random maps that suit them. Near camp some are easy, with one or two weak creatures, and some are harder. Farther out there are more and stronger ones.
 - **Whoever falls is gone for good.** Health, levels, armor and weapons all count, and guests can fight.
 - **Turns inside count on the day clock,** in place of a fixed time.
 - **How runs feel comes first.** A run should be fun and short enough to finish one or two in a sitting on a phone. How the game describes the time comes second.
@@ -51,8 +51,9 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - The outer edge is closed by ridges and water. Inside, ridges and waters wander across the land. Some have a gap, and some have a corpse lying across the only way through.
 - **Every map promises:** a garden, a thicket, a quarry, a stream and an orchard within 9 steps of camp, and a corpse within 10. Between a fifth and just over half of the land can be reached before any corpse is cleared, and all of it in the end.
 - There are 58 to 66 ordinary places and 20 to 24 corpses. The six corpses nearest camp are always six different giants.
-- **Danger grows with distance.** A corpse has danger 4 near camp and 1 more for about every 9 steps, up to 11. An ordinary place near camp has danger 0. Far out it can have danger 3 or a little more.
+- **Danger grows with distance.** A corpse has danger 4 near camp and 1 more for about every 9 steps, up to 11. An ordinary place near camp has danger 0, or 2 if it is one of the harder ones. Far out it can have danger 3 or a little more.
 - **Ordinary places come in three sizes:** small, fair-sized and large. A large one holds and pays half as much again and takes about half as long again. The far ones tend to be larger.
+- **Some places near camp are harder.** Half of the easy ordinary places within 10 steps of camp (rounded down, at least one) are made harder. The garden never is. So every game has both kinds near camp.
 - The squad sees 3 hexes around it.
 
 | Place | Holds | Default yield a day | Max with a Keeper |
@@ -95,6 +96,7 @@ Each holds 6 of its own part and 3 silk, and what the table under Inside a giant
 - **The map** is the one for that kind of giant in the Lab, drawn from the game's seed, so it is the same each time the squad comes back. The title stays "Unknown giant" until it is cleared.
 - **It is cleared when the creature at its heart falls** and the squad is out again. The side rooms are optional.
 - **Time:** a planner that knows the way takes 134 turns on average to the heart and out, mostly between 117 and 149. That is two thirds of a day. Finding the way takes a person longer.
+- **One more creature** lives in a side room: a moss boar, glow beetles, a puffcap or a vine snake, as tough as the rest of that giant's. It is at least 8 hexes off the ways to the heart, so getting there is as hard as before. It leaves 2 of the giant's own part.
 - **Danger** makes creatures tougher: 1.2 times the campaign's health and 1 more damage at danger 4, up to 2.6 times and 3 more at danger 11.
 - **What it holds** is about 17 things in all:
 
@@ -103,6 +105,7 @@ Each holds 6 of its own part and 3 silk, and what the table under Inside a giant
 | The creature at its heart | 4 of the giant's own part, 2 silk, and the curled quill or bog pearl |
 | Two side rooms | 2 of its own part in one, 1 silk in the other |
 | The other creatures | 2 bone and 2 spore sacs |
+| The one in the side room | 2 more of its own part |
 | Lying about in every giant | Sweet sap that heals (1 amber resin if nobody drinks it) and glowing growth to see by (1 spore sacs) |
 | Lying about, more of its own part | 7 amber resin, 2 moss, 1 bone or 1 spore sacs. No more silk in a Skywhale. The Mossback's best piece lies past its heart |
 
@@ -112,7 +115,7 @@ Each holds 6 of its own part and 3 silk, and what the table under Inside a giant
 
 - **The map** is a clearing at the way in and one to four more behind it, laid out by the campaign's map generator from the game's seed. Each kind of place has its own ground and walls.
 - **It is cleared when nothing in it is left alive** and the squad is out again. What has been cleared stays clear between visits.
-- **Finds:** everything the place holds lies about in its clearings, in pieces of about 3, with something in every clearing. Food comes in at least 4 pieces. Creatures here leave nothing behind.
+- **Finds:** everything the place holds lies about in its clearings, in pieces of about 3, with something in every clearing. Food comes in at least 4 pieces. Creatures here leave nothing behind. A harder place near camp has one more clearing, so a little more of its usual find lies there.
 - **Names:** food and fiber lying about have names. Each food place has one piece of its odd food, and the rest is up to three of its own, picked for that place. All of them feed the same: the number is the food.
 
 | Place | Its foods | Its odd one |
@@ -129,6 +132,10 @@ Fiber is flax, inner bark or rushes, wherever it lies.
 | Clearings to clear: small, fair-sized, large | 1, 2, 2 | 2, 3, 4 |
 | Creatures | One in each clearing, with half the campaign's health | One or two kinds in each clearing, with the campaign's health at danger 3 and 0.2 times more for each point |
 | Turns there and back, by a planner that picks up what it sees | 33 on average, mostly 24 to 41 | 59 on average, mostly 38 to 74 |
+
+**Harder places near camp** (danger 2) have one clearing more than an easy one of the same size. Only the far-out creatures of that kind of place live there (the right column below), at three quarters of the campaign's health, each blow doing 1 more, and nearly half the clearings hold two kinds. What someone says at the entrance is the "About even" line below until the squad's weapons improve.
+
+The starting pair, played by a script that never walks out and uses no bag, cleared 87% of 279 harder places on 100 random maps. It lost someone for good in 23% of those visits. Streams (73%) and thickets (78%) are the hardest, and orchards and quarries are nearly always won.
 
 | Place | Near camp | Also far out |
 |---|---|---|
@@ -296,7 +303,7 @@ The squad's strength against the place's danger is worked out as before and neve
 | Three, second forge's | 6 to 8 | 12 of 12, 4 lost | 12 of 12, nobody lost |
 | Three, the best there is | 9 to 11 | 12 of 12, 4 lost | 11 of 12, 3 lost |
 
-- **At an ordinary place** near camp the starting pair won all 50 places a planner tried, with hardly a scratch. In dangerous ones the first two forges' weapons and three people won 47 of 50 with an empty bag and lost 18 people in all. With 4 salves they won all 50 and lost 7.
+- **At an ordinary place** near camp the starting pair won all 50 easy places a planner tried, with hardly a scratch. In dangerous ones the first two forges' weapons and three people won 47 of 50 with an empty bag and lost 18 people in all. With 4 salves they won all 50 and lost 7.
 
 ## The clock
 

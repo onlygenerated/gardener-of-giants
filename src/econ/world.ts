@@ -325,6 +325,11 @@ function tryWorld(rng: Rng): EconWorld | null {
     const rough = home ? 0 : Math.max(0, Math.floor(d / ECON.placeDangerSteps + rng() * 1.5 - 0.5));
     return { ...p, id, far: d, size, danger: rough ? rough - 1 + ECON.placeDangerFirst : 0 };
   });
+  // Some of the places in the first scouted ring are harder. The garden never is, so the opening stays easy. Drawn last,
+  // so nothing else about the land moves.
+  const ring = Math.floor((ECON.scoutDays * ECON.turnsPerDay) / ECON.hexTurns / 2);
+  const easy = places.filter((p) => p.spot && p.spot !== 'garden' && !p.danger && p.far <= ring);
+  for (let n = Math.max(1, Math.floor(easy.length * ECON.hardShare)); n > 0; n--) easy.splice(Math.floor(rng() * easy.length), 1)[0].danger = ECON.hardDanger;
   return { board, camp, places, corpses: places.filter((p) => !p.spot), placeAt, open, far };
 }
 
