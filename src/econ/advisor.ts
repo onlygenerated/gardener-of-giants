@@ -31,7 +31,7 @@ export function titleOf(s: Econ, p: Place): string {
 }
 
 const DANGERS = ['A small beast or two', 'Some danger', 'Dangerous', 'Very dangerous'];
-const TIMES: [number, string][] = [[0.1, 'An hour or two'], [0.25, 'A few hours'], [9, 'About a third of a day']];
+const TIMES: [number, string][] = [[0.1, 'An hour or two'], [0.25, 'A few hours'], [9, 'About 0.3 days']];
 
 /** How well a found place was sized up, from 1 to 3. */
 export const EYES = ['', 'Vague', 'Rough', 'Clear'];
@@ -82,14 +82,13 @@ export function whereOf(s: Econ, p: Place, steps: number): string {
   const way = COMPASS[(Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 4)) + 8) % 8];
   if (steps < 0) return `${way[0].toUpperCase()}${way.slice(1)} of camp`;
   const days = (steps * ECON.hexTurns) / ECON.turnsPerDay;
-  const walk = days < 0.4 ? 'A short walk' : days < 0.75 ? 'Half a day' : days < 1.25 ? 'A day' : `${Math.round(days * 2) / 2} days`;
+  const walk = days < 0.4 ? 'A short walk' : days < 0.75 ? '0.5 days' : days < 1.25 ? '1 day' : `${halves(days)} days`;
   return `${walk} ${way} of camp`;
 }
 
-/** To the nearest half, as every amount a player plans with is shown: "3", "½", "3½". */
+/** To the nearest half, as every amount a player plans with is shown: "3", "0.5", "3.5". */
 export function halves(n: number): string {
-  const all = Math.round(n * 2);
-  return `${Math.floor(all / 2) || (all % 2 ? '' : 0)}${all % 2 ? '½' : ''}`;
+  return `${Math.round(n * 2) / 2}`;
 }
 
 /** How the squad measures up to a place's creatures. How the fights go is up to the player. */
@@ -211,9 +210,9 @@ export function shelvesOf(s: Econ): Shelf[] {
 
 export const isNearlyFull = (x: Shelf) => x.fullIn !== null && x.fullIn <= NEARLY_FULL && x.net > 0;
 
-/** A daily amount for the player, to the nearest half: "+4", "+½", "−2½". */
+/** A daily amount for the player, to the nearest half: "+4", "+0.5", "−2.5". */
 export function perDay(net: number): string {
-  if (Math.abs(net) < 0.25) return net > 0.05 ? '+¼' : '+0';
+  if (Math.abs(net) < 0.25) return net > 0.05 ? '+0.25' : '+0';
   return `${net < 0 ? '−' : '+'}${halves(Math.abs(net))}`;
 }
 

@@ -199,7 +199,7 @@ export function App() {
       const lost = [...fallen.current, ...c.roster.filter((h) => !next.roster.includes(h)).map((h) => UNIT_KINDS[h].name)];
       fallen.current = [];
       const added = gainLines({ ...(pickedMoss && { moss: 1 }), ...(crop.resin && { resin: crop.resin }) });
-      setNote({ text: lost.length ? `${line} ${lost.join(' and ')} did not come back and is gone for good.` : line, added });
+      setNote({ text: lost.length ? `${line} ${lost.join(' and ')} did not come back.` : line, added });
       commit({ camp: next, world: back, out: false, inside: false });
     },
     [commit],
@@ -317,7 +317,7 @@ export function App() {
         <main className="stage">
           <div className="fight-end" role="dialog" aria-label="Game over">
             <h2>Game over</h2>
-            <p>Every hero is down for good. Nobody waits at camp.</p>
+            <p>Every hero is down. Nobody waits at camp.</p>
             <div className="setup-go">
               <button type="button" className="act-go" onClick={startOver}>
                 Start again

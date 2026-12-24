@@ -257,7 +257,7 @@ describe('giants', () => {
       expect(lines.join(' ')).not.toMatch(/\d/);
     }
     expect(saidAt(s, near).who.id).toBe('brewer');
-    expect([0, 0.5, 3, 3.5, 2.2].map(halves)).toEqual(['0', '½', '3', '3½', '2']);
+    expect([0, 0.5, 3, 3.5, 2.2].map(halves)).toEqual(['0', '0.5', '3', '3.5', '2']);
   });
 
   it('can be cleared at once in the playtest view, whatever the danger, for giant parts and a unique find', () => {
@@ -391,7 +391,7 @@ describe('what needs you at camp', () => {
   });
 
   it('writes a daily change to the nearest half', () => {
-    expect([4, 0.5, -2.5, 0.1, 0, -6].map(perDay)).toEqual(['+4', '+½', '−2½', '+¼', '+0', '−6']);
+    expect([4, 0.5, -2.5, 0.1, 0, -6].map(perDay)).toEqual(['+4', '+0.5', '−2.5', '+0.25', '+0', '−6']);
   });
 });
 

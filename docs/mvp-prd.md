@@ -278,7 +278,7 @@ The Mossback and Lab use per-hex artwork in `src/art/terrain.ts`. The heart floo
 
 ### Optional three-quarter camera experiment
 
-Maps open in three-quarter view. Tap **Top** for overhead and **¾** to return to three-quarter. The choice lasts while the page is open. Try `?lab=camera&view=3q` to start a disposable Lab run on the hand-drawn Mossback beside Lynx run. Entering the garden or leaving camp in Game still uses the campaign save.
+Maps open in three-quarter view. Tap **Top** for overhead and **Tilt** to return to three-quarter. The choice lasts while the page is open. Try `?lab=camera&view=3q` to start a disposable Lab run on the hand-drawn Mossback beside Lynx run. Entering the garden or leaving camp in Game still uses the campaign save.
 
 - The flat-top grid projects to 68% of its height. Widening the hex radius by 40% keeps a phone hex about 45 CSS pixels tall at normal zoom. Follow, fog, paths, aim and replay use the same projection. Tap and long press use the inverse projection of the ground.
 - Figures stand on gold (leader), mint (companion) or red (enemy) bases. Enemy bases are diamonds. Health bars, figures and labels stay upright. Open ground keeps its center visible. Unexplored ground shows the canopy.

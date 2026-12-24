@@ -352,7 +352,7 @@ const HOW = [
   `An outpost's crew works as an average Keeper for its ${ECON.outpostCrew} nearest places.`,
   'Everyone eats from camp\'s one store of food, wherever they are.',
   'On People, hold a face to drag someone onto the expedition, a holding, a camp job or Free, or tap a spot\'s name to choose. A filled spot swaps the two. Whoever stands first in the expedition leads.',
-  'Every place is walked and fought through turn by turn, and whoever falls is gone for good. Places near camp are easy. Giants are dangerous, so get better weapons and armor first.',
+  'Every place is walked and fought through turn by turn. Places near camp are easy. Giants are dangerous, so get better weapons and armor first.',
   `Every turn inside counts, ${ECON.turnsPerDay} to a day. You can walk out any time with what you carry and come back later. What someone carries is lost if they fall.`,
   'A giant is yours once the creature at its heart falls and the squad is out again. Any other place is yours once nothing in it is left alive. The first giant of each kind also holds a find.',
   'Anyone in the squad can use what is in the bag. Salves heal, burr bombs slow creatures down, and torches burn vines away.',
@@ -370,7 +370,7 @@ export function EconMenu({ s, onNew, children }: { s: Econ; onNew(): void; child
       <h3>Camera</h3>
       <div className="cs-seg">
         <button type="button" aria-pressed={tilted} onClick={() => !tilted && toggle()}>
-          Three-quarter
+          Tilted
         </button>
         <button type="button" aria-pressed={!tilted} onClick={() => tilted && toggle()}>
           From above
