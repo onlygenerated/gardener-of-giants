@@ -1,6 +1,6 @@
 # Camp economy: days, upkeep and expansion
 
-Status: draft (Dec 23, 2026, fourteenth version)
+Status: draft (Dec 24, 2026, fifteenth version)
 
 Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). There is a sandbox in the Lab (`?lab=economy`). Every place there opens a map of its own, giants and ordinary places alike, walked and fought through with the campaign's [open dungeon fights](../mvp-prd.md#rules-from-milestone-16-open-dungeon-one-leader). The campaign does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
 
@@ -42,7 +42,9 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - Exact numbers are for testing and are kept apart from what the player sees.
 - Camp's stores are shown as shelves, with a slim strip on the map.
 - **The camp screens** follow the [13 mockups](https://claude.ai/artifact/8FMVJU3hoZHWFxeymkVee3), with tabs along the bottom. Rest is led by pictures. The others, Build among them, balance pictures with short words.
-- **Eleven materials,** listed below.
+- **Twelve materials,** listed below.
+- **Some quarries hide a mine** with three layers and a boss in the last, and nobody can tell which. Infestations are the sign. A quarry's Keeper always mines, explores and guards a little, and picks one specialty. An overrun quarry has to be cleared again, and a tunnel stops mining until the squad has cleared the new layer. The boss leaves an artifact or a big haul.
+- **Each kind of holding will have three tiers of material.** For quarries: stone, then metal, then something like glowstone. Only metal is built.
 - **The forge only makes weapons,** and the squad is as strong as the weapons it carries.
 - Dirt roads run to cleared places. Outposts are built on the overland and extend the range.
 
@@ -74,6 +76,7 @@ These are for a fair-sized place. Every place also has 2 more of its first mater
 | Kind | Materials | Where from |
 |---|---|---|
 | Everyday | food, wood, stone, fiber | Ordinary places |
+| Metal | iron | The lower layers of mines |
 | Giant parts | amber resin, moss, spore sacs, bone, silk | Giants. Silk comes from all of them |
 | Still unknown | curled quill, bog pearl | One in each Mossback, one in each Mireback |
 
@@ -148,6 +151,56 @@ The starting pair, played by a script that never walks out and uses no bag, clea
 | Quarry | Boar, puffcap | Glow beetles, moss boar |
 | Ruins | Puffcap, boar | Glow beetles, moss lynx |
 
+## Mines under quarries
+
+About half of all quarries hide a mine. A quarry's card and its Keeper look the same either way. The rules are in `src/econ/mines.ts` and the numbers in `ECON.mine`.
+
+**The Keeper's three jobs.** Every Keeper of a quarry does all three. Their specialty, picked on People or the quarry's card, says which gets most of their time. An outpost's crew counts as an average Keeper here too. It can be changed from anywhere.
+
+| Job | Skill | As the specialty | Otherwise |
+|---|---|---|---|
+| Yield | Strength | The whole Keeper's bonus | Half of it |
+| Explore | Agility | The best explorer finds the first tunnel in 6 days and the second in 10. With Agility 4: 8 and 13 | About a third as fast |
+| Guard | Strength | Holds off every infestation and drives back one that has begun | Holds off 16% of it for each point of Strength |
+
+- **Training** follows the specialty: exploring trains Agility, the other two Strength.
+- **Infestation.** Over a mine creatures keep coming up. With nobody there it is overrun in 20 days. Halfway there is a note, and it shows under Needs you with the days left. A quarry with nothing below never has one.
+- **Overrun.** The yield stops, the Keeper flees to camp and is free, and the squad has to clear it again: a new map, at danger 2 or more, with only what was left lying in the old one. How far it had been explored is kept, and no tunnel is given away.
+- **A tunnel found** stops the mining until the squad has cleared the new layer. While it waits nothing gets worse. What was left lying above lies in the new layer.
+- **Between the second layer and the third** infestations go on as before. Once the boss is dead there are no more.
+- **A plain quarry** explored to the end says that nothing lies below. After that, and after the boss, there is no specialty to pick and the Keeper only mines.
+- **Nothing changes** in a quarry while the squad is inside it.
+
+| Layer | Danger | Clearings: small, fair-sized, large | Holds | Default yield a day once cleared |
+|---|---|---|---|---|
+| 1, the quarry | its own | its own | 5 stone | 1.75 stone |
+| 2 | 1 more, at least 3 | 2, 3, 3 | 5 stone, 4 iron | 2.25 stone, 0.75 iron |
+| 3, with the boss | 2 more, at least 4 | 3, 4, 4 | 4 stone, 6 iron | 2.75 stone, 1.5 iron |
+
+A Keeper can bring each yield to double, as anywhere.
+
+- **Who lives there:** puffcaps, glow beetles and moss lynxes in the second layer, glow beetles, moss boars and moss lynxes in the third. **The boss** is a moss boar or a moss lynx with one and a half times the others' health, alone in the last room.
+- **What the boss leaves** is settled when its layer is found. The chance of an artifact is 30%, and 8% more for each giant camp has cleared, up to 80%. Each artifact comes up once in a game. Otherwise it drops a haul to carry out: 8 iron, 2 silk and 3 bone, and more for each giant.
+- **Artifacts:** the Deep lantern makes the search half as fast again. The Warning bell makes infestations grow half as fast.
+
+**Iron** shows on the build screens once camp has found a tunnel or has some.
+
+| Made of iron | Cost | Needs | What it does |
+|---|---|---|---|
+| Iron tools | 4 wood, 6 iron | Forge 1 | Tools wear 2.5 points a day in place of 5, for good |
+| Iron spear | 4 wood, 4 iron | Forge 2 | The Hunter's best one-handed spear |
+| Crossbow | 4 wood, 4 fiber, 5 iron | Forge 2 | The Spotter's own |
+
+**How hard it is.** Three people and a script that uses no bag, on 11 mines from 4 random maps. The bottom is the hardest fight outside the far giants.
+
+| Squad | Won the bottom | People lost in all |
+|---|---|---|
+| First forge's weapons | 9 of 11 | 10 |
+| Iron spear and crossbow | 10 of 11 | 6 |
+| The best there is | 10 of 11 | 5 |
+
+The same script won the second layer in all 29 mines tried with any of those weapons, losing 1 or 2 people in all, and won back all 29 overrun quarries without a loss, even with the first two people and their first weapons.
+
 ## Inside any place
 
 - **Time:** each turn the leader takes counts, 200 to a day. Camp goes on meanwhile.
@@ -170,6 +223,8 @@ The squad's strength is the power of what it carries, a rough, hidden measure be
 | Gnarled staff | Brewer | two | 1 | none | at the start |
 | Stone spear | Hunter | melee | 2 | 1 | 3 wood, 4 stone |
 | Long bow | Hunter | ranged | 2 | 1 | 4 wood, 4 fiber |
+| Iron spear | Hunter | melee | 3 | 2 | 4 wood, 4 iron |
+| Crossbow | Spotter | ranged | 3 | 2 | 4 wood, 4 fiber, 5 iron |
 | Ember spear | Hunter | two | 5 | 2 | 3 amber resin, 3 bone |
 | Silk-bound staff | Brewer | two | 2 | 2 | 4 wood, 3 silk |
 | Spore flail | Brewer | two | 4 | 3 | 6 wood, 5 spore sacs, 4 silk |
@@ -185,6 +240,8 @@ The squad's strength is the power of what it carries, a rough, hidden measure be
 | Sling | | 2 at range 6, or 4 at range 5, slow |
 | Stone spear | 3, reach 2 | |
 | Long bow | | 3 at range 5, or 6 at range 6, slow |
+| Iron spear | 4, reach 2 | |
+| Crossbow | | 4 at range 5, or 7 at range 6, slow |
 | Ember spear | 4, reach 2, burns | 6 at range 4, slow, burns |
 | Silk-bound staff | 2, quick | 3 at range 4 |
 | Spore flail | 5, and 2 to every other foe next to the one it hits | 3 at range 4, and 1 to those |
@@ -224,8 +281,8 @@ Camp starts with the Hunter, the Brewer and the Spotter. Guests move in while th
 
 | Skill | What it does | Best at the start |
 |---|---|---|
-| Strength | Keeps stone, adds health, and from 4 makes shots hit 1 harder | Hunter, 3 |
-| Agility | Keeps fiber, and from 4 sees 1 hex farther | Spotter, 4 |
+| Strength | Keeps stone and iron, guards quarries, adds health, and from 4 makes shots hit 1 harder | Hunter, 3 |
+| Agility | Keeps fiber, explores quarries, and from 4 sees 1 hex farther | Spotter, 4 |
 | Knack | Keeps wood and giant parts. A Crafter makes half a thing a day for each point. From 4, stronger salves and bombs | Brewer, 2 |
 | Wits | Keeps food, gets better trades as a Trader, and sizes up new places | Brewer, 4 |
 
@@ -248,7 +305,7 @@ Strength took in Toughness, and Wits took in Charm. Everyone's new number is the
 
 | The place gives | The Keeper needs | The best at the start of a game, guests included |
 |---|---|---|
-| Stone | Strength | 4: Mason, Drover |
+| Stone, iron | Strength | 4: Mason, Drover |
 | Fiber | Agility | 4: Spotter, Forager |
 | Wood, giant parts | Knack | 4: Weaver, Carver, Lost Gardener |
 | Food | Wits | 4: Brewer, Piper, Mapmaker, Silk Picker, Tusk Peddler |
@@ -341,7 +398,7 @@ The squad's strength against the place's danger is worked out as before and neve
 ## Upkeep
 
 - **Keepers:** nobody has to run a place. It gives its default yield either way.
-- **Tools** lose 5 points a day. Under 50% cleared places give half, except the garden. Fixing costs 3 wood and 2 stone.
+- **Tools** lose 5 points a day. Under 50% cleared places give half, except the garden. Fixing costs 3 wood and 2 stone. Iron tools lose 2.5.
 - **Caps:** camp holds 30 food and 20 of each material at first. A full store takes nothing more, and a giant does not thin then.
 - **The garden** feeds three people forever once it is cleared, so a camp that has it cannot go hungry for long. The best Keeper would bring it to 10 food, enough for five, so a bigger camp needs more than the garden.
 
@@ -410,7 +467,23 @@ Keepers, added just before, had slowed the same player's buildings by a few days
 | Every building finished | 52.5 (40 to 94) | 53 (38 to 81) |
 | Everything cleared | 94 (82 to 109) | 95.5 (81 to 103) |
 
+**What mines changed,** for the same player on the same maps, against the four skills alone. That player has every quarry explored, and guarded once an infestation is halfway.
+
+| Day of | Without mines: median (range) | With mines: median (range) |
+|---|---|---|
+| First building | 2.5 (1 to 6) | 2.5 (1 to 6) |
+| First corpse | 7 (4 to 15) | 7 (4 to 15) |
+| Every building at level 1 | 19 (7 to 44) | 21.5 (9 to 41) |
+| Second forge | 29.5 (12 to 47) | 29 (15 to 45) |
+| Every building finished | 53 (38 to 81) | 54 (39 to 87), on 17 of 18 maps |
+| Every place cleared once | 95.5 (81 to 103) | 104.5 (91 to 122) |
+
+It found a first tunnel on 15 maps, around day 42 (22 to 87), and killed a boss on 11, around day 77. Quarries were overrun 5 times a game, from 0 to 9. It ended with about 50 iron it had no use for.
+
 ## Open questions
+
+- A map has 5 to 16 quarries, so a big camp may win one back every couple of weeks. Is that a story or a chore? Fewer mines or slower infestations would both ease it.
+- Iron piles up once the tools and both weapons are made. Should later buildings ask for it?
 
 - A day is 200 turns from a planner that knows the way. How many turns and minutes does a corpse really take a person, and should the day be longer?
 - Should a squad that never comes out lose everything it had picked up, now that this is all camp gets? Or should some of it lie where they fell?

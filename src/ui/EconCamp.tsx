@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { useKept } from '../notes/scene';
 import { leavesIn, needsOf, perDay, shelvesOf, type Need, type Shelf } from '../econ/advisor';
-import { BUILDINGS, ECON, GIANTS, RES, type BuildingDef, type BuildingId, type Cost, type ResId } from '../econ/data';
+import { ARTIFACTS, BUILDINGS, ECON, GIANTS, RES, type BuildingDef, type BuildingId, type Cost, type ResId } from '../econ/data';
 import {
-  atBase, atCamp, beds, build, canBuild, canRepair, dayOf, fillStores, isHungry, nextLevel, repair, rest, strengthOf, type Econ,
+  atBase, atCamp, beds, build, canBuild, canRepair, dayOf, fillStores, isHungry, knowsIron, nextLevel, repair, rest, strengthOf, wearOf, type Econ,
 } from '../econ/economy';
 import { WEAPONS } from '../econ/gear';
 import { visitorDef } from '../econ/people';
+import type { Place } from '../econ/world';
 import { Face } from './EconPeople';
 import { Glyph, type GlyphId } from './EconIcons';
 import { Find, StoreBar, TestBox, ToolBar, exact, rateTone } from './EconStores';
@@ -142,7 +143,7 @@ export const CampSub = ({ s }: { s: Econ }) => (
   </>
 );
 
-const NEED_GLYPH = (n: Need): GlyphId => (n.id === 'tools' ? 'tools' : 'shelf' in n ? n.shelf.id : n.id === 'goal' ? 'anvil' : 'person');
+const NEED_GLYPH = (n: Need): GlyphId => (n.id === 'tools' ? 'tools' : 'shelf' in n ? n.shelf.id : n.id === 'goal' ? 'anvil' : n.id === 'mine' ? 'quarry' : 'person');
 
 interface HomeProps {
   s: Econ;
@@ -153,12 +154,13 @@ interface HomeProps {
   onFix(): void;
   onVisitor(): void;
   onHero(id: string): void;
+  onPlace(p: Place): void;
   onChange(next: Econ): void;
 }
 
-export function CampHome({ s, test, news, onView, onFix, onVisitor, onHero, onChange }: HomeProps) {
+export function CampHome({ s, test, news, onView, onFix, onVisitor, onHero, onPlace, onChange }: HomeProps) {
   const needs = needsOf(s);
-  const open = (n: Need) => (n.id === 'tools' ? onFix() : n.id === 'visitor' ? onVisitor() : n.id === 'level' ? onHero(n.who!.id) : onView(n.id === 'free' ? 'people' : n.id === 'goal' ? 'craft' : n.id === 'full' ? 'build' : 'stores'));
+  const open = (n: Need) => (n.id === 'tools' ? onFix() : n.id === 'visitor' ? onVisitor() : n.id === 'level' ? onHero(n.who!.id) : n.id === 'mine' ? onPlace(n.place) : onView(n.id === 'free' ? 'people' : n.id === 'goal' ? 'craft' : n.id === 'full' ? 'build' : 'stores'));
   return (
     <>
       {news.map((text, i) => (
@@ -167,8 +169,8 @@ export function CampHome({ s, test, news, onView, onFix, onVisitor, onHero, onCh
         </p>
       ))}
       <h3>Needs you</h3>
-      {needs.map((n) => (
-        <button key={n.title} type="button" className="cs-card cs-need" onClick={() => open(n)}>
+      {needs.map((n, i) => (
+        <button key={`${n.title} ${i}`} type="button" className="cs-card cs-need" onClick={() => open(n)}>
           {n.id === 'visitor' ? <Face who={visitorDef(s.visitor!.id)} /> : n.id === 'level' ? <Face who={n.who} /> : <Glyph id={NEED_GLYPH(n)} size={18} />}
           <span className={'shelf' in n || n.id === 'tools' ? 'cs-need-text' : 'cs-need-text is-wide'}>
             {n.title}
@@ -197,7 +199,7 @@ export function CampHome({ s, test, news, onView, onFix, onVisitor, onHero, onCh
             Fill stores
           </button>
           <p className="econ-mono">
-            weapon power {strengthOf(s)} · tools {s.tools.toFixed(0)}, -{ECON.wearPerDay}/day, x{ECON.wornPay} pay under {ECON.wornAt} · hungry {s.hungry} · next guest {s.people.length < beds(s) ? `in ${ECON.guestEvery - s.waited} days` : 'needs a bed'} · giants halve every {ECON.halfLife} days, floor {ECON.floor * 100}% · turn {s.turn} · seed {s.seed}
+            weapon power {strengthOf(s)} · tools {s.tools.toFixed(0)}, -{wearOf(s)}/day, x{ECON.wornPay} pay under {ECON.wornAt} · hungry {s.hungry} · next guest {s.people.length < beds(s) ? `in ${ECON.guestEvery - s.waited} days` : 'needs a bed'} · giants halve every {ECON.halfLife} days, floor {ECON.floor * 100}% · turn {s.turn} · seed {s.seed}
           </p>
         </TestBox>
       )}
@@ -248,10 +250,11 @@ function InAndOut({ x }: { x: Shelf }) {
 export function StoresScreen({ s, test }: { s: Econ; test: boolean }) {
   const [open, setOpen] = useKept<ResId | null>('econ.shelf', 'food');
   const all = shelvesOf(s);
-  const still = all.filter((x) => !flows(x));
+  const metal = all.filter((x) => !flows(x) && RES.find((r) => r.id === x.id)!.kind === 'metal');
+  const still = all.filter((x) => !flows(x) && !metal.includes(x));
   return (
     <>
-      {all.filter(flows).map((x) => (
+      {all.filter((x) => flows(x) || metal.includes(x)).map((x) => (
         <div key={x.id} className={open === x.id ? 'cs-card is-open' : 'cs-closed'}>
           {open === x.id ? (
             <>
@@ -312,7 +315,7 @@ function Gain({ s, id }: { s: Econ; id: BuildingId }) {
   const at = s.built[id];
   const next = nextLevel(s, id) ? at + 1 : at;
   const change = (by: readonly number[]) => (next > at ? `${by[at]} → ${by[next]}` : `${by[at]}`);
-  const names = (keep: (forge: number) => boolean) => WEAPONS.filter((w) => w.forge && keep(w.forge)).map((w) => w.name).join(', ');
+  const names = (keep: (forge: number) => boolean) => WEAPONS.filter((w) => w.forge && keep(w.forge) && (!w.cost!.iron || knowsIron(s))).map((w) => w.name).join(', ');
   const [glyph, label, value]: [GlyphId, string, string] =
     id === 'hut'
       ? ['bed', 'Beds', change(ECON.beds)]
@@ -374,13 +377,13 @@ export function BuildScreen({ s, onView, onChange }: BuildProps) {
       </div>
     );
   };
-  const finds = GIANTS.flatMap((g) => ('id' in g.item && s.items.includes(g.item.id) ? [g.item] : []));
+  const finds = [...GIANTS.flatMap((g) => ('id' in g.item ? [g.item] : [])), ...ARTIFACTS].filter((x) => s.items.includes(x.id));
   return (
     <>
       <BuildTabs on="build" onView={onView} />
       <Away s={s} />
       {[...BUILDINGS].sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id)).map(card)}
-      {finds.length > 0 && <h3>Found in giants</h3>}
+      {finds.length > 0 && <h3>Unique finds</h3>}
       {finds.length > 0 && (
         <div className="cs-card">
           {finds.map((f) => (
@@ -421,7 +424,7 @@ export function RestSheet({ s, onRest, onClose }: { s: Econ; onRest(days: number
           <Glyph id="tools" />
           <span className="cs-name">Tools</span>
           <ToolBar s={s} next />
-          <b className="is-bad">{perDay(-Math.min(s.tools, ECON.wearPerDay))}</b>
+          <b className="is-bad">{perDay(-Math.min(s.tools, wearOf(s)))}</b>
         </div>
         {s.visitor && (
           <div className="cs-line cs-rest-visitor">

@@ -6,6 +6,7 @@ import { titleOf } from '../econ/advisor';
 import { ECON, amountsText, type Amounts } from '../econ/data';
 import { atCamp, dayOf, growthOf, healthNow, healthOf, inBag, isHungry, loadOf, placeHere, squadOf, type Econ } from '../econ/economy';
 import { GOODS } from '../econ/people';
+import { dangerOf } from '../econ/mines';
 import { worldOf } from '../econ/world';
 import { UNIT_KINDS } from '../fight/rules';
 import type { LabSetup } from '../lab/lab';
@@ -44,7 +45,7 @@ const standing = (i: Inside) => `hex ${i.corpse.at.q},${i.corpse.at.r}`;
 
 function econFacts(s: Econ, view: unknown): Fact[] {
   const p = s.inside ? worldOf(s.seed).places[s.inside.place] : placeHere(s);
-  const place = p && `${titleOf(s, p)} (place ${p.id}, danger ${p.danger})`;
+  const place = p && `${titleOf(s, p)} (place ${p.id}, danger ${dangerOf(s, p)})`;
   const where = s.inside ? `inside ${place}, ${standing(s.inside.now)}` : and([typeof view === 'string' ? `camp screen "${view}"` : 'map', atCamp(s) ? 'squad at camp' : place ? `squad at ${place}` : `squad on hex number ${s.at}`]);
   const turn = s.turn % ECON.turnsPerDay;
   const squad = squadOf(s).map((x) => {

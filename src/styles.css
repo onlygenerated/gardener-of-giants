@@ -3522,6 +3522,55 @@ span.item-chip.is-empty {
   flex: 1 0 100%;
 }
 
+/* A quarry's search, its infestation and its Keeper's specialty. */
+.cs-mine {
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 0;
+  text-align: left;
+}
+
+.cs-mine > .st-costs,
+.cs-mine > .cs-seg {
+  width: 100%;
+}
+
+.cs-mine .st-yield > div {
+  grid-template-columns: 16px 82px minmax(40px, 1fr) 84px;
+}
+
+.cs-mine .is-loss {
+  background: var(--c-danger);
+}
+
+.cs-mine h4 {
+  margin: 0;
+  font: 700 12px/1.2 var(--f-ui);
+  color: var(--c-ink);
+}
+
+.cs-mine .cs-seg button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 5px 2px;
+}
+
+.cs-mine .cs-seg button > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cs-mine .cs-seg small {
+  font: 11px/1.2 var(--f-ui);
+}
+
 .cs-keepers {
   margin: 0;
 }

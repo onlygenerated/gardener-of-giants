@@ -4,7 +4,7 @@ import { ARMORS, armorById } from '../camp/items';
 import { pathFor } from '../camp/levels';
 import { ECON } from '../econ/data';
 import {
-  atCamp, canGrow, isHungry, practiceOf, usedBy, canMake, canMakeGood, choicesFor, forgeMakes, growthOf, healthNow, healthOf, levelUp, loadOf, loadsOf, makeGood, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, wear, type Econ,
+  atCamp, canGrow, isHungry, knowsIron, practiceOf, usedBy, canMake, canMakeGood, choicesFor, forgeMakes, growthOf, healthNow, healthOf, levelUp, loadOf, loadsOf, makeGood, canMakeTools, makeTools, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, wear, type Econ,
 } from '../econ/economy';
 import { WEAPONS, attacksOf, type WeaponDef } from '../econ/gear';
 import { GOODS, SKILLS, type GoodId, type Person, type Skill } from '../econ/people';
@@ -27,8 +27,8 @@ type Slot = 'melee' | 'ranged' | 'armor';
 
 /** Every skill once, with everything it is good for. */
 const GOOD_FOR: Record<Skill, string> = {
-  strength: `Keeping stone. More health. From ${ECON.strongAt}, shots hit 1 harder`,
-  agility: `Keeping fiber. From ${ECON.keenAt}, sees 1 hex farther`,
+  strength: `Keeping stone and iron. Guarding quarries. More health. From ${ECON.strongAt}, shots hit 1 harder`,
+  agility: `Keeping fiber. Exploring quarries. From ${ECON.keenAt}, sees 1 hex farther`,
   knack: `Keeping wood and giant parts. Crafting. From ${ECON.deftAt}, stronger salves and bombs`,
   wits: 'Keeping food. Trading. Sizing up places',
 };
@@ -167,7 +167,7 @@ function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Person; h
       </Pick>
     );
   };
-  const choices = choicesFor(s, who, hand);
+  const choices = choicesFor(s, who, hand).filter((w) => !w.cost?.iron || knowsIron(s));
   return (
     <Sheet title={`${hand === 'melee' ? 'Melee' : 'Ranged'} for the ${who.name}`} onClose={onClose}>
       <div className="cs-pick">{choices.map(card)}</div>
@@ -242,12 +242,29 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
       </div>
     );
   };
-  const open = WEAPONS.filter((w) => w.forge && !s.weapons.includes(w.id) && (w.forge <= s.built.forge + 1 || w.id === s.goal)).sort((a, b) => Number(b.id === s.goal) - Number(a.id === s.goal));
+  const iron = knowsIron(s);
+  const open = WEAPONS.filter((w) => w.forge && (iron || !w.cost!.iron) && !s.weapons.includes(w.id) && (w.forge <= s.built.forge + 1 || w.id === s.goal)).sort((a, b) => Number(b.id === s.goal) - Number(a.id === s.goal));
   return (
     <>
       <BuildTabs on="craft" onView={onView} />
       {!atCamp(s) && <p className="cs-soft">Go to camp to make anything.</p>}
-      {open.length > 0 && <h3>The forge</h3>}
+      {(open.length > 0 || (iron && !s.ironTools)) && <h3>The forge</h3>}
+      {iron && !s.ironTools && (
+        <div className={`cs-card cs-build${s.built.forge >= ECON.ironTools.forge ? '' : ' is-locked'}`}>
+          <div className="cs-line">
+            <Glyph id="tools" size={20} />
+            <span className="cs-slot-text">
+              <strong>Iron tools</strong>
+              <small className="cs-gives">Wear a day: {ECON.wearPerDay}% → {ECON.wearPerDay * ECON.ironTools.wear}%</small>
+            </span>
+            <button type="button" className="cs-go" disabled={!canMakeTools(s)} aria-label="Make iron tools" onClick={() => onChange(makeTools(s))}>
+              Make
+            </button>
+          </div>
+          <CostBars s={s} cost={ECON.ironTools.cost} />
+          {s.built.forge < ECON.ironTools.forge && <p className="cs-soft">Needs forge level {ECON.ironTools.forge}</p>}
+        </div>
+      )}
       {open.map(card)}
       <h3 className="cs-line">
         <Face who={maker} size={24} /> {maker.name} makes
@@ -355,6 +372,7 @@ export function CreaturesScreen({ s, onView }: { s: Econ; onView(v: CampView): v
 const HOW = [
   'Camp gets what the squad carries out of a place: pick up what lies about, and take what creatures leave behind. Whatever you miss stays there, and you can go back for it.',
   'A cleared place gives its daily yield by itself. A Keeper there adds a bonus: Strength helps with stone, Agility with fiber, Knack with wood and giant parts, Wits with food.',
+  'The Keeper of a quarry mines, explores and guards at once, and is best at the specialty you pick: Strength helps with mining and guarding, Agility with exploring. Some quarries have more below. What lives there comes up and overruns the place if nobody holds it off. When a tunnel is found, mining waits until the squad has cleared it.',
   `Work at a holding or at camp trains the skill it uses, up to ${ECON.trainDays.length} points over where someone started. A hungry camp learns nothing.`,
   `An outpost's crew works as an average Keeper for its ${ECON.outpostCrew} nearest places.`,
   'Everyone eats from camp\'s one store of food, wherever they are.',

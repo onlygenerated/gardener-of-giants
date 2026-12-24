@@ -1,9 +1,10 @@
 import { ECON, RES, SIZES, type Amounts, type ResId } from './data';
 import {
-  canGrow, canMake, capOf, clearedPlaces, dayOf, emptyPlaces, guessTurns, growthOf, healthNow, healthOf, isCleared, isHungry, isSlowed, isWorn, keepersOf, nameOf, holdsOf, leftIn, richness,
+  canGrow, canMake, capOf, overrunIn, clearedPlaces, dayOf, emptyPlaces, guessTurns, growthOf, healthNow, healthOf, isCleared, isHungry, isSlowed, isWorn, keepersOf, nameOf, holdsOf, leftIn, richness,
   eyeOf, sharpest, squadOf, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
 } from './economy';
 import { weaponDef } from './gear';
+import { DEEPEST, dangerOf, isOverrun, mineOf, tunnelAt } from './mines';
 import { visitorDef, type Person } from './people';
 import { spotOnPage, worldOf, type Place } from './world';
 
@@ -56,18 +57,20 @@ export interface Estimate {
 export function estimateOf(s: Econ, p: Place): Estimate | null {
   const known = knownOf(s, p);
   if (p.corpse !== undefined || known === 'unseen' || known === 'unknown') return null;
-  const level = known === 'scouted' ? s.read[p.id] : 3;
+  // Nobody has seen what lies in a new layer of a mine.
+  const level = known === 'scouted' ? s.read[p.id] : tunnelAt(s, p) ? 2 : 3;
   // Worn tools are a matter of today, not of the place.
   const daily = yieldOf({ ...s, tools: 100 }, p, undefined);
-  const out: Estimate = { level, gives: daily.map((x) => x.id), holds: Object.keys(holdsOf(s, p)) as ResId[] };
+  const out: Estimate = { level, gives: daily.map((x) => x.id), holds: Object.keys(tunnelAt(s, p) ? ECON.mine.holds[mineOf(s, p).found - 1] : holdsOf(s, p)) as ResId[] };
   if (level > 1) {
     const days = guessTurns(s, p) / ECON.turnsPerDay;
     out.size = SIZES[p.size].name;
     out.time = TIMES.find(([most]) => days <= most)![1];
   }
   if (level > 2) {
-    out.danger = DANGERS[p.danger ? Math.max(1, Math.min(DANGERS.length - 1, p.danger - ECON.placeDangerFirst + 1)) : 0];
-    out.safe = !p.danger;
+    const danger = dangerOf(s, p);
+    out.danger = DANGERS[danger ? Math.max(1, Math.min(DANGERS.length - 1, danger - ECON.placeDangerFirst + 1)) : 0];
+    out.safe = !danger;
     out.harvest = leftIn(s, p);
     out.daily = daily;
   }
@@ -93,8 +96,9 @@ export function halves(n: number): string {
 
 /** How the squad measures up to a place's creatures. How the fights go is up to the player. */
 export function matchOf(s: Econ, p: Place): { word: string; tone: 'good' | 'warn' | 'bad' } {
-  const gap = p.danger - strengthOf(s);
-  if (!p.danger || gap <= -2) return { word: 'Easy', tone: 'good' };
+  const danger = dangerOf(s, p);
+  const gap = danger - strengthOf(s);
+  if (!danger || gap <= -2) return { word: 'Easy', tone: 'good' };
   if (gap <= 0) return { word: 'Even', tone: 'warn' };
   return { word: gap <= 2 ? 'Hard' : 'Very hard', tone: 'bad' };
 }
@@ -218,7 +222,7 @@ export function perDay(net: number): string {
 
 // ---- what needs the player at camp ----
 
-export type Need = { id: 'tools' | 'visitor' | 'free' | 'level' | 'goal'; title: string; note: string; who?: Person } | { id: 'full'; title: string; note: string; shelf: Shelf };
+export type Need = { id: 'tools' | 'visitor' | 'free' | 'level' | 'goal'; title: string; note: string; who?: Person } | { id: 'mine'; title: string; note: string; place: Place } | { id: 'full'; title: string; note: string; shelf: Shelf };
 
 export const leavesIn = (days: number) => `Leaves in ${days} ${days === 1 ? 'day' : 'days'}`;
 
@@ -229,6 +233,15 @@ export function needsOf(s: Econ): Need[] {
   if (s.visitor) {
     const days = s.visitor.leaves - dayOf(s);
     out.push({ id: 'visitor', title: `${visitorDef(s.visitor.id).title} came to trade`, note: leavesIn(days) });
+  }
+  const keepers = keepersOf(s);
+  for (const p of worldOf(s.seed).places) {
+    if (!s.mines[p.id]) continue;
+    const name = nameOf(s, p);
+    const days = overrunIn(s, p, keepers.get(p.id));
+    if (isOverrun(s, p)) out.push({ id: 'mine', title: `${name} overrun`, note: 'Clear it again', place: p });
+    else if (tunnelAt(s, p)) out.push({ id: 'mine', title: mineOf(s, p).found < DEEPEST ? 'Tunnel found' : 'Deeper tunnel found', note: 'Mining waits for the squad', place: p });
+    else if (mineOf(s, p).infested >= ECON.mine.warnAt && days !== null) out.push({ id: 'mine', title: `${name} infested`, note: `Overrun ${inDays(days)}`, place: p });
   }
   if (s.tools < ECON.toolsLow) out.push({ id: 'tools', title: isWorn(s) ? 'Tools are worn' : 'Tools wearing', note: isWorn(s) ? 'Places give half' : 'Fix them' });
   const free = s.people.filter((x) => x.job === 'free');

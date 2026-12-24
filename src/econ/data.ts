@@ -6,18 +6,19 @@ import type { Skill } from './people';
 // balance is an edit and not a search. The plan behind them is the draft in docs/proposals/economy.md.
 
 /**
- * Everyday stuff comes from ordinary places, and giant parts only from giants. The last two are still unknown: camp keeps
+ * Everyday stuff comes from ordinary places, iron from the mines under some quarries, and giant parts only from giants. Two are still unknown: camp keeps
  * them, and nobody can say yet what they are for.
  */
-export type ResId = 'food' | 'wood' | 'stone' | 'fiber' | 'resin' | 'moss' | 'spores' | 'bone' | 'silk' | 'quill' | 'pearl';
+export type ResId = 'food' | 'wood' | 'stone' | 'fiber' | 'resin' | 'moss' | 'spores' | 'bone' | 'silk' | 'quill' | 'pearl' | 'iron';
 export type Cost = Partial<Record<ResId, number>>;
 export type Amounts = Partial<Record<ResId, number>>;
 
-export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: string; kind: 'everyday' | 'part' | 'unknown'; /** What makes someone a good Keeper of it. */ skill: Skill }[] = [
+export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: string; kind: 'everyday' | 'metal' | 'part' | 'unknown'; /** What makes someone a good Keeper of it. */ skill: Skill }[] = [
   { id: 'food', name: 'Food', kind: 'everyday', skill: 'wits' },
   { id: 'wood', name: 'Wood', kind: 'everyday', skill: 'knack' },
   { id: 'stone', name: 'Stone', kind: 'everyday', skill: 'strength' },
   { id: 'fiber', name: 'Fiber', kind: 'everyday', skill: 'agility' },
+  { id: 'iron', name: 'Iron', kind: 'metal', skill: 'strength' },
   { id: 'resin', name: 'Amber resin', short: 'Resin', kind: 'part', skill: 'knack' },
   { id: 'moss', name: 'Moss', kind: 'part', skill: 'knack' },
   { id: 'spores', name: 'Spore sacs', kind: 'part', skill: 'knack' },
@@ -28,7 +29,8 @@ export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: st
 ];
 
 export type GiantId = 'mossback' | 'rootstag' | 'mireback' | 'burrowback' | 'puffwarden' | 'skywhale';
-export type ItemId = 'lamp' | 'charm' | 'claw' | 'bladder' | 'oilskin';
+export type ItemId = 'lamp' | 'charm' | 'claw' | 'bladder' | 'oilskin' | ArtifactId;
+export type ArtifactId = 'lantern' | 'bell';
 
 export interface GiantDef {
   id: GiantId;
@@ -51,6 +53,12 @@ export const GIANTS: GiantDef[] = [
   { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'bone', item: { id: 'claw', name: 'Digging claw', does: 'Clearing takes a quarter less time, inside a giant too.' } },
   { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'spores', item: { id: 'bladder', name: 'Drift bladder', does: 'Food places give a quarter more.' } },
   { id: 'skywhale', name: 'Skywhale', sprite: 'lookout', gives: 'silk', item: { id: 'oilskin', name: 'Oilskin boots', does: 'Walking takes a fifth less time.' } },
+];
+
+/** Found on the boss of a mine, each once in a game. */
+export const ARTIFACTS: { id: ArtifactId; name: string; does: string }[] = [
+  { id: 'lantern', name: 'Deep lantern', does: 'Keepers find tunnels half as fast again.' },
+  { id: 'bell', name: 'Warning bell', does: 'Infestations grow half as fast.' },
 ];
 
 export type SpotId = 'garden' | 'orchard' | 'stream' | 'thicket' | 'reeds' | 'quarry' | 'ruins';
@@ -270,6 +278,48 @@ export const ECON = {
   wornAt: 50,
   wornPay: 0.5,
   repairCost: { wood: 3, stone: 2 } as Cost,
+  /** Iron tools: what they cost, the forge they need, and how much of the usual wear they take. */
+  ironTools: { cost: { wood: 4, iron: 6 } as Cost, forge: 1, wear: 0.5 },
+  /** Mines under quarries (mines.ts). Lists by layer start with the quarry itself. */
+  mine: {
+    /** The share of quarries that hide one. */
+    share: 0.5,
+    /** What each layer gives a day once it is cleared, in place of the one before, for a fair-sized one with nobody there. The first is the quarry's own. */
+    daily: [{}, { stone: 2.25, iron: 0.75 }, { stone: 2.75, iron: 1.5 }] as Amounts[],
+    /** What lies in the lower layers. */
+    holds: [{}, { stone: 5, iron: 4 }, { stone: 4, iron: 6 }] as Amounts[],
+    /** Danger: this much more than the quarry's own, and at least so much. */
+    dangerMore: [0, 1, 2],
+    dangerLeast: [0, 3, 4],
+    /** Clearings by the quarry's size. The bottom has one more, for the boss. */
+    rooms: [2, 3, 3],
+    /** Time in each layer against the usual for a dangerous place of its size. */
+    time: [1, 1.1, 1.5],
+    /** The boss's health against the other creatures of its layer. */
+    bossHealth: 1.5,
+    /** Days the best explorer there could be takes to find the second layer, and the third. */
+    exploreDays: [6, 10],
+    /** Days until a mine nobody guards is overrun, and days the best guard takes to drive all of an infestation back. */
+    overrunDays: 20,
+    driveBackDays: 5,
+    /** The early warning: how far along an infestation is by then. */
+    warnAt: 0.5,
+    /** What a Keeper does of what is not their specialty: of their yield bonus, of the search, and how much of the creatures the strongest there could be holds off. */
+    offYield: 0.5,
+    offExplore: 0.35,
+    offGuard: 0.8,
+    /** What the two artifacts do to the search and to infestations. */
+    lantern: 1.5,
+    bell: 0.5,
+    /** The boss leaves an artifact this often, more for each giant camp has cleared, up to a most. */
+    artifactFirst: 0.3,
+    artifactPerGiant: 0.08,
+    artifactMost: 0.8,
+    /** Or else a haul, with this much more for each giant, up to so many. */
+    haul: { iron: 8, silk: 2, bone: 3 } as Amounts,
+    haulPerGiant: { iron: 1, silk: 0.5, bone: 0.5 } as Amounts,
+    haulGiants: 8,
+  },
   /** Days between visitors, without and with a Trader, how long one stays, and how often one will trade. */
   visitEvery: 5,
   visitEveryTrader: 3,

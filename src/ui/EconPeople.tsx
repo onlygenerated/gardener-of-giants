@@ -10,7 +10,9 @@ import { GOODS, SKILLS, visitorDef, type Job, type Person, type Skill } from '..
 import { worldOf, type Place } from '../econ/world';
 import { Sheet, type CampView } from './EconCamp';
 import { useDragPeople } from './EconDrag';
+import { hasSpecialty } from '../econ/mines';
 import { DailyBars } from './EconPlaces';
+import { MineBars, Specialty } from './EconMine';
 import { Tag } from './Stats';
 import { GOOD_GLYPH, Glyph, type GlyphId } from './EconIcons';
 
@@ -42,7 +44,7 @@ export const PeopleSub = ({ s }: { s: Econ }) => (
 const the = (s: Econ, p: Place) => (p.spot === 'garden' ? 'the garden' : `the ${nameOf(s, p).toLowerCase()}`);
 
 /** What the things a place gives ask of its Keeper. */
-const skillsAt = (s: Econ, p: Place): Skill[] => [...new Set(yieldOf(s, p, undefined).map((x) => skillFor(x.id)))];
+const skillsAt = (s: Econ, p: Place): Skill[] => [...new Set([...yieldOf(s, p, undefined).map((x) => skillFor(x.id)), ...(hasSpecialty(s, p) ? (['agility'] as const) : [])])];
 const adds = (rows: YieldRow[]) => rows.reduce((n, x) => n + x.bonus, 0);
 const placeOf = (s: Econ, job: number) => worldOf(s.seed).places[job];
 export function jobName(s: Econ, who: Person): string {
@@ -140,6 +142,8 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
           {gain && <span className="cs-gain-over">{isHungry(s) ? <small>Adds nothing while hungry</small> : <Adds rows={gain} />}</span>}
         </span>
         <DailyBars rows={yieldOf(s, p, keepers.get(p.id))} />
+        <MineBars s={s} p={p} keepers={keepers} />
+        <Specialty s={s} p={p} keepers={keepers} onChange={onChange} />
       </div>
     );
   };

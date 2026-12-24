@@ -1,9 +1,10 @@
-import { type Amounts, type BuildingId, type ResId } from '../src/econ/data';
+import { ECON, type Amounts, type BuildingId, type ResId } from '../src/econ/data';
 import {
-  atCamp, bank, build, buildOutpost, canPay, canRepair, capOf, elapse, field, giantAt, homeField, income, isCleared, leftIn, nextLevel, outpostBlock, outpostCost,
+  atCamp, bank, build, buildOutpost, canPay, canRepair, capOf, elapse, field, giantAt, homeField, income, isCleared, leftIn, makeTools, needsClearing, setFocus, nextLevel, outpostBlock, outpostCost,
   canMake, fillPlaces, forgeMakes, makeWeapon, repair, placeHere, guessTurns, rest, route, step, strengthOf, win, type Econ,
 } from '../src/econ/economy';
 import { WEAPONS } from '../src/econ/gear';
+import { dangerOf, hasSpecialty, mineOf } from '../src/econ/mines';
 import { hexOf, nearOf, worldOf, type Place } from '../src/econ/world';
 import { hexDistance } from '../src/hex/hex';
 
@@ -26,7 +27,7 @@ export function walkTo(s: Econ, to: number): Econ {
 /** Turns there and back through a giant's own map, as a planner that knows the way to the heart takes them and picks up what it sees. A little over the average. */
 export const GIANT_TURNS = 160;
 const turnsIn = (s: Econ, p: Place) => (p.corpse === undefined ? guessTurns(s, p) : GIANT_TURNS);
-const strongEnough = (s: Econ, p: Place) => strengthOf(s) >= p.danger;
+const strongEnough = (s: Econ, p: Place) => strengthOf(s) >= dangerOf(s, p);
 
 /** The share of a place that a planner carries out when it picks up what it sees (econWalk.ts, over 40 random maps). */
 const CARRIED = { near: 0.95, wild: 0.81, giant: { own: 0.72, silk: 0.8, other: 0.55 } };
@@ -37,7 +38,7 @@ function carry(s: Econ, p: Place): Econ {
   const got: Amounts = {};
   const own = giantAt(s, p)?.gives;
   for (const [r, n] of Object.entries(leftIn(s, p)) as [ResId, number][]) {
-    const share = p.spot ? (p.danger ? CARRIED.wild : CARRIED.near) : r === own ? CARRIED.giant.own : r === 'silk' ? CARRIED.giant.silk : CARRIED.giant.other;
+    const share = p.spot ? (dangerOf(s, p) ? CARRIED.wild : CARRIED.near) : r === own ? CARRIED.giant.own : r === 'silk' ? CARRIED.giant.silk : CARRIED.giant.other;
     const due = (owed[`carry:${r}`] ?? 0) + n * share;
     got[r] = Math.floor(due + 1e-6);
     owed[`carry:${r}`] = due - got[r]!;
@@ -60,6 +61,7 @@ const inSight = (s: Econ, b: BuildingId) =>
 export function shop(s: Econ): Econ {
   if (!atCamp(s)) return s;
   if (s.tools < 70 && canRepair(s)) s = repair(s);
+  s = makeTools(s);
   for (let pass = 0; pass < 3; pass++) {
     // The least built first. One that waits for a giant part camp has never had does not hold up the others.
     const id = ORDER.filter((b) => inSight(s, b)).sort((a, b) => s.built[a] - s.built[b])[0];
@@ -75,9 +77,13 @@ export function shop(s: Econ): Econ {
 
 const seen = (s: Econ, p: Place) => s.explored[p.at] === 1;
 
+/** Every quarry is searched, but guarded once an infestation is halfway. */
+const quarries = (s: Econ): Econ =>
+  worldOf(s.seed).places.filter((p) => hasSpecialty(s, p)).reduce((n, p) => setFocus(n, p, mineOf(n, p).infested >= ECON.mine.warnAt ? 'guard' : mineOf(n, p).focus === 'guard' && mineOf(n, p).infested > 0 ? 'guard' : 'explore'), s);
+
 /** One decision: a clear, an outpost, a look past the fog, or a day at camp. */
 export function turn(s: Econ): Econ {
-  s = fillPlaces(shop(s));
+  s = quarries(fillPlaces(shop(s)));
   const steps = (i: number) => route(s, i);
   const fits = (p: Place) => {
     if (!steps(p.at)) return null;
@@ -91,7 +97,7 @@ export function turn(s: Econ): Econ {
     const home = walkTo(s, worldOf(s.seed).camp);
     if (home.at === worldOf(s.seed).camp) return shop(home);
   }
-  const open = worldOf(s.seed).places.filter((p) => seen(s, p) && !isCleared(s, p) && strongEnough(s, p));
+  const open = worldOf(s.seed).places.filter((p) => seen(s, p) && needsClearing(s, p) && strongEnough(s, p));
   const near = open.map((p) => ({ p, d: steps(p.at)?.length ?? 999 })).sort((a, b) => (b.p.corpse !== undefined ? 1 : 0) - (a.p.corpse !== undefined ? 1 : 0) || a.d - b.d);
   for (const { p } of near.slice(0, 6)) {
     const there = fits(p);
@@ -127,7 +133,7 @@ export function turn(s: Econ): Econ {
   }
   // Nothing safe is left in reach and waiting builds nothing more: take the least dangerous place there is.
   if (!ORDER.some((b) => inSight(s, b))) {
-    const bold = worldOf(s.seed).places.filter((p) => seen(s, p) && !isCleared(s, p)).sort((a, b) => a.danger - b.danger);
+    const bold = worldOf(s.seed).places.filter((p) => seen(s, p) && needsClearing(s, p)).sort((a, b) => dangerOf(s, a) - dangerOf(s, b));
     for (const p of bold.slice(0, 4)) {
       const there = fits(p);
       if (there) return clear(there);

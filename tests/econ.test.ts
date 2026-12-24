@@ -361,12 +361,12 @@ describe('weapons', () => {
 });
 
 describe('the materials', () => {
-  it('are four everyday ones, five giant parts and two unknown', () => {
-    expect(['everyday', 'part', 'unknown'].map((k) => RES.filter((r) => r.kind === k).length)).toEqual([4, 5, 2]);
+  it('are four everyday ones, iron, five giant parts and two unknown', () => {
+    expect(['everyday', 'metal', 'part', 'unknown'].map((k) => RES.filter((r) => r.kind === k).length)).toEqual([4, 1, 5, 2]);
   });
 
   it('are all given by some giant or place, and the unknown ones are asked for nowhere', () => {
-    const given = new Set([...GIANTS.flatMap((g) => [g.gives, g.oddity, 'silk']), ...SPOTS.flatMap((p) => Object.keys(p.daily))]);
+    const given = new Set([...GIANTS.flatMap((g) => [g.gives, g.oddity, 'silk']), ...SPOTS.flatMap((p) => Object.keys(p.daily)), ...ECON.mine.daily.flatMap((a) => Object.keys(a))]);
     for (const r of RES) expect(given.has(r.id), r.id).toBe(true);
     const costs = [...BUILDINGS.flatMap((b) => b.levels.map((l) => l.cost)), ...WEAPONS.map((w) => w.cost ?? {}), ECON.repairCost, ECON.outpostCost];
     for (const c of costs) for (const r of Object.keys(c)) expect(RES.find((x) => x.id === r)!.kind).not.toBe('unknown');

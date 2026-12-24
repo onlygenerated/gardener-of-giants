@@ -33,6 +33,8 @@ export const WEAPONS: WeaponDef[] = [
   { id: 'sling', name: 'Sling', hero: 'spotter', hand: 'ranged', reach: 3, power: 1, does: 'Small stones thrown far, or one heavy one.' },
   { id: 'stoneSpear', name: 'Stone spear', hero: 'hunter', hand: 'melee', reach: 2, power: 2, does: 'A heavy point that goes through hide.', forge: 1, cost: { wood: 3, stone: 4 } },
   { id: 'longBow', name: 'Long bow', hero: 'hunter', hand: 'ranged', reach: 3, power: 2, does: 'Shoots farther and hits harder.', forge: 1, cost: { wood: 4, fiber: 4 } },
+  { id: 'ironSpear', name: 'Iron spear', hero: 'hunter', hand: 'melee', reach: 2, power: 3, does: 'Keeps its edge in the thickest hide.', forge: 2, cost: { wood: 4, iron: 4 } },
+  { id: 'crossbow', name: 'Crossbow', hero: 'spotter', hand: 'ranged', reach: 3, power: 3, does: 'Slow to load at full draw. Nothing shoots harder.', forge: 2, cost: { wood: 4, fiber: 4, iron: 5 } },
   { id: 'emberSpear', name: 'Ember spear', hero: 'hunter', hand: 'two', reach: 2, power: 5, fights: 'sparkSpear', does: 'Sets moss creatures burning.', forge: 2, cost: { resin: 3, bone: 3 } },
   { id: 'boundStaff', name: 'Silk-bound staff', hero: 'brewer', hand: 'two', reach: 1, power: 2, does: 'Light and springy, for quick blows.', forge: 2, cost: { wood: 4, silk: 3 } },
   { id: 'sporeFlail', name: 'Spore flail', hero: 'brewer', hand: 'two', reach: 1, power: 4, does: 'Every hit bursts a sac over the foes next to it.', forge: 3, cost: { wood: 6, spores: 5, silk: 4 } },

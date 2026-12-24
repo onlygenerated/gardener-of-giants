@@ -6,9 +6,10 @@ import { knownOf, estimateOf, titleOf, whereOf } from '../econ/advisor';
 import { ECON, spotDef, SIZES, type Amounts } from '../econ/data';
 import { enter, foeHarder, foeHealth, siteHealth, siteHarder, foodLeft, foodNames, goOn, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine, worthOf } from '../econ/inside';
 import {
-  HUNGER_NOTE, atBase, atCamp, buildOutpost, clearNow, dayOf, field, findOf, giantAt, isCleared, isOver, nameOf, newEcon, outpostBlock,
+  HUNGER_NOTE, atBase, atCamp, buildOutpost, clearNow, dayOf, field, findOf, giantAt, isOver, needsClearing, nameOf, newEcon, outpostBlock,
   keepersOf, leftIn, placeHere, rest, roads, route, squadOf, step, strengthOf, type Econ,
 } from '../econ/economy';
+import { dangerOf, isOverrun, tunnelAt } from '../econ/mines';
 import { findName } from '../econ/sites';
 import { carried } from '../corpse/corpse';
 import { LAYOUT, hexOf, worldOf, type Place } from '../econ/world';
@@ -286,7 +287,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
       out.push({
         hex: hexOf(p.at),
         sprite: outpost ? 'camp' : giant ? (cleared ? giant.sprite : 'heart') : spotDef(p.spot!).sprite,
-        label: outpost ? 'Outpost' : vague ? '' : `${p.spot === 'garden' ? 'Garden' : titleOf(s, p)}${cleared ? ' ✓' : guess?.size && p.size !== 1 ? ` · ${guess.size.toLowerCase()}` : ''}`,
+        label: outpost ? 'Outpost' : vague ? '' : `${p.spot === 'garden' ? 'Garden' : titleOf(s, p)}${tunnelAt(s, p) ? ' · tunnel' : isOverrun(s, p) ? ' · overrun' : cleared ? ' ✓' : guess?.size && p.size !== 1 ? ` · ${guess.size.toLowerCase()}` : ''}`,
         calling: false,
         unknown: vague,
         giant: !!giant && !cleared && !vague,
@@ -296,7 +297,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     }
     // Larger markers last, so they lie over their neighbors.
     return out.sort((a, b) => (a.scale ?? 1) - (b.scale ?? 1));
-  }, [test, world, s.holdings, s.outposts, s.explored, s.read, s.visited, s.items]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [test, world, s.holdings, s.mines, s.outposts, s.explored, s.read, s.visited, s.items]); // eslint-disable-line react-hooks/exhaustive-deps
   const slideMs = OVERWORLD.stepMs + OVERWORLD.slideOverlapMs;
   const shown = squadOf(s).map(kindOf);
   const scene: CanvasLayers = {
@@ -348,6 +349,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           setS(clearNow(s));
           setCard({ kind: 'done', place: p, before: { turn: s.turn, log: s.log.length, people: s.people, find: findOf(s, p), got: leftIn(s, p), foods: foodLeft(s, p) } });
         }}
+        onChange={setS}
         onOutpost={() => setS(buildOutpost(s))}
         onRest={() => setSheet('rest')}
         onPeople={() => open('people')}
@@ -356,9 +358,9 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   };
 
   const doneCard = (p: Place, before: Before) => {
-    const won = isCleared(s, p) && !before.again;
+    const won = !needsClearing(s, p) && !before.again;
     const giant = giantAt(s, p);
-    const news = s.log.slice(before.log).filter((l) => !(won && l.text.startsWith(`${nameOf(s, p)} cleared`)) && !/^The squad (carried|walked) out/.test(l.text));
+    const news = s.log.slice(before.log).filter((l) => !(won && /^[^.]* (cleared|won back)(\.|$)/.test(l.text)) && !/^The squad (carried|walked) out/.test(l.text));
     // The squad is where it went in, unless nobody came out.
     const back = s.at === p.at;
     const title = won ? `${titleOf(s, p)} cleared` : back ? 'The squad came out again' : isOver(s) ? 'The camp stands empty' : 'Nobody came back';
@@ -494,7 +496,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
         )
       }
     >
-      {view === 'home' && <CampHome s={s} test={test} news={news} onView={(v) => (setFromMap(false), setView(v))} onFix={() => setSheet('fix')} onVisitor={() => setSheet('visitor')} onHero={openHero} onChange={setS} />}
+      {view === 'home' && <CampHome s={s} test={test} news={news} onView={(v) => (setFromMap(false), setView(v))} onFix={() => setSheet('fix')} onVisitor={() => setSheet('visitor')} onHero={openHero} onPlace={(p) => (closeCamp(), setCard({ kind: 'place', place: p }))} onChange={setS} />}
       {view === 'stores' && <StoresScreen s={s} test={test} />}
       {view === 'setout' && <SetOutScreen s={s} onView={(v) => (setFromMap(false), setView(v))} onChange={setS} onHero={openHero} />}
       {view === 'people' && <PeopleScreen s={s} onChange={setS} onHero={openHero} />}
@@ -511,11 +513,12 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     const stay = s.inside;
     const p = world.places[stay.place];
     const map = mapOf(s, p);
+    const danger = dangerOf(s, p);
     const got = haul(stay.now);
     const out = (end: Run['end'], turns: number, got: Amounts = {}, foods: string[] = []) => {
       const run: Run = { seed: s.seed, place: p.id, name: nameOf(s, p), giant: p.corpse !== undefined, turns, ms: visit.ms, end };
       keepRuns(addRun(runs, run));
-      setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p), got, foods, run, again: isCleared(s, p) } });
+      setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p), got, foods, run, again: !needsClearing(s, p) } });
     };
     const move = (i: Inside) => setS((cur) => goOn(cur, i));
     return (
@@ -541,7 +544,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           onWalkOut={(i) => {
             const last = goOn(s, i);
             setS((cur) => leave(goOn(cur, i)));
-            out(isWon(last) && !isCleared(s, p) ? 'cleared' : 'left', last.inside!.acts, haul(i), foodNames(carried(i.corpse)));
+            out(isWon(last) && needsClearing(s, p) ? 'cleared' : 'left', last.inside!.acts, haul(i), foodNames(carried(i.corpse)));
           }}
           onLost={() => out('lost', stay.acts)}
           onFallen={nothing}
@@ -553,8 +556,8 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
               s={s}
               got={got}
               test={test}
-              note={`${nameOf(s, p)} · danger ${p.danger} · health x${round((p.spot ? siteHealth : foeHealth)(p.danger))} · blows +${(p.spot ? siteHarder : foeHarder)(p.danger)} · ${stay.acts} turns in · rooms ${roomsToWin(s).filter((id) => stay.now.corpse.cleared.includes(id)).length} of ${roomsToWin(s).length}`}
-              done={isWon(s) || isCleared(s, p) ? 'Cleared' : ''}
+              note={`${nameOf(s, p)} · danger ${danger} · health x${round((p.spot ? siteHealth : foeHealth)(danger))} · blows +${(p.spot ? siteHarder : foeHarder)(danger)} · ${stay.acts} turns in · rooms ${roomsToWin(s).filter((id) => stay.now.corpse.cleared.includes(id)).length} of ${roomsToWin(s).length}`}
+              done={isWon(s) || !needsClearing(s, p) ? 'Cleared' : ''}
             />
           }
         />
