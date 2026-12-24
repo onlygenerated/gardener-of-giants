@@ -189,7 +189,7 @@ The Spotter starts with a Sling (power 1) and takes any bow the Hunter leaves. S
 
 ## Heroes and gear
 
-- **A person's page** shows their level, health, fight stats and trait, camp stats, and what they carry. A tap on a slot opens the picker for it.
+- **A person's page** is one tap away, on their face. It shows their level, health, job, what they carry and wear, and every skill once, with everything it is good for. A tap on the job or a gear slot opens the list to choose from. Traits are hidden until they do something in a fight.
 - **Levels** are the campaign's: 15 experience for level 2, which only heroes can take, at camp. Everyone who goes gains 1 for an ordinary place and 5 for a corpse.
 - **Armor** is the campaign's Padded hide and Bark plate, one of each.
 - **A goal** is one weapon to save for. Camp home says when it can be made.
@@ -220,12 +220,13 @@ Camp starts with the Hunter, the Brewer and the Spotter. Guests move in while th
 | Wits | Sizes up new places | Brewer, 3 |
 | Charm | A Trader gets better trades | Hunter, 2 |
 
-- **The expedition** is one to three people, chosen at camp. More people are stronger. One of them leads.
+- **The expedition** is one to three people, chosen at camp. More people are stronger. Whoever stands first leads.
 - **A Keeper** runs one cleared place and adds a bonus to its default yield. The next table says how much.
 - **An outpost's crew** counts as an average Keeper, with half the bonus, for the two nearest places without one.
 - **The Crafter** makes salves, bombs and torches from what camp has, up to 3 of each.
 - **The Trader** brings a visitor every 3 days in place of 5, gets better trades, and can trade while the expedition is out.
 - People at camp can be given a new job from anywhere. Someone new is free until they get one.
+- **Moving someone** onto a filled spot swaps the two people. A swap between the expedition and camp happens only at camp, like any change to who goes out.
 
 | The place gives | The Keeper needs | Share of the bonus for each point | The best there are now |
 |---|---|---|---|
@@ -330,8 +331,8 @@ The squad's strength against the place's danger is worked out as before and neve
 - **Camp home** opens whenever the squad comes home. It starts with what needs you: a visitor, tools wearing, someone free while a place has no Keeper, a store about to be full. Under that is a shelf for each store: a bar filled against its cap, tomorrow's gain in a paler green, and an amber end when it is nearly full.
 - **Stores** opens from a shelf. One shelf at a time shows what comes in and what goes out. A short line appears only when something needs attention. For food that is only once it has run out.
 - **Rest** shows tomorrow on the same bars, with what is used up in stripes, and rests one day or three.
-- **People** is where jobs are given. Tap a slot to fill it, or a person to move them. Each holding has one line and one bar for each thing it gives, such as "Food 2½, max 5": the default in green and the Keeper's bonus in amber. Choosing a Keeper lists what each person would add there. Place cards and the Journal use the same bars.
-- **Set out** is the last look before leaving: who goes and who leads, and the bag.
+- **People** is where jobs are given. Hold a face and drag it onto the expedition, a holding, a camp job or Free. A mouse drags at once. Or tap a spot's name to choose from a list. While someone is carried, each holding shows what they would add there, and spots they cannot take are dimmed. Each holding has one line and one bar for each thing it gives, such as "Food 2½, max 5": the default in green and the Keeper's bonus in amber. Choosing a Keeper lists what each person would add there. Place cards and the Journal use the same bars.
+- **Set out** is the last look before leaving: who goes, the leader first, and the bag.
 - **Crafting** is the other half of Build: the weapons the forge can make, and what the Brewer makes by hand.
 - **The menu** has the camera, how camp works, what happened and a new game. Switches for testing are only there in the playtest view.
 - **On the map** a slim strip shows food, wood, stone and fiber, and Hungry beside food when it has run out. A tap opens the shelves.

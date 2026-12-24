@@ -110,7 +110,7 @@ export function StoresStrip({ s, test, onOpen }: { s: Econ; test: boolean; onOpe
         <TestBox className="econ-mono">
           {shelves.map((x) => `${x.name.toLowerCase()} ${x.have}/${x.cap} ${exact(x.net)}`).join(' · ')}
           <br />
-          eats {s.people.length * ECON.eats} a day · people {s.people.length} · strength {strengthOf(s)} · tools {s.tools.toFixed(0)} · turn {s.turn} · seed {s.seed}
+          eats {s.people.length * ECON.eats} a day · people {s.people.length} · weapon power {strengthOf(s)} · tools {s.tools.toFixed(0)} · turn {s.turn} · seed {s.seed}
         </TestBox>
       )}
     </div>

@@ -217,13 +217,15 @@ export const healthNow = (s: Econ, who: Person) => Math.max(1, healthOf(s, who) 
 /** The squad is as strong as the weapons it carries. */
 export const strengthOf = (s: Econ) => loadsOf(s).reduce((n, x) => n + loadPower(x.load), 0);
 
+const AWAY = 'Who goes out can only be changed at camp.';
+
 /** Why someone cannot be given a job now, or null when they can. */
 export function jobBlock(s: Econ, id: string, job: Job): string | null {
   const who = s.people.find((x) => x.id === id);
   if (!who) return 'Nobody by that name is here.';
   const squad = squadOf(s);
   if (who.job === 'trip' || job === 'trip') {
-    if (!atCamp(s)) return 'Who goes out can only be changed at camp.';
+    if (!atCamp(s)) return AWAY;
     if (job !== 'trip' && squad.length === 1) return 'Someone has to go out.';
     if (job === 'trip' && who.job !== 'trip' && squad.length >= ECON.squadMost) return `The squad is full: ${ECON.squadMost} is the most.`;
   }
@@ -239,12 +241,56 @@ export function giveJob(s: Econ, id: string, job: Job): Econ {
   const next = { ...s, people };
   return squadOf(next).some((x) => x.id === s.lead) ? next : { ...next, lead: squadOf(next)[0].id };
 }
-export const setLead = (s: Econ, id: string): Econ => (s.people.some((x) => x.id === id && x.job === 'trip') ? { ...s, lead: id } : s);
 
-/** Cleared places with neither a Keeper nor an outpost's crew, those a Keeper could add the most to first. */
+/** Puts the expedition in this order, whoever stands first leading. The order is kept among the places its members have in the list of people. */
+export function lineUp(s: Econ, ids: string[]): Econ {
+  const line = ids.map((id) => s.people.find((x) => x.id === id)!);
+  let n = 0;
+  return { ...s, lead: ids[0] ?? s.lead, people: s.people.map((x) => (x.job === 'trip' ? line[n++] : x)) };
+}
+
+/** Who has the spot a move goes to: the one dropped onto, or else whoever has a job only one can have. */
+function onSpot(s: Econ, id: string, job: Job, onto?: string): Person | undefined {
+  const other = onto ? s.people.find((x) => x.id === onto && x.job === job) : job === 'trip' || job === 'free' ? undefined : personOn(s, job);
+  return other && other.id !== id ? other : undefined;
+}
+
+/** Why someone cannot be moved to a job now, or null when they can. A filled spot swaps the two people. */
+export function moveBlock(s: Econ, id: string, job: Job, onto?: string): string | null {
+  const who = s.people.find((x) => x.id === id);
+  if (!who) return jobBlock(s, id, job);
+  // Changing places within the expedition only changes who stands where.
+  if (who.job === 'trip' && job === 'trip') return null;
+  // A swap leaves the expedition the size it was, so neither of the limits on its size applies.
+  if (onSpot(s, id, job, onto) && (who.job === 'trip' || job === 'trip')) return atCamp(s) ? null : AWAY;
+  return jobBlock(s, id, job);
+}
+
+/**
+ * Moves someone to a job. Whoever had the spot takes the mover's old job. In the expedition a newcomer stands last, a
+ * swap trades places, and a member dropped on no one goes to the back.
+ */
+export function movePerson(s: Econ, id: string, job: Job, onto?: string): Econ {
+  const who = s.people.find((x) => x.id === id);
+  if (!who || onto === id || moveBlock(s, id, job, onto)) return s;
+  const other = onSpot(s, id, job, onto);
+  if (who.job === job && !other && job !== 'trip') return s;
+  const people = s.people.map((x) => (x.id === id ? { ...x, job } : x.id === other?.id ? { ...x, job: who.job } : x));
+  const line = squadOf(s).map((x) => x.id);
+  const trade = (x: string) => (x === id ? (other?.id ?? id) : x === other?.id ? id : x);
+  let order = line;
+  if (who.job === 'trip' && job === 'trip') order = other ? line.map(trade) : [...line.filter((x) => x !== id), id];
+  else if (job === 'trip') order = other ? line.map(trade) : [...line, id];
+  else if (who.job === 'trip') order = other ? line.map(trade) : line.filter((x) => x !== id);
+  return lineUp({ ...s, people }, order);
+}
+
+/** Cleared places, those a Keeper could add the most to first. Who keeps what does not change the order. */
+export const rankedPlaces = (s: Econ): Place[] => clearedPlaces(s).sort((a, b) => worthOf(s, b) - worthOf(s, a));
+/** Those with neither a Keeper nor an outpost's crew. */
 export function emptyPlaces(s: Econ): Place[] {
   const kept = keepersOf({ ...s, hungry: 0 });
-  return clearedPlaces(s).filter((p) => !kept.has(p.id)).sort((a, b) => worthOf(s, b) - worthOf(s, a));
+  return rankedPlaces(s).filter((p) => !kept.has(p.id));
 }
 /** Makes everyone who is free a Keeper, each time the one and the place that add the most together. */
 export function fillPlaces(s: Econ): Econ {

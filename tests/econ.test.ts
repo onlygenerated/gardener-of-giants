@@ -6,7 +6,7 @@ import { findName, findWorth, siteExtra } from '../src/econ/sites';
 import { estimateOf, halves, headsUpOf, knownOf, matchOf, needsOf, payStateOf, perDay, saidAt, shelvesOf, titleOf } from '../src/econ/advisor';
 import {
   build, buildOutpost, canTrade, clearNow, clearedPlaces, dailyOf, dayOf, emptyPlaces, elapse, field, fillPlaces, giantAt, giantsOf, giveJob, guessTurns, hasLeft, holdsOf, homeField, income, isCleared, isHungry, isWorn, keepersOf, makeWeapon, mostOf, newEcon,
-  HUNGER_NOTE, bank, canGrow, choicesFor, growthOf, healthOf, jobBlock, levelUp, loadOf, loadsOf, makeGood, makerOf, pickStrongest, pickWeapon, setGoal, wear, nameOf, offerBed, offerOf, outpostBlock, packGood, outpostCost, payOf, repair, rest, richness, roads, route, SCOUT_STEPS, setLead, squadOf, step, strengthOf, sum, trade, yieldOf, type Econ,
+  HUNGER_NOTE, bank, canGrow, choicesFor, growthOf, healthOf, jobBlock, levelUp, loadOf, loadsOf, makeGood, makerOf, pickStrongest, pickWeapon, setGoal, wear, nameOf, offerBed, offerOf, outpostBlock, packGood, outpostCost, payOf, repair, rest, richness, roads, route, SCOUT_STEPS, lineUp, moveBlock, movePerson, squadOf, step, strengthOf, sum, trade, yieldOf, type Econ,
 } from '../src/econ/economy';
 import { START_WEAPONS, WEAPONS, bestLoad, loadPower } from '../src/econ/gear';
 import { GOODS, GUESTS, START_PEOPLE, VISITORS, type Job, type Person } from '../src/econ/people';
@@ -506,7 +506,49 @@ describe('people', () => {
     expect(alone.lead).toBe('brewer');
     expect(jobBlock(alone, 'brewer', 'free')).toMatch(/has to go/);
     expect(jobBlock(on(quarry), 'brewer', 'free')).toMatch(/at camp/);
-    expect(squadOf(setLead(s, 'brewer')).map((x) => x.id)).toEqual(['brewer', 'hunter']);
+    expect(squadOf(lineUp(s, ['brewer', 'hunter'])).map((x) => x.id)).toEqual(['brewer', 'hunter']);
+  });
+
+  it('moves by dropping: a filled spot swaps the two, and whoever stands first leads', () => {
+    const stream = spot('stream');
+    const s = rich({ holdings: holdings(home) });
+    const line = (x: Econ) => squadOf(x).map((p) => p.id);
+    const job = (x: Econ, id: string) => x.people.find((p) => p.id === id)!.job;
+    // A newcomer stands last, and a member dropped on an empty spot goes to the back.
+    const three = movePerson(s, 'spotter', 'trip');
+    expect(line(three)).toEqual(['hunter', 'brewer', 'spotter']);
+    const back = movePerson(three, 'hunter', 'trip', '');
+    expect(line(back)).toEqual(['brewer', 'spotter', 'hunter']);
+    expect(back.lead).toBe('brewer');
+    // Two members dropped on each other trade places, anywhere.
+    expect(line(movePerson(three, 'spotter', 'trip', 'hunter'))).toEqual(['spotter', 'brewer', 'hunter']);
+    expect(movePerson(three, 'spotter', 'trip', 'spotter')).toBe(three);
+    // Someone outside takes the place of whoever they are dropped on, even when the expedition is full or of one.
+    const full = { ...three, people: [...three.people, guest('mason')] };
+    expect(moveBlock(full, 'mason', 'trip')).toMatch(/full/);
+    const swapped = movePerson(full, 'mason', 'trip', 'brewer');
+    expect(line(swapped)).toEqual(['hunter', 'mason', 'spotter']);
+    expect(job(swapped, 'brewer')).toBe('free');
+    const alone = movePerson(s, 'brewer', 'free');
+    const only = movePerson(movePerson(alone, 'spotter', stream.id), 'spotter', 'trip', 'hunter');
+    expect(line(only)).toEqual(['spotter']);
+    expect(job(only, 'hunter')).toBe(stream.id);
+    // The other way round, a member dropped on a Keeper's place changes jobs with them.
+    const kept = movePerson(s, 'spotter', thicket.id);
+    const traded = movePerson(kept, 'hunter', thicket.id);
+    expect(line(traded)).toEqual(['spotter', 'brewer']);
+    expect(job(traded, 'hunter')).toBe(thicket.id);
+    // Two Keepers swap places.
+    const two = movePerson({ ...kept, people: [...kept.people, guest('mason')] }, 'mason', stream.id);
+    const crossed = movePerson(two, 'mason', thicket.id);
+    expect([job(crossed, 'mason'), job(crossed, 'spotter')]).toEqual([thicket.id, stream.id]);
+    // The rules are the same as ever.
+    expect(moveBlock(alone, 'hunter', 'free')).toMatch(/has to go/);
+    expect(moveBlock(s, 'hunter', 'free')).toBeNull();
+    const away = { ...kept, at: thicket.at };
+    expect(moveBlock(away, 'spotter', 'trip', 'brewer')).toMatch(/at camp/);
+    expect(moveBlock(away, 'hunter', thicket.id)).toMatch(/at camp/);
+    expect(line(movePerson(away, 'brewer', 'trip', 'hunter'))).toEqual(['brewer', 'hunter']);
   });
 
   it('never carry the same weapon twice, and a guest takes what the heroes leave', () => {

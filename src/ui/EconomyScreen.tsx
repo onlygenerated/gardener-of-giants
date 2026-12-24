@@ -399,7 +399,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           <TestBox className="econ-mono">
             {s.turn - before.turn} turns = {round((s.turn - before.turn) / ECON.turnsPerDay)} d · food {s.stores.food} · people {before.people.length} to {s.people.length}
             {before.run && ` · you took ${before.run.turns} turns in ${minutes(before.run.ms)}`}
-            {p.spot && ` · ${SIZES[p.size].name.toLowerCase()}`} · strength {strength}
+            {p.spot && ` · ${SIZES[p.size].name.toLowerCase()}`} · weapon power {strength}
           </TestBox>
         )}
         <div className="setup-go">
@@ -496,7 +496,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     >
       {view === 'home' && <CampHome s={s} test={test} news={news} onView={(v) => (setFromMap(false), setView(v))} onFix={() => setSheet('fix')} onVisitor={() => setSheet('visitor')} onHero={openHero} onChange={setS} />}
       {view === 'stores' && <StoresScreen s={s} test={test} />}
-      {view === 'setout' && <SetOutScreen s={s} onView={(v) => (setFromMap(false), setView(v))} onChange={setS} />}
+      {view === 'setout' && <SetOutScreen s={s} onView={(v) => (setFromMap(false), setView(v))} onChange={setS} onHero={openHero} />}
       {view === 'people' && <PeopleScreen s={s} onChange={setS} onHero={openHero} />}
       {view === 'hero' && who && <HeroScreen key={who.id} s={s} who={who} onChange={setS} />}
       {view === 'creatures' && <CreaturesScreen s={s} onView={setView} />}

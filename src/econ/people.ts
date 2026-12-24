@@ -9,7 +9,7 @@ import type { HeroId } from './gear';
 export type Job = 'trip' | 'crafter' | 'trader' | 'free' | number;
 
 export type TraitId = 'brave' | 'keenEye' | 'steadyHands' | 'thickHide' | 'lightStep';
-/** One for each person. No fight uses them yet, so they are only read. */
+/** One for each person. No fight uses them yet, so no screen shows them. */
 export const TRAITS: Record<TraitId, { name: string; does: string }> = {
   brave: { name: 'Brave', does: 'holds ground at a wind-up' },
   keenEye: { name: 'Keen Eye', does: 'spots sleeping creatures farther off' },
