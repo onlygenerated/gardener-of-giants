@@ -383,7 +383,6 @@ Keepers, added just before, had slowed the same player's buildings by a few days
 ## Open questions
 
 - A day is 200 turns from a planner that knows the way. How many turns and minutes does a corpse really take a person, and should the day be longer?
-- Now and then a shot that just grazes a corner is offered but always misses, for heroes and creatures alike. The campaign has the same flaw, so fixing it is a change of its own.
 - Should a squad that never comes out lose everything it had picked up, now that this is all camp gets? Or should some of it lie where they fell?
 - Is it worth walking all of a giant? The last quarter of what it holds takes a planner 80 more turns.
 - Is losing people for good right for guests too, and in ordinary places, or should some come home hurt?

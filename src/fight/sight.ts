@@ -68,13 +68,18 @@ export function lineOfSight(board: Board, a: Hex, b: Hex): boolean {
 const SIGHT_CACHE_KEEP = 16;
 const losCache = new WeakMap<Layout, Map<string, Map<number, boolean>>>();
 
+/** The two sides of a line along `angle`, a hair apart. Sight and shots both count a corner as open if either side is. */
+function sides(angle: number): [Point, Point] {
+  const x = -Math.sin(angle) * NUDGE;
+  const y = Math.cos(angle) * NUDGE;
+  return [{ x, y }, { x: -x, y: -y }];
+}
+
 function traceSight(board: Board, a: Hex, b: Hex): boolean {
   const pa = center(a);
   const pb = center(b);
   const len = Math.hypot(pb.x - pa.x, pb.y - pa.y);
   const ang = Math.atan2(pb.y - pa.y, pb.x - pa.x);
-  const nx = -Math.sin(ang) * NUDGE;
-  const ny = Math.cos(ang) * NUDGE;
   const clear = (off: Point) => {
     const o = { x: pa.x + off.x, y: pa.y + off.y };
     for (let t = STEP; t < len; t += STEP) {
@@ -87,7 +92,7 @@ function traceSight(board: Board, a: Hex, b: Hex): boolean {
     }
     return true;
   };
-  return clear({ x: nx, y: ny }) || clear({ x: -nx, y: -ny });
+  return sides(ang).some(clear);
 }
 
 export const DUNGEON_SIGHT = 8;
@@ -187,6 +192,7 @@ export interface ShotHit {
 /**
  * The first foe of `shooter` that a shot along `angle` passes through, or null. Allies are passed through
  * (no friendly fire), terrain that blocks sight stops the shot, and nothing beyond `range` hexes is hit.
+ * A corner is grazed the same way as for sight, so a shot aimed at a hex in `lineOfSight` is never stopped by terrain.
  * Also returns how far the line runs, for drawing it.
  */
 export function castShot(s: FightState, shooter: Unit, angle: number, range: number): { hit: ShotHit | null; length: number } {
@@ -194,7 +200,9 @@ export function castShot(s: FightState, shooter: Unit, angle: number, range: num
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
   const maxT = range * Math.sqrt(3) + 1;
-  const wall = blockDistance(s.board, shooter.hex, angle, maxT);
+  // The shot runs as far as the clearer of its two sides.
+  const reach = (ignore?: Hex) => Math.max(...sides(angle).map((off) => blockDistance(s.board, shooter.hex, angle, maxT, off, ignore)));
+  const wall = reach();
   let hit: ShotHit | null = null;
   for (const u of s.units) {
     if (!u.alive || u.side === shooter.side) continue;
@@ -206,7 +214,7 @@ export function castShot(s: FightState, shooter: Unit, angle: number, range: num
     if (Math.abs(vx * dy - vy * dx) > FIGHT.unitRadius) continue;
     if (hexDistance(shooter.hex, u.hex) > range) continue;
     // A unit standing in vines is not hidden from a shot by its own hex, the same way a boulder can be seen.
-    if (t >= wall && t >= blockDistance(s.board, shooter.hex, angle, maxT, { x: 0, y: 0 }, u.hex)) continue;
+    if (t >= wall && t >= reach(u.hex)) continue;
     if (!hit || t < hit.t) hit = { unit: u, t };
   }
   return { hit, length: hit ? hit.t : Math.min(wall, maxT) };
