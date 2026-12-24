@@ -60,7 +60,7 @@ export function frameLines(frame: Frame, s: FightState): string[] {
 export function outcomeLine(s: FightState): string {
   if (s.turns && s.phase === 'won') return `Won at tick ${s.turns.time}. Every creature is down.`;
   if (s.phase === 'won') return `Won in ${s.round} round${s.round === 1 ? '' : 's'}. Every creature is down.`;
-  if (s.phase === 'lost') return `Lost in round ${s.round}. Every hero is down for good.`;
+  if (s.phase === 'lost') return `Lost in round ${s.round}. Every hero is down.`;
   if (s.phase === 'retreated') return `Retreated in round ${s.round}. The squad pulls out and every hero still standing gets away.`;
   if (s.phase === 'draw') return `Called off after ${s.round} rounds. Both sides back away.`;
   return '';

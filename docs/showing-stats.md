@@ -14,7 +14,7 @@ Rules 1 to 4 come from Phil's own feedback. Rules 5 to 10 were suggested to go w
 6. **Same order on every line:** picture, name, number. Numbers line up in a column.
 7. **State is a short tag, with its fix.** For example "Tools wearing" and a button to fix them. What is normal gets no tag: a place without a Keeper is not a loss. Red is a loss now, amber is a loss soon, green is fine. The tag's words say it too, so color is never the only sign.
 8. **Say it once.** If a bar shows what is missing, no line repeats it. Rules of the game, like how many turns are in a day, live in How camp works and not on every card.
-9. **One word and one rounding.** It is always health, not HP or hit points. Daily amounts round to the nearest half everywhere.
+9. **One word and one rounding.** It is always health, not HP or hit points. Daily amounts round to the nearest half everywhere, and very small ones show 0.25. Numbers are written as decimals, never as fractions: "1.5", not "1½". Distances read "0.5 days", "1 day", "1.5 days", and time to clear "About 0.3 days".
 10. **A guess looks like a guess.** Show "Unknown" or a dashed shape in the same row the number will fill later. Never show a number the player has not earned.
 
 ## Which form to use
@@ -24,12 +24,20 @@ Rules 1 to 4 come from Phil's own feedback. Rules 5 to 10 were suggested to go w
 | What you get or pay | A heading and one line for each resource |
 | A cost you are saving for | Stacked bars, with have/need at the end |
 | An amount against a limit | One bar, with the number beside it |
-| A daily yield | One bar for each resource, filled toward its max: the place's own part in green, its Keeper's in amber, then "2½, max 5" |
+| A daily yield | One bar for each resource, filled toward its max: the place's own part in green, its Keeper's in amber, then "2.5, max 5" |
 | Up to about 20 whole things, like rations or beds | Slots: solid for what you have, dashed for what you could have |
 | A rating, like Wits or Reach | Dots, with the name |
 | Two things to weigh up, like danger and your strength | Two lines, one under the other, starting at the same edge |
 | What a weapon does | A small table: attack, damage, reach, speed |
 | Something is wrong | A tag and the button that fixes it |
+
+## Buttons
+
+Anything that can be tapped looks the same, in the campaign and the sandbox. This is Phil's rule from Dec 23, 2026.
+
+- **Available:** a black outline and black words. No amber or green fills, and no dashes.
+- **Unavailable:** a grey outline, grey words and a flat tan fill. A button that can say why (Fire, Flask) still does when tapped.
+- Selected buttons and tabs keep their own looks.
 
 ## What stays a sentence
 

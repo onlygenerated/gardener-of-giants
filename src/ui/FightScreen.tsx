@@ -885,7 +885,7 @@ export function FightScreen({ isDesktop, switcher }: { isDesktop: boolean; switc
             <h2>{warning.kind === 'down' ? `${warning.name} fell` : `${warning.name} is hurt`}</h2>
             <p>
               {warning.kind === 'down'
-                ? `The ${warning.name} is down for good. The fight goes on with whoever is left.`
+                ? `The ${warning.name} is down. The fight goes on with whoever is left.`
                 : `The ${warning.name} has ${warning.hp} of ${warning.maxHp} hit points left. Keep watching, pull the ${warning.name} back, or take over?`}
             </p>
             <div className="setup-go">

@@ -122,16 +122,13 @@ function ExactBox({ s, p }: { s: Econ; p: Place }) {
 function Said({ s, p }: { s: Econ; p: Place }) {
   const { who, line } = saidAt(s, p);
   return (
-    <>
-      <div className="econ-said">
-        <Face who={who} size={36} />
-        <p>
-          <strong>{who.name}</strong>
-          <q>{line}</q>
-        </p>
-      </div>
-      <p className="setup-lead st-warning">Whoever falls is gone for good.</p>
-    </>
+    <div className="econ-said">
+      <Face who={who} size={36} />
+      <p>
+        <strong>{who.name}</strong>
+        <q>{line}</q>
+      </p>
+    </div>
   );
 }
 
