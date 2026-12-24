@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { chamberAt, chamberById, walkable, type Inside } from '../src/corpse/corpse';
 import { DUNGEON, dungeonVision, fightOf, huntingIds, playOthers, playTurn, wakeRange } from '../src/corpse/dungeon';
 import { TRAITS, UNIT_KINDS } from '../src/fight/rules';
-import { lightFrom, lineOfSight, sightOf } from '../src/fight/sight';
-import type { Unit } from '../src/fight/state';
-import { hexKey, hexDistance, hexEquals } from '../src/hex/hex';
+import { angleBetween, blockDistance, castShot, center, lightFrom, lineOfSight, sightOf } from '../src/fight/sight';
+import { boardFrom, makeUnit, type FightState, type Unit } from '../src/fight/state';
+import { hexKey, hexDistance, hexEquals, hexesInRange, type Hex } from '../src/hex/hex';
 import { goIn, heroAt, map, reachFight } from './mossbackWalk';
 
 // Bigger maps and sight (docs/mvp-prd.md): the map is about twice as big, the squad sees a few hexes as it walks, and a
@@ -167,4 +167,32 @@ it('lights the eighth clear hex and stops at the first wall in the opposite dire
   expect(new Set(lightFrom(board, hex(0)))).toEqual(
     new Set(Array.from({ length: 12 }, (_, i) => hexKey(hex(i - 3)))),
   );
+});
+
+describe('grazing shots', () => {
+  const stones: Hex[] = [{ q: 1, r: 0 }, { q: -2, r: 1 }, { q: 0, r: -2 }, { q: -1, r: 3 }, { q: 2, r: -3 }];
+  const board = boardFrom(hexesInRange({ q: 0, r: 0 }, 4), Object.fromEntries(stones.map((h) => [hexKey(h), 'stone' as const])));
+  const open = board.cells.map((c) => c.hex).filter((h) => !stones.some((x) => hexEquals(x, h)));
+
+  // `from` shoots at `to`, with nobody else on the board.
+  const hits = (shooter: 'hunter' | 'deer', from: Hex, to: Hex): boolean => {
+    const units = [makeUnit('a', shooter, from), makeUnit('b', shooter === 'hunter' ? 'deer' : 'hunter', to)];
+    const s: FightState = { board, units, round: 1, phase: 'plan', rng: 1, explored: [] };
+    return castShot(s, units[0], angleBetween(from, to), 8).hit?.unit.id === 'b';
+  };
+
+  it('a shot hits exactly what can be seen, both ways, for heroes and creatures', () => {
+    let grazes = 0;
+    for (const a of open)
+      for (const b of open) {
+        if (a === b) continue;
+        const seen = lineOfSight(board, a, b);
+        expect(hits('hunter', a, b), `${hexKey(a)} to ${hexKey(b)}`).toBe(seen);
+        expect(hits('deer', a, b), `${hexKey(a)} to ${hexKey(b)}`).toBe(seen);
+        // Grazing: seen past a corner, though the exact center line runs into the stone.
+        const dist = Math.hypot(center(b).x - center(a).x, center(b).y - center(a).y);
+        if (seen && blockDistance(board, a, angleBetween(a, b), dist, { x: 0, y: 0 }, b) <= dist) grazes++;
+      }
+    expect(grazes).toBeGreaterThan(0);
+  });
 });
