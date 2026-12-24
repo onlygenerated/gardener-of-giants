@@ -10,7 +10,7 @@ import {
 } from './data';
 import { START_WEAPONS, WEAPONS, bestLoad, canCarry, fits, loadPower, weaponDef, type WeaponDef } from './gear';
 import { siteExtra } from './sites';
-import { GOODS, GUESTS, START_PEOPLE, VISITORS, visitorDef, type GoodId, type Job, type Person } from './people';
+import { GOODS, GUESTS, SKILLS, START_PEOPLE, VISITORS, visitorDef, type GoodId, type Job, type Person, type Skill } from './people';
 import { hexOf, nearOf, worldOf, type Place } from './world';
 
 // The economy sandbox's rules (test-only), plain data with no drawing. Every place is walked and fought through on a map
@@ -154,7 +154,9 @@ export const isWorn = (s: Econ) => s.tools < ECON.wornAt;
 export const squadOf = (s: Econ): Person[] => s.people.filter((x) => x.job === 'trip').sort((a, b) => Number(b.id === s.lead) - Number(a.id === s.lead));
 export const personOn = (s: Econ, job: Job): Person | undefined => s.people.find((x) => x.job === job);
 /** The sharpest eye in the squad, who sizes up what it finds. */
-export const sharpest = (s: Econ): Person => squadOf(s).reduce((a, b) => (b.wits > a.wits ? b : a));
+export const sharpest = (s: Econ): Person => squadOf(s).reduce((a, b) => (b.skills.wits > a.skills.wits ? b : a));
+/** How well someone sizes up a place, and reads what waits at an entrance, from 1 to 3 by their Wits. */
+export const eyeOf = (who: Person): number => (who.skills.wits >= 4 ? 3 : who.skills.wits >= 2 ? 2 : 1);
 
 /** What each of the squad carries: what the player picked for them, or else the strongest left, the heroes choosing first. */
 export function loadsOf(s: Econ, squad = squadOf(s)): { who: Person; load: WeaponDef[] }[] {
@@ -206,10 +208,10 @@ export function levelUp(s: Econ, id: string): Econ {
   const now = growthOf(s, id);
   return note({ ...s, growth: { ...s.growth, [id]: { ...now, level: now.level + 1, path: path.id } } }, `The ${who.name} is a ${path.name} now.`);
 }
-/** Health in a fight, when whole: their own, what armor, level and Toughness add, and the charm for everyone. */
+/** Health in a fight, when whole: their own, what armor, level and Strength add, and the charm for everyone. */
 export const healthOf = (s: Econ, who: Person) =>
   (who.hero ? ECON.heroHealth[who.hero] : UNIT_KINDS[who.id as KindId].hp) +
-  (who.fight[2] - 1) * ECON.toughHealth +
+  (who.skills.strength - 1) * ECON.strengthHealth +
   armorById(s.armor[who.id] ?? null).hpBonus +
   (PATHS[growthOf(s, who.id).path ?? '']?.hp ?? 0) +
   (s.items.includes('charm') ? ECON.charmHealth : 0);
@@ -353,7 +355,7 @@ function look(s: Econ): Econ {
 function sizeUp(s: Econ, hexes: number[], first = false): Econ {
   const { placeAt } = worldOf(s.seed);
   const eye = sharpest(s);
-  const level = first ? 3 : eye.wits;
+  const level = first ? 3 : eyeOf(eye);
   const found = hexes.map((i) => placeAt[i]).filter((id) => id >= 0 && s.read[id] < level);
   if (!found.length) return s;
   const read = s.read.slice();
@@ -548,13 +550,54 @@ export const clearedPlaces = (s: Econ) => worldOf(s.seed).places.filter((p) => i
 /** Someone camp sent, or an outpost's crew. */
 export type Keeper = Person | 'crew';
 
+/** The skill one thing asks of its Keeper. */
+export const skillFor = (r: ResId): Skill => RES.find((x) => x.id === r)!.skill;
 /** Someone's skill for one thing. */
-export const skillOf = (who: Person, r: ResId): number => {
-  const { skill } = RES.find((x) => x.id === r)!;
-  return skill === 'knack' ? who.knack : who.fight[skill === 'strength' ? 0 : 1];
-};
+export const skillOf = (who: Person, r: ResId): number => who.skills[skillFor(r)];
 /** The share of the best bonus a Keeper brings, from 0 to 1. */
-const keeperShare = (k: Keeper, r: ResId) => (k === 'crew' ? ECON.crewShare : skillOf(k, r) / ECON.skillTop[RES.find((x) => x.id === r)!.skill]);
+const keeperShare = (k: Keeper, r: ResId) => (k === 'crew' ? ECON.crewShare : skillOf(k, r) / ECON.skillTop);
+
+// ---- training ----
+
+/** The skills someone's job uses. Going out is not a job at camp or at a holding, so it trains nothing. */
+export function usedBy(s: Econ, who: Person): Skill[] {
+  if (who.job === 'crafter') return ['knack'];
+  if (who.job === 'trader') return ['wits'];
+  if (typeof who.job !== 'number') return [];
+  const p = worldOf(s.seed).places[who.job];
+  return isCleared(s, p) ? [...new Set((Object.keys(dailyOf(s, p)) as ResId[]).map(skillFor))] : [];
+}
+
+/** Days toward the next point of a skill and how many it takes, or null when work can take them no further. */
+export function practiceOf(who: Person, skill: Skill): { days: number; of: number } | null {
+  const { gained, days } = who.training?.[skill] ?? { gained: 0, days: 0 };
+  return gained < ECON.trainDays.length && who.skills[skill] < ECON.skillTop ? { days, of: ECON.trainDays[gained] } : null;
+}
+
+/** A day's work. A hungry camp learns nothing. */
+function train(s: Econ): Econ {
+  if (isHungry(s)) return s;
+  const better: string[] = [];
+  const people = s.people.map((who) => {
+    const used = usedBy(s, who);
+    let next = who;
+    for (const skill of used) {
+      const now = practiceOf(next, skill);
+      if (!now) continue;
+      const gained = next.training?.[skill]?.gained ?? 0;
+      const days = now.days + 1 / used.length;
+      const up = days + EPS >= now.of;
+      next = {
+        ...next,
+        skills: up ? { ...next.skills, [skill]: next.skills[skill] + 1 } : next.skills,
+        training: { ...next.training, [skill]: up ? { gained: gained + 1, days: 0 } : { gained, days } },
+      };
+      if (up) better.push(`The ${who.name}'s ${SKILLS[skill]} is ${next.skills[skill]} now.`);
+    }
+    return next;
+  });
+  return better.reduce(note, { ...s, people });
+}
 
 /** What someone adds a day as the Keeper of a place, before it thins. */
 const bonusOf = (s: Econ, p: Place, k: Keeper): Amounts => {
@@ -662,7 +705,7 @@ function endDay(s: Econ): Econ {
     next.waited += 1;
     if (next.waited >= ECON.guestEvery) next = moveIn({ ...next, waited: 0 });
   }
-  return visits(craft(next));
+  return visits(train(craft(next)));
 }
 
 /** The next guest: the first from this game's own order who is not here already. */
@@ -676,7 +719,7 @@ function moveIn(s: Econ): Econ {
 function craft(s: Econ): Econ {
   const who = personOn(s, 'crafter');
   if (!who || isHungry(s)) return s;
-  let next = { ...s, crafting: s.crafting + who.knack * ECON.craftPerKnack };
+  let next = { ...s, crafting: s.crafting + who.skills.knack * ECON.craftPerKnack };
   while (next.crafting + EPS >= 1) {
     const what = GOODS.filter((g) => next.goods[g.id] < ECON.goodsKept && canPay(next, g.cost)).sort((a, b) => next.goods[a.id] - next.goods[b.id])[0];
     // With nothing to make, the day's work is not saved up.
@@ -795,7 +838,7 @@ export function makeWeapon(s: Econ, id: string): Econ {
 export const setGoal = (s: Econ, id: string): Econ => ({ ...s, goal: s.goal === id ? null : id });
 
 /** Who makes things by hand: the Brewer, or without one whoever has the most Knack. */
-export const makerOf = (s: Econ): Person => s.people.find((x) => x.hero === 'brewer') ?? s.people.reduce((a, b) => (b.knack > a.knack ? b : a));
+export const makerOf = (s: Econ): Person => s.people.find((x) => x.hero === 'brewer') ?? s.people.reduce((a, b) => (b.skills.knack > a.skills.knack ? b : a));
 const goodDef = (id: GoodId) => GOODS.find((g) => g.id === id)!;
 export const canMakeGood = (s: Econ, id: GoodId) => atCamp(s) && canPay(s, goodDef(id).cost);
 /** Makes one by hand. It takes no turns. */
@@ -838,11 +881,11 @@ export function buildOutpost(s: Econ): Econ {
 /** Someone has to be there to trade: the squad, or a Trader. */
 export const canDeal = (s: Econ) => !!s.visitor && (atCamp(s) || !!personOn(s, 'trader'));
 
-/** What the visitor takes and gives in one trade. A Trader with more Charm gets more. */
+/** What the visitor takes and gives in one trade. A Trader with more Wits gets more. */
 export function offerOf(s: Econ, v: Visitor): { take: number; get: number } {
   const kind = (r: ResId) => (RES.find((x) => x.id === r)!.kind === 'everyday' ? 'day' : 'part');
   const table = ECON.barter[`${kind(v.want)}${v.give && kind(v.give) === 'day' ? 'Day' : 'Part'}`];
-  const [take, get] = table[personOn(s, 'trader')?.charm ?? 0];
+  const [take, get] = table[personOn(s, 'trader')?.skills.wits ?? 0];
   return { take, get };
 }
 export const canTrade = (s: Econ) => canDeal(s) && s.visitor!.left > 0 && s.stores[s.visitor!.want] >= offerOf(s, s.visitor!).take;
@@ -859,8 +902,8 @@ export function trade(s: Econ): Econ {
 export function offerBed(s: Econ): Econ {
   const def = s.visitor && visitorDef(s.visitor.id);
   if (!def?.stays || !canDeal(s) || !s.visitor!.done || s.people.length >= beds(s)) return s;
-  const { id, name, color, knack, wits, charm, fight, trait } = def;
-  return note({ ...s, visitor: null, quiet: 0, people: [...s.people, { id, name, color, knack, wits, charm, fight, trait, job: 'free' }] }, `${def.title} moved into camp.`);
+  const { id, name, color, skills, trait } = def;
+  return note({ ...s, visitor: null, quiet: 0, people: [...s.people, { id, name, color, skills, trait, job: 'free' }] }, `${def.title} moved into camp.`);
 }
 
 /** How much the bag holds. A Salvemaker in the squad finds room for one more. */

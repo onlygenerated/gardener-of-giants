@@ -168,7 +168,8 @@ export function gearOf(s: Econ, who: Person): HeroGear {
   const ranged = held.find((w) => w.hand !== 'melee') ?? null;
   const { path } = growthOf(s, who.id);
   const learned = pathGear(kindOf(who), path);
-  const [strength, agility] = who.fight;
+  const { strength, agility, knack } = who.skills;
+  const deft = knack >= ECON.deftAt;
   return {
     ...learned,
     // The campaign's Brewer brings flasks of its own. Here what is in the bag is for anyone.
@@ -182,6 +183,8 @@ export function gearOf(s: Econ, who: Person): HeroGear {
     ignites: held.some((w) => w.ignites),
     shotBonus: (learned.shotBonus ?? 0) + (strength >= ECON.strongAt ? 1 : 0),
     sightBonus: (learned.sightBonus ?? 0) + (agility >= ECON.keenAt ? 1 : 0),
+    healBonus: (learned.healBonus ?? 0) + (deft ? ECON.deftHeal : 0),
+    slowBonus: deft ? ECON.deftSlow : 0,
     weak: isHungry(s) ? ECON.hungryWeak : 0,
     stock: stockOf(inBag(s)),
   };

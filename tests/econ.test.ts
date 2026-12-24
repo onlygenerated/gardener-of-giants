@@ -6,7 +6,7 @@ import { findName, findWorth, siteExtra } from '../src/econ/sites';
 import { estimateOf, halves, headsUpOf, knownOf, matchOf, needsOf, payStateOf, perDay, saidAt, shelvesOf, titleOf } from '../src/econ/advisor';
 import {
   build, buildOutpost, canTrade, clearNow, clearedPlaces, dailyOf, dayOf, emptyPlaces, elapse, field, fillPlaces, giantAt, giantsOf, giveJob, guessTurns, hasLeft, holdsOf, homeField, income, isCleared, isHungry, isWorn, keepersOf, makeWeapon, mostOf, newEcon,
-  HUNGER_NOTE, bank, canGrow, choicesFor, growthOf, healthOf, jobBlock, levelUp, loadOf, loadsOf, makeGood, makerOf, pickStrongest, pickWeapon, setGoal, wear, nameOf, offerBed, offerOf, outpostBlock, packGood, outpostCost, payOf, repair, rest, richness, roads, route, SCOUT_STEPS, lineUp, moveBlock, movePerson, squadOf, step, strengthOf, sum, trade, yieldOf, type Econ,
+  HUNGER_NOTE, bank, canGrow, choicesFor, growthOf, healthOf, jobBlock, levelUp, loadOf, loadsOf, makeGood, makerOf, pickStrongest, pickWeapon, setGoal, wear, nameOf, offerBed, offerOf, outpostBlock, packGood, outpostCost, payOf, practiceOf, skillFor, repair, rest, richness, roads, route, SCOUT_STEPS, lineUp, moveBlock, movePerson, squadOf, step, strengthOf, sum, trade, yieldOf, type Econ,
 } from '../src/econ/economy';
 import { START_WEAPONS, WEAPONS, bestLoad, loadPower } from '../src/econ/gear';
 import { GOODS, GUESTS, START_PEOPLE, VISITORS, type Job, type Person } from '../src/econ/people';
@@ -262,7 +262,7 @@ describe('giants', () => {
     const you = strengthOf(s);
     expect([0, you - 2, you, you + 1, you + 3].map(word)).toEqual(['Easy', 'Easy', 'Even', 'Hard', 'Very hard']);
     for (const danger of [0, you - 2, you, you + 1, you + 3]) {
-      const lines = [1, 2, 3].map((wits) => saidAt({ ...s, people: [{ ...START_PEOPLE[0], wits }] }, { ...near, danger }).line);
+      const lines = [1, 2, 4].map((wits) => saidAt({ ...s, people: [{ ...START_PEOPLE[0], skills: { ...START_PEOPLE[0].skills, wits } }] }, { ...near, danger }).line);
       expect(new Set(lines).size).toBe(3);
       expect(lines.join(' ')).not.toMatch(/\d/);
     }
@@ -288,7 +288,7 @@ describe('giants', () => {
 
   it('thin as they are worked, down to a floor, while ordinary places do not', () => {
     // The Weaver has all the Knack there is, so the giant gives the most it can.
-    let s = rich({ people: [...START_PEOPLE.slice(0, 2), guest('weaver', near.id)], holdings: holdings([near, spot('quarry')]), stores: { ...full(0), food: 60 } });
+    let s = rich({ people: [...START_PEOPLE.slice(0, 2), { ...guest('weaver', near.id), skills: { ...guest('weaver').skills, knack: ECON.skillTop } }], holdings: holdings([near, spot('quarry')]), stores: { ...full(0), food: 60 } });
     const gives = giantAt(s, near)!.gives;
     expect(payOf(s, near)).toEqual(mostOf(s, near));
     const alone = rest({ ...s, people: START_PEOPLE }, ECON.halfLife);
@@ -450,9 +450,9 @@ describe('Keepers', () => {
   it('add to a default yield, up to double it', () => {
     const fair = { ...thicket, size: 1 };
     expect(yieldOf(s, fair, undefined)).toEqual([{ id: 'wood', base: 2.5, bonus: 0, most: 5 }]);
-    const best = { ...guest('mason'), fight: [5, 1, 1] as [number, number, number] };
+    const best = { ...guest('weaver'), skills: { ...guest('weaver').skills, knack: 5 } };
     expect(yieldOf(s, fair, best)[0]).toMatchObject({ base: 2.5, bonus: 2.5 });
-    expect(yieldOf(s, fair, guest('mason'))[0].bonus).toBeCloseTo(2);
+    expect(yieldOf(s, fair, guest('weaver'))[0].bonus).toBeCloseTo(2);
     for (const p of [...home, near]) for (const g of GUESTS) for (const x of yieldOf(s, p, { ...g, job: p.id })) {
       expect(x.bonus).toBeGreaterThan(0);
       expect(x.base + x.bonus).toBeLessThanOrEqual(x.most + 1e-9);
@@ -465,10 +465,12 @@ describe('Keepers', () => {
     expect(giveJob(s, 'spotter', garden.id).people[2].job).toBe(garden.id);
   });
 
-  it('need Strength for wood and stone, Agility for food and fiber, and Knack for giant parts', () => {
-    const [mason, forager, weaver] = [guest('mason'), guest('forager'), guest('weaver')];
-    expect(bonus(thicket, mason)).toBeGreaterThan(bonus(thicket, forager));
-    expect(bonus(stream, forager)).toBeGreaterThan(bonus(stream, mason));
+  it('need Strength for stone, Agility for fiber, Knack for wood and giant parts, and Wits for food', () => {
+    expect(['stone', 'fiber', 'wood', 'resin', 'food'].map((r) => skillFor(r as ResId))).toEqual(['strength', 'agility', 'knack', 'knack', 'wits']);
+    const [mason, weaver, piper] = [guest('mason'), guest('weaver'), guest('piper')];
+    expect(bonus(spot('quarry'), mason)).toBeGreaterThan(bonus(spot('quarry'), weaver));
+    expect(bonus(thicket, weaver)).toBeGreaterThan(bonus(thicket, mason));
+    expect(bonus(stream, piper)).toBeGreaterThan(bonus(stream, mason));
     expect(bonus(near, weaver)).toBeGreaterThan(bonus(near, mason));
   });
 
@@ -481,6 +483,41 @@ describe('Keepers', () => {
     const kept = giveJob(s, 'spotter', stream.id);
     expect(payOf(kept, stream).food).toBeGreaterThan(dailyOf(s, stream).food!);
     expect(payOf({ ...kept, hungry: 1, stores: full(0) }, stream)).toEqual(dailyOf(s, stream));
+  });
+});
+
+describe('training', () => {
+  const [quarry, stream] = [spot('quarry'), spot('stream')];
+  const s = rich({ holdings: holdings(home), stores: full(20) });
+  const drover = (x: Econ) => x.people.find((p) => p.id === 'drover')!;
+  const at = (job: Job, more: Partial<Econ> = {}) => ({ ...s, ...more, people: [...START_PEOPLE, guest('drover', job)] });
+  /** Days pass with the stores topped up, so nobody goes hungry. */
+  const work = (x: Econ, days: number) => {
+    for (let i = 0; i < days; i++) x = rest({ ...x, stores: full(20) }, 1);
+    return x;
+  };
+
+  it('gives a point after 10 days and a second after 20 more, then stops', () => {
+    const start = at(quarry.id);
+    expect(drover(work(start, 9)).skills.strength).toBe(4);
+    expect(practiceOf(drover(work(start, 9)), 'strength')).toEqual({ days: 9, of: 10 });
+    expect(drover(work(start, 10)).skills.strength).toBe(5);
+    const carver = { ...at('free'), people: [...START_PEOPLE, guest('carver', 'trader')] };
+    const wits = (x: Econ) => x.people.find((p) => p.id === 'carver')!.skills.wits;
+    expect([29, 30, 80].map((d) => wits(work(carver, d)))).toEqual([2, 3, 3]);
+  });
+
+  it('stops at 5, trains only what the job uses, and nothing while camp is hungry', () => {
+    expect(practiceOf(drover(work(at(quarry.id), 40)), 'strength')).toBeNull();
+    expect(drover(work(at(quarry.id), 40)).skills).toMatchObject({ strength: 5, agility: 2, knack: 1, wits: 2 });
+    expect(drover(work(at('crafter'), 10)).skills.knack).toBe(2);
+    expect(drover(work(at('free'), 10)).training).toBeUndefined();
+    expect(drover(rest(at(quarry.id, { stores: full(0), holdings: holdings([quarry]) }), 1)).training).toBeUndefined();
+  });
+
+  it('trains both skills of a place that gives two things, each at half the pace', () => {
+    const half = drover(work(at(stream.id), 10));
+    expect([half.training!.wits, half.training!.agility]).toEqual([{ gained: 0, days: 5 }, { gained: 0, days: 5 }]);
   });
 });
 
@@ -576,7 +613,8 @@ describe('people', () => {
     const at = { ...blank, at: quarry.at, prev: quarry.at };
     const clear = beside(at);
     expect([clear.read[quarry.id], clear.finder[quarry.id]]).toEqual([3, 'Brewer']);
-    const vague = beside({ ...at, people: START_PEOPLE.slice(0, 1) });
+    const dull = [{ ...START_PEOPLE[0], skills: { ...START_PEOPLE[0].skills, wits: 1 } }];
+    const vague = beside({ ...at, people: dull });
     expect([vague.read[quarry.id], vague.finder[quarry.id]]).toEqual([1, 'Hunter']);
     expect(estimateOf(vague, quarry)).toEqual({ level: 1, gives: ['stone'], holds: ['stone'] });
     expect(estimateOf({ ...vague, read: vague.read.map((n) => n && 2) }, quarry)).toMatchObject({ size: expect.any(String), time: expect.any(String) });

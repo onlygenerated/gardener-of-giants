@@ -1,7 +1,7 @@
 import { ECON, RES, SIZES, type Amounts, type ResId } from './data';
 import {
   canGrow, canMake, capOf, clearedPlaces, dayOf, emptyPlaces, guessTurns, growthOf, healthNow, healthOf, isCleared, isHungry, isSlowed, isWorn, keepersOf, nameOf, holdsOf, leftIn, richness,
-  sharpest, squadOf, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
+  eyeOf, sharpest, squadOf, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
 } from './economy';
 import { weaponDef } from './gear';
 import { visitorDef, type Person } from './people';
@@ -101,7 +101,7 @@ export function matchOf(s: Econ, p: Place): { word: string; tone: 'good' | 'warn
 
 /**
  * What someone says at an entrance, in place of any score: the sharpest in the squad, who says more the sharper they are.
- * By how the squad measures up (matchOf), then by their Wits from 1 to 3.
+ * By how the squad measures up (matchOf), then by how well they read it (eyeOf), from 1 to 3.
  */
 const SAID: Record<string, string[]> = {
   Easy: ['Looks all right, I think.', 'Nothing in there we cannot handle.', 'Only small trouble here. We are well armed for it.'],
@@ -112,7 +112,7 @@ const SAID: Record<string, string[]> = {
 
 export function saidAt(s: Econ, p: Place): { who: Person; line: string } {
   const who = sharpest(s);
-  return { who, line: SAID[matchOf(s, p).word][who.wits - 1] };
+  return { who, line: SAID[matchOf(s, p).word][eyeOf(who) - 1] };
 }
 
 export interface HeadsUp {

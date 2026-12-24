@@ -59,6 +59,8 @@ export interface Unit {
   shotBonus?: number;
   markBonus?: number;
   healBonus?: number;
+  /** Rounds longer their burr bomb slows (economy sandbox). */
+  slowBonus?: number;
   /** Taken off each blow and shot, never below 1: a hungry squad (economy sandbox). */
   weak?: number;
 }
@@ -82,6 +84,7 @@ export interface HeroGear {
   shotBonus?: number;
   markBonus?: number;
   healBonus?: number;
+  slowBonus?: number;
   /** Hexes the hero sees farther on the maps (the Lookout). Fights have no fog, so only the Mossback uses it. */
   sightBonus?: number;
   /** Taken off each blow and shot, never below 1: a hungry squad (economy sandbox). */

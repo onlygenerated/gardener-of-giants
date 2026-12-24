@@ -38,6 +38,7 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - **Salves, bombs and torches** can be made and packed. In a fight salves heal, bombs slow and torches burn vines.
 - **Visitors barter.** There is no money.
 - Places near the starting camp read clearly. Later finds depend on the best Wits in the party, and the sharpest person there makes the call.
+- **Four skills,** all from 1 to 5: Strength, Agility, Knack and Wits. Work at a holding or at camp trains the one it uses.
 - Exact numbers are for testing and are kept apart from what the player sees.
 - Camp's stores are shown as shelves, with a slim strip on the map.
 - **The camp screens** follow the [13 mockups](https://claude.ai/artifact/8FMVJU3hoZHWFxeymkVee3), with tabs along the bottom. Rest is led by pictures. The others, Build among them, balance pictures with short words.
@@ -154,7 +155,7 @@ The starting pair, played by a script that never walks out and uses no bag, clea
 - **What a find is worth** shows on the map: its material's icon and its amount. Picking it up floats the same thing with the food's or fiber's name, such as "+3 Snap peas", and so does what a creature drops. A line at the top counts what the squad carries, which is what the Harvested list shows at the end, with the names of the food in small type under its one Food line.
 - **Going back for the rest** works in a cleared place too, as long as something is left. It is not cleared a second time, so it gives no experience and no second unique find. Creatures still alive in a giant's side rooms are still there. From an outpost the squad fills its bag first.
 - **Food:** everyone goes on eating from camp's store while the squad is inside. A line at the top shows the store, and marks the squad Hungry when it has run out.
-- **What everyone brings:** skills count the same for heroes and guests: 2 health for each point of Toughness after the first, shots that hit 1 harder from Strength 4, and sight 1 hex farther from Agility 4 (today only the Spotter among the heroes). A hero's own health is lowered to match, so their totals are the campaign's. A guest starts from 6 health. Level and armor are the campaign's. Traits do nothing yet.
+- **What everyone brings:** skills count the same for heroes and guests: 2 health for each point of Strength after the first, shots that hit 1 harder from Strength 4, sight 1 hex farther from Agility 4 (at the start only the Spotter among the heroes), and from Knack 4 a salve that heals 1 more and a burr bomb that slows for a round longer. A hero's own health is lowered to match, so their totals are the campaign's. A guest starts from 6 health. Level and armor are the campaign's. Traits do nothing yet.
 - **Weapons and the bag** work as the next two sections say.
 - **Wounds** last until the squad is at camp or an outpost.
 - **Losses:** the weapons and armor of the fallen come home, and the lead passes on. What someone carried is lost when they fall. If nobody comes out, everything they found is lost, and what they had not picked up is still there. Someone at camp takes over. With nobody at camp the game is over.
@@ -219,13 +220,23 @@ The squad shares one bag. Whoever leads can use what is in it, and what one uses
 
 ## The people
 
-Camp starts with the Hunter, the Brewer and the Spotter. Guests move in while there are beds and food. Everyone has three stats from 1 to 3.
+Camp starts with the Hunter, the Brewer and the Spotter. Guests move in while there are beds and food. Everyone has four skills from 1 to 5.
 
-| Stat | What it does | Best at the start |
+| Skill | What it does | Best at the start |
 |---|---|---|
-| Knack | A Crafter makes half a thing a day for each point | Brewer, 2 |
-| Wits | Sizes up new places | Brewer, 3 |
-| Charm | A Trader gets better trades | Hunter, 2 |
+| Strength | Keeps stone, adds health, and from 4 makes shots hit 1 harder | Hunter, 3 |
+| Agility | Keeps fiber, and from 4 sees 1 hex farther | Spotter, 4 |
+| Knack | Keeps wood and giant parts. A Crafter makes half a thing a day for each point. From 4, stronger salves and bombs | Brewer, 2 |
+| Wits | Keeps food, gets better trades as a Trader, and sizes up new places | Brewer, 4 |
+
+Strength took in Toughness, and Wits took in Charm. Everyone's new number is the higher of the two, with the old 1, 2 and 3 of Knack, Wits and Charm read as 1, 2 and 4. Heroes start with the same health as before.
+
+### Work trains
+
+- A Keeper trains the skill their place asks for, a Crafter Knack and a Trader Wits. A place that gives two things, such as a stream, trains both skills, each at half the pace. Going out trains nothing.
+- The first point takes 10 days of work and the second 20. Work takes a skill 2 points past where someone started, and never past 5.
+- A hungry camp learns nothing.
+- A person's page shows a thin bar under each skill that is being trained or has been.
 
 - **The expedition** is one to three people, chosen at camp. More people are stronger. Whoever stands first leads.
 - **A Keeper** runs one cleared place and adds a bonus to its default yield. The next table says how much.
@@ -235,13 +246,14 @@ Camp starts with the Hunter, the Brewer and the Spotter. Guests move in while th
 - People at camp can be given a new job from anywhere. Someone new is free until they get one.
 - **Moving someone** onto a filled spot swaps the two people. A swap between the expedition and camp happens only at camp, like any change to who goes out.
 
-| The place gives | The Keeper needs | Share of the bonus for each point | The best there are now |
-|---|---|---|---|
-| Wood, stone | Strength, 1 to 5 | a fifth | 4: Mason, Drover |
-| Food, fiber | Agility, 1 to 5 | a fifth | 4: Spotter, Forager |
-| Giant parts | Knack, 1 to 3 | a third | 3: Weaver, Carver, Lost Gardener |
+| The place gives | The Keeper needs | The best at the start of a game, guests included |
+|---|---|---|
+| Stone | Strength | 4: Mason, Drover |
+| Fiber | Agility | 4: Spotter, Forager |
+| Wood, giant parts | Knack | 4: Weaver, Carver, Lost Gardener |
+| Food | Wits | 4: Brewer, Piper, Mapmaker, Silk Picker, Tusk Peddler |
 
-The bonus is what lies between the default and the max, so a thicket that gives 2.5 wood gives 4.5 with the Mason. Nobody has 5 yet, so for now ordinary places top out at four fifths of the bonus. "Send to the best places" matches everyone who is free to where they add the most.
+Each point is a fifth of the bonus, which is what lies between the default and the max, so a thicket that gives 2.5 wood gives 4.5 with the Weaver. Only training reaches 5. "Send to the best places" matches everyone who is free to where they add the most.
 
 ## The visitors
 
@@ -250,11 +262,11 @@ A visitor stays 2 days and trades up to 3 times. They ask for what camp has most
 | Visitor | Takes | Gives | Best stat | Stays |
 |---|---|---|---|---|
 | Silk Picker | silk, fiber | bone, amber resin | Wits | yes |
-| Tusk Peddler | wood, stone, silk | amber resin, spore sacs, bone | Charm | yes |
+| Tusk Peddler | wood, stone, silk | amber resin, spore sacs, bone | Wits | yes |
 | Lost Gardener | food, fiber | moss, spore sacs | Knack | yes |
 | Rope Seller | wood, stone, fiber, bone, moss | wood, stone, fiber | none | no |
 
-| Trade | No Trader | Charm 1 | Charm 2 | Charm 3 |
+| Trade | No Trader | Wits 1 | Wits 2 and 3 | Wits 4 and 5 |
 |---|---|---|---|---|
 | Giant part for giant part | 3 for 2 | 2 for 2 | 2 for 2 | 2 for 3 |
 | Everyday for giant part | 6 for 1 | 5 for 1 | 4 for 1 | 3 for 1 |
@@ -269,8 +281,8 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 |---|---|---|
 | Under fog | Nothing | Nothing |
 | Found, best Wits 1: Vague | What it gives, without amounts | "Something huge": bigger and more dangerous than the rest |
-| Found, best Wits 2: Rough | Also its size and how long it takes | The same |
-| Found, best Wits 3: Clear | Also its danger, how much is in it and what it pays | The same |
+| Found, best Wits 2 or 3: Rough | Also its size and how long it takes | The same |
+| Found, best Wits 4 or 5: Clear | Also its danger, how much is in it and what it pays | The same |
 | Visited | All of it | "Unknown giant" |
 | Cleared | What it pays, and what is still inside | Its name, what it pays, and what is still inside |
 
@@ -283,9 +295,9 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 
 ## What the squad says at an entrance
 
-The squad's strength against the place's danger is worked out as before and never shown. It picks one of four lines by how they compare, and the speaker's Wits (1 to 3) picks how clear it is. `src/econ/advisor.ts` has the words.
+The squad's strength against the place's danger is worked out as before and never shown. It picks one of four lines by how they compare, and the speaker's Wits picks how clear it is, in the same three steps as above. `src/econ/advisor.ts` has the words.
 
-| Danger against strength | Wits 1 | Wits 3 |
+| Danger against strength | Wits 1 | Wits 4 or 5 |
 |---|---|---|
 | Well under it | "Looks all right, I think." | "Only small trouble here. We are well armed for it." |
 | About even | "I am not sure about this one." | "We are about evenly matched. Salves would help." |
@@ -386,6 +398,17 @@ Days are from 18 random maps by a scripted player that knows the exact numbers. 
 | Everything cleared | 97.5 (86 to 112) | 95 (84 to 107) |
 
 Keepers, added just before, had slowed the same player's buildings by a few days (median 54 to 59.5) and left its first corpse where it was.
+
+**What four skills and training changed,** for the same player on the same maps, against the harder places near camp alone. That player gives out Keepers but never trades or names a Crafter, so trading is not in these days.
+
+| Day of | Six stats: median (range) | Four that grow: median (range) |
+|---|---|---|
+| First building | 2.5 (1 to 6) | 2.5 (1 to 6) |
+| First corpse | 7 (4 to 15) | 7 (4 to 15) |
+| Every building at level 1 | 19 (7 to 44) | 19 (7 to 44) |
+| Second forge | 29 (12 to 47) | 29.5 (12 to 47) |
+| Every building finished | 52.5 (40 to 94) | 53 (38 to 81) |
+| Everything cleared | 94 (82 to 109) | 95.5 (81 to 103) |
 
 ## Open questions
 

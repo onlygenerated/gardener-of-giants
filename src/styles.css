@@ -3185,6 +3185,19 @@ span.item-chip.is-empty {
   color: var(--c-inkSoft);
 }
 
+/* Work toward the next point of a skill, under its dots. */
+.cs-practice {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: 62px auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.cs-practice .st-bar {
+  height: 6px;
+}
+
 .cs-eye {
   font: 14px/1.3 var(--f-body);
 }

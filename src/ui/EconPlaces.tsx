@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from 'react';
 import { ECON, RES, amountsText, spotDef, SIZES, type Amounts, type ResId } from '../econ/data';
 import { EYES, estimateOf, headsUpOf, knownOf, payStateOf, perDay, saidAt, titleOf, whereOf, type Estimate, type HeadsUp } from '../econ/advisor';
 import {
-  OUTPOST_SHORT, dailyOf, findName, findOf, giantAt, guessTurns, hasLeft, isCleared, keepersOf, leftIn, mostOf, nameOf, outpostBlock, outpostCost, personOn, sharpest, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
+  OUTPOST_SHORT, dailyOf, findName, findOf, giantAt, guessTurns, hasLeft, isCleared, keepersOf, leftIn, mostOf, nameOf, outpostBlock, outpostCost, personOn, eyeOf, sharpest, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
 } from '../econ/economy';
 import { foeHarder, foeHealth, foesLeft, siteHealth, siteHarder } from '../econ/inside';
 import type { Place } from '../econ/world';
@@ -404,7 +404,7 @@ export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProp
     );
   };
   const eye = sharpest(s);
-  const sharper = s.people.filter((x) => x.wits > eye.wits).sort((a, b) => b.wits - a.wits)[0];
+  const sharper = s.people.filter((x) => eyeOf(x) > eyeOf(eye)).sort((a, b) => b.skills.wits - a.skills.wits)[0];
   const unsure = open.some((p) => (estimateOf(s, p)?.level ?? 3) < 3);
   return (
     <>
@@ -420,7 +420,7 @@ export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProp
       )}
       {unsure && (
         <p className="cs-soft">
-          {sharper ? `Bring a sharper eye, like the ${sharper.name}, to learn more.` : eye.wits > 2 ? `Go closer with the ${eye.name} to learn more.` : 'Someone with more Wits could tell more from afar.'}
+          {sharper ? `Bring a sharper eye, like the ${sharper.name}, to learn more.` : eyeOf(eye) > 2 ? `Go closer with the ${eye.name} to learn more.` : 'Someone with more Wits could tell more from afar.'}
         </p>
       )}
     </>

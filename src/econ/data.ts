@@ -1,5 +1,6 @@
 import type { SpriteId } from '../art/sprites';
 import type { KindId } from '../fight/rules';
+import type { Skill } from './people';
 
 // The economy sandbox's numbers (test-only, opened from the Lab). Everything the mock economy uses is in this file, so
 // balance is an edit and not a search. The plan behind them is the draft in docs/proposals/economy.md.
@@ -12,12 +13,9 @@ export type ResId = 'food' | 'wood' | 'stone' | 'fiber' | 'resin' | 'moss' | 'sp
 export type Cost = Partial<Record<ResId, number>>;
 export type Amounts = Partial<Record<ResId, number>>;
 
-/** What makes someone a good Keeper: Strength for wood and stone, Agility for food and fiber, Knack for giant parts. */
-export type KeeperSkill = 'strength' | 'agility' | 'knack';
-
-export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: string; kind: 'everyday' | 'part' | 'unknown'; skill: KeeperSkill }[] = [
-  { id: 'food', name: 'Food', kind: 'everyday', skill: 'agility' },
-  { id: 'wood', name: 'Wood', kind: 'everyday', skill: 'strength' },
+export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: string; kind: 'everyday' | 'part' | 'unknown'; /** What makes someone a good Keeper of it. */ skill: Skill }[] = [
+  { id: 'food', name: 'Food', kind: 'everyday', skill: 'wits' },
+  { id: 'wood', name: 'Wood', kind: 'everyday', skill: 'knack' },
   { id: 'stone', name: 'Stone', kind: 'everyday', skill: 'strength' },
   { id: 'fiber', name: 'Fiber', kind: 'everyday', skill: 'agility' },
   { id: 'resin', name: 'Amber resin', short: 'Resin', kind: 'part', skill: 'knack' },
@@ -183,12 +181,16 @@ export const ECON = {
   scoutDays: 1,
   /** What the digging claw makes of each turn inside a place, on the day clock. */
   clawShare: 0.75,
-  /** Health the pearl charm gives everyone, what anyone has for each point of Toughness after the first, and the Strength and Agility that make one hit harder and see farther. */
+  /** Health the pearl charm gives everyone, what anyone has for each point of Strength after the first, and the Strength and Agility that make one hit harder and see farther. */
   charmHealth: 2,
-  toughHealth: 2,
+  strengthHealth: 2,
   strongAt: 4,
   keenAt: 4,
-  /** A hero's health before Toughness: the campaign's, less what their Toughness adds here. */
+  /** From this Knack, a salve someone uses heals this much more, and their bomb slows this many rounds longer. */
+  deftAt: 4,
+  deftHeal: 1,
+  deftSlow: 1,
+  /** A hero's health before Strength: the campaign's, less what the Strength they start with adds here. */
   heroHealth: { hunter: 8, brewer: 10, spotter: 8 },
   /** Health of the weak creatures in ordinary places near camp, against the campaign's. */
   weakHealth: 0.5,
@@ -252,8 +254,13 @@ export const ECON = {
   guestLeavesAfter: 2,
   /** What the best Keeper there could be makes of a place's daily yield. Others add a share of that bonus, by their skill. */
   keeperMost: 2,
-  /** Where each skill ends. A Keeper at the end of it brings the whole bonus. */
-  skillTop: { strength: 5, agility: 5, knack: 3 } as Record<KeeperSkill, number>,
+  /** Where every skill ends. A Keeper at the end of it brings the whole bonus. */
+  skillTop: 5,
+  /**
+   * Days of work for the first point a job trains in a skill, and for the second, which is as far as work takes anyone.
+   * A place that gives two things trains both its skills, each at half the pace.
+   */
+  trainDays: [10, 20],
   /** The share of the bonus an outpost's crew brings, as an average Keeper. */
   crewShare: 0.5,
   /** Tools start at 100 and lose this a day. Under `wornAt` places give `wornPay` of their yield. */
@@ -269,14 +276,14 @@ export const ECON = {
   visitDays: 2,
   visitTrades: 3,
   /**
-   * What a visitor takes and gives in one trade, by the Trader's Charm (first with no Trader): giant parts for giant
+   * What a visitor takes and gives in one trade, by the Trader's Wits from 1 to 5 (first with no Trader): giant parts for giant
    * parts, everyday stuff for a giant part, a giant part for everyday stuff, everyday stuff for everyday stuff.
    */
   barter: {
-    partPart: [[3, 2], [2, 2], [2, 2], [2, 3]],
-    dayPart: [[6, 1], [5, 1], [4, 1], [3, 1]],
-    partDay: [[1, 3], [1, 4], [1, 5], [1, 6]],
-    dayDay: [[4, 2], [3, 2], [2, 2], [2, 3]],
+    partPart: [[3, 2], [2, 2], [2, 2], [2, 2], [2, 3], [2, 3]],
+    dayPart: [[6, 1], [5, 1], [4, 1], [4, 1], [3, 1], [3, 1]],
+    partDay: [[1, 3], [1, 4], [1, 5], [1, 5], [1, 6], [1, 6]],
+    dayDay: [[4, 2], [3, 2], [2, 2], [2, 2], [2, 3], [2, 3]],
   } as Record<'partPart' | 'dayPart' | 'partDay' | 'dayDay', [number, number][]>,
   /** Things a Crafter makes in a day, for each point of Knack, and how many of each kind they keep in stock. */
   craftPerKnack: 0.5,
