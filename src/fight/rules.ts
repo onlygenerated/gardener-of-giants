@@ -76,6 +76,9 @@ export type ActionId =
   | 'stoneThrust'
   | 'longQuick'
   | 'longAimed'
+  | 'ironThrust'
+  | 'bolt'
+  | 'fullDraw'
   | 'sparkJab'
   | 'sparkThrow'
   | 'boundBlow'
@@ -201,6 +204,9 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   stoneThrust: { name: 'Stone thrust', short: 'Thrust', cost: 20, effect: 'shot', damage: 3, range: 2, melee: true, note: 'Reaches two hexes, and hits harder than a bone point.' },
   longQuick: { name: 'Quick shot', short: 'Quick', cost: 20, effect: 'shot', damage: 3, range: 5 },
   longAimed: { name: 'Aimed shot', short: 'Aimed', cost: 40, effect: 'shot', damage: 6, range: 6 },
+  ironThrust: { name: 'Iron thrust', short: 'Thrust', cost: 20, effect: 'shot', damage: 4, range: 2, melee: true, note: 'Reaches two hexes, and hits harder than a stone point.' },
+  bolt: { name: 'Light bolt', short: 'Bolt', cost: 20, effect: 'shot', damage: 4, range: 5 },
+  fullDraw: { name: 'Full draw', short: 'Full', cost: 40, effect: 'shot', damage: 7, range: 6 },
   sparkJab: { name: 'Ember jab', short: 'Jab', cost: 20, effect: 'shot', damage: 4, range: 2, melee: true, note: 'A short, hot thrust with reach. Sets fungus and moss creatures burning.' },
   sparkThrow: { name: 'Ember throw', short: 'Throw', cost: 40, effect: 'shot', damage: 6, range: 4, note: 'The spear thrown whole. Sets fungus and moss creatures burning.' },
   boundBlow: { name: 'Light blow', short: 'Blow', cost: 15, effect: 'shot', damage: 2, range: 1, melee: true, note: 'Springy, so the next one comes twice as soon.' },
@@ -509,6 +515,9 @@ export const SPEED: Record<ActionId, Speed> = {
   stoneThrust: 'normal',
   longQuick: 'normal',
   longAimed: 'slow',
+  ironThrust: 'normal',
+  bolt: 'normal',
+  fullDraw: 'slow',
   sparkJab: 'normal',
   sparkThrow: 'slow',
   boundBlow: 'quick',

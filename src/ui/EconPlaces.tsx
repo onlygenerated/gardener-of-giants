@@ -2,13 +2,16 @@ import { Fragment, type ReactNode } from 'react';
 import { ECON, RES, amountsText, spotDef, SIZES, type Amounts, type ResId } from '../econ/data';
 import { EYES, estimateOf, headsUpOf, knownOf, payStateOf, perDay, saidAt, titleOf, whereOf, type Estimate, type HeadsUp } from '../econ/advisor';
 import {
-  OUTPOST_SHORT, dailyOf, findName, findOf, giantAt, guessTurns, hasLeft, isCleared, keepersOf, leftIn, mostOf, nameOf, outpostBlock, outpostCost, personOn, sharpest, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
+  OUTPOST_SHORT, dailyOf, findName, findOf, giantAt, guessTurns, hasLeft, isCleared, keepersOf, leftIn, mostOf, nameOf, outpostBlock, outpostCost, personOn, eyeOf, sharpest, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
 } from '../econ/economy';
-import { foeHarder, foeHealth, foesLeft } from '../econ/inside';
+import { findTunnel, overrun } from '../econ/economy';
+import { foeHarder, foeHealth, foesLeft, siteHealth, siteHarder } from '../econ/inside';
+import { dangerOf, hidesMine, isOverrun, mineOf, tunnelAt, DEEPEST } from '../econ/mines';
 import type { Place } from '../econ/world';
 import { CostBars, type CampView } from './EconCamp';
 import { JournalTabs } from './EconHeroes';
 import { Glyph } from './EconIcons';
+import { MineBars, Specialty } from './EconMine';
 import { Face } from './EconPeople';
 import { TestBox, ToolBar } from './EconStores';
 import { HealthBar, Lines, Tag, YieldBars, type Line } from './Stats';
@@ -52,6 +55,7 @@ export function Yield({ s, p, keepers, title = 'Daily Yield', children }: { s: E
         {keeper && <Tag tone={hungry ? '' : 'keeper'}>Keeper: {keeper === 'crew' ? 'outpost crew' : keeper.name}</Tag>}
         {hungry && <Tag tone="bad">Hungry: adds nothing</Tag>}
         {worn && <Tag tone="bad">Halved: worn tools</Tag>}
+        {tunnelAt(s, p) && <Tag tone="bad">Stopped: tunnel not cleared</Tag>}
         {thinning && <Tag tone="warn">Thinning</Tag>}
         {children}
       </div>
@@ -97,23 +101,31 @@ const outpostLines = (scouts: boolean): Line[] => [
 
 /** The playtest view's numbers for a place, in one line for the map or the list. */
 export function exactLine(s: Econ, p: Place): string {
-  return p.spot ? `${nameOf(s, p)} · ${SIZES[p.size].name.toLowerCase()} · d${p.danger} · ${round(guessTurns(s, p) / ECON.turnsPerDay)}d` : `${nameOf(s, p)} · d${p.danger}`;
+  return p.spot ? `${nameOf(s, p)} · ${SIZES[p.size].name.toLowerCase()} · d${dangerOf(s, p)} · ${round(guessTurns(s, p) / ECON.turnsPerDay)}d` : `${nameOf(s, p)} · d${p.danger}`;
 }
 
 function ExactBox({ s, p }: { s: Econ; p: Place }) {
   const giant = giantAt(s, p);
   const turns = giant ? 0 : guessTurns(s, p);
+  const danger = dangerOf(s, p);
+  const mine = mineOf(s, p);
   return (
     <TestBox className="econ-mono">
       <b>{nameOf(s, p)}</b> · place {p.id} · {p.far} steps from the first camp
       <br />
-      danger {p.danger} · weapon power {strengthOf(s)} · creatures: health x{round(foeHealth(p.danger))}, blows +{foeHarder(p.danger)}
+      danger {danger} · weapon power {strengthOf(s)} · creatures: health x{round((p.spot ? siteHealth : foeHealth)(danger))}, blows +{(p.spot ? siteHarder : foeHarder)(danger)}
       <br />
       {!giant && `guess ${turns} turns = ${round(turns / ECON.turnsPerDay)} d · size x${SIZES[p.size].pays}`}
       <br />
       inside {amountsText(leftIn(s, p)) || 'nothing'}
       {findOf(s, p) && ` + ${findName(findOf(s, p)!).name}`} · daily {amountsText(dailyOf(s, p))}, most {amountsText(mostOf(s, p))}
       {giant && ` · halves every ${ECON.halfLife} d, floor ${ECON.floor * 100}%`}
+      {p.spot === 'quarry' && (
+        <>
+          <br />
+          {hidesMine(s, p) ? 'hides a mine' : 'no mine here'} · layer {mine.found} of {DEEPEST} · explored {round(mine.explored)} · infested {round(mine.infested)}
+        </>
+      )}
     </TestBox>
   );
 }
@@ -164,6 +176,15 @@ const Hurt = ({ hurt }: Pick<HeadsUp, 'hurt'>) =>
     </div>
   ));
 
+/** The playtest shortcut past a fight. */
+const ClearNow = ({ onClear }: { onClear(sure: boolean): void }) => (
+  <TestBox className="econ-test-buttons">
+    <button type="button" onClick={() => onClear(true)}>
+      Clear now: no fight, time, food or risk
+    </button>
+  </TestBox>
+);
+
 interface Props {
   s: Econ;
   p: Place;
@@ -174,6 +195,7 @@ interface Props {
   onClose(): void;
   onGo(): void;
   onClear(sure: boolean): void;
+  onChange(next: Econ): void;
   /** The squad goes in by itself, once it has its orders. */
   onSend(): void;
   onOutpost(): void;
@@ -181,7 +203,7 @@ interface Props {
   onPeople(): void;
 }
 
-export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, onSend, onOutpost, onRest, onPeople }: Props) {
+export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, onChange, onSend, onOutpost, onRest, onPeople }: Props) {
   const known = knownOf(s, p);
   const title = titleOf(s, p);
   const here = s.at === p.at;
@@ -206,7 +228,10 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
   if (isCleared(s, p)) {
     const outpost = s.outposts.includes(p.at);
     const block = outpostBlock(s);
-    const back = here && hasLeft(s, p);
+    const tunnel = tunnelAt(s, p);
+    const back = here && (tunnel || hasLeft(s, p));
+    const deeper = tunnel ? estimateOf(s, p) : null;
+    const keepers = keepersOf(s);
     const alive = foesLeft(s, p);
     return (
       <div className="fight-end econ-card" role="dialog" aria-label={title}>
@@ -215,14 +240,23 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
           {outpost && `At the ${title.toLowerCase()}. `}
           {where}
         </p>
-        <Yield s={s} p={p} keepers={keepersOf(s)}>
+        <Yield s={s} p={p} keepers={keepers}>
           {!personOn(s, p.id) && (
             <button type="button" className="st-fix" onClick={onPeople}>
               People
             </button>
           )}
         </Yield>
-        <Leftovers s={s} p={p} />
+        <MineBars s={s} p={p} keepers={keepers} />
+        <Specialty s={s} p={p} keepers={keepers} onChange={onChange} />
+        {deeper ? (
+          <>
+            <Lines title={mineOf(s, p).found < DEEPEST ? 'The tunnel' : 'The deeper tunnel'} lines={deeper.holds.map((r): Line => ({ glyph: r, name: NAME(r), value: 'Unknown' }))} />
+            <Row name="Time to clear">{deeper.time}</Row>
+          </>
+        ) : (
+          <Leftovers s={s} p={p} />
+        )}
         {back && alive && (
           <>
             <Said s={s} p={p} />
@@ -243,6 +277,17 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
           </>
         )}
         {exact}
+        {test && p.spot === 'quarry' && !tunnel && hidesMine(s, p) && mineOf(s, p).found < DEEPEST && (
+          <TestBox className="econ-test-buttons">
+            <button type="button" onClick={() => onChange(findTunnel(s, p))}>
+              Find the tunnel now
+            </button>
+            <button type="button" onClick={() => onChange(overrun(s, p))}>
+              Overrun it now
+            </button>
+          </TestBox>
+        )}
+        {test && here && tunnel && <ClearNow onClear={onClear} />}
         {buttons(
           <>
             {outpost && (
@@ -251,13 +296,13 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
               </button>
             )}
             {back && (
-              <button type="button" onClick={onSend}>
-                Let the squad fetch it
+              <button type="button" className="act-go" onClick={() => onClear(false)}>
+                {tunnel ? 'Go down' : 'Go back in'}
               </button>
             )}
             {back && (
-              <button type="button" className="act-go" onClick={() => onClear(false)}>
-                Go back in
+              <button type="button" className="act-go is-wide" onClick={onSend}>
+                {tunnel ? 'Let the squad clear it' : 'Let the squad fetch it'}
               </button>
             )}
           </>,
@@ -272,6 +317,7 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
       <div className="fight-end econ-card" role="dialog" aria-label={title}>
         <h2>{title}</h2>
         <p className="setup-lead">{where}</p>
+        {isOverrun(s, p) && <p>Creatures from below have overrun it. Nothing is mined until the squad clears it again.</p>}
         {known === 'unseen' && <p>The player cannot see this place yet.</p>}
         {known === 'unknown' && <p>Seen from afar. Nobody can say what it is until the squad gets closer.</p>}
         {giant && (known === 'scouted' || known === 'visited') && (
@@ -296,14 +342,15 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
     );
   }
 
-  const weak = strengthOf(s) < p.danger;
+  const weak = strengthOf(s) < dangerOf(s, p);
+  const lost = isOverrun(s, p);
   const { hurt, worn, hungry } = headsUpOf(s);
   const warned = hungry || worn || hurt.length > 0;
   return (
     <div className="fight-end econ-card" role="dialog" aria-label={title}>
       <h2>{title}</h2>
       <p className="setup-lead">
-        {where} {!giant && spotDef(p.spot!).note} {s.sites[p.id] ? 'You have been inside. What you cleared is still clear.' : giant && 'Nobody has been inside.'}
+        {where} {!giant && !lost && spotDef(p.spot!).note} {lost ? 'Creatures from below have overrun it. Nothing is mined until the squad clears it again.' : s.sites[p.id] ? 'You have been inside. What you cleared is still clear.' : giant && 'Nobody has been inside.'}
       </p>
       <Gives guess={guess} />
       {p.beyond !== undefined && <Lines lines={[{ glyph: 'next', name: 'Opens a way across the ridge' }]} />}
@@ -313,15 +360,16 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
       {test && (
         <>
           {exact}
-          <TestBox className="econ-test-buttons">
-            <button type="button" onClick={() => onClear(true)}>
-              Clear now: no fight, time, food or risk
-            </button>
-          </TestBox>
+          <ClearNow onClear={onClear} />
         </>
       )}
       {buttons(
         <>
+          {s.outposts.includes(p.at) && (
+            <button type="button" onClick={onRest}>
+              Rest a day
+            </button>
+          )}
           <button type="button" className="act-go" onClick={() => onClear(false)}>
             {weak || warned ? 'Go in anyway' : 'Go in'}
           </button>
@@ -372,6 +420,7 @@ export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProp
           <Glyph id={giant || (cleared && !p.spot) ? 'giant' : guess || cleared ? p.spot! : 'eye'} size={20} />
           <strong>{p.spot === 'garden' && (guess || cleared) ? 'Garden' : titleOf(s, p)}</strong>
           <span className="cs-gap" />
+          {isOverrun(s, p) && <Tag tone="bad">Overrun</Tag>}
           {level > 0 && <EyeTag level={level} />}
         </span>
         <span className="cs-facts">
@@ -404,8 +453,9 @@ export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProp
         </span>
         <span className="st-pair">
           {guess && <Gives guess={guess} />}
-          {cleared && hasLeft(s, p) && <Leftovers s={s} p={p} />}
+          {cleared && hasLeft(s, p) && !tunnelAt(s, p) && <Leftovers s={s} p={p} />}
           {cleared && <Yield s={s} p={p} keepers={keepers} />}
+          {cleared && <MineBars s={s} p={p} keepers={keepers} />}
         </span>
         <small>
           {s.outposts.includes(p.at) && 'Outpost. '}
@@ -416,7 +466,7 @@ export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProp
     );
   };
   const eye = sharpest(s);
-  const sharper = s.people.filter((x) => x.wits > eye.wits).sort((a, b) => b.wits - a.wits)[0];
+  const sharper = s.people.filter((x) => eyeOf(x) > eyeOf(eye)).sort((a, b) => b.skills.wits - a.skills.wits)[0];
   const unsure = open.some((p) => (estimateOf(s, p)?.level ?? 3) < 3);
   return (
     <>
@@ -432,7 +482,7 @@ export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProp
       )}
       {unsure && (
         <p className="cs-soft">
-          {sharper ? `Bring a sharper eye, like the ${sharper.name}, to learn more.` : eye.wits > 2 ? `Go closer with the ${eye.name} to learn more.` : 'Someone with more Wits could tell more from afar.'}
+          {sharper ? `Bring a sharper eye, like the ${sharper.name}, to learn more.` : eyeOf(eye) > 2 ? `Go closer with the ${eye.name} to learn more.` : 'Someone with more Wits could tell more from afar.'}
         </p>
       )}
     </>

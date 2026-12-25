@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { isNearlyFull, perDay, shelvesOf, type Shelf } from '../econ/advisor';
 import { ECON, RES, type Amounts, type GiantDef, type ItemId } from '../econ/data';
 import { attacksOf, weaponDef } from '../econ/gear';
-import { dayOf, inBag, isHungry, isWorn, strengthOf, type Econ } from '../econ/economy';
+import { dayOf, inBag, isHungry, isWorn, strengthOf, wearOf, type Econ } from '../econ/economy';
 import { GOODS } from '../econ/people';
 import { GOOD_GLYPH, Glyph, WEAPON_GLYPH } from './EconIcons';
 import { AttackTable, Lines, type Line } from './Stats';
@@ -42,8 +42,8 @@ export function StoreBar({ x }: { x: Shelf }) {
 export const ToolBar = ({ s, next }: { s: Econ; next?: boolean }) => (
   <span className="cs-bar-box" role="img" aria-label={`Tools at ${Math.round(s.tools)} percent. Places give half below ${ECON.wornAt}`}>
     <span className="cs-bar">
-      <i style={{ width: `${Math.max(0, s.tools - (next ? ECON.wearPerDay : 0))}%` }} />
-      {next && <i className="is-loss" style={{ left: `${Math.max(0, s.tools - ECON.wearPerDay)}%`, width: `${Math.min(s.tools, ECON.wearPerDay)}%` }} />}
+      <i style={{ width: `${Math.max(0, s.tools - (next ? wearOf(s) : 0))}%` }} />
+      {next && <i className="is-loss" style={{ left: `${Math.max(0, s.tools - wearOf(s))}%`, width: `${Math.min(s.tools, wearOf(s))}%` }} />}
       <b className="cs-mark" style={{ left: `${ECON.wornAt}%` }} />
     </span>
   </span>
@@ -131,15 +131,17 @@ export const Supplies = ({ s }: { s: Econ }) => (
   </>
 );
 
-/** What a giant's find does, as a stat. */
+/** What a unique find does, as a stat. */
 const FIND_STATS: Record<ItemId, Line> = {
   lamp: { glyph: 'eye', name: 'Sight', value: '+1' },
   charm: { glyph: 'heart', name: 'Squad health', value: `+${ECON.charmHealth}` },
   claw: { glyph: 'sun', name: 'Time inside', value: `−${Math.round((1 - ECON.clawShare) * 100)}%` },
   bladder: { glyph: 'food', name: 'Food from places', value: `+${Math.round((ECON.bladderFood - 1) * 100)}%` },
+  lantern: { glyph: 'lantern', name: 'Search for tunnels', value: `+${Math.round((ECON.mine.lantern - 1) * 100)}%` },
+  bell: { glyph: 'bell', name: 'Infestations grow', value: `−${Math.round((1 - ECON.mine.bell) * 100)}%` },
   oilskin: { glyph: 'tabCamp', name: 'Walking time', value: `−${Math.round((1 - ECON.oilskinHexTurns / ECON.hexTurns) * 100)}%` },
 };
-/** Something found in a giant: its name, then what it does. A weapon has its attacks. */
+/** Something found in a giant or at the bottom of a mine: its name, then what it does. A weapon has its attacks. */
 export function Find({ item }: { item: GiantDef['item'] }) {
   const weapon = 'weapon' in item ? weaponDef(item.weapon) : null;
   return (

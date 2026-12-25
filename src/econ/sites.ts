@@ -37,6 +37,18 @@ const SITES: Record<SpotId, SiteDef> = {
   ruins: { wall: 'stone', ground: { meadow: 4, stone: 1, roots: 1, moss: 1 }, rooms: ['Fallen gate', 'Roofless hall', 'Store room', 'Cellar steps'], weak: ['puffcap', 'boar'], strong: ['glowBeetle', 'mossLynx'], atLeast: { moss: 4 }, find: 'wood' },
 };
 
+/** The layers under a quarry (mines.ts): the one the first tunnel leads to, and the last, which ends in the boss's room. */
+const MINES: Omit<SiteDef, 'weak' | 'find'>[] = [
+  { wall: 'stone', ground: { meadow: 5, stone: 1, moss: 2, roots: 1 }, atLeast: { moss: 4 }, rooms: ['First gallery', 'Old props', 'Iron face'], strong: ['puffcap', 'glowBeetle', 'mossLynx'] },
+  { wall: 'stone', ground: { meadow: 5, stone: 1, moss: 2, pool: 1 }, atLeast: { moss: 4 }, rooms: ['Long drop', 'Flooded gallery', 'Red seam'], strong: ['glowBeetle', 'mossBoar', 'mossLynx'] },
+];
+const BOSS_ROOM = 'The bottom';
+/** Who may be at the bottom. */
+const BOSSES: { foe: KindId; intro: string }[] = [
+  { foe: 'mossBoar', intro: 'The rock at the back gets up. It is the biggest moss boar anyone has seen, and all of this is its burrow.' },
+  { foe: 'mossLynx', intro: 'Two eyes open far too high off the ground. The lynx down here never stopped growing.' },
+];
+
 const INTRO: Partial<Record<KindId, string>> = {
   boar: 'A boar lowers its tusks.',
   deer: 'A deer lifts its head, and its antlers hum with insects.',
@@ -59,17 +71,18 @@ export const SITE = {
 };
 
 /** Its creatures by clearing. The kinds take turns, so a place with two clearings has two kinds. */
-function foesOf(def: SiteDef, danger: number, rooms: number, rng: () => number): KindId[][] {
-  const pool = danger ? [...def.strong, ...def.weak] : def.weak;
+function foesOf(def: Pick<SiteDef, 'weak' | 'strong'>, danger: number, rooms: number, rng: () => number): KindId[][] {
+  const pool = danger === ECON.hardDanger ? def.strong : danger ? [...def.strong, ...def.weak] : def.weak;
   const from = Math.floor(rng() * pool.length);
   return Array.from({ length: rooms }, (_, i) => {
     const first = pool[(from + i) % pool.length];
-    return danger && rng() < danger * SITE.second ? [first, pool[(from + i + 1) % pool.length]] : [first];
+    const chance = danger === ECON.hardDanger ? ECON.hardSecond : danger * SITE.second;
+    return danger && rng() < chance ? [first, pool[(from + i + 1) % pool.length]] : [first];
   });
 }
 
 /** Clearings behind the way in. */
-const roomsIn = (size: number, danger: number) => (danger ? SITE.wildRooms : SITE.rooms)[size];
+const roomsIn = (size: number, danger: number) => (danger === ECON.hardDanger ? SITE.rooms[size] + 1 : (danger ? SITE.wildRooms : SITE.rooms)[size]);
 /** What lies in a place on top of what it holds by its kind and size. */
 export const siteExtra = (spot: SpotId, size: number, danger: number): Amounts => ({ [SITES[spot].find]: ECON.siteExtra * Math.ceil(roomsIn(size, danger) / 2) });
 
@@ -117,14 +130,37 @@ function split(spot: SpotId, all: Amounts, rooms: number, rng: () => number): st
   });
 }
 
-/** A place's own map, the same for the same seed. `fight` says how tough its creatures are, and `holds` is everything there is to carry out. */
-export function siteMap(spot: SpotId, size: number, danger: number, seed: number, holds: Amounts, fight: Pick<ChamberFight, 'healthScale' | 'harder'>): Corpse {
+type Tough = Required<Pick<ChamberFight, 'healthScale' | 'harder'>>;
+
+/** A place's own map, the same for the same seed. `fight` says how tough its creatures are, and `holds` is everything that lies in it. */
+export function siteMap(spot: SpotId, size: number, danger: number, seed: number, holds: Amounts, fight: Tough): Corpse {
   const def = SITES[spot];
   const rng = createRng(seed ^ 0x51f15e);
-  const foes = foesOf(def, danger, roomsIn(size, danger), rng);
+  const fights = foesOf(def, danger, roomsIn(size, danger), rng).map((foes, i) => ({ name: def.rooms[i], foes, ...fight, intro: INTRO[foes[0]]!, loot: [] }));
+  return lay(spot, def, fights, seed, holds, rng);
+}
+
+/** A layer of a mine: 2, or 3 with the boss in a room of its own. `haul` is what the boss leaves behind. */
+export function mineMap(layer: number, size: number, danger: number, seed: number, holds: Amounts, fight: Tough, haul: Amounts): Corpse {
+  const def = MINES[layer - 2];
+  const rng = createRng(seed ^ 0x51f15e);
+  const fights: Room[] = foesOf({ ...def, weak: [] }, danger, ECON.mine.rooms[size], rng).map((foes, i) => ({ name: def.rooms[i], foes, ...fight, intro: INTRO[foes[0]]!, loot: [] }));
+  if (layer > 2) {
+    const { foe, intro } = BOSSES[Math.floor(rng() * BOSSES.length)];
+    const loot = (Object.entries(haul) as [ResId, number][]).map(([r, n], i) => findId(r, n, 90 + i));
+    fights.push({ name: BOSS_ROOM, foes: [foe], healthScale: fight.healthScale * ECON.mine.bossHealth, harder: fight.harder, intro, loot });
+  }
+  return lay('quarry', def, fights, seed, holds, rng);
+}
+
+/** A clearing and the fight in it. */
+type Room = ChamberFight & { name: string };
+
+/** The way in and these clearings behind one another, with everything the place holds lying about in them. */
+function lay(spot: SpotId, def: Pick<SiteDef, 'wall' | 'ground' | 'atLeast'>, fights: Room[], seed: number, holds: Amounts, rng: () => number): Corpse {
   const recipes: RoomRecipe[] = [
     { id: 'a', heading: 'up', shape: 'room', size: SITE.entry, wall: def.wall, floor: 'meadow', ground: { meadow: 1 }, feature: 'mouth', definition: { name: 'The way in', type: 'entry', zone: 'belly', line: '' } },
-    ...foes.map((kinds, i): RoomRecipe => ({
+    ...fights.map(({ name, ...fight }, i): RoomRecipe => ({
       id: String.fromCharCode(98 + i),
       heading: i % 2 ? 'side' : 'up',
       shape: 'room',
@@ -134,7 +170,7 @@ export function siteMap(spot: SpotId, size: number, danger: number, seed: number
       ground: def.ground,
       atLeast: def.atLeast,
       feature: 'center',
-      definition: { name: def.rooms[i], type: 'thicket', zone: 'belly', line: '', fight: { ...fight, foes: kinds, intro: INTRO[kinds[0]]!, loot: [] } },
+      definition: { name, type: 'thicket', zone: 'belly', line: '', fight },
     })),
   ];
   const map = generateCorpse(seed, recipes);

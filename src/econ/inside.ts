@@ -1,19 +1,20 @@
 import { UNIT_KINDS } from '../fight/rules';
 import { armorById, kitWith, weaponById } from '../camp/items';
 import { pathGear } from '../camp/levels';
-import { carried, enterCorpse, newCorpse, type CorpseState, type Inside } from '../corpse/corpse';
+import { carried, enterCorpse, newCorpse, walkable, type CorpseState, type Inside } from '../corpse/corpse';
 import { ensureDungeon } from '../corpse/dungeon';
 import { CHAMBER_DEFS, itemDef, type ChamberFight, type Corpse } from '../corpse/mossback';
 import type { KindId } from '../fight/rules';
 import type { HeroGear } from '../fight/state';
 import { giants } from '../gen/giants';
 import { hornedMossback } from '../gen/horned';
-import { hexDistance } from '../hex/hex';
+import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { newOverworld, withHeroes } from '../overworld/world';
 import { ECON, amountsText, spotDef, type Amounts, type GiantDef, type ResId } from './data';
-import { bank, elapse, giantAt, growthOf, healthOf, hasLeft, holdsOf, inBag, isCleared, isHungry, loadOf, meet, note, packBag, placeHere, settle, squadOf, sum, win, type Econ, type Stay } from './economy';
+import { bank, elapse, giantAt, growthOf, healthOf, hasLeft, holdsOf, inBag, isHungry, needsClearing, loadOf, meet, note, packBag, placeHere, settle, squadOf, sum, win, type Econ, type Stay } from './economy';
 import { GOODS, type GoodId, type Person } from './people';
-import { findId, findName, findWorth, siteMap } from './sites';
+import { dangerOf, mineOf } from './mines';
+import { findId, findName, findWorth, mineMap, siteMap } from './sites';
 import { createRng } from '../rng';
 import { worldOf, type Place } from './world';
 
@@ -48,6 +49,9 @@ const LOOT = ['b-bone', 'd-spores', 'f-pelt'];
 
 /** How tough a place's creatures are against the campaign's. Danger 0 is an ordinary place near camp. */
 export const foeHealth = (danger: number) => (!danger ? ECON.weakHealth : ECON.foeHealth + danger * ECON.foeHealthPerDanger);
+/** The same two for an ordinary place, where the harder ones near camp have their own. */
+export const siteHealth = (danger: number) => (danger === ECON.hardDanger ? ECON.hardHealth : foeHealth(danger));
+export const siteHarder = (danger: number) => (danger === ECON.hardDanger ? ECON.hardBlows : foeHarder(danger));
 
 /** What each of their blows does on top. */
 export const foeHarder = (danger: number) => Math.max(0, Math.floor((danger - ECON.foeHarderFrom) * ECON.foeHarderPerDanger));
@@ -56,6 +60,61 @@ export const foeHarder = (danger: number) => Math.max(0, Math.floor((danger - EC
 const SIDE = ['c', 'd', 'e', 'g', 'h', 'i'];
 /** Fewer hexes than this and there may be no free spot. */
 const SIDE_ROOM = 20;
+
+/** The side rooms that have no creature of their own on the Lab's map, and are off the way to the heart. */
+const QUIET = ['c', 'e', 'g', 'h'];
+/** Who else may live in one of them. */
+const EXTRA: { foe: KindId; intro: string }[] = [
+  { foe: 'mossBoar', intro: 'A moss boar charges out of cover.' },
+  { foe: 'glowBeetle', intro: 'A swarm of glow beetles comes out of the ground.' },
+  { foe: 'puffcap', intro: 'A mushroom gets up and walks.' },
+  { foe: 'vineSnake', intro: 'One of the vines lets go of its branch, and it has eyes.' },
+];
+
+/** The hexes of the shortest way over open ground. */
+function shortest(from: Hex, to: Hex, map: Corpse): Hex[] {
+  const back = new Map<string, Hex>([[hexKey(from), from]]);
+  const queue = [from];
+  for (const h of queue) {
+    if (hexEquals(h, to)) break;
+    for (const n of neighbors(h)) if (!back.has(hexKey(n)) && walkable(n, map)) (back.set(hexKey(n), h), queue.push(n));
+  }
+  const path: Hex[] = [];
+  for (let h = to; !hexEquals(h, from) && back.has(hexKey(h)); h = back.get(hexKey(h))!) path.unshift(h);
+  return path;
+}
+
+/** The ways to the heart: the shortest one, and the one past the other rooms with creatures. */
+function waysToHeart(map: Corpse): Hex[] {
+  const [b, d, f, heart] = ['b', 'd', 'f', HEART].map((id) => map.chambers.find((ch) => ch.id === id)!.at!);
+  return [map.mouth, ...shortest(map.mouth, heart, map), ...shortest(map.mouth, b, map), ...shortest(b, d, map), ...shortest(d, f, map), ...shortest(f, heart, map)];
+}
+
+/**
+ * One more creature, in a quiet side room well off the way to the heart, so that way stays as hard as it was. It stands
+ * where the room has the most of itself round it, and leaves some of the giant's part behind.
+ */
+function extraCreature(map: Corpse, gives: ResId, rng: () => number, tough: Pick<ChamberFight, 'healthScale' | 'harder'>): Corpse {
+  const route = waysToHeart(map);
+  const off = (h: Hex) => Math.min(...route.map((x) => hexDistance(x, h)));
+  const rooms = map.chambers
+    .filter((ch) => QUIET.includes(ch.id))
+    .map((ch) => {
+      const own = new Set(ch.hexes.map(hexKey));
+      const round = (h: Hex) => neighbors(h).filter((n) => own.has(hexKey(n))).length;
+      const spots = ch.hexes.filter((h) => walkable(h, map) && !map.finds.some((f) => hexEquals(f.hex, h))).map((h) => ({ h, far: off(h), round: round(h) }));
+      spots.sort((a, b) => Number(b.far >= ECON.extraOff) - Number(a.far >= ECON.extraOff) || b.round - a.round || b.far - a.far);
+      return { ch, spot: spots[0] };
+    });
+  const clear = rooms.filter((x) => x.spot.far >= ECON.extraOff);
+  const from = clear.length ? clear : [rooms.sort((a, b) => b.spot.far - a.spot.far)[0]];
+  const { ch, spot } = from[Math.floor(rng() * from.length)];
+  const { foe, intro } = EXTRA[Math.floor(rng() * EXTRA.length)];
+  const fight: ChamberFight = { ...tough, foes: [foe], intro, loot: [findId(gives, ECON.extraDrop, 5)] };
+  // Creatures start at the first hex of a room with no feature.
+  const chambers = map.chambers.map((x) => (x === ch ? { ...x, fight, hexes: [spot.h, ...x.hexes.filter((h) => !hexEquals(h, spot.h))] } : x));
+  return { ...map, chambers };
+}
 
 /** A giant's map from the Lab, with its creatures as tough as it is dangerous. Much of its own part and silk drops from the one at its heart, and the rest lies in two of the side rooms. */
 function giantMap(giant: GiantDef, seed: number, tough: Pick<ChamberFight, 'healthScale' | 'harder'>): Corpse {
@@ -78,19 +137,28 @@ function giantMap(giant: GiantDef, seed: number, tough: Pick<ChamberFight, 'heal
     const hex = spots[Math.floor(rng() * spots.length)];
     finds.push({ id, hex, chamber: ch.id, at: [0, 0] });
   }
-  return { ...drawn, finds };
+  return extraCreature({ ...drawn, finds }, giant.gives, createRng(seed ^ 0x3c6ef3), tough);
 }
+
+/** Amounts with others taken off. */
+const less = (all: Amounts, off: Amounts): Amounts => Object.fromEntries((Object.entries(all) as [ResId, number][]).map(([r, n]) => [r, n - (off[r] ?? 0)]).filter(([, n]) => n));
 
 const maps = new Map<string, Corpse>();
 const MAPS_KEPT = 4;
-/** The place's map: the same every time the squad comes back to it. */
+/** The place's map: the same every time the squad comes back to it, until a mine under it goes deeper or is overrun. */
 export function mapOf(s: Econ, p: Place): Corpse {
-  const key = `${s.seed}:${p.id}`;
+  const { found, lost, lying, haul = {} } = mineOf(s, p);
+  const key = [s.seed, p.id, found, lost, JSON.stringify([lying, haul])].join(':');
   let map = maps.get(key);
   if (!map) {
-    const seed = (s.seed * 1009 + p.id * 7919) >>> 0;
-    const tough = { healthScale: foeHealth(p.danger), harder: foeHarder(p.danger) };
-    map = p.spot ? siteMap(p.spot, p.size, p.danger, seed, holdsOf(s, p), tough) : giantMap(giantAt(s, p)!, seed, tough);
+    const seed = (s.seed * 1009 + p.id * 7919 + (found - 1) * 104729 + lost * 15485863) >>> 0;
+    const danger = dangerOf(s, p);
+    const tough = { healthScale: siteHealth(danger), harder: siteHarder(danger) };
+    map = p.spot
+      ? found > 1
+        ? mineMap(found, p.size, danger, seed, less(holdsOf(s, p), haul), tough, haul)
+        : siteMap(p.spot, p.size, danger, seed, holdsOf(s, p), tough)
+      : giantMap(giantAt(s, p)!, seed, { healthScale: foeHealth(p.danger), harder: foeHarder(p.danger) });
     if (maps.size >= MAPS_KEPT) maps.delete(maps.keys().next().value!);
     maps.set(key, map);
   }
@@ -109,7 +177,8 @@ export function gearOf(s: Econ, who: Person): HeroGear {
   const ranged = held.find((w) => w.hand !== 'melee') ?? null;
   const { path } = growthOf(s, who.id);
   const learned = pathGear(kindOf(who), path);
-  const [strength, agility] = who.fight;
+  const { strength, agility, knack } = who.skills;
+  const deft = knack >= ECON.deftAt;
   return {
     ...learned,
     // The campaign's Brewer brings flasks of its own. Here what is in the bag is for anyone.
@@ -123,6 +192,8 @@ export function gearOf(s: Econ, who: Person): HeroGear {
     ignites: held.some((w) => w.ignites),
     shotBonus: (learned.shotBonus ?? 0) + (strength >= ECON.strongAt ? 1 : 0),
     sightBonus: (learned.sightBonus ?? 0) + (agility >= ECON.keenAt ? 1 : 0),
+    healBonus: (learned.healBonus ?? 0) + (deft ? ECON.deftHeal : 0),
+    slowBonus: deft ? ECON.deftSlow : 0,
     weak: isHungry(s) ? ECON.hungryWeak : 0,
     stock: stockOf(inBag(s)),
   };
@@ -131,7 +202,7 @@ export function gearOf(s: Econ, who: Person): HeroGear {
 /** The squad goes into the place it stands at. A cleared one opens only while something is left in it. */
 export function enter(from: Econ): Econ {
   const p = placeHere(from);
-  if (!p || from.inside || (isCleared(from, p) && !hasLeft(from, p))) return from;
+  if (!p || from.inside || (!needsClearing(from, p) && !hasLeft(from, p))) return from;
   // At an outpost it fills the bag first, as it does for the road.
   const s = packBag(from);
   const map = mapOf(s, p);
@@ -146,7 +217,7 @@ export const placeInside = (s: Econ): Place => worldOf(s.seed).places[s.inside!.
 /** The rooms whose creatures have to fall: the heart of a giant, all of an ordinary place. */
 export const roomsToWin = (s: Econ): string[] => (placeInside(s).spot ? mapOf(s, placeInside(s)).chambers.filter((ch) => ch.fight).map((ch) => ch.id) : [HEART]);
 /** Whether creatures may still be about: in any place not cleared, and in the side rooms of a cleared giant. */
-export const foesLeft = (s: Econ, p: Place) => !isCleared(s, p) || (!p.spot && CHAMBER_DEFS.some((d) => d.fight && !s.sites[p.id]?.cleared.includes(d.id)));
+export const foesLeft = (s: Econ, p: Place) => needsClearing(s, p) || (!p.spot && mapOf(s, p).chambers.some((ch) => ch.fight && !s.sites[p.id]?.cleared.includes(ch.id)));
 /** Whether the place the squad is inside is won, once it is out. */
 export const isWon = (s: Econ) => roomsToWin(s).every((id) => s.inside!.now.corpse.cleared.includes(id));
 
@@ -260,8 +331,8 @@ export function leave(s: Econ): Econ {
     left: { ...s.left, [p.id]: stillIn(mapOf(s, p), stay.now.corpse) },
   });
   const found = Object.keys(got).length ? `The squad carried out ${amountsText(got)}.` : '';
-  if (isWon(s) && !isCleared(s, p)) return win(found ? note(out, found) : out, p);
-  return note(out, `The squad walked out of the ${plainName(p)}. ${found || 'It carried nothing out.'}`);
+  if (isWon(s) && needsClearing(s, p)) return win(found ? note(out, found) : out, p);
+  return note(out, `The squad walked out of the ${mineOf(s, p).found > 1 ? 'mine' : plainName(p)}. ${found || 'It carried nothing out.'}`);
 }
 
 /** Creatures seen inside go in the journal. */

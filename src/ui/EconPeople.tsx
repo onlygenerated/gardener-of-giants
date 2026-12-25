@@ -1,16 +1,18 @@
 import { Fragment, useLayoutEffect, type ReactNode } from 'react';
 import { useKept } from '../notes/scene';
 import { leavesIn, perDay, whereOf } from '../econ/advisor';
-import { ECON, RES, resName, type KeeperSkill } from '../econ/data';
+import { ECON, RES, resName } from '../econ/data';
 import {
   atCamp, bagRoom, beds, canDeal, canTrade, clearedPlaces, dayOf, emptyPlaces, fillPlaces, inBag, isHungry, keepersOf, moveBlock, movePerson, nameOf, offerBed, offerOf, packGood, personOn, rankedPlaces,
-  sharpest, skillOf, squadOf, trade, yieldOf, type Econ, type YieldRow,
+  sharpest, skillFor, squadOf, trade, yieldOf, type Econ, type YieldRow,
 } from '../econ/economy';
-import { GOODS, visitorDef, type Job, type Person } from '../econ/people';
+import { GOODS, SKILLS, visitorDef, type Job, type Person, type Skill } from '../econ/people';
 import { worldOf, type Place } from '../econ/world';
 import { Sheet, type CampView } from './EconCamp';
 import { useDragPeople } from './EconDrag';
+import { hasSpecialty } from '../econ/mines';
 import { DailyBars } from './EconPlaces';
+import { MineBars, Specialty } from './EconMine';
 import { Tag } from './Stats';
 import { GOOD_GLYPH, Glyph, type GlyphId } from './EconIcons';
 
@@ -24,7 +26,7 @@ export const Face = ({ who, size = 32, ring }: { who?: { name: string; color: st
   </span>
 );
 
-/** A stat from 1 to 3 as dots. */
+/** A count as dots, such as a skill or the trades left. */
 export const StatDots = ({ n, of = 3, label }: { n: number; of?: number; label: string }) => (
   <span className="cs-dots" role="img" aria-label={`${label}: ${n} of ${of}`}>
     {Array.from({ length: of }, (_, i) => (
@@ -41,9 +43,8 @@ export const PeopleSub = ({ s }: { s: Econ }) => (
 
 const the = (s: Econ, p: Place) => (p.spot === 'garden' ? 'the garden' : `the ${nameOf(s, p).toLowerCase()}`);
 
-/** Everything a place gives asks for the same skill of its Keeper. */
-const skillAt = (s: Econ, p: Place): KeeperSkill => RES.find((r) => r.id === yieldOf(s, p, undefined)[0].id)!.skill;
-const SKILL_NAME: Record<KeeperSkill, string> = { strength: 'Strength', agility: 'Agility', knack: 'Knack' };
+/** What the things a place gives ask of its Keeper. */
+const skillsAt = (s: Econ, p: Place): Skill[] => [...new Set([...yieldOf(s, p, undefined).map((x) => skillFor(x.id)), ...(hasSpecialty(s, p) ? (['agility'] as const) : [])])];
 const adds = (rows: YieldRow[]) => rows.reduce((n, x) => n + x.bonus, 0);
 const placeOf = (s: Econ, job: number) => worldOf(s.seed).places[job];
 export function jobName(s: Econ, who: Person): string {
@@ -141,6 +142,8 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
           {gain && <span className="cs-gain-over">{isHungry(s) ? <small>Adds nothing while hungry</small> : <Adds rows={gain} />}</span>}
         </span>
         <DailyBars rows={yieldOf(s, p, keepers.get(p.id))} />
+        <MineBars s={s} p={p} keepers={keepers} />
+        <Specialty s={s} p={p} keepers={keepers} onChange={onChange} />
       </div>
     );
   };
@@ -233,15 +236,11 @@ function PickSheet({ s, spot, onChange, onClose }: Props & { spot: Spot; onClose
   const title =
     job === 'trip' ? (rank === undefined ? 'Who goes out?' : RANKS[rank].ask) : job === 'crafter' ? 'Who crafts?' : job === 'trader' ? 'Who trades?' : typeof job === 'number' ? `Who keeps ${the(s, placeOf(s, job))}?` : '';
   const place = typeof job === 'number' ? placeOf(s, job) : null;
-  const skill = place && skillAt(s, place);
-  const stat = (x: Person): { name: string; n: number; of: number } => {
-    if (skill) return { name: SKILL_NAME[skill], n: skillOf(x, yieldOf(s, place, undefined)[0].id), of: ECON.skillTop[skill] };
-    return job === 'crafter' ? { name: 'Knack', n: x.knack, of: 3 } : job === 'trader' ? { name: 'Charm', n: x.charm, of: 3 } : { name: 'Wits', n: x.wits, of: 3 };
-  };
+  const used: Skill[] = place ? skillsAt(s, place) : [job === 'crafter' ? 'knack' : 'wits'];
   // Someone already in the line has nowhere to move to on an empty spot, short of the back.
   const rows = s.people
     .filter((x) => (job === 'trip' ? x.id !== on?.id && (!!on || x.job !== 'trip') : x.job !== job))
-    .sort((a, b) => Number(b.job === 'free') - Number(a.job === 'free') || stat(b).n - stat(a).n);
+    .sort((a, b) => Number(b.job === 'free') - Number(a.job === 'free') || (place ? adds(yieldOf(s, place, b)) - adds(yieldOf(s, place, a)) : b.skills[used[0]] - a.skills[used[0]]));
   const pick = (id: string, to: Job, onto?: string) => (onChange(movePerson(s, id, to, onto)), onClose());
   return (
     <Sheet title={title} onClose={onClose}>
@@ -266,8 +265,12 @@ function PickSheet({ s, spot, onChange, onClose }: Props & { spot: Spot; onClose
                 <small>{block ?? jobName(s, x)}</small>
               </span>
               <span className="cs-stat">
-                <small>{stat(x).name}</small>
-                <StatDots n={stat(x).n} of={stat(x).of} label={stat(x).name} />
+                {used.map((skill) => (
+                  <Fragment key={skill}>
+                    <small>{SKILLS[skill]}</small>
+                    <StatDots n={x.skills[skill]} of={ECON.skillTop} label={SKILLS[skill]} />
+                  </Fragment>
+                ))}
               </span>
               {place && <Adds rows={yieldOf(s, place, x)} />}
             </button>
@@ -357,7 +360,7 @@ export function SetOutScreen({ s, onChange, onView, onHero }: Props & { onView(v
         <Glyph id="eye" size={18} />
         The {sharpest(s).name} sizes up what you find
         <span className="cs-gap" />
-        <StatDots n={sharpest(s).wits} label="Wits" />
+        <StatDots n={sharpest(s).skills.wits} of={ECON.skillTop} label="Wits" />
       </p>
       <h3>
         Bag <small>{packed} of {bagRoom(s)}</small>
@@ -461,7 +464,7 @@ export function VisitorSheet({ s, onChange, onClose }: Props & { onClose(): void
           </button>,
         )}
       <p className="cs-soft">
-        {!canDeal(s) ? 'Go to camp to trade, or make someone the Trader.' : trader ? `The ${trader.name} does the bartering.` : 'Someone with Charm as the Trader would get a better deal.'}
+        {!canDeal(s) ? 'Go to camp to trade, or make someone the Trader.' : trader ? `The ${trader.name} does the bartering.` : 'Someone with more Wits as the Trader would get a better deal.'}
       </p>
       <div className="cs-buttons">
         <button type="button" onClick={onClose}>

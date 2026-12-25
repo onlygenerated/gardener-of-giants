@@ -1,25 +1,24 @@
 import type { SpriteId } from '../art/sprites';
 import type { KindId } from '../fight/rules';
+import type { Skill } from './people';
 
 // The economy sandbox's numbers (test-only, opened from the Lab). Everything the mock economy uses is in this file, so
 // balance is an edit and not a search. The plan behind them is the draft in docs/proposals/economy.md.
 
 /**
- * Everyday stuff comes from ordinary places, and giant parts only from giants. The last two are still unknown: camp keeps
+ * Everyday stuff comes from ordinary places, iron from the mines under some quarries, and giant parts only from giants. Two are still unknown: camp keeps
  * them, and nobody can say yet what they are for.
  */
-export type ResId = 'food' | 'wood' | 'stone' | 'fiber' | 'resin' | 'moss' | 'spores' | 'bone' | 'silk' | 'quill' | 'pearl';
+export type ResId = 'food' | 'wood' | 'stone' | 'fiber' | 'resin' | 'moss' | 'spores' | 'bone' | 'silk' | 'quill' | 'pearl' | 'iron';
 export type Cost = Partial<Record<ResId, number>>;
 export type Amounts = Partial<Record<ResId, number>>;
 
-/** What makes someone a good Keeper: Strength for wood and stone, Agility for food and fiber, Knack for giant parts. */
-export type KeeperSkill = 'strength' | 'agility' | 'knack';
-
-export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: string; kind: 'everyday' | 'part' | 'unknown'; skill: KeeperSkill }[] = [
-  { id: 'food', name: 'Food', kind: 'everyday', skill: 'agility' },
-  { id: 'wood', name: 'Wood', kind: 'everyday', skill: 'strength' },
+export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: string; kind: 'everyday' | 'metal' | 'part' | 'unknown'; /** What makes someone a good Keeper of it. */ skill: Skill }[] = [
+  { id: 'food', name: 'Food', kind: 'everyday', skill: 'wits' },
+  { id: 'wood', name: 'Wood', kind: 'everyday', skill: 'knack' },
   { id: 'stone', name: 'Stone', kind: 'everyday', skill: 'strength' },
   { id: 'fiber', name: 'Fiber', kind: 'everyday', skill: 'agility' },
+  { id: 'iron', name: 'Iron', kind: 'metal', skill: 'strength' },
   { id: 'resin', name: 'Amber resin', short: 'Resin', kind: 'part', skill: 'knack' },
   { id: 'moss', name: 'Moss', kind: 'part', skill: 'knack' },
   { id: 'spores', name: 'Spore sacs', kind: 'part', skill: 'knack' },
@@ -30,7 +29,8 @@ export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: st
 ];
 
 export type GiantId = 'mossback' | 'rootstag' | 'mireback' | 'burrowback' | 'puffwarden' | 'skywhale';
-export type ItemId = 'lamp' | 'charm' | 'claw' | 'bladder' | 'oilskin';
+export type ItemId = 'lamp' | 'charm' | 'claw' | 'bladder' | 'oilskin' | ArtifactId;
+export type ArtifactId = 'lantern' | 'bell';
 
 export interface GiantDef {
   id: GiantId;
@@ -53,6 +53,12 @@ export const GIANTS: GiantDef[] = [
   { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'bone', item: { id: 'claw', name: 'Digging claw', does: 'Clearing takes a quarter less time, inside a giant too.' } },
   { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'spores', item: { id: 'bladder', name: 'Drift bladder', does: 'Food places give a quarter more.' } },
   { id: 'skywhale', name: 'Skywhale', sprite: 'lookout', gives: 'silk', item: { id: 'oilskin', name: 'Oilskin boots', does: 'Walking takes a fifth less time.' } },
+];
+
+/** Found on the boss of a mine, each once in a game. */
+export const ARTIFACTS: { id: ArtifactId; name: string; does: string }[] = [
+  { id: 'lantern', name: 'Deep lantern', does: 'Keepers find tunnels half as fast again.' },
+  { id: 'bell', name: 'Warning bell', does: 'Infestations grow half as fast.' },
 ];
 
 export type SpotId = 'garden' | 'orchard' | 'stream' | 'thicket' | 'reeds' | 'quarry' | 'ruins';
@@ -183,15 +189,29 @@ export const ECON = {
   scoutDays: 1,
   /** What the digging claw makes of each turn inside a place, on the day clock. */
   clawShare: 0.75,
-  /** Health the pearl charm gives everyone, what anyone has for each point of Toughness after the first, and the Strength and Agility that make one hit harder and see farther. */
+  /** Health the pearl charm gives everyone, what anyone has for each point of Strength after the first, and the Strength and Agility that make one hit harder and see farther. */
   charmHealth: 2,
-  toughHealth: 2,
+  strengthHealth: 2,
   strongAt: 4,
   keenAt: 4,
-  /** A hero's health before Toughness: the campaign's, less what their Toughness adds here. */
+  /** From this Knack, a salve someone uses heals this much more, and their bomb slows this many rounds longer. */
+  deftAt: 4,
+  deftHeal: 1,
+  deftSlow: 1,
+  /** A hero's health before Strength: the campaign's, less what the Strength they start with adds here. */
   heroHealth: { hunter: 8, brewer: 10, spotter: 8 },
   /** Health of the weak creatures in ordinary places near camp, against the campaign's. */
   weakHealth: 0.5,
+  /**
+   * Harder places near camp. Their danger, which no other ordinary place has. Their creatures' health against the
+   * campaign's (between the weak ones and those far out), what each blow does on top, and the chance that a clearing
+   * holds a second kind. And how much of the easy places near camp are made harder.
+   */
+  hardDanger: 2,
+  hardHealth: 0.75,
+  hardBlows: 1,
+  hardSecond: 0.45,
+  hardShare: 0.5,
   /** The advisor's guess of the time in a dangerous place, against one of the same size near camp: it has more clearings. */
   wildTime: 1.7,
   /** Lies in every ordinary place on top of what it holds, for every two clearings, and about how much lies in one spot. */
@@ -217,6 +237,9 @@ export const ECON = {
    */
   corpseHolds: { own: 6, silk: 3 },
   heartHolds: { own: 4, silk: 2 },
+  /** One more creature lives in a side room of every giant, this many hexes or more off the way to its heart, and leaves this much of the giant's own part on top. */
+  extraOff: 8,
+  extraDrop: 2,
   corpseAlways: { resin: 1, bone: 2, spores: 3 } as Amounts,
   corpseLying: { resin: 7, moss: 2, bone: 1, spores: 1 } as Amounts,
   /** With nobody there. */
@@ -239,8 +262,13 @@ export const ECON = {
   guestLeavesAfter: 2,
   /** What the best Keeper there could be makes of a place's daily yield. Others add a share of that bonus, by their skill. */
   keeperMost: 2,
-  /** Where each skill ends. A Keeper at the end of it brings the whole bonus. */
-  skillTop: { strength: 5, agility: 5, knack: 3 } as Record<KeeperSkill, number>,
+  /** Where every skill ends. A Keeper at the end of it brings the whole bonus. */
+  skillTop: 5,
+  /**
+   * Days of work for the first point a job trains in a skill, and for the second, which is as far as work takes anyone.
+   * A place that gives two things trains both its skills, each at half the pace.
+   */
+  trainDays: [10, 20],
   /** The share of the bonus an outpost's crew brings, as an average Keeper. */
   crewShare: 0.5,
   /** Tools start at 100 and lose this a day. Under `wornAt` places give `wornPay` of their yield. */
@@ -250,20 +278,62 @@ export const ECON = {
   wornAt: 50,
   wornPay: 0.5,
   repairCost: { wood: 3, stone: 2 } as Cost,
+  /** Iron tools: what they cost, the forge they need, and how much of the usual wear they take. */
+  ironTools: { cost: { wood: 4, iron: 6 } as Cost, forge: 1, wear: 0.5 },
+  /** Mines under quarries (mines.ts). Lists by layer start with the quarry itself. */
+  mine: {
+    /** The share of quarries that hide one. */
+    share: 0.5,
+    /** What each layer gives a day once it is cleared, in place of the one before, for a fair-sized one with nobody there. The first is the quarry's own. */
+    daily: [{}, { stone: 2.25, iron: 0.75 }, { stone: 2.75, iron: 1.5 }] as Amounts[],
+    /** What lies in the lower layers. */
+    holds: [{}, { stone: 5, iron: 4 }, { stone: 4, iron: 6 }] as Amounts[],
+    /** Danger: this much more than the quarry's own, and at least so much. */
+    dangerMore: [0, 1, 2],
+    dangerLeast: [0, 3, 4],
+    /** Clearings by the quarry's size. The bottom has one more, for the boss. */
+    rooms: [2, 3, 3],
+    /** Time in each layer against the usual for a dangerous place of its size. */
+    time: [1, 1.1, 1.5],
+    /** The boss's health against the other creatures of its layer. */
+    bossHealth: 1.5,
+    /** Days the best explorer there could be takes to find the second layer, and the third. */
+    exploreDays: [6, 10],
+    /** Days until a mine nobody guards is overrun, and days the best guard takes to drive all of an infestation back. */
+    overrunDays: 20,
+    driveBackDays: 5,
+    /** The early warning: how far along an infestation is by then. */
+    warnAt: 0.5,
+    /** What a Keeper does of what is not their specialty: of their yield bonus, of the search, and how much of the creatures the strongest there could be holds off. */
+    offYield: 0.5,
+    offExplore: 0.35,
+    offGuard: 0.8,
+    /** What the two artifacts do to the search and to infestations. */
+    lantern: 1.5,
+    bell: 0.5,
+    /** The boss leaves an artifact this often, more for each giant camp has cleared, up to a most. */
+    artifactFirst: 0.3,
+    artifactPerGiant: 0.08,
+    artifactMost: 0.8,
+    /** Or else a haul, with this much more for each giant, up to so many. */
+    haul: { iron: 8, silk: 2, bone: 3 } as Amounts,
+    haulPerGiant: { iron: 1, silk: 0.5, bone: 0.5 } as Amounts,
+    haulGiants: 8,
+  },
   /** Days between visitors, without and with a Trader, how long one stays, and how often one will trade. */
   visitEvery: 5,
   visitEveryTrader: 3,
   visitDays: 2,
   visitTrades: 3,
   /**
-   * What a visitor takes and gives in one trade, by the Trader's Charm (first with no Trader): giant parts for giant
+   * What a visitor takes and gives in one trade, by the Trader's Wits from 1 to 5 (first with no Trader): giant parts for giant
    * parts, everyday stuff for a giant part, a giant part for everyday stuff, everyday stuff for everyday stuff.
    */
   barter: {
-    partPart: [[3, 2], [2, 2], [2, 2], [2, 3]],
-    dayPart: [[6, 1], [5, 1], [4, 1], [3, 1]],
-    partDay: [[1, 3], [1, 4], [1, 5], [1, 6]],
-    dayDay: [[4, 2], [3, 2], [2, 2], [2, 3]],
+    partPart: [[3, 2], [2, 2], [2, 2], [2, 2], [2, 3], [2, 3]],
+    dayPart: [[6, 1], [5, 1], [4, 1], [4, 1], [3, 1], [3, 1]],
+    partDay: [[1, 3], [1, 4], [1, 5], [1, 5], [1, 6], [1, 6]],
+    dayDay: [[4, 2], [3, 2], [2, 2], [2, 2], [2, 3], [2, 3]],
   } as Record<'partPart' | 'dayPart' | 'partDay' | 'dayDay', [number, number][]>,
   /** Things a Crafter makes in a day, for each point of Knack, and how many of each kind they keep in stock. */
   craftPerKnack: 0.5,

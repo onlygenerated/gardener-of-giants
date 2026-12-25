@@ -400,7 +400,7 @@ export function playTick(next: FightState, starting: Map<string, Action>, tick: 
       for (const v of next.units) {
         if (!v.alive || v.side === u.side || !hexes.some((h) => hexEquals(h, v.hex))) continue;
         const d = hitDamage(next, u, v, def.damage ?? 0, false);
-        dealt.push({ unit: v, damage: d.damage, ignite: def.burns, inFlames: vines.length > 0, slow: def.slows });
+        dealt.push({ unit: v, damage: d.damage, ignite: def.burns, inFlames: vines.length > 0, slow: def.slows && def.slows + (u.slowBonus ?? 0) });
         ev.hits.push({ id: v.id, damage: d.damage });
       }
       if (ev.hits.length) u.firstStrike = 0;

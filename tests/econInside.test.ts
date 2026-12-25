@@ -12,7 +12,7 @@ import { nearOf, worldOf, type Place } from '../src/econ/world';
 import { shotDamage } from '../src/fight/resolve';
 import { ACTIONS, GUEST_KINDS, SPEED, SPEEDS } from '../src/fight/rules';
 import type { FightState } from '../src/fight/state';
-import { hexEquals } from '../src/hex/hex';
+import { hexDistance, hexEquals } from '../src/hex/hex';
 import { ENTRY_KINDS, entryKind } from '../src/story/story';
 import { throughIt, wayTo } from './econWalk';
 
@@ -61,6 +61,20 @@ describe('inside a giant', () => {
     expect(orchid(last).shotBonus).toBe(foeHarder(last.danger));
   });
 
+  it('has one more creature, in a side room well off the way to its heart, that leaves some of its part behind', () => {
+    for (const p of CORPSES) {
+      const s = at(p);
+      const map = mapOf(s, p);
+      const quiet = map.chambers.filter((ch) => ch.fight && 'cegh'.includes(ch.id));
+      expect(quiet.length, `${p.id}`).toBe(1);
+      const heart = map.chambers.find((ch) => ch.id === HEART)!.at!;
+      expect(Math.min(...wayTo(map.mouth, heart, map).map((h) => hexDistance(h, quiet[0].hexes[0]))), `${p.id}`).toBeGreaterThanOrEqual(ECON.extraOff - 1);
+      const gives = giantAt(s, p)!.gives;
+      expect(worthOf(quiet[0].fight!.loot[0])).toEqual({ [gives]: ECON.extraDrop });
+      expect(stillIn(map, newCorpse(1, map))).toEqual(holdsOf(s, p));
+    }
+  });
+
   it('never tells which giant it is', () => {
     for (const p of CORPSES.slice(0, 6)) for (const ch of mapOf(at(p), p).chambers) {
       expect(ch.enterMoment ?? ch.winMoment).toBeUndefined();
@@ -88,9 +102,13 @@ describe('inside a giant', () => {
     expect(s.people.map((x) => healthOf(s, x))).toEqual([14, 12, 10]);
     expect(enter(s).inside!.now.world.squad.map((m) => m.maxHp)).toEqual([14, 12, 10]);
     expect(trio.map((x) => [gearOf(s, x).shotBonus, gearOf(s, x).sightBonus])).toEqual([[0, 0], [0, 0], [0, 1]]);
-    const tough = { ...trio[0], fight: [4, 2, 4] as Person['fight'] };
-    expect(healthOf(s, tough)).toBe(healthOf(s, trio[0]) + ECON.toughHealth);
+    const tough = { ...trio[0], skills: { ...trio[0].skills, strength: 4 } };
+    expect(healthOf(s, tough)).toBe(healthOf(s, trio[0]) + ECON.strengthHealth);
     expect(gearOf(s, tough).shotBonus).toBe(1);
+    // From Knack 4 a salve heals more and a burr bomb slows for longer.
+    const deft = { ...trio[0], skills: { ...trio[0].skills, knack: ECON.deftAt } };
+    expect([gearOf(s, trio[0]).healBonus, gearOf(s, trio[0]).slowBonus]).toEqual([0, 0]);
+    expect([gearOf(s, deft).healBonus, gearOf(s, deft).slowBonus]).toEqual([ECON.deftHeal, ECON.deftSlow]);
   });
 
   it('knows a way to fight with every weapon, and everyone who can come along', () => {

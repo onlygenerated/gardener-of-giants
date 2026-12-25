@@ -8,7 +8,8 @@ import { isConcealed } from '../fight/sight';
 import type { FightState, Unit } from '../fight/state';
 import { autoHeroChoice, type TurnChoice } from '../fight/turns';
 import { hexDistance, hexEquals, hexKey, type Hex } from '../hex/hex';
-import { hasLeft, isCleared, type Econ, type Stay } from './economy';
+import { hasLeft, isCleared, needsClearing, type Econ, type Stay } from './economy';
+import { tunnelAt } from './mines';
 import { HEART, goOn, isWon, mapOf, placeInside, see } from './inside';
 
 // The squad on its own (economy sandbox, a test): it goes through a place by itself, by who went, what they carry and the
@@ -454,8 +455,9 @@ export function drive(s: Econ): Drive {
   const others = nearestOf(prey.filter((x) => !last(x.id) && (!giant || all)));
 
   if (won && !all) auto.out = 'done';
-  // It read at the entrance what an ordinary place holds, and what is left in a place that is cleared.
-  if (won && all && (!giant || isCleared(s, placeInside(s))) && !map.finds.some((f) => !corpse.taken.includes(f.id))) auto.out = 'done';
+  // It read at the entrance what an ordinary place holds, and what is left in a place that is cleared. Nobody knows that of
+  // a mine's new layer.
+  if (won && all && !tunnelAt(s, placeInside(s)) && (!giant || isCleared(s, placeInside(s))) && !map.finds.some((f) => !corpse.taken.includes(f.id))) auto.out = 'done';
   if (auto.out) return end(walk(v, waysFrom(v, idle), map.mouth), 'Heading out');
 
   if (!all && heart) return attack(heart.id, heart.hex);
@@ -536,4 +538,4 @@ export function runOn(s: Econ, enough: () => boolean = () => false): Ran {
 }
 
 /** Whether the squad can be sent into the place it stands at. */
-export const canSend = (s: Econ, p: Parameters<typeof hasLeft>[1]) => s.at === p.at && !s.inside && (!isCleared(s, p) || hasLeft(s, p));
+export const canSend = (s: Econ, p: Parameters<typeof hasLeft>[1]) => s.at === p.at && !s.inside && (needsClearing(s, p) || hasLeft(s, p));

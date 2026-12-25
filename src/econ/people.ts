@@ -8,6 +8,18 @@ import type { HeroId } from './gear';
 /** What someone does: goes out with the squad, has a job at camp, is the Keeper of a cleared place (its id), or nothing yet. */
 export type Job = 'trip' | 'crafter' | 'trader' | 'free' | number;
 
+/**
+ * The four skills, each from 1 to 5. Strength: stone, health and harder hits. Agility: fiber and seeing farther. Knack:
+ * wood, giant parts, crafting, and salves and bombs. Wits: food, trading and sizing up places.
+ */
+export type Skill = 'strength' | 'agility' | 'knack' | 'wits';
+export const SKILLS: Record<Skill, string> = { strength: 'Strength', agility: 'Agility', knack: 'Knack', wits: 'Wits' };
+/** What work has done for one skill: points gained since they came, and days toward the next. */
+export interface Practice {
+  gained: number;
+  days: number;
+}
+
 export type TraitId = 'brave' | 'keenEye' | 'steadyHands' | 'thickHide' | 'lightStep';
 /** One for each person. No fight uses them yet, so no screen shows them. */
 export const TRAITS: Record<TraitId, { name: string; does: string }> = {
@@ -24,12 +36,8 @@ export interface Person {
   /** One of the campaign's heroes, with weapons of their own. The others carry what the heroes leave. */
   hero?: HeroId;
   color: string;
-  /** Each from 1 to 3. Knack: how fast they craft, and how good a Keeper they are at a giant. Wits: how well they size up new places. Charm: how well they barter. */
-  knack: number;
-  wits: number;
-  charm: number;
-  /** Strength, Agility and Toughness, from 1 to 5. The first two also make a good Keeper of ordinary places. */
-  fight: [number, number, number];
+  skills: Record<Skill, number>;
+  training?: Partial<Record<Skill, Practice>>;
   trait: TraitId;
   job: Job;
 }
@@ -37,23 +45,23 @@ export interface Person {
 type Someone = Omit<Person, 'job'>;
 
 export const START_PEOPLE: Person[] = [
-  { id: 'hunter', name: 'Hunter', hero: 'hunter', color: '#d9b48a', knack: 1, wits: 1, charm: 2, fight: [3, 2, 3], trait: 'brave', job: 'trip' },
-  { id: 'brewer', name: 'Brewer', hero: 'brewer', color: '#a9bd8c', knack: 2, wits: 3, charm: 1, fight: [1, 2, 2], trait: 'lightStep', job: 'trip' },
-  { id: 'spotter', name: 'Spotter', hero: 'spotter', color: '#9db7b4', knack: 1, wits: 2, charm: 1, fight: [2, 4, 2], trait: 'keenEye', job: 'free' },
+  { id: 'hunter', name: 'Hunter', hero: 'hunter', color: '#d9b48a', skills: { strength: 3, agility: 2, knack: 1, wits: 2 }, trait: 'brave', job: 'trip' },
+  { id: 'brewer', name: 'Brewer', hero: 'brewer', color: '#a9bd8c', skills: { strength: 2, agility: 2, knack: 2, wits: 4 }, trait: 'lightStep', job: 'trip' },
+  { id: 'spotter', name: 'Spotter', hero: 'spotter', color: '#9db7b4', skills: { strength: 2, agility: 4, knack: 1, wits: 2 }, trait: 'keenEye', job: 'free' },
 ];
 
 /** Guests move in from this list, each game in an order of its own. */
 export const GUESTS: Someone[] = [
-  { id: 'weaver', name: 'Weaver', color: '#c9b3cf', knack: 3, wits: 1, charm: 1, fight: [1, 3, 2], trait: 'steadyHands' },
-  { id: 'mason', name: 'Mason', color: '#c4bcae', knack: 2, wits: 1, charm: 1, fight: [4, 1, 4], trait: 'thickHide' },
-  { id: 'fisher', name: 'Fisher', color: '#a8c4d4', knack: 1, wits: 2, charm: 1, fight: [2, 3, 2], trait: 'lightStep' },
-  { id: 'carver', name: 'Carver', color: '#d8a98f', knack: 3, wits: 1, charm: 1, fight: [2, 3, 2], trait: 'steadyHands' },
-  { id: 'forager', name: 'Forager', color: '#bccb95', knack: 1, wits: 2, charm: 2, fight: [2, 4, 1], trait: 'keenEye' },
-  { id: 'tanner', name: 'Tanner', color: '#cfa77c', knack: 2, wits: 1, charm: 1, fight: [3, 2, 3], trait: 'thickHide' },
-  { id: 'piper', name: 'Piper', color: '#e2c58c', knack: 1, wits: 1, charm: 3, fight: [1, 3, 2], trait: 'lightStep' },
-  { id: 'mapmaker', name: 'Mapmaker', color: '#b7c0dd', knack: 1, wits: 3, charm: 1, fight: [1, 2, 2], trait: 'keenEye' },
-  { id: 'potter', name: 'Potter', color: '#d9b8a6', knack: 2, wits: 1, charm: 2, fight: [2, 2, 3], trait: 'steadyHands' },
-  { id: 'drover', name: 'Drover', color: '#c7b98a', knack: 1, wits: 1, charm: 2, fight: [4, 2, 3], trait: 'brave' },
+  { id: 'weaver', name: 'Weaver', color: '#c9b3cf', skills: { strength: 2, agility: 3, knack: 4, wits: 1 }, trait: 'steadyHands' },
+  { id: 'mason', name: 'Mason', color: '#c4bcae', skills: { strength: 4, agility: 1, knack: 2, wits: 1 }, trait: 'thickHide' },
+  { id: 'fisher', name: 'Fisher', color: '#a8c4d4', skills: { strength: 2, agility: 3, knack: 1, wits: 2 }, trait: 'lightStep' },
+  { id: 'carver', name: 'Carver', color: '#d8a98f', skills: { strength: 2, agility: 3, knack: 4, wits: 1 }, trait: 'steadyHands' },
+  { id: 'forager', name: 'Forager', color: '#bccb95', skills: { strength: 2, agility: 4, knack: 1, wits: 2 }, trait: 'keenEye' },
+  { id: 'tanner', name: 'Tanner', color: '#cfa77c', skills: { strength: 3, agility: 2, knack: 2, wits: 1 }, trait: 'thickHide' },
+  { id: 'piper', name: 'Piper', color: '#e2c58c', skills: { strength: 2, agility: 3, knack: 1, wits: 4 }, trait: 'lightStep' },
+  { id: 'mapmaker', name: 'Mapmaker', color: '#b7c0dd', skills: { strength: 2, agility: 2, knack: 1, wits: 4 }, trait: 'keenEye' },
+  { id: 'potter', name: 'Potter', color: '#d9b8a6', skills: { strength: 3, agility: 2, knack: 2, wits: 2 }, trait: 'steadyHands' },
+  { id: 'drover', name: 'Drover', color: '#c7b98a', skills: { strength: 4, agility: 2, knack: 1, wits: 2 }, trait: 'brave' },
 ];
 
 export interface VisitorDef extends Someone {
@@ -73,28 +81,28 @@ export interface VisitorDef extends Someone {
 
 export const VISITORS: VisitorDef[] = [
   {
-    id: 'silkPicker', name: 'Silk Picker', title: 'The Silk Picker', color: '#ddd1b6', knack: 1, wits: 3, charm: 2, fight: [1, 2, 1], trait: 'steadyHands',
+    id: 'silkPicker', name: 'Silk Picker', title: 'The Silk Picker', color: '#ddd1b6', skills: { strength: 1, agility: 2, knack: 1, wits: 4 }, trait: 'steadyHands',
     says: 'Loose threads, dear. The giants are full of them. I\'ll take yours if you\'ve any.',
     wants: ['silk', 'fiber'], gives: ['bone', 'resin'],
     odd: 'I have seen one before, in a giant dead a hundred years. Keep it dry, dear, and keep it.',
     stays: 'A bed with a roof? Then I\'ll stop walking for a while.', leaves: 'Trade with me first, dear. Then we\'ll see.',
   },
   {
-    id: 'tuskPeddler', name: 'Peddler', title: 'The Tusk Peddler', color: '#d3a08c', knack: 1, wits: 1, charm: 3, fight: [3, 2, 3], trait: 'brave',
+    id: 'tuskPeddler', name: 'Peddler', title: 'The Tusk Peddler', color: '#d3a08c', skills: { strength: 3, agility: 2, knack: 1, wits: 4 }, trait: 'brave',
     says: 'Best goods this side of any corpse, friend. Never mind which corpse.',
     wants: ['wood', 'stone', 'silk'], gives: ['resin', 'spores', 'bone'],
     odd: 'That? Worth a fortune. No idea what it is, but worth a fortune.',
     stays: 'A bed, and customers next door? You have a deal.', leaves: 'Buy something, friend, and ask me again.',
   },
   {
-    id: 'lostGardener', name: 'Gardener', title: 'The Lost Gardener', color: '#d6d58f', knack: 3, wits: 1, charm: 1, fight: [2, 2, 3], trait: 'thickHide',
+    id: 'lostGardener', name: 'Gardener', title: 'The Lost Gardener', color: '#d6d58f', skills: { strength: 3, agility: 2, knack: 4, wits: 1 }, trait: 'thickHide',
     says: 'I had a garden once. I still carry what grew in it.',
     wants: ['food', 'fiber'], gives: ['moss', 'spores'],
     odd: 'I don\'t know it. It never grew where I am from.',
     stays: 'You would let me? I would like to grow things again.', leaves: 'You\'re kind. I would rather give something first.',
   },
   {
-    id: 'ropeSeller', name: 'Rope Seller', title: 'The Rope Seller', color: '#c2cdb0', knack: 1, wits: 2, charm: 2, fight: [2, 3, 2], trait: 'lightStep',
+    id: 'ropeSeller', name: 'Rope Seller', title: 'The Rope Seller', color: '#c2cdb0', skills: { strength: 2, agility: 3, knack: 1, wits: 2 }, trait: 'lightStep',
     says: 'Everyone needs wood, stone and rope, and nobody ever has all three.',
     wants: ['wood', 'stone', 'fiber', 'bone', 'moss'], gives: ['wood', 'stone', 'fiber'],
     odd: 'People ask me about those on every road. Nobody has ever told me the answer.',

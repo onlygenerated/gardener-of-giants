@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { hexEquals, hexKey } from '../src/hex/hex';
 import { inFight, leaderTurn, leaderUnit, playOthers, playTurn, stanceOf } from '../src/corpse/dungeon';
 import { SPOTS } from '../src/econ/data';
-import { isCleared, type Econ } from '../src/econ/economy';
+import { clearNow, findTunnel, isCleared, needsClearing, newEcon, overrun, type Econ } from '../src/econ/economy';
 import { enter, goOn, haul, isWon, leave, mapOf } from '../src/econ/inside';
-import { FIRST_ORDERS, SQUAD, answer, answersTo, drive, handBack, runOn, sendIn, takeOver, type Answer, type Orders } from '../src/econ/squad';
+import { FIRST_ORDERS, SQUAD, answer, answersTo, canSend, drive, handBack, runOn, sendIn, takeOver, type Answer, type Orders } from '../src/econ/squad';
+import { hidesMine, isSettled } from '../src/econ/mines';
+import { START_PEOPLE } from '../src/econ/people';
 import { worldOf, type Place } from '../src/econ/world';
 import { at } from './econAt';
 
@@ -97,7 +99,11 @@ describe('a squad on its own', () => {
           const seen = d.s.inside!.auto!.known;
           const dungeon = now.corpse.dungeon!;
           const empty = { ...now, corpse: { ...now.corpse, dungeon: { ...dungeon, units: dungeon.units.filter((u) => u.side === 'hero' || !u.alive || seen[u.id] || dungeon.hunting?.includes(u.id)) } } };
-          const other = drive({ ...s, inside: { ...s.inside, now: empty } });
+          // Whether it gets anywhere is counted from the health all creatures lost, so those left out come off that count too.
+          const { auto } = s.inside;
+          const health = (x: typeof now) => x.corpse.dungeon!.units.reduce((sum, u) => sum + (u.side === 'foe' && u.alive ? u.hp : 0), 0);
+          const low = auto!.out ? auto!.low : auto!.low - (health(now) - health(empty));
+          const other = drive({ ...s, inside: { ...s.inside, now: empty, auto: { ...auto!, low } } });
           expect(other.do === 'turn' && other.choice).toEqual(d.choice);
           looked++;
         }
@@ -156,5 +162,21 @@ describe('a squad on its own', () => {
     while (!stop) ({ s: watched, stop } = runOn(watched, () => true));
     const skipped = runOn(s);
     expect([stop, watched.turn, watched.inside!.now.corpse]).toEqual([skipped.stop, skipped.s.turn, skipped.s.inside!.now.corpse]);
+  });
+
+  it('clears a mine\'s new layers down to the boss, and wins back an overrun one', () => {
+    const seed = Array.from({ length: 50 }, (_, i) => i + 1).find((n) => worldOf(n).places.some((p) => p.spot === 'quarry' && p.size === 1 && !p.danger && hidesMine(newEcon(n), p)))!;
+    const p = worldOf(seed).places.find((x) => x.spot === 'quarry' && x.size === 1 && !x.danger && hidesMine(newEcon(seed), x))!;
+    let s = clearNow(at(seed, p, { people: START_PEOPLE.map((x) => ({ ...x, job: 'trip' as const })), weapons: [...newEcon(seed).weapons, 'stoneSpear', 'longBow', 'boundStaff', 'ironSpear', 'crossbow'] }));
+    const { prev } = at(seed, p);
+    for (const change of [overrun, findTunnel, findTunnel]) {
+      s = { ...change(s, p), at: p.at, prev, wounds: {} };
+      expect([needsClearing(s, p), canSend(s, p)]).toEqual([true, true]);
+      const r = through(sendIn(enter(s), FIRST_ORDERS));
+      expect([r.end, isWon(r.s)]).toEqual(['out', true]);
+      s = leave(r.s);
+      expect(needsClearing(s, p)).toBe(false);
+    }
+    expect(isSettled(s, p)).toBe(true);
   });
 });

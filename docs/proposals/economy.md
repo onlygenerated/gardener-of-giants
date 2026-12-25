@@ -1,6 +1,6 @@
 # Camp economy: days, upkeep and expansion
 
-Status: draft (Dec 23, 2026, fourteenth version)
+Status: draft (Dec 24, 2026, fifteenth version)
 
 Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). There is a sandbox in the Lab (`?lab=economy`). Every place there opens a map of its own, giants and ordinary places alike, walked and fought through with the campaign's [open dungeon fights](../mvp-prd.md#rules-from-milestone-16-open-dungeon-one-leader). The campaign does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
 
@@ -15,7 +15,7 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - **One big map, no regions.** What matters about a place is its distance from the starting camp. The land is new each game, and its edges cannot be crossed.
 - Corpses are dealt out at random each game. This fits the roadmap, which draws the first corpse from six species.
 - **Fights count.** Going into a corpse opens its real map and the open-dungeon fights, with one leader and the others following. The result takes the place of the dice.
-- **Ordinary places are fought through too,** on small random maps that suit them. Near camp there are one or two weak creatures, with more and stronger ones farther out.
+- **Ordinary places are fought through too,** on small random maps that suit them. Near camp some are easy, with one or two weak creatures, and some are harder. Farther out there are more and stronger ones.
 - **Whoever falls is gone for good.** Health, levels, armor and weapons all count, and guests can fight.
 - **Turns inside count on the day clock,** in place of a fixed time.
 - **How runs feel comes first.** A run should be fun and short enough to finish one or two in a sitting on a phone. How the game describes the time comes second.
@@ -38,10 +38,13 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - **Salves, bombs and torches** can be made and packed. In a fight salves heal, bombs slow and torches burn vines.
 - **Visitors barter.** There is no money.
 - Places near the starting camp read clearly. Later finds depend on the best Wits in the party, and the sharpest person there makes the call.
+- **Four skills,** all from 1 to 5: Strength, Agility, Knack and Wits. Work at a holding or at camp trains the one it uses.
 - Exact numbers are for testing and are kept apart from what the player sees.
 - Camp's stores are shown as shelves, with a slim strip on the map.
 - **The camp screens** follow the [13 mockups](https://claude.ai/artifact/8FMVJU3hoZHWFxeymkVee3), with tabs along the bottom. Rest is led by pictures. The others, Build among them, balance pictures with short words.
-- **Eleven materials,** listed below.
+- **Twelve materials,** listed below.
+- **Some quarries hide a mine** with three layers and a boss in the last, and nobody can tell which. Infestations are the sign. A quarry's Keeper always mines, explores and guards a little, and picks one specialty. An overrun quarry has to be cleared again, and a tunnel stops mining until the squad has cleared the new layer. The boss leaves an artifact or a big haul.
+- **Each kind of holding will have three tiers of material.** For quarries: stone, then metal, then something like glowstone. Only metal is built.
 - **The forge only makes weapons,** and the squad is as strong as the weapons it carries.
 - Dirt roads run to cleared places. Outposts are built on the overland and extend the range.
 
@@ -51,8 +54,9 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - The outer edge is closed by ridges and water. Inside, ridges and waters wander across the land. Some have a gap, and some have a corpse lying across the only way through.
 - **Every map promises:** a garden, a thicket, a quarry, a stream and an orchard within 9 steps of camp, and a corpse within 10. Between a fifth and just over half of the land can be reached before any corpse is cleared, and all of it in the end.
 - There are 58 to 66 ordinary places and 20 to 24 corpses. The six corpses nearest camp are always six different giants.
-- **Danger grows with distance.** A corpse has danger 4 near camp and 1 more for about every 9 steps, up to 11. An ordinary place near camp has danger 0. Far out it can have danger 3 or a little more.
+- **Danger grows with distance.** A corpse has danger 4 near camp and 1 more for about every 9 steps, up to 11. An ordinary place near camp has danger 0, or 2 if it is one of the harder ones. Far out it can have danger 3 or a little more.
 - **Ordinary places come in three sizes:** small, fair-sized and large. A large one holds and pays half as much again and takes about half as long again. The far ones tend to be larger.
+- **Some places near camp are harder.** Half of the easy ordinary places within 10 steps of camp (rounded down, at least one) are made harder. The garden never is. So every game has both kinds near camp.
 - The squad sees 3 hexes around it.
 
 | Place | Holds | Default yield a day | Max with a Keeper |
@@ -72,6 +76,7 @@ These are for a fair-sized place. Every place also has 2 more of its first mater
 | Kind | Materials | Where from |
 |---|---|---|
 | Everyday | food, wood, stone, fiber | Ordinary places |
+| Metal | iron | The lower layers of mines |
 | Giant parts | amber resin, moss, spore sacs, bone, silk | Giants. Silk comes from all of them |
 | Still unknown | curled quill, bog pearl | One in each Mossback, one in each Mireback |
 
@@ -95,6 +100,7 @@ Each holds 6 of its own part and 3 silk, and what the table under Inside a giant
 - **The map** is the one for that kind of giant in the Lab, drawn from the game's seed, so it is the same each time the squad comes back. The title stays "Unknown giant" until it is cleared.
 - **It is cleared when the creature at its heart falls** and the squad is out again. The side rooms are optional.
 - **Time:** a planner that knows the way takes 134 turns on average to the heart and out, mostly between 117 and 149. That is two thirds of a day. Finding the way takes a person longer.
+- **One more creature** lives in a side room: a moss boar, glow beetles, a puffcap or a vine snake, as tough as the rest of that giant's. It is at least 8 hexes off the ways to the heart, so getting there is as hard as before. It leaves 2 of the giant's own part.
 - **Danger** makes creatures tougher: 1.2 times the campaign's health and 1 more damage at danger 4, up to 2.6 times and 3 more at danger 11.
 - **What it holds** is about 17 things in all:
 
@@ -103,6 +109,7 @@ Each holds 6 of its own part and 3 silk, and what the table under Inside a giant
 | The creature at its heart | 4 of the giant's own part, 2 silk, and the curled quill or bog pearl |
 | Two side rooms | 2 of its own part in one, 1 silk in the other |
 | The other creatures | 2 bone and 2 spore sacs |
+| The one in the side room | 2 more of its own part |
 | Lying about in every giant | Sweet sap that heals (1 amber resin if nobody drinks it) and glowing growth to see by (1 spore sacs) |
 | Lying about, more of its own part | 7 amber resin, 2 moss, 1 bone or 1 spore sacs. No more silk in a Skywhale. The Mossback's best piece lies past its heart |
 
@@ -112,7 +119,7 @@ Each holds 6 of its own part and 3 silk, and what the table under Inside a giant
 
 - **The map** is a clearing at the way in and one to four more behind it, laid out by the campaign's map generator from the game's seed. Each kind of place has its own ground and walls.
 - **It is cleared when nothing in it is left alive** and the squad is out again. What has been cleared stays clear between visits.
-- **Finds:** everything the place holds lies about in its clearings, in pieces of about 3, with something in every clearing. Food comes in at least 4 pieces. Creatures here leave nothing behind.
+- **Finds:** everything the place holds lies about in its clearings, in pieces of about 3, with something in every clearing. Food comes in at least 4 pieces. Creatures here leave nothing behind. A harder place near camp has one more clearing, so a little more of its usual find lies there.
 - **Names:** food and fiber lying about have names. Each food place has one piece of its odd food, and the rest is up to three of its own, picked for that place. All of them feed the same: the number is the food.
 
 | Place | Its foods | Its odd one |
@@ -130,6 +137,10 @@ Fiber is flax, inner bark or rushes, wherever it lies.
 | Creatures | One in each clearing, with half the campaign's health | One or two kinds in each clearing, with the campaign's health at danger 3 and 0.2 times more for each point |
 | Turns there and back, by a planner that picks up what it sees | 33 on average, mostly 24 to 41 | 59 on average, mostly 38 to 74 |
 
+**Harder places near camp** (danger 2) have one clearing more than an easy one of the same size. Only the far-out creatures of that kind of place live there (the right column below), at three quarters of the campaign's health, each blow doing 1 more, and nearly half the clearings hold two kinds. What someone says at the entrance is the "About even" line below until the squad's weapons improve.
+
+The starting pair, played by a script that never walks out and uses no bag, cleared 87% of 279 harder places on 100 random maps. It lost someone for good in 23% of those visits. Streams (73%) and thickets (78%) are the hardest, and orchards and quarries are nearly always won.
+
 | Place | Near camp | Also far out |
 |---|---|---|
 | Garden | Boar, deer | |
@@ -140,6 +151,56 @@ Fiber is flax, inner bark or rushes, wherever it lies.
 | Quarry | Boar, puffcap | Glow beetles, moss boar |
 | Ruins | Puffcap, boar | Glow beetles, moss lynx |
 
+## Mines under quarries
+
+About half of all quarries hide a mine. A quarry's card and its Keeper look the same either way. The rules are in `src/econ/mines.ts` and the numbers in `ECON.mine`.
+
+**The Keeper's three jobs.** Every Keeper of a quarry does all three. Their specialty, picked on People or the quarry's card, says which gets most of their time. An outpost's crew counts as an average Keeper here too. It can be changed from anywhere.
+
+| Job | Skill | As the specialty | Otherwise |
+|---|---|---|---|
+| Yield | Strength | The whole Keeper's bonus | Half of it |
+| Explore | Agility | The best explorer finds the first tunnel in 6 days and the second in 10. With Agility 4: 8 and 13 | About a third as fast |
+| Guard | Strength | Holds off every infestation and drives back one that has begun | Holds off 16% of it for each point of Strength |
+
+- **Training** follows the specialty: exploring trains Agility, the other two Strength.
+- **Infestation.** Over a mine creatures keep coming up. With nobody there it is overrun in 20 days. Halfway there is a note, and it shows under Needs you with the days left. A quarry with nothing below never has one.
+- **Overrun.** The yield stops, the Keeper flees to camp and is free, and the squad has to clear it again: a new map, at danger 2 or more, with only what was left lying in the old one. How far it had been explored is kept, and no tunnel is given away.
+- **A tunnel found** stops the mining until the squad has cleared the new layer. While it waits nothing gets worse. What was left lying above lies in the new layer.
+- **Between the second layer and the third** infestations go on as before. Once the boss is dead there are no more.
+- **A plain quarry** explored to the end says that nothing lies below. After that, and after the boss, there is no specialty to pick and the Keeper only mines.
+- **Nothing changes** in a quarry while the squad is inside it.
+
+| Layer | Danger | Clearings: small, fair-sized, large | Holds | Default yield a day once cleared |
+|---|---|---|---|---|
+| 1, the quarry | its own | its own | 5 stone | 1.75 stone |
+| 2 | 1 more, at least 3 | 2, 3, 3 | 5 stone, 4 iron | 2.25 stone, 0.75 iron |
+| 3, with the boss | 2 more, at least 4 | 3, 4, 4 | 4 stone, 6 iron | 2.75 stone, 1.5 iron |
+
+A Keeper can bring each yield to double, as anywhere.
+
+- **Who lives there:** puffcaps, glow beetles and moss lynxes in the second layer, glow beetles, moss boars and moss lynxes in the third. **The boss** is a moss boar or a moss lynx with one and a half times the others' health, alone in the last room.
+- **What the boss leaves** is settled when its layer is found. The chance of an artifact is 30%, and 8% more for each giant camp has cleared, up to 80%. Each artifact comes up once in a game. Otherwise it drops a haul to carry out: 8 iron, 2 silk and 3 bone, and more for each giant.
+- **Artifacts:** the Deep lantern makes the search half as fast again. The Warning bell makes infestations grow half as fast.
+
+**Iron** shows on the build screens once camp has found a tunnel or has some.
+
+| Made of iron | Cost | Needs | What it does |
+|---|---|---|---|
+| Iron tools | 4 wood, 6 iron | Forge 1 | Tools wear 2.5 points a day in place of 5, for good |
+| Iron spear | 4 wood, 4 iron | Forge 2 | The Hunter's best one-handed spear |
+| Crossbow | 4 wood, 4 fiber, 5 iron | Forge 2 | The Spotter's own |
+
+**How hard it is.** Three people and a script that uses no bag, on 11 mines from 4 random maps. The bottom is the hardest fight outside the far giants.
+
+| Squad | Won the bottom | People lost in all |
+|---|---|---|
+| First forge's weapons | 9 of 11 | 10 |
+| Iron spear and crossbow | 10 of 11 | 6 |
+| The best there is | 10 of 11 | 5 |
+
+The same script won the second layer in all 29 mines tried with any of those weapons, losing 1 or 2 people in all, and won back all 29 overrun quarries without a loss, even with the first two people and their first weapons.
+
 ## Inside any place
 
 - **Time:** each turn the leader takes counts, 200 to a day. Camp goes on meanwhile.
@@ -147,7 +208,7 @@ Fiber is flax, inner bark or rushes, wherever it lies.
 - **What a find is worth** shows on the map: its material's icon and its amount. Picking it up floats the same thing with the food's or fiber's name, such as "+3 Snap peas", and so does what a creature drops. A line at the top counts what the squad carries, which is what the Harvested list shows at the end, with the names of the food in small type under its one Food line.
 - **Going back for the rest** works in a cleared place too, as long as something is left. It is not cleared a second time, so it gives no experience and no second unique find. Creatures still alive in a giant's side rooms are still there. From an outpost the squad fills its bag first.
 - **Food:** everyone goes on eating from camp's store while the squad is inside. A line at the top shows the store, and marks the squad Hungry when it has run out.
-- **What everyone brings:** skills count the same for heroes and guests: 2 health for each point of Toughness after the first, shots that hit 1 harder from Strength 4, and sight 1 hex farther from Agility 4 (today only the Spotter among the heroes). A hero's own health is lowered to match, so their totals are the campaign's. A guest starts from 6 health. Level and armor are the campaign's. Traits do nothing yet.
+- **What everyone brings:** skills count the same for heroes and guests: 2 health for each point of Strength after the first, shots that hit 1 harder from Strength 4, sight 1 hex farther from Agility 4 (at the start only the Spotter among the heroes), and from Knack 4 a salve that heals 1 more and a burr bomb that slows for a round longer. A hero's own health is lowered to match, so their totals are the campaign's. A guest starts from 6 health. Level and armor are the campaign's. Traits do nothing yet.
 - **Weapons and the bag** work as the next two sections say.
 - **Wounds** last until the squad is at camp or an outpost.
 - **Losses:** the weapons and armor of the fallen come home, and the lead passes on. What someone carried is lost when they fall. If nobody comes out, everything they found is lost, and what they had not picked up is still there. Someone at camp takes over. With nobody at camp the game is over.
@@ -162,6 +223,8 @@ The squad's strength is the power of what it carries, a rough, hidden measure be
 | Gnarled staff | Brewer | two | 1 | none | at the start |
 | Stone spear | Hunter | melee | 2 | 1 | 3 wood, 4 stone |
 | Long bow | Hunter | ranged | 2 | 1 | 4 wood, 4 fiber |
+| Iron spear | Hunter | melee | 3 | 2 | 4 wood, 4 iron |
+| Crossbow | Spotter | ranged | 3 | 2 | 4 wood, 4 fiber, 5 iron |
 | Ember spear | Hunter | two | 5 | 2 | 3 amber resin, 3 bone |
 | Silk-bound staff | Brewer | two | 2 | 2 | 4 wood, 3 silk |
 | Spore flail | Brewer | two | 4 | 3 | 6 wood, 5 spore sacs, 4 silk |
@@ -177,6 +240,8 @@ The squad's strength is the power of what it carries, a rough, hidden measure be
 | Sling | | 2 at range 6, or 4 at range 5, slow |
 | Stone spear | 3, reach 2 | |
 | Long bow | | 3 at range 5, or 6 at range 6, slow |
+| Iron spear | 4, reach 2 | |
+| Crossbow | | 4 at range 5, or 7 at range 6, slow |
 | Ember spear | 4, reach 2, burns | 6 at range 4, slow, burns |
 | Silk-bound staff | 2, quick | 3 at range 4 |
 | Spore flail | 5, and 2 to every other foe next to the one it hits | 3 at range 4, and 1 to those |
@@ -212,13 +277,23 @@ The squad shares one bag. Whoever leads can use what is in it, and what one uses
 
 ## The people
 
-Camp starts with the Hunter, the Brewer and the Spotter. Guests move in while there are beds and food. Everyone has three stats from 1 to 3.
+Camp starts with the Hunter, the Brewer and the Spotter. Guests move in while there are beds and food. Everyone has four skills from 1 to 5.
 
-| Stat | What it does | Best at the start |
+| Skill | What it does | Best at the start |
 |---|---|---|
-| Knack | A Crafter makes half a thing a day for each point | Brewer, 2 |
-| Wits | Sizes up new places | Brewer, 3 |
-| Charm | A Trader gets better trades | Hunter, 2 |
+| Strength | Keeps stone and iron, guards quarries, adds health, and from 4 makes shots hit 1 harder | Hunter, 3 |
+| Agility | Keeps fiber, explores quarries, and from 4 sees 1 hex farther | Spotter, 4 |
+| Knack | Keeps wood and giant parts. A Crafter makes half a thing a day for each point. From 4, stronger salves and bombs | Brewer, 2 |
+| Wits | Keeps food, gets better trades as a Trader, and sizes up new places | Brewer, 4 |
+
+Strength took in Toughness, and Wits took in Charm. Everyone's new number is the higher of the two, with the old 1, 2 and 3 of Knack, Wits and Charm read as 1, 2 and 4. Heroes start with the same health as before.
+
+### Work trains
+
+- A Keeper trains the skill their place asks for, a Crafter Knack and a Trader Wits. A place that gives two things, such as a stream, trains both skills, each at half the pace. Going out trains nothing.
+- The first point takes 10 days of work and the second 20. Work takes a skill 2 points past where someone started, and never past 5.
+- A hungry camp learns nothing.
+- A person's page shows a thin bar under each skill that is being trained or has been.
 
 - **The expedition** is one to three people, chosen at camp. More people are stronger. Whoever stands first leads.
 - **A Keeper** runs one cleared place and adds a bonus to its default yield. The next table says how much.
@@ -228,13 +303,14 @@ Camp starts with the Hunter, the Brewer and the Spotter. Guests move in while th
 - People at camp can be given a new job from anywhere. Someone new is free until they get one.
 - **Moving someone** onto a filled spot swaps the two people. A swap between the expedition and camp happens only at camp, like any change to who goes out.
 
-| The place gives | The Keeper needs | Share of the bonus for each point | The best there are now |
-|---|---|---|---|
-| Wood, stone | Strength, 1 to 5 | a fifth | 4: Mason, Drover |
-| Food, fiber | Agility, 1 to 5 | a fifth | 4: Spotter, Forager |
-| Giant parts | Knack, 1 to 3 | a third | 3: Weaver, Carver, Lost Gardener |
+| The place gives | The Keeper needs | The best at the start of a game, guests included |
+|---|---|---|
+| Stone, iron | Strength | 4: Mason, Drover |
+| Fiber | Agility | 4: Spotter, Forager |
+| Wood, giant parts | Knack | 4: Weaver, Carver, Lost Gardener |
+| Food | Wits | 4: Brewer, Piper, Mapmaker, Silk Picker, Tusk Peddler |
 
-The bonus is what lies between the default and the max, so a thicket that gives 2.5 wood gives 4.5 with the Mason. Nobody has 5 yet, so for now ordinary places top out at four fifths of the bonus. "Send to the best places" matches everyone who is free to where they add the most.
+Each point is a fifth of the bonus, which is what lies between the default and the max, so a thicket that gives 2.5 wood gives 4.5 with the Weaver. Only training reaches 5. "Send to the best places" matches everyone who is free to where they add the most.
 
 ## The visitors
 
@@ -243,11 +319,11 @@ A visitor stays 2 days and trades up to 3 times. They ask for what camp has most
 | Visitor | Takes | Gives | Best stat | Stays |
 |---|---|---|---|---|
 | Silk Picker | silk, fiber | bone, amber resin | Wits | yes |
-| Tusk Peddler | wood, stone, silk | amber resin, spore sacs, bone | Charm | yes |
+| Tusk Peddler | wood, stone, silk | amber resin, spore sacs, bone | Wits | yes |
 | Lost Gardener | food, fiber | moss, spore sacs | Knack | yes |
 | Rope Seller | wood, stone, fiber, bone, moss | wood, stone, fiber | none | no |
 
-| Trade | No Trader | Charm 1 | Charm 2 | Charm 3 |
+| Trade | No Trader | Wits 1 | Wits 2 and 3 | Wits 4 and 5 |
 |---|---|---|---|---|
 | Giant part for giant part | 3 for 2 | 2 for 2 | 2 for 2 | 2 for 3 |
 | Everyday for giant part | 6 for 1 | 5 for 1 | 4 for 1 | 3 for 1 |
@@ -262,8 +338,8 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 |---|---|---|
 | Under fog | Nothing | Nothing |
 | Found, best Wits 1: Vague | What it gives, without amounts | "Something huge": bigger and more dangerous than the rest |
-| Found, best Wits 2: Rough | Also its size and how long it takes | The same |
-| Found, best Wits 3: Clear | Also its danger, how much is in it and what it pays | The same |
+| Found, best Wits 2 or 3: Rough | Also its size and how long it takes | The same |
+| Found, best Wits 4 or 5: Clear | Also its danger, how much is in it and what it pays | The same |
 | Visited | All of it | "Unknown giant" |
 | Cleared | What it pays, and what is still inside | Its name, what it pays, and what is still inside |
 
@@ -276,9 +352,9 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 
 ## What the squad says at an entrance
 
-The squad's strength against the place's danger is worked out as before and never shown. It picks one of four lines by how they compare, and the speaker's Wits (1 to 3) picks how clear it is. `src/econ/advisor.ts` has the words.
+The squad's strength against the place's danger is worked out as before and never shown. It picks one of four lines by how they compare, and the speaker's Wits picks how clear it is, in the same three steps as above. `src/econ/advisor.ts` has the words.
 
-| Danger against strength | Wits 1 | Wits 3 |
+| Danger against strength | Wits 1 | Wits 4 or 5 |
 |---|---|---|
 | Well under it | "Looks all right, I think." | "Only small trouble here. We are well armed for it." |
 | About even | "I am not sure about this one." | "We are about evenly matched. Salves would help." |
@@ -296,7 +372,7 @@ The squad's strength against the place's danger is worked out as before and neve
 | Three, second forge's | 6 to 8 | 12 of 12, 4 lost | 12 of 12, nobody lost |
 | Three, the best there is | 9 to 11 | 12 of 12, 4 lost | 11 of 12, 3 lost |
 
-- **At an ordinary place** near camp the starting pair won all 50 places a planner tried, with hardly a scratch. In dangerous ones the first two forges' weapons and three people won 47 of 50 with an empty bag and lost 18 people in all. With 4 salves they won all 50 and lost 7.
+- **At an ordinary place** near camp the starting pair won all 50 easy places a planner tried, with hardly a scratch. In dangerous ones the first two forges' weapons and three people won 47 of 50 with an empty bag and lost 18 people in all. With 4 salves they won all 50 and lost 7.
 
 ## The squad on its own
 
@@ -331,6 +407,24 @@ How it does, pushing on at every stop and leaving when someone is badly hurt:
 
 The bag was empty in all of them. Taking everything out of a giant is about 430 to 470 turns, more than two days, because it does not know the way.
 
+Those were measured before the harder places near camp, the extra creature in every giant, the four skills and the mines. With all of them in, on the same orders:
+
+| Squad and place | Order | Won | Came out early | Nobody came back | People lost | Turns |
+|---|---|---|---|---|---|---|
+| First two, easy places near camp (danger 0) | Either | 280 of 280 | 0 | 0 | 0 | 37 |
+| First two, harder places near camp (danger 2) | Careful | 36 of 49 | 9 | 4 | 11 | 61 |
+| The same | Aggressive | 38 of 49 | 10 | 1 | 12 | 61 |
+| Three with first weapons, winning back an overrun quarry | Either | 10 of 10 | 0 | 0 | 0 | 50 to 52 |
+| The same, a mine's second layer | Careful | 8 of 10 | 2 | 0 | 2 | 58 |
+| The same | Aggressive | 10 of 10 | 0 | 0 | 0 | 59 |
+| Three with the first forge's weapons, a mine's bottom layer | Careful | 8 of 10 | 2 | 0 | 6 | 74 |
+| The same | Aggressive | 5 of 10 | 5 | 0 | 10 | 59 |
+| Three with the iron spear and crossbow, the bottom layer | Careful | 6 of 10 | 4 | 0 | 8 | 68 |
+| The same | Aggressive | 7 of 10 | 3 | 0 | 4 | 69 |
+
+- **In a mine** the squad is sent into a new layer or an overrun quarry the same way as into any place. Nobody has read what a new layer holds, so with the order to take everything it looks into every corner.
+- **It gives no warning before a mine's boss.** The stop before the last fight is only for giants.
+
 ## The clock
 
 - 200 turns make a day. A hex takes 10 turns, so 20 hexes are a day's walk. With the oilskin boots a hex takes 8.
@@ -355,7 +449,7 @@ The bag was empty in all of them. Taking everything out of a giant is about 430 
 ## Upkeep
 
 - **Keepers:** nobody has to run a place. It gives its default yield either way.
-- **Tools** lose 5 points a day. Under 50% cleared places give half, except the garden. Fixing costs 3 wood and 2 stone.
+- **Tools** lose 5 points a day. Under 50% cleared places give half, except the garden. Fixing costs 3 wood and 2 stone. Iron tools lose 2.5.
 - **Caps:** camp holds 30 food and 20 of each material at first. A full store takes nothing more, and a giant does not thin then.
 - **The garden** feeds three people forever once it is cleared, so a camp that has it cannot go hungry for long. The best Keeper would bring it to 10 food, enough for five, so a bigger camp needs more than the garden.
 
@@ -413,9 +507,35 @@ Days are from 18 random maps by a scripted player that knows the exact numbers. 
 
 Keepers, added just before, had slowed the same player's buildings by a few days (median 54 to 59.5) and left its first corpse where it was.
 
+**What four skills and training changed,** for the same player on the same maps, against the harder places near camp alone. That player gives out Keepers but never trades or names a Crafter, so trading is not in these days.
+
+| Day of | Six stats: median (range) | Four that grow: median (range) |
+|---|---|---|
+| First building | 2.5 (1 to 6) | 2.5 (1 to 6) |
+| First corpse | 7 (4 to 15) | 7 (4 to 15) |
+| Every building at level 1 | 19 (7 to 44) | 19 (7 to 44) |
+| Second forge | 29 (12 to 47) | 29.5 (12 to 47) |
+| Every building finished | 52.5 (40 to 94) | 53 (38 to 81) |
+| Everything cleared | 94 (82 to 109) | 95.5 (81 to 103) |
+
+**What mines changed,** for the same player on the same maps, against the four skills alone. That player has every quarry explored, and guarded once an infestation is halfway.
+
+| Day of | Without mines: median (range) | With mines: median (range) |
+|---|---|---|
+| First building | 2.5 (1 to 6) | 2.5 (1 to 6) |
+| First corpse | 7 (4 to 15) | 7 (4 to 15) |
+| Every building at level 1 | 19 (7 to 44) | 21.5 (9 to 41) |
+| Second forge | 29.5 (12 to 47) | 29 (15 to 45) |
+| Every building finished | 53 (38 to 81) | 54 (39 to 87), on 17 of 18 maps |
+| Every place cleared once | 95.5 (81 to 103) | 104.5 (91 to 122) |
+
+It found a first tunnel on 15 maps, around day 42 (22 to 87), and killed a boss on 11, around day 77. Quarries were overrun 5 times a game, from 0 to 9. It ended with about 50 iron it had no use for.
+
 ## Open questions
 
-- Is sending the squad in with orders more fun than steering it? Near camp the orders make no difference yet, since the first two win everything there.
+- A map has 5 to 16 quarries, so a big camp may win one back every couple of weeks. Is that a story or a chore? Fewer mines or slower infestations would both ease it.
+- Iron piles up once the tools and both weapons are made. Should later buildings ask for it?
+- Is sending the squad in with orders more fun than steering it? At the easy places near camp the orders make no difference yet, since the first two win everything there.
 - A day is 200 turns from a planner that knows the way. How many turns and minutes does a corpse really take a person, and should the day be longer?
 - Should a squad that never comes out lose everything it had picked up, now that this is all camp gets? Or should some of it lie where they fell?
 - Is it worth walking all of a giant? The last quarter of what it holds takes a planner 80 more turns.
