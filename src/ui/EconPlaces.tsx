@@ -174,12 +174,14 @@ interface Props {
   onClose(): void;
   onGo(): void;
   onClear(sure: boolean): void;
+  /** The squad goes in by itself, once it has its orders. */
+  onSend(): void;
   onOutpost(): void;
   onRest(): void;
   onPeople(): void;
 }
 
-export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, onOutpost, onRest, onPeople }: Props) {
+export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, onSend, onOutpost, onRest, onPeople }: Props) {
   const known = knownOf(s, p);
   const title = titleOf(s, p);
   const here = s.at === p.at;
@@ -249,6 +251,11 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
               </button>
             )}
             {back && (
+              <button type="button" onClick={onSend}>
+                Let the squad fetch it
+              </button>
+            )}
+            {back && (
               <button type="button" className="act-go" onClick={() => onClear(false)}>
                 Go back in
               </button>
@@ -314,9 +321,14 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
         </>
       )}
       {buttons(
-        <button type="button" className="act-go" onClick={() => onClear(false)}>
-          {weak || warned ? 'Go in anyway' : 'Go in'}
-        </button>,
+        <>
+          <button type="button" className="act-go" onClick={() => onClear(false)}>
+            {weak || warned ? 'Go in anyway' : 'Go in'}
+          </button>
+          <button type="button" className="act-go is-wide" onClick={onSend}>
+            Let the squad clear it
+          </button>
+        </>,
       )}
     </div>
   );
