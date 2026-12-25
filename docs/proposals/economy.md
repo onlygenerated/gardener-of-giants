@@ -160,11 +160,11 @@ About half of all quarries hide a mine. A quarry's card and its Keeper look the 
 | Job | Skill | As the specialty | Otherwise |
 |---|---|---|---|
 | Yield | Strength | The whole Keeper's bonus | Half of it |
-| Explore | Agility | The best explorer finds the first tunnel in 6 days and the second in 10. With Agility 4: 8 and 13 | About a third as fast |
+| Explore | Agility | The best explorer finds the first tunnel in 3 days and the second in 5. With Agility 4: 4 and 7 | About a third as fast |
 | Guard | Strength | Holds off every infestation and drives back one that has begun | Holds off 16% of it for each point of Strength |
 
 - **Training** follows the specialty: exploring trains Agility, the other two Strength.
-- **Infestation.** Over a mine creatures keep coming up. With nobody there it is overrun in 20 days. Halfway there is a note, and it shows under Needs you with the days left. A quarry with nothing below never has one.
+- **Infestation.** Over a mine creatures keep coming up. With nobody there it is overrun in 10 days. Halfway there is a note, and it shows under Needs you with the days left. A quarry with nothing below never has one.
 - **Overrun.** The yield stops, the Keeper flees to camp and is free, and the squad has to clear it again: a new map, at danger 2 or more, with only what was left lying in the old one. How far it had been explored is kept, and no tunnel is given away.
 - **A tunnel found** stops the mining until the squad has cleared the new layer. While it waits nothing gets worse. What was left lying above lies in the new layer.
 - **Between the second layer and the third** infestations go on as before. Once the boss is dead there are no more.
@@ -530,6 +530,8 @@ Keepers, added just before, had slowed the same player's buildings by a few days
 | Every place cleared once | 95.5 (81 to 103) | 104.5 (91 to 122) |
 
 It found a first tunnel on 15 maps, around day 42 (22 to 87), and killed a boss on 11, around day 77. Quarries were overrun 5 times a game, from 0 to 9. It ended with about 50 iron it had no use for.
+
+**What faster mines changed.** The numbers above were measured with searches taking twice as long and an overrun after 20 days. With both halved, the same player on the same 18 maps cleared every place once around day 108.5 (92 to 126), up from 104.5. It found a first tunnel on 17 maps, around day 42 (16 to 79), and killed a boss on 16, around day 78.5 (35 to 100). Quarries were overrun 7.5 times a game at the median (1 to 16), up from 5.
 
 ## Open questions
 
