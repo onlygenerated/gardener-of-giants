@@ -72,6 +72,8 @@ export type ActionId =
   // The economy sandbox's own (docs/proposals/economy.md). No hero, creature or weapon of the campaign has these.
   | 'burrBomb'
   | 'torch'
+  | 'strongSalve'
+  | 'bigBurr'
   | 'heavyStone'
   | 'stoneThrust'
   | 'longQuick'
@@ -118,6 +120,8 @@ export interface ActionDef {
   fromBag?: boolean;
   /** lob: whoever it hits is slowed for this many rounds, and takes twice as long over everything. */
   slows?: number;
+  /** lob: how many hexes from where it lands it still strikes. 1 when missing. */
+  radius?: number;
   /** lob: burns away the vines where it lands and all that hang together with them, and lights what is in them. It only strikes the hexes that burn. */
   burns?: boolean;
   /** shot: every other foe next to the one it hits takes this much. */
@@ -200,6 +204,8 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   // The economy sandbox: what the squad's bag holds, and the weapons its forge makes.
   burrBomb: { name: 'Burr bomb', short: 'Burrs', cost: 30, effect: 'lob', damage: 2, range: 4, fromBag: true, slows: 3, note: 'Bursts over a hex and those next to it. Foes caught in the burrs take twice as long over everything for 3 rounds.' },
   torch: { name: 'Resin torch', short: 'Torch', cost: 20, effect: 'lob', damage: 1, range: 3, fromBag: true, burns: true, note: 'Burns away a whole curtain of vines, and sets alight whatever is in it. Also lights a moss or fungus creature.' },
+  strongSalve: { name: 'Strong salve', short: 'Strong', cost: 20, effect: 'heal', heal: 8, range: 2, fromBag: true, note: 'Restores 8 health to one living hero within 2 hexes, you included, before damage lands.' },
+  bigBurr: { name: 'Big burr bomb', short: 'Big', cost: 30, effect: 'lob', damage: 4, range: 4, radius: 2, fromBag: true, slows: 3, note: 'Bursts over a hex and everything within 2 of it. Foes caught in the burrs take twice as long over everything for 3 rounds.' },
   heavyStone: { name: 'Heavy stone', short: 'Stone', cost: 40, effect: 'shot', damage: 4, range: 5 },
   stoneThrust: { name: 'Stone thrust', short: 'Thrust', cost: 20, effect: 'shot', damage: 3, range: 2, melee: true, note: 'Reaches two hexes, and hits harder than a bone point.' },
   longQuick: { name: 'Quick shot', short: 'Quick', cost: 20, effect: 'shot', damage: 3, range: 5 },
@@ -510,6 +516,8 @@ export const SPEED: Record<ActionId, Speed> = {
   sporeBurst: 'quick',
   burrBomb: 'slow',
   torch: 'normal',
+  strongSalve: 'normal',
+  bigBurr: 'slow',
   heavyStone: 'slow',
   stoneThrust: 'normal',
   longQuick: 'normal',

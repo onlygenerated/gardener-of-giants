@@ -391,7 +391,7 @@ export function playTick(next: FightState, starting: Map<string, Action>, tick: 
     } else if (def.effect === 'lob') {
       if (!a.at) continue;
       const vines = def.burns ? vinesFrom(next.board, a.at) : [];
-      const hexes = def.burns ? (vines.length ? vines : [a.at]) : [a.at, ...neighbors(a.at)].filter((h) => terrainAt(next.board, h));
+      const hexes = def.burns ? (vines.length ? vines : [a.at]) : (def.radius ?? 1) > 1 ? next.board.cells.map((c) => c.hex).filter((h) => hexDistance(h, a.at!) <= def.radius!) : [a.at, ...neighbors(a.at)].filter((h) => terrainAt(next.board, h));
       for (const h of vines) {
         next.board = withTerrain(next.board, h, terrainAt(next.board, h)!.cutInto!);
         frame.cuts.push({ by: id, at: { ...h }, ok: true, burnt: true });

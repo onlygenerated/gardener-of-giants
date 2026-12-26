@@ -7,7 +7,9 @@ import type { Cost, ResId } from './data';
 // and what they are sent to do. The words for all of it are listed in docs/proposals/economy.md.
 
 /** What someone does: goes out with the squad, has a job at camp, is the Keeper of a cleared place (its id), or nothing yet. */
-export type Job = 'trip' | 'crafter' | 'trader' | 'free' | number;
+export type Job = 'trip' | CampJob | 'free' | number;
+/** Work at camp, for one person each. Each asks for one attribute, and more is open to whoever has more of it. */
+export type CampJob = 'crafter' | 'armorer' | 'ranger' | 'trader';
 
 /**
  * The four attributes, each from 1 to 10. Strength: stone, health and harder hits. Agility: fiber and seeing farther.
@@ -16,6 +18,7 @@ export type Job = 'trip' | 'crafter' | 'trader' | 'free' | number;
 export type Attribute = 'strength' | 'agility' | 'knack' | 'wits';
 export const ATTRIBUTES: Record<Attribute, string> = { strength: 'Strength', agility: 'Agility', knack: 'Knack', wits: 'Wits' };
 export const ATTRIBUTE_IDS = Object.keys(ATTRIBUTES) as Attribute[];
+export const CAMP_JOB_USES: Record<CampJob, Attribute> = { crafter: 'knack', armorer: 'strength', ranger: 'agility', trader: 'wits' };
 /** What work has done for one attribute: points gained since they came, and days toward the next. */
 export interface Practice {
   gained: number;
@@ -36,7 +39,7 @@ export const SKILLS: SkillDef[] = [
   { id: 'hardy', name: 'Hardy', attribute: 'strength', does: '3 more health' },
   { id: 'tunnels', name: 'Tunnel nose', attribute: 'agility', does: 'Finds tunnels half as fast again' },
   { id: 'sharpshot', name: 'Sharp shot', attribute: 'agility', does: '1 more damage on every shot' },
-  { id: 'thrifty', name: 'Thrifty', attribute: 'knack', does: 'Uses one less material for a salve, bomb or torch' },
+  { id: 'thrifty', name: 'Thrifty', attribute: 'knack', does: 'Uses one less material for anything they craft' },
   { id: 'healer', name: 'Healer', attribute: 'knack', does: 'Salves they use heal 2 more' },
   { id: 'haggler', name: 'Haggler', attribute: 'wits', does: 'One more trade with each visitor' },
   { id: 'mark', name: 'Mark', attribute: 'wits', does: 'Can mark a creature, so everyone hits it harder' },
@@ -191,13 +194,35 @@ export const comer = (seed: number, id: string, job: Job = 'free'): Person => ({
 /** The three who start camp. Two of them go out, and one is free. */
 export const starters = (seed: number): Person[] => FIRST.map((x, i) => comer(seed, x.id, i < 2 ? 'trip' : 'free'));
 
-export type GoodId = 'salve' | 'bomb' | 'torch';
+export type GoodId = 'salve' | 'bomb' | 'torch' | 'strongSalve' | 'bigBomb' | 'whetstone';
 
-/** Things made at camp and packed in the bag, and the action each is in a fight (src/fight/rules.ts). Anyone in the squad can use one. */
-export const GOODS: { id: GoodId; name: string; does: string; use: ActionId; cost: Cost }[] = [
-  { id: 'salve', name: 'Moss salve', does: 'Heals 4', use: 'salve', cost: { moss: 2 } },
-  { id: 'bomb', name: 'Burr bomb', does: 'Slows foes', use: 'burrBomb', cost: { spores: 2 } },
-  { id: 'torch', name: 'Resin torch', does: 'Burns vines', use: 'torch', cost: { resin: 1, fiber: 1 } },
+export interface GoodDef {
+  id: GoodId;
+  name: string;
+  does: string;
+  /** The action it is in a fight (src/fight/rules.ts). The whetstone is none: it is used on the weapons, inside a place. */
+  use?: ActionId;
+  cost: Cost;
+  /** Only a Crafter with this much Knack makes it. Without it anyone can make it by hand. */
+  knack?: number;
+  /** How much work it is for a Crafter, against a basic thing. */
+  work: number;
+}
+
+/** Things made at camp and packed in the bag. Anyone in the squad can use one. */
+export const GOODS: GoodDef[] = [
+  { id: 'salve', name: 'Moss salve', does: 'Heals 4', use: 'salve', cost: { moss: 2 }, work: 1 },
+  { id: 'bomb', name: 'Burr bomb', does: 'Slows foes', use: 'burrBomb', cost: { spores: 2 }, work: 1 },
+  { id: 'torch', name: 'Resin torch', does: 'Burns vines', use: 'torch', cost: { resin: 1, fiber: 1 }, work: 1 },
+  { id: 'strongSalve', name: 'Strong salve', does: 'Heals 8', use: 'strongSalve', cost: { moss: 3, silk: 1 }, knack: 4, work: 2 },
+  { id: 'bigBomb', name: 'Big burr bomb', does: 'Hits harder, over a wider ground, and slows foes', use: 'bigBurr', cost: { spores: 3, bone: 1 }, knack: 6, work: 2 },
+  { id: 'whetstone', name: 'Whetstone', does: 'Everyone hits for 1 more in one place', cost: { stone: 2, resin: 1 }, knack: 8, work: 2 },
 ];
+
+export const goodDef = (id: GoodId): GoodDef => GOODS.find((g) => g.id === id)!;
+/** What anyone can make by hand. */
+export const BASICS = GOODS.filter((g) => !g.knack);
+/** A count for each thing: none of anything but these. */
+export const goodsOf = (some: Partial<Record<GoodId, number>> = {}): Record<GoodId, number> => ({ ...(Object.fromEntries(GOODS.map((g) => [g.id, 0])) as Record<GoodId, number>), ...some });
 
 export const visitorDef = (id: string): VisitorDef => VISITORS.find((v) => v.id === id)!;

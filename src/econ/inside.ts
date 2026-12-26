@@ -11,7 +11,7 @@ import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex'
 import { newOverworld, withHeroes } from '../overworld/world';
 import { ECON, amountsText, spotDef, type Amounts, type GiantDef, type ResId } from './data';
 import { bank, elapse, giantAt, hasSkill, healthOf, hasLeft, holdsOf, inBag, isHungry, needsClearing, loadOf, meet, note, packBag, placeHere, practise, settle, squadOf, sum, win, type Econ, type Stay } from './economy';
-import { GOODS, SKILL, type Attribute, type GoodId, type Person } from './people';
+import { GOODS, SKILL, goodDef, type Attribute, type GoodId, type Person } from './people';
 import { dangerOf, mineOf } from './mines';
 import { findId, findName, findWorth, mineMap, siteMap } from './sites';
 import { createRng } from '../rng';
@@ -166,7 +166,9 @@ export function mapOf(s: Econ, p: Place): Corpse {
 
 export const kindOf = (who: Person) => who.id as KindId;
 
-const stockOf = (bag: Record<GoodId, number>) => Object.fromEntries(GOODS.map((g) => [g.use, bag[g.id]]));
+/** The things in the bag that are used in a fight. */
+const USED = GOODS.flatMap((g) => (g.use ? [{ id: g.id, use: g.use }] : []));
+const stockOf = (bag: Record<GoodId, number>) => Object.fromEntries(USED.map((g) => [g.use, bag[g.id]]));
 
 /** What someone brings into a fight. */
 export function gearOf(s: Econ, who: Person): HeroGear {
@@ -179,7 +181,7 @@ export function gearOf(s: Econ, who: Person): HeroGear {
   return {
     name: who.name,
     // What is in the bag is for anyone.
-    kit: [...kitWith(kindOf(who), melee, ranged), ...(hasSkill(who, 'mark') ? (['mark'] as const) : []), ...GOODS.map((g) => g.use)],
+    kit: [...kitWith(kindOf(who), melee, ranged), ...(hasSkill(who, 'mark') ? (['mark'] as const) : []), ...USED.map((g) => g.use)],
     armor: armorById(s.armor[who.id] ?? null).armor,
     // A fight starts from the campaign's health for their kind.
     hpBonus: healthOf(s, who) - UNIT_KINDS[kindOf(who)].hp,
@@ -228,6 +230,22 @@ function setWeak(now: Inside, weak: number): Inside {
   };
 }
 
+/** Whether a whetstone can be used now: one is in the bag, and none has been used in here. */
+export const canHone = (s: Econ) => !!s.inside && !s.inside.honed && s.carry.whetstone > 0;
+/** Sharpens everyone's weapons: they hit for 1 more until the squad is out. It takes no time. */
+export function hone(s: Econ): Econ {
+  if (!canHone(s)) return s;
+  const { now } = s.inside!;
+  const d = now.corpse.dungeon;
+  const more = (n?: number) => (n ?? 0) + ECON.whetstone;
+  const sharp: Inside = {
+    world: { ...now.world, squad: now.world.squad.map((m) => ({ ...m, gear: { ...m.gear, shotBonus: more(m.gear?.shotBonus) } })) },
+    corpse: d ? { ...now.corpse, dungeon: { ...d, units: d.units.map((u) => (u.side === 'hero' ? { ...u, shotBonus: more(u.shotBonus) } : u)) } } : now.corpse,
+  };
+  const used = (all: Econ['goods']) => ({ ...all, whetstone: all.whetstone - 1 });
+  return note({ ...s, carry: used(s.carry), goods: used(s.goods), inside: { ...s.inside!, honed: true, now: sharp } }, `The squad used a ${goodDef('whetstone').name.toLowerCase()}.`);
+}
+
 /** The bag is shared: what one of them used is gone for all. */
 function share(s: Econ, now: Inside): { s: Econ; now: Inside } {
   const before = s.inside!.now.corpse.dungeon;
@@ -235,7 +253,7 @@ function share(s: Econ, now: Inside): { s: Econ; now: Inside } {
   if (!before || !d) return { s, now };
   const left = { ...s.carry };
   const goods = { ...s.goods };
-  for (const g of GOODS) {
+  for (const g of USED) {
     for (const u of before.units) {
       const used = (u.stock[g.use] ?? 0) - (d.units.find((v) => v.id === u.id)?.stock[g.use] ?? 0);
       if (u.side !== 'hero' || used <= 0) continue;
