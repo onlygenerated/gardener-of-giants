@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { withTerrain } from '../src/board/board';
 import { barTargets, playTurn } from '../src/corpse/dungeon';
 import { ECON } from '../src/econ/data';
-import { atBase, bagRoom, homeField, inBag, makeGood, newEcon, packGood, route, step, type Econ } from '../src/econ/economy';
+import { atBase, homeField, inBag, makeGood, newEcon, packGood, route, step, type Econ } from '../src/econ/economy';
 import { enter, goOn, mapOf } from '../src/econ/inside';
-import { GOODS, START_PEOPLE, type Person } from '../src/econ/people';
+import { GOODS, type Person } from '../src/econ/people';
 import { nearOf, worldOf } from '../src/econ/world';
 import { vinesFrom } from '../src/fight/resolve';
 import { ACTIONS, BURN, SLOWED, SPEEDS, UNIT_KINDS, type ActionId, type KindId } from '../src/fight/rules';
@@ -12,6 +12,7 @@ import { terrainAt, unitById, type FightState } from '../src/fight/state';
 import { newArena } from '../src/fight/testFight';
 import { startTurns, takeTurn } from '../src/fight/turns';
 import type { Hex } from '../src/hex/hex';
+import { START_PEOPLE } from './econCast';
 
 // What the squad's bag holds and what the forge's flail does (economy sandbox): salves heal, burr bombs slow, torches burn.
 
@@ -85,7 +86,7 @@ describe('the bag on a trip', () => {
     expect(inBag(home)).toEqual({ salve: 0, bomb: 0, torch: 0 });
     const s = packGood(packGood(home, 'salve', 9), 'bomb', 9);
     expect(inBag(s)).toEqual({ salve: 3, bomb: 1, torch: 0 });
-    expect(bagRoom({ ...s, growth: { brewer: { xp: 0, level: 2, path: 'salvemaker' } } })).toBe(ECON.bag + 1);
+    expect(s.bag.salve + s.bag.bomb).toBe(ECON.bag);
     // What is made goes in while there is room.
     const stores = { ...home.stores, moss: 9 };
     expect(inBag(makeGood({ ...home, stores }, 'salve')).salve).toBe(1);
@@ -103,7 +104,7 @@ describe('the bag on a trip', () => {
   it('is for anyone in the squad, and what one of them uses is gone for all and from camp\'s count', () => {
     const carry = { salve: 2, bomb: 1, torch: 1 };
     const prev = nearOf(giant.at).find((n) => n >= 0 && w.open[n] === 1 && homeField(home).dist[n] >= 0 && n !== giant.beyond)!;
-    const s = enter({ ...home, at: giant.at, prev, carry, wounds: { hunter: 6 } });
+    const s = enter({ ...home, at: giant.at, prev, carry, wounds: { first: 6 } });
     const map = mapOf(s, giant);
     const units = s.inside!.now.corpse.dungeon!.units.filter((u) => u.side === 'hero');
     expect(units).toHaveLength(3);

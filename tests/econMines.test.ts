@@ -7,8 +7,9 @@ import {
 } from '../src/econ/economy';
 import { enter, isWon, leave, mapOf, roomsToWin, stillIn } from '../src/econ/inside';
 import { DEEPEST, dangerOf, hasFocus, hidesMine, infestRate, isOverrun, isSettled, mineOf, prizeOf, tunnelAt, withMine } from '../src/econ/mines';
-import { GUESTS, START_PEOPLE, type Job, type Person } from '../src/econ/people';
+import { SKILL, type Person } from '../src/econ/people';
 import { nearOf, worldOf, type Place } from '../src/econ/world';
+import { START_PEOPLE, guest } from './econCast';
 import { throughIt, wayTo } from './econWalk';
 
 // Mines under quarries: which quarries hide one, what a Keeper does there, infestations, tunnels and the boss.
@@ -19,7 +20,6 @@ const SEED = Array.from({ length: 50 }, (_, i) => i + 1).find((seed) => new Set(
 const WORLD = worldOf(SEED);
 const all = new Uint8Array(WORLD.open.length).fill(1);
 const full = (n: number) => Object.fromEntries(RES.map((r) => [r.id, n])) as Record<ResId, number>;
-const guest = (id: string, job: Job = 'free'): Person => ({ ...GUESTS.find((g) => g.id === id)!, job });
 const mine = quarriesOf(SEED).find((p) => hidesMine(newEcon(SEED), p))!;
 const plain = quarriesOf(SEED).find((p) => !hidesMine(newEcon(SEED), p))!;
 /** The squad at a quarry camp holds, with this Keeper there. */
@@ -51,7 +51,7 @@ describe('quarries', () => {
   it('pay a Keeper who mines what they always did, and half the bonus with another focus', () => {
     const s = held(mine, guest('mason'));
     const bonus = (x: Econ) => yieldOf(x, mine, keepersOf(x).get(mine.id))[0].bonus;
-    expect(bonus(s)).toBeCloseTo(spotDef('quarry').daily.stone! * (4 / ECON.attributeTop));
+    expect(bonus(s)).toBeCloseTo(spotDef('quarry').daily.stone! * (8 / ECON.attributeTop));
     for (const f of ['explore', 'guard'] as const) expect(bonus(setFocus(s, mine, f))).toBeCloseTo(bonus(s) * ECON.mine.offYield);
   });
 
@@ -93,9 +93,21 @@ describe('infestations', () => {
     expect([mineOf(later, mine).infested, overrunIn(later, mine)]).toEqual([0, null]);
   });
 
+  it('are driven back twice as fast by a fierce guard, and tunnels found sooner by someone with a nose for them', () => {
+    const guards = (['hardy', 'fierce'] as const).map((k) => setFocus(withMine(held(mine, { ...guest('mason'), skills: [k] }), mine, { infested: 0.9 }), mine, 'guard'));
+    const [slow, fast] = guards.map((s) => 0.9 - mineOf(days(s, 1), mine).infested);
+    expect(slow).toBeGreaterThan(0);
+    expect(fast).toBeCloseTo(slow * SKILL.fierce);
+    // Being fierce only helps to drive back what is there: elsewhere it still builds up as fast.
+    const [a, b] = (['hardy', 'fierce'] as const).map((k) => overrunIn(held(mine, { ...guest('fisher'), skills: [k] }), mine));
+    expect(a).toBe(b);
+    const [blunt, keen] = (['sharpshot', 'tunnels'] as const).map((k) => exploreIn(setFocus(held(mine, { ...guest('forager'), skills: [k] }), mine, 'explore'), mine)!);
+    expect(keen).toBeLessThan(blunt);
+  });
+
   it('warn halfway, then overrun the place: no yield, and the Keeper flees to camp', () => {
-    // Work has made this one as strong as it can, so the pace holds.
-    const s = held(mine, { ...guest('mason'), training: { strength: { gained: ECON.trainDays.length, days: 0 } } });
+    // The next point is far off for this one, so the pace holds.
+    const s = held(mine, { ...guest('mason'), training: { strength: { gained: 30, days: 0 } } });
     const left = overrunIn(s, mine)!;
     const early = days(s, Math.ceil(left * ECON.mine.warnAt));
     expect(early.log.filter((l) => /nobody guards/.test(l.text))).toHaveLength(1);

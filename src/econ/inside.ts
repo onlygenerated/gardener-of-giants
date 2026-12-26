@@ -321,6 +321,7 @@ function lose(s: Econ): Econ {
     goods: Object.fromEntries(GOODS.map((g) => [g.id, s.goods[g.id] - s.carry[g.id]])) as Econ['goods'],
     people: s.people.map((x) => (x === next ? { ...x, job: 'trip' as const } : x)),
     lead: next?.id ?? '',
+    outing: { turns: 0, did: {} },
   };
 }
 
