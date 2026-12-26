@@ -3,6 +3,7 @@ import { mapOf, placeInside } from '../econ/inside';
 import { FIRST_ORDERS, type Orders } from '../econ/squad';
 import { inPreview, previewSave } from '../notes/keep';
 import { pack, unpack } from '../notes/note';
+import { recordError } from '../notes/trail';
 import { browserStore, memoryStore, type Store } from './save';
 
 // Saving the game on the front page: one slot, autosave only, kept in the browser. The old campaign has its own file
@@ -59,7 +60,14 @@ export function decodeGame(text: string | null): SavedGame | null {
   }
 }
 
-export const saveGame = (store: Store, g: SavedGame): void => store.write(encodeGame(g));
+/** Writes the save. One that cannot be written leaves the last one as it was: the game plays on, and playtest notes say why. */
+export function saveGame(store: Store, g: SavedGame): void {
+  try {
+    store.write(encodeGame(g));
+  } catch (e) {
+    recordError(e);
+  }
+}
 export const loadGame = (store: Store): SavedGame | null => decodeGame(store.read());
 
 /** Keeps the latest save at hand, so the game goes on when a browser will not store it. */

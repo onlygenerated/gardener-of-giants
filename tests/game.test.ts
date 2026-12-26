@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { clearNow, newEcon, rest, isOver, type Econ } from '../src/econ/economy';
 import { enter, goOn, mapOf, placeInside } from '../src/econ/inside';
-import { FIRST_ORDERS } from '../src/econ/squad';
+import { FIRST_ORDERS, runOn, sendIn } from '../src/econ/squad';
 import { STORY, linesOf, storyDue, type StoryId } from '../src/econ/story';
 import { worldOf } from '../src/econ/world';
 import { autoLeaderChoice, leaderTurn, playTurn } from '../src/corpse/dungeon';
@@ -39,6 +39,18 @@ describe('the saved game', () => {
     const back = loadGame(store)!.s;
     expect(back).toEqual(inside);
     expect(play(back, 40)).toEqual(play(inside, 40));
+  });
+
+  it('comes back in the middle of a visit by a squad on its own, wherever it is', () => {
+    let s = sendIn(enter(at(SEED, giant, { turn: 300 })), { fight: 'aggressive', take: 'all', leave: 'never' });
+    for (let n = 0; n < 25 && s.inside; n++) {
+      expect(decodeGame(encodeGame(game(s)))!.s).toEqual(s);
+      let turns = 0;
+      const r = runOn(s, () => ++turns > 8);
+      if (r.stop === 'out' || r.stop === 'lost' || r.s === s) break;
+      s = r.s;
+    }
+    expect(s.inside!.acts).toBeGreaterThan(5);
   });
 
   it('remembers that everyone is gone', () => {

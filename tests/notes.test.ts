@@ -48,6 +48,7 @@ describe('the state in a note', () => {
 
   it('refuses what a file would quietly change', () => {
     expect(() => pack({ a: new Map() })).toThrow('Map');
+    expect(roundTrip([Infinity, -Infinity, 1])).toEqual([Infinity, -Infinity, 1]);
     expect(() => pack([NaN])).toThrow('NaN');
     expect(() => pack({ a: () => 1 })).toThrow('function');
   });
