@@ -5,7 +5,7 @@ import { SPOTS } from '../src/econ/data';
 import { clearNow, findTunnel, isCleared, needsClearing, newEcon, overrun, type Econ } from '../src/econ/economy';
 import { enter, goOn, haul, isWon, leave, mapOf } from '../src/econ/inside';
 import { FIRST_ORDERS, SQUAD, answer, answersTo, canSend, drive, handBack, runOn, sendIn, takeOver, type Answer, type Orders } from '../src/econ/squad';
-import { hidesMine, isSettled } from '../src/econ/mines';
+import { hidesMine, isSettled, mineOf } from '../src/econ/mines';
 import { worldOf, type Place } from '../src/econ/world';
 import { at } from './econAt';
 import { START_PEOPLE } from './econCast';
@@ -174,6 +174,8 @@ describe('a squad on its own', () => {
       expect([needsClearing(s, p), canSend(s, p)]).toEqual([true, true]);
       const r = through(sendIn(enter(s), FIRST_ORDERS));
       expect([r.end, isWon(r.s)]).toEqual(['out', true]);
+      // Only the bottom has a boss, and it is asked about before anything else there.
+      expect(r.asked.includes('boss')).toBe(mineOf(s, p).found === 3);
       s = leave(r.s);
       expect(needsClearing(s, p)).toBe(false);
     }
