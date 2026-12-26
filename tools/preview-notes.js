@@ -1,5 +1,6 @@
 // Runs in the page around a PR preview (assemble-previews.mjs puts it there). The preview itself is sealed off: it has no
-// storage and cannot save files. This keeps its playtest notes for it and saves its notes file, and does nothing else.
+// storage and cannot save files. This keeps its playtest notes for it, and its saved game as one more note with no time on it (src/notes/keep.ts), and
+// saves its notes file, and does nothing else.
 // A preview can only reach the notes made in it. The released game lists them all, so notes outlive the preview.
 (() => {
   const frame = document.querySelector('iframe');

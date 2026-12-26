@@ -17,7 +17,7 @@ import { findId, findName, findWorth, layerMap, siteMap } from './sites';
 import { createRng } from '../rng';
 import { worldOf, type Place } from './world';
 
-// Inside a place (economy sandbox, test-only): a giant, or an ordinary place with a small map of its own (sites.ts). The
+// Inside a place (the game's economy): a giant, or an ordinary place with a small map of its own (sites.ts). The
 // squad walks the map and fights in the campaign's open dungeon (src/corpse/dungeon.ts), with the health, armor, skills and weapons its people have at camp. Every turn the
 // leader takes is a turn on the day clock, so camp goes on meanwhile and everyone eats.
 //

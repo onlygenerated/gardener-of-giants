@@ -1,5 +1,15 @@
 # Build status
 
+**The page opens the new game** (job approved by Phil on Dec 26, 2026): the camp, people and big map of the [economy draft](proposals/economy.md), saved by itself. The old campaign, which most of this page is about, is played from the Lab and keeps its own save.
+
+| The game | State |
+|---|---|
+| Opens on the page, new game, game over when nobody is left | Built |
+| Saves by itself and comes back after a reload, inside places too | Built. `src/save/game.ts` |
+| Story cards: a new camp, the first giant, the first giant cleared | Built. `src/econ/story.ts` |
+| Test tools in the menu, off by default | Built |
+| From the old campaign, no place yet | First sightings inside a giant (moving moss, rib ridge, heartbeat), the lookout's reveal and panorama, the garden's opening fights, the Brewer and the Spotter joining, the end of the first chapter, the balance log |
+
 Current implementation of the [design doc](mvp-prd.md). Update the affected rows with each change.
 
 - **Built:** playable in the browser as the section describes.
@@ -46,7 +56,7 @@ Keep the approved ¾ default, overhead option, fading shared sight and smoothed 
 | Story moments | Built | Short first-time observations, the lookout and journal. Bloom, memory node and unique story finds deferred. |
 | Saving | Built | |
 | Platform and controls, Look and feel | Built | Pinch to fit the Garden or Mossback in both camera views, world-anchored growth around the edges and stable tile details that intensify with depth. |
-| [Playtest notes](mvp-prd.md#playtest-notes) | Built | On every screen, for testing. Code in `src/notes/` and `src/ui/Notes.tsx`. |
+| [Playtest notes](mvp-prd.md#playtest-notes) | Built | On every screen, for testing. The Note button is off until switched on in the menu. Code in `src/notes/` and `src/ui/Notes.tsx`. |
 | Balance targets | In progress | Not re-measured since the fight redesign (milestone 22). |
 
 ## Milestones after the first twelve
@@ -92,7 +102,7 @@ All of these are in the design doc under "Speed, loot, camp, party, stats and si
 | Speed scale and weapons | On paper |
 | Loot and items | On paper |
 | The Unweaving (world lore) | On paper |
-| Camp economy | On paper. A test-only sandbox is in the Lab, with real fights inside giants and ordinary places (some places near camp harder, and one extra creature in a side room of every giant), its own weapons, and salves, bombs and torches that work (`?lab=economy`), a day of 200 turns, pay only for what the squad carries out, Keepers who add to a place's default yield, one food store with no pack or travel limit, named food, no squad or weapon score on screen, people with random names, attributes from 1 to 10, skills in place of types and levels, who learn from work and trips, moved by dragging or tapping with one page for each, a squad that can clear a place by itself on three orders, mines under some quarries with infestations, tunnels, a boss and iron, great trees in some thickets by the same rules with heartwood, and four camp jobs (Crafter, Armorer, Ranger and Trader) with things only each can make or do, for judging the [economy draft](proposals/economy.md). The campaign does not use it. |
+| Camp economy | On paper. The game that opens on the page plays the [economy draft](proposals/economy.md), and the Lab has a copy that saves nothing, with real fights inside giants and ordinary places (some places near camp harder, and one extra creature in a side room of every giant), its own weapons, and salves, bombs and torches that work (`?lab=economy`), a day of 200 turns, pay only for what the squad carries out, Keepers who add to a place's default yield, one food store with no pack or travel limit, named food, no squad or weapon score on screen, people with random names, attributes from 1 to 10, skills in place of types and levels, who learn from work and trips, moved by dragging or tapping with one page for each, a squad that can clear a place by itself on three orders, mines under some quarries with infestations, tunnels, a boss and iron, great trees in some thickets by the same rules with heartwood, and four camp jobs (Crafter, Armorer, Ranger and Trader) with things only each can make or do, The old campaign does not use it. |
 | Party | On paper |
 | Stats, traits and roles | On paper |
 | Bigger maps and sight | Built (traits are hooks only until Stats, traits and roles) |
