@@ -6,19 +6,20 @@ import type { Attribute } from './people';
 // balance is an edit and not a search. The plan behind them is the draft in docs/proposals/economy.md.
 
 /**
- * Everyday stuff comes from ordinary places, iron from the mines under some quarries, and giant parts only from giants. Two are still unknown: camp keeps
+ * Everyday stuff comes from ordinary places, iron from the mines under some quarries, heartwood from the great trees in some thickets, and giant parts only from giants. Two are still unknown: camp keeps
  * them, and nobody can say yet what they are for.
  */
-export type ResId = 'food' | 'wood' | 'stone' | 'fiber' | 'resin' | 'moss' | 'spores' | 'bone' | 'silk' | 'quill' | 'pearl' | 'iron';
+export type ResId = 'food' | 'wood' | 'stone' | 'fiber' | 'resin' | 'moss' | 'spores' | 'bone' | 'silk' | 'quill' | 'pearl' | 'iron' | 'heartwood';
 export type Cost = Partial<Record<ResId, number>>;
 export type Amounts = Partial<Record<ResId, number>>;
 
-export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: string; kind: 'everyday' | 'metal' | 'part' | 'unknown'; /** What makes someone a good Keeper of it. */ attribute: Attribute }[] = [
+export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: string; kind: 'everyday' | 'deep' | 'part' | 'unknown'; /** What makes someone a good Keeper of it. */ attribute: Attribute }[] = [
   { id: 'food', name: 'Food', kind: 'everyday', attribute: 'wits' },
   { id: 'wood', name: 'Wood', kind: 'everyday', attribute: 'knack' },
   { id: 'stone', name: 'Stone', kind: 'everyday', attribute: 'strength' },
   { id: 'fiber', name: 'Fiber', kind: 'everyday', attribute: 'agility' },
-  { id: 'iron', name: 'Iron', kind: 'metal', attribute: 'strength' },
+  { id: 'iron', name: 'Iron', kind: 'deep', attribute: 'strength' },
+  { id: 'heartwood', name: 'Heartwood', kind: 'deep', attribute: 'knack' },
   { id: 'resin', name: 'Amber resin', short: 'Resin', kind: 'part', attribute: 'knack' },
   { id: 'moss', name: 'Moss', kind: 'part', attribute: 'knack' },
   { id: 'spores', name: 'Spore sacs', kind: 'part', attribute: 'knack' },
@@ -55,9 +56,9 @@ export const GIANTS: GiantDef[] = [
   { id: 'skywhale', name: 'Skywhale', sprite: 'lookout', gives: 'silk', item: { id: 'oilskin', name: 'Oilskin boots', does: 'Walking takes a fifth less time.' } },
 ];
 
-/** Found on the boss of a mine, each once in a game. */
+/** Found on the boss of a mine or a great tree, each once in a game. */
 export const ARTIFACTS: { id: ArtifactId; name: string; does: string }[] = [
-  { id: 'lantern', name: 'Deep lantern', does: 'Keepers find tunnels half as fast again.' },
+  { id: 'lantern', name: 'Deep lantern', does: 'Keepers find new layers half as fast again.' },
   { id: 'bell', name: 'Warning bell', does: 'Infestations grow half as fast.' },
 ];
 
@@ -106,6 +107,69 @@ export const SIZES = [
   { name: 'Fair-sized', time: 1, pays: 1 },
   { name: 'Large', time: 1.4, pays: 1.5 },
 ];
+
+/**
+ * A kind of place that may hide more layers (depths.ts). To give another kind of place depth: an entry here, and what its
+ * layers look like and who lives there in LAYERS (sites.ts).
+ */
+export interface DepthDef {
+  /** What the place is called once its second layer is found. */
+  name: string;
+  /** What each layer gives a day once it is cleared, in place of the one before, for a fair-sized one with nobody there. The first is the place's own. */
+  daily: Amounts[];
+  /** What lies in the layers after the first. */
+  holds: Amounts[];
+  /** What the boss drops if it leaves no artifact, and how much more for each giant camp has cleared. */
+  haul: Amounts;
+  haulPerGiant: Amounts;
+  /** The way to the second layer and to the third, for a heading or a card. */
+  ways: [string, string];
+  /** The same two on the map's label, in one word. */
+  way: string;
+  /** What the log says when each is found. The place's name follows. */
+  found: [string, string];
+  /** The work that waits for the squad, and what a place overrun does not do. */
+  work: string;
+  idle: string;
+  /** Which way the next layer lies and its creatures come from, and what going there is. */
+  from: string;
+  go: string;
+  /** Where the boss is, after "The boss". */
+  boss: string;
+}
+
+export const DEPTHS: Partial<Record<SpotId, DepthDef>> = {
+  quarry: {
+    name: 'Mine',
+    daily: [{}, { stone: 2.25, iron: 0.75 }, { stone: 2.75, iron: 1.5 }],
+    holds: [{}, { stone: 5, iron: 4 }, { stone: 4, iron: 6 }],
+    haul: { iron: 8, silk: 2, bone: 3 },
+    haulPerGiant: { iron: 1, silk: 0.5, bone: 0.5 },
+    ways: ['Tunnel', 'Deeper tunnel'],
+    way: 'tunnel',
+    found: ['A tunnel was found under', 'A way further down was found in'],
+    work: 'Mining',
+    idle: 'Nothing is mined',
+    from: 'below',
+    go: 'Go down',
+    boss: 'at the bottom of this mine',
+  },
+  thicket: {
+    name: 'Great tree',
+    daily: [{}, { wood: 3.25, heartwood: 0.75 }, { wood: 4, heartwood: 1.5 }],
+    holds: [{}, { wood: 6, heartwood: 4 }, { wood: 5, heartwood: 6 }],
+    haul: { heartwood: 8, silk: 2, bone: 3 },
+    haulPerGiant: { heartwood: 1, silk: 0.5, bone: 0.5 },
+    ways: ['Way up', 'Higher way up'],
+    way: 'way up',
+    found: ['A great tree was found in', 'A way further up was found in'],
+    work: 'Cutting',
+    idle: 'No wood is cut',
+    from: 'above',
+    go: 'Climb up',
+    boss: 'at the top of this tree',
+  },
+};
 
 export type BuildingId = 'workshop' | 'forge' | 'rack' | 'hut';
 
@@ -282,18 +346,14 @@ export const ECON = {
   repairCost: { wood: 3, stone: 2 } as Cost,
   /** Iron tools: what they cost, the forge they need, and how much of the usual wear they take. */
   ironTools: { cost: { wood: 4, iron: 6 } as Cost, forge: 1, wear: 0.5 },
-  /** Mines under quarries (mines.ts). Lists by layer start with the quarry itself. */
-  mine: {
-    /** The share of quarries that hide one. */
+  /** Mines under quarries, great trees in thickets, and whatever else has layers (depths.ts). What differs between them is in DEPTHS. Lists by layer start with the place itself. */
+  depth: {
+    /** The share of quarries and thickets that hide more. */
     share: 0.5,
-    /** What each layer gives a day once it is cleared, in place of the one before, for a fair-sized one with nobody there. The first is the quarry's own. */
-    daily: [{}, { stone: 2.25, iron: 0.75 }, { stone: 2.75, iron: 1.5 }] as Amounts[],
-    /** What lies in the lower layers. */
-    holds: [{}, { stone: 5, iron: 4 }, { stone: 4, iron: 6 }] as Amounts[],
-    /** Danger: this much more than the quarry's own, and at least so much. */
+    /** Danger: this much more than the place's own, and at least so much. */
     dangerMore: [0, 1, 2],
     dangerLeast: [0, 3, 4],
-    /** Clearings by the quarry's size. The bottom has one more, for the boss. */
+    /** Clearings by the place's size. The last layer has one more, for the boss. */
     rooms: [2, 3, 3],
     /** Time in each layer against the usual for a dangerous place of its size. */
     time: [1, 1.1, 1.5],
@@ -301,7 +361,7 @@ export const ECON = {
     bossHealth: 1.5,
     /** Days the best explorer there could be takes to find the second layer, and the third. */
     exploreDays: [3, 5],
-    /** Days until a mine nobody guards is overrun, and days the best guard takes to drive all of an infestation back. */
+    /** Days until one nobody guards is overrun, and days the best guard takes to drive all of an infestation back. */
     overrunDays: 10,
     driveBackDays: 5,
     /** The early warning: how far along an infestation is by then. */
@@ -317,14 +377,12 @@ export const ECON = {
     artifactFirst: 0.3,
     artifactPerGiant: 0.08,
     artifactMost: 0.8,
-    /** Or else a haul, with this much more for each giant, up to so many. */
-    haul: { iron: 8, silk: 2, bone: 3 } as Amounts,
-    haulPerGiant: { iron: 1, silk: 0.5, bone: 0.5 } as Amounts,
+    /** Or else a haul (DEPTHS), with more for each giant, up to so many. */
     haulGiants: 8,
   },
   /** An Armorer finishes a piece in this many days, divided by their Strength: 4 days with 6. */
   armorWork: 24,
-  /** For each point of the Ranger's Agility: how much slower infestations grow (at 8 an unguarded mine lasts 18 days in place of 10), and the food or fiber they bring a day. */
+  /** For each point of the Ranger's Agility: how much slower infestations grow (at 8 an unguarded mine or great tree lasts 18 days in place of 10), and the food or fiber they bring a day. */
   rangerSlow: 1 / 18,
   rangerBrings: 0.125,
   /** The Wits a Trader needs to order something, for visitors to sell iron and silk, and for one to sell an artifact now and then. */

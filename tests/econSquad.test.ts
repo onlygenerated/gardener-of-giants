@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { hexEquals, hexKey } from '../src/hex/hex';
 import { inFight, leaderTurn, leaderUnit, playOthers, playTurn, stanceOf } from '../src/corpse/dungeon';
 import { SPOTS } from '../src/econ/data';
-import { clearNow, findTunnel, isCleared, needsClearing, newEcon, overrun, type Econ } from '../src/econ/economy';
+import { clearNow, findLayer, isCleared, needsClearing, newEcon, overrun, type Econ } from '../src/econ/economy';
 import { enter, goOn, haul, isWon, leave, mapOf } from '../src/econ/inside';
 import { FIRST_ORDERS, SQUAD, answer, answersTo, canSend, drive, handBack, runOn, sendIn, takeOver, type Answer, type Orders } from '../src/econ/squad';
-import { hidesMine, isSettled, mineOf } from '../src/econ/mines';
+import { hidesMore, isSettled, depthOf } from '../src/econ/depths';
 import { worldOf, type Place } from '../src/econ/world';
 import { at } from './econAt';
 import { START_PEOPLE } from './econCast';
@@ -165,17 +165,17 @@ describe('a squad on its own', () => {
   });
 
   it('clears a mine\'s new layers down to the boss, and wins back an overrun one', () => {
-    const seed = Array.from({ length: 50 }, (_, i) => i + 1).find((n) => worldOf(n).places.some((p) => p.spot === 'quarry' && p.size === 1 && !p.danger && hidesMine(newEcon(n), p)))!;
-    const p = worldOf(seed).places.find((x) => x.spot === 'quarry' && x.size === 1 && !x.danger && hidesMine(newEcon(seed), x))!;
+    const seed = Array.from({ length: 50 }, (_, i) => i + 1).find((n) => worldOf(n).places.some((p) => p.spot === 'quarry' && p.size === 1 && !p.danger && hidesMore(newEcon(n), p)))!;
+    const p = worldOf(seed).places.find((x) => x.spot === 'quarry' && x.size === 1 && !x.danger && hidesMore(newEcon(seed), x))!;
     let s = clearNow(at(seed, p, { people: START_PEOPLE.map((x) => ({ ...x, job: 'trip' as const })), weapons: [...newEcon(seed).weapons, 'stoneSpear', 'longBow', 'boundStaff', 'ironSpear', 'crossbow'] }));
     const { prev } = at(seed, p);
-    for (const change of [overrun, findTunnel, findTunnel]) {
+    for (const change of [overrun, findLayer, findLayer]) {
       s = { ...change(s, p), at: p.at, prev, wounds: {} };
       expect([needsClearing(s, p), canSend(s, p)]).toEqual([true, true]);
       const r = through(sendIn(enter(s), FIRST_ORDERS));
       expect([r.end, isWon(r.s)]).toEqual(['out', true]);
       // Only the bottom has a boss, and it is asked about before anything else there.
-      expect(r.asked.includes('boss')).toBe(mineOf(s, p).found === 3);
+      expect(r.asked.includes('boss')).toBe(depthOf(s, p).found === 3);
       s = leave(r.s);
       expect(needsClearing(s, p)).toBe(false);
     }

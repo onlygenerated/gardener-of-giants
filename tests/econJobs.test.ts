@@ -10,7 +10,7 @@ import {
 } from '../src/econ/economy';
 import { canHone, enter, gearOf, goOn, hone, leave, mapOf } from '../src/econ/inside';
 import { ARMOR } from '../src/econ/gear';
-import { hidesMine, prizeOf } from '../src/econ/mines';
+import { hidesMore, prizeOf } from '../src/econ/depths';
 import { CAMP_JOB_USES, GOODS, goodDef, goodsOf, type Attribute, type CampJob, type Person } from '../src/econ/people';
 import { nearOf, worldOf } from '../src/econ/world';
 import { salveFor } from '../src/fight/plan';
@@ -25,9 +25,9 @@ import { START_PEOPLE, guest, withA } from './econCast';
 // The four camp jobs of the economy sandbox: what each makes possible, and what is made at them in a fight.
 
 const full = (n: number) => Object.fromEntries(RES.map((r) => [r.id, n])) as Record<ResId, number>;
-const SEED = Array.from({ length: 50 }, (_, i) => i + 1).find((seed) => worldOf(seed).places.some((p) => p.spot === 'quarry' && !p.danger && hidesMine(newEcon(seed), p)))!;
+const SEED = Array.from({ length: 50 }, (_, i) => i + 1).find((seed) => worldOf(seed).places.some((p) => p.spot === 'quarry' && !p.danger && hidesMore(newEcon(seed), p)))!;
 const W = worldOf(SEED);
-const mine = W.places.find((p) => p.spot === 'quarry' && !p.danger && hidesMine(newEcon(SEED), p))!;
+const mine = W.places.find((p) => p.spot === 'quarry' && !p.danger && hidesMore(newEcon(SEED), p))!;
 /** A rich camp with someone of this much of what the job asks for at work, who learns nothing new for a long time. */
 function camp(job: CampJob, n: number, over: Partial<Econ> = {}): Econ {
   const a: Attribute = CAMP_JOB_USES[job];
@@ -129,7 +129,7 @@ describe('the Armorer', () => {
 describe('the Ranger', () => {
   it('slows an infestation: with Agility 8 an unguarded mine lasts 18 days in place of 10', () => {
     const held = (job: 'ranger' | 'trader', n = 8) => camp(job, n, { holdings: { [mine.id]: { worked: {} } } });
-    expect(overrunIn(held('trader'), mine)).toBe(ECON.mine.overrunDays);
+    expect(overrunIn(held('trader'), mine)).toBe(ECON.depth.overrunDays);
     expect(overrunIn(held('ranger'), mine)).toBe(18);
     const s = held('ranger');
     expect(days(s, 17).holdings[mine.id]).toBeDefined();

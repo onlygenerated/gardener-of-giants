@@ -9,9 +9,9 @@ import type { FightState, Unit } from '../fight/state';
 import { autoHeroChoice, type TurnChoice } from '../fight/turns';
 import { hexDistance, hexEquals, hexKey, type Hex } from '../hex/hex';
 import { hasLeft, isCleared, needsClearing, type Econ, type Stay } from './economy';
-import { dangerOf, tunnelAt } from './mines';
+import { dangerOf, layerWaits } from './depths';
 import { HEART, canHone, goOn, hone, isWon, mapOf, placeInside, see } from './inside';
-import { BOSS_ROOM } from './sites';
+import { isBossRoom } from './sites';
 
 // The squad on its own (economy sandbox, a test): it goes through a place by itself, by who went, what they carry and the
 // orders it got at the entrance. It plays the leader's turns by the same rules as a tap would, so nothing in a fight, on
@@ -394,9 +394,9 @@ export function drive(s: Econ): Drive {
     } else if (orders.leave === 'hurt') auto.out = 'hurt';
   }
 
-  // A mine's boss is asked about as soon as any of its room comes into sight. Waiting until it sees the boss, or picks it as
+  // The boss of a mine or a great tree is asked about as soon as any of its room comes into sight. Waiting until it sees the boss, or picks it as
   // its next fight, is too late: a lynx hides until the squad is close enough to be noticed.
-  const bottom = map.chambers.find((ch) => ch.name === BOSS_ROOM);
+  const bottom = map.chambers.find((ch) => isBossRoom(ch.name));
   if (bottom && !auto.out && auto.stops < SQUAD.stops && !auto.asked.includes(`fight:${bottom.id}`) && bottom.hexes.some((h) => v.known.has(hexKey(h)))) {
     const boss = v.fight.units.find((u) => u.side === 'foe' && u.alive && homeOf(u.id) === bottom.id);
     if (boss && !v.hunters.includes(boss.id)) {
@@ -472,8 +472,8 @@ export function drive(s: Econ): Drive {
 
   if (won && !all) auto.out = 'done';
   // It read at the entrance what an ordinary place holds, and what is left in a place that is cleared. Nobody knows that of
-  // a mine's new layer.
-  if (won && all && !tunnelAt(s, placeInside(s)) && (!giant || isCleared(s, placeInside(s))) && !map.finds.some((f) => !corpse.taken.includes(f.id))) auto.out = 'done';
+  // a new layer.
+  if (won && all && !layerWaits(s, placeInside(s)) && (!giant || isCleared(s, placeInside(s))) && !map.finds.some((f) => !corpse.taken.includes(f.id))) auto.out = 'done';
   if (auto.out) return end(walk(v, waysFrom(v, idle), map.mouth), 'Heading out');
 
   if (!all && heart) return attack(heart.id, heart.hex);

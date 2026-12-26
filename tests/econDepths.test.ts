@@ -3,26 +3,28 @@ import { newCorpse } from '../src/corpse/corpse';
 import { needsOf, titleOf } from '../src/econ/advisor';
 import { ARTIFACTS, ECON, RES, spotDef, type ResId } from '../src/econ/data';
 import {
-  clearNow, dailyOf, exploreIn, findTunnel, giveJob, holdsOf, homeField, income, isCleared, keepersOf, knowsIron, leftIn, makeTools, makeWeapon, needsClearing, newEcon, overrun, overrunIn, payOf, rest, setFocus, usedBy, wearOf, yieldOf, type Econ,
+  clearNow, dailyOf, exploreIn, findLayer, giveJob, holdsOf, homeField, income, isCleared, keepersOf, knowsIron, leftIn, makeTools, makeWeapon, needsClearing, newEcon, overrun, overrunIn, payOf, rest, setFocus, usedBy, wearOf, yieldOf, type Econ,
 } from '../src/econ/economy';
 import { enter, isWon, leave, mapOf, roomsToWin, stillIn } from '../src/econ/inside';
-import { DEEPEST, dangerOf, hasFocus, hidesMine, infestRate, isOverrun, isSettled, mineOf, prizeOf, tunnelAt, withMine } from '../src/econ/mines';
+import { DEEPEST, dangerOf, hasFocus, hidesMore, infestRate, isOverrun, isSettled, depthOf, prizeOf, layerWaits, withDepth } from '../src/econ/depths';
+import { isBossRoom } from '../src/econ/sites';
 import { SKILL, type Person } from '../src/econ/people';
 import { nearOf, worldOf, type Place } from '../src/econ/world';
 import { START_PEOPLE, guest } from './econCast';
 import { throughIt, wayTo } from './econWalk';
 
-// Mines under quarries: which quarries hide one, what a Keeper does there, infestations, tunnels and the boss.
+// Places with layers: which quarries hide a mine and which thickets a great tree, what a Keeper does there, infestations,
+// new layers and the boss. The rules are the same for both, so most are tried on quarries and the rest on thickets.
 
 const quarriesOf = (seed: number) => worldOf(seed).places.filter((p) => p.spot === 'quarry' && p.size === 1 && !p.danger);
 /** The first game with a quarry of each kind among its easy ones. */
-const SEED = Array.from({ length: 50 }, (_, i) => i + 1).find((seed) => new Set(quarriesOf(seed).map((p) => hidesMine(newEcon(seed), p))).size === 2)!;
+const SEED = Array.from({ length: 50 }, (_, i) => i + 1).find((seed) => new Set(quarriesOf(seed).map((p) => hidesMore(newEcon(seed), p))).size === 2)!;
 const WORLD = worldOf(SEED);
 const all = new Uint8Array(WORLD.open.length).fill(1);
 const full = (n: number) => Object.fromEntries(RES.map((r) => [r.id, n])) as Record<ResId, number>;
-const mine = quarriesOf(SEED).find((p) => hidesMine(newEcon(SEED), p))!;
-const plain = quarriesOf(SEED).find((p) => !hidesMine(newEcon(SEED), p))!;
-/** The squad at a quarry camp holds, with this Keeper there. */
+const mine = quarriesOf(SEED).find((p) => hidesMore(newEcon(SEED), p))!;
+const plain = quarriesOf(SEED).find((p) => !hidesMore(newEcon(SEED), p))!;
+/** The squad at a quarry or thicket camp holds, with this Keeper there. */
 function held(p: Place, keeper?: Person, over: Partial<Econ> = {}): Econ {
   const s: Econ = { ...newEcon(SEED), explored: all, stores: full(20), holdings: { [p.id]: { worked: {} } }, people: [...START_PEOPLE.slice(0, 2), ...(keeper ? [{ ...keeper, job: p.id }] : [])], ...over };
   const prev = nearOf(p.at).find((n) => n >= 0 && WORLD.open[n] === 1 && homeField(s).dist[n] >= 0)!;
@@ -37,7 +39,7 @@ const trio = START_PEOPLE.map((x): Person => ({ ...x, job: 'trip' }));
 
 describe('quarries', () => {
   it('hide a mine about half the time, and look the same either way', () => {
-    const found = Array.from({ length: 60 }, (_, i) => newEcon(i + 1)).flatMap((s) => worldOf(s.seed).places.filter((p) => p.spot === 'quarry').map((p) => hidesMine(s, p)));
+    const found = Array.from({ length: 60 }, (_, i) => newEcon(i + 1)).flatMap((s) => worldOf(s.seed).places.filter((p) => p.spot === 'quarry').map((p) => hidesMore(s, p)));
     expect(found.filter(Boolean).length / found.length).toBeGreaterThan(0.42);
     expect(found.filter(Boolean).length / found.length).toBeLessThan(0.58);
     for (const p of [mine, plain]) {
@@ -45,14 +47,14 @@ describe('quarries', () => {
       expect([titleOf(s, p), hasFocus(s, p), exploreIn(s, p)]).toEqual(['Quarry', true, exploreIn(held(mine, guest('mason')), mine)]);
       expect(dailyOf(s, p)).toEqual(dailyOf(newEcon(SEED), p));
     }
-    expect(hidesMine(newEcon(SEED), WORLD.places.find((p) => p.spot === 'thicket')!)).toBe(false);
+    expect(hidesMore(newEcon(SEED), WORLD.places.find((p) => p.spot === 'orchard')!)).toBe(false);
   });
 
   it('pay a Keeper who mines what they always did, and half the bonus with another focus', () => {
     const s = held(mine, guest('mason'));
     const bonus = (x: Econ) => yieldOf(x, mine, keepersOf(x).get(mine.id))[0].bonus;
     expect(bonus(s)).toBeCloseTo(spotDef('quarry').daily.stone! * (8 / ECON.attributeTop));
-    for (const f of ['explore', 'guard'] as const) expect(bonus(setFocus(s, mine, f))).toBeCloseTo(bonus(s) * ECON.mine.offYield);
+    for (const f of ['explore', 'guard'] as const) expect(bonus(setFocus(s, mine, f))).toBeCloseTo(bonus(s) * ECON.depth.offYield);
   });
 
   it('are explored a little by any Keeper, faster by an agile one and by a specialist', () => {
@@ -69,8 +71,8 @@ describe('quarries', () => {
   it('with nothing below never see an infestation, and once searched give their Keeper back to mining', () => {
     let s = setFocus(held(plain, guest('forager')), plain, 'explore');
     s = days(s, exploreIn(s, plain)!);
-    expect(mineOf(s, plain).infested).toBe(0);
-    expect([isSettled(s, plain), tunnelAt(s, plain), hasFocus(s, plain)]).toEqual([true, false, false]);
+    expect(depthOf(s, plain).infested).toBe(0);
+    expect([isSettled(s, plain), layerWaits(s, plain), hasFocus(s, plain)]).toEqual([true, false, false]);
     expect(s.log.at(-1)!.text).toMatch(/Nothing lies below/);
     expect(yieldOf(s, plain, s.people[2])[0].bonus).toBeCloseTo(dailyOf(s, plain).stone! * (s.people[2].attributes.strength / ECON.attributeTop));
     expect(days(held(plain), 60).holdings[plain.id]).toBeDefined();
@@ -80,22 +82,22 @@ describe('quarries', () => {
 describe('infestations', () => {
   it('build up over a mine, faster with a weak Keeper and fastest with none, and slower with the bell', () => {
     const [none, weak, strong] = [held(mine), held(mine, guest('fisher')), held(mine, guest('mason'))].map((s) => overrunIn(s, mine)!);
-    expect(none).toBe(ECON.mine.overrunDays);
+    expect(none).toBe(ECON.depth.overrunDays);
     expect(weak).toBeGreaterThan(none);
     expect(strong).toBeGreaterThan(weak);
-    expect(overrunIn({ ...held(mine), items: ['bell'] }, mine)).toBe(none / ECON.mine.bell);
+    expect(overrunIn({ ...held(mine), items: ['bell'] }, mine)).toBe(none / ECON.depth.bell);
   });
 
   it('are held off by a specialist guard for as long as it takes, and driven back', () => {
-    const s = setFocus(withMine(held(mine, guest('fisher')), mine, { infested: 0.6 }), mine, 'guard');
+    const s = setFocus(withDepth(held(mine, guest('fisher')), mine, { infested: 0.6 }), mine, 'guard');
     const later = days(s, 30);
     expect(isCleared(later, mine)).toBe(true);
-    expect([mineOf(later, mine).infested, overrunIn(later, mine)]).toEqual([0, null]);
+    expect([depthOf(later, mine).infested, overrunIn(later, mine)]).toEqual([0, null]);
   });
 
   it('are driven back twice as fast by a fierce guard, and tunnels found sooner by someone with a nose for them', () => {
-    const guards = (['hardy', 'fierce'] as const).map((k) => setFocus(withMine(held(mine, { ...guest('mason'), skills: [k] }), mine, { infested: 0.9 }), mine, 'guard'));
-    const [slow, fast] = guards.map((s) => 0.9 - mineOf(days(s, 1), mine).infested);
+    const guards = (['hardy', 'fierce'] as const).map((k) => setFocus(withDepth(held(mine, { ...guest('mason'), skills: [k] }), mine, { infested: 0.9 }), mine, 'guard'));
+    const [slow, fast] = guards.map((s) => 0.9 - depthOf(days(s, 1), mine).infested);
     expect(slow).toBeGreaterThan(0);
     expect(fast).toBeCloseTo(slow * SKILL.fierce);
     // Being fierce only helps to drive back what is there: elsewhere it still builds up as fast.
@@ -109,18 +111,18 @@ describe('infestations', () => {
     // The next point is far off for this one, so the pace holds.
     const s = held(mine, { ...guest('mason'), training: { strength: { gained: 30, days: 0 } } });
     const left = overrunIn(s, mine)!;
-    const early = days(s, Math.ceil(left * ECON.mine.warnAt));
+    const early = days(s, Math.ceil(left * ECON.depth.warnAt));
     expect(early.log.filter((l) => /nobody guards/.test(l.text))).toHaveLength(1);
-    expect(needsOf(early)).toContainEqual(expect.objectContaining({ id: 'mine', title: 'Quarry infested' }));
+    expect(needsOf(early)).toContainEqual(expect.objectContaining({ id: 'depth', title: 'Quarry infested' }));
     const done = days(s, left);
     expect([isOverrun(done, mine), isCleared(done, mine), done.people[2].job]).toEqual([true, false, 'free']);
     expect([payOf(done, mine), income(done).stone]).toEqual([{}, undefined]);
     expect(giveJob(done, 'mason', mine.id)).toBe(done);
-    expect(needsOf(done)[0]).toMatchObject({ id: 'mine', title: 'Quarry overrun' });
+    expect(needsOf(done)[0]).toMatchObject({ id: 'depth', title: 'Quarry overrun' });
   });
 
   it('can be cleared again on a new map with what was left there, which finds no tunnel and forgets no search', () => {
-    const s = withMine(held(mine), mine, { explored: 0.4 });
+    const s = withDepth(held(mine), mine, { explored: 0.4 });
     const before = mapOf(s, mine);
     const lost = overrun({ ...s, left: { [mine.id]: { stone: 2 } } }, mine);
     expect(mapOf(lost, mine)).not.toBe(before);
@@ -128,7 +130,7 @@ describe('infestations', () => {
     expect(stillIn(mapOf(lost, mine), newCorpse(1, mapOf(lost, mine)))).toEqual({ stone: 2 });
     expect(dangerOf(lost, mine)).toBeGreaterThanOrEqual(ECON.hardDanger);
     const back = clearNow(lost);
-    expect([isCleared(back, mine), tunnelAt(back, mine), mineOf(back, mine).found, mineOf(back, mine).explored, mineOf(back, mine).infested]).toEqual([true, false, 1, 0.4, 0]);
+    expect([isCleared(back, mine), layerWaits(back, mine), depthOf(back, mine).found, depthOf(back, mine).explored, depthOf(back, mine).infested]).toEqual([true, false, 1, 0.4, 0]);
     expect(back.log.at(-1)!.text).toBe('Quarry won back.');
   });
 });
@@ -140,15 +142,15 @@ describe('a mine', () => {
     for (const layer of [2, DEEPEST]) {
       s = setFocus(s, mine, 'explore');
       const wait = exploreIn(s, mine)!;
-      s = days(withMine(s, mine, { infested: 0 }), wait);
-      expect([tunnelAt(s, mine), mineOf(s, mine).found, titleOf(s, mine)]).toEqual([true, layer, 'Mine']);
+      s = days(withDepth(s, mine, { infested: 0 }), wait);
+      expect([layerWaits(s, mine), depthOf(s, mine).found, titleOf(s, mine)]).toEqual([true, layer, 'Mine']);
       expect(Object.values(payOf(s, mine)).every((n) => n === 0)).toBe(true);
       // Nothing gets worse while it waits.
       const later = days(s, 40);
-      expect(mineOf(later, mine)).toEqual(mineOf(s, mine));
+      expect(depthOf(later, mine)).toEqual(depthOf(s, mine));
       expect(needsClearing(later, mine)).toBe(true);
       s = clearNow({ ...later, at: mine.at });
-      expect(tunnelAt(s, mine)).toBe(false);
+      expect(layerWaits(s, mine)).toBe(false);
       pay.push(dailyOf(s, mine));
     }
     expect(pay[1].iron).toBeGreaterThan(0);
@@ -161,42 +163,42 @@ describe('a mine', () => {
 
   it('takes longer to search the second time', () => {
     const s = setFocus(held(mine, guest('forager')), mine, 'explore');
-    expect(exploreIn(withMine(s, mine, { found: 2 }), mine)!).toBeGreaterThan(exploreIn(s, mine)!);
+    expect(exploreIn(withDepth(s, mine, { found: 2 }), mine)!).toBeGreaterThan(exploreIn(s, mine)!);
   });
 
   it('gets infested again before its last layer is found, and can be overrun there too', () => {
-    const s = withMine(held(mine), mine, { found: 2 });
+    const s = withDepth(held(mine), mine, { found: 2 });
     const lost = days(s, overrunIn(s, mine)!);
-    expect([isOverrun(lost, mine), mineOf(lost, mine).found]).toEqual([true, 2]);
+    expect([isOverrun(lost, mine), depthOf(lost, mine).found]).toEqual([true, 2]);
     expect(dailyOf(clearNow({ ...lost, at: mine.at }), mine).iron).toBeGreaterThan(0);
   });
 
   it('changes nothing while the squad is inside', () => {
-    const s = enter(withMine(held(mine, guest('forager')), mine, { infested: 0.99, explored: 0.99 }));
+    const s = enter(withDepth(held(mine, guest('forager')), mine, { infested: 0.99, explored: 0.99 }));
     expect(s.inside).not.toBeNull();
-    expect(mineOf(rest({ ...s, inside: { ...s.inside! }, at: WORLD.camp, outposts: [] }, 0), mine)).toEqual(mineOf(s, mine));
+    expect(depthOf(rest({ ...s, inside: { ...s.inside! }, at: WORLD.camp, outposts: [] }, 0), mine)).toEqual(depthOf(s, mine));
   });
 
   it('holds what it says on every layer, all of it within reach, with the boss alone in the last room', () => {
-    for (const seed of [1, 2, 3, 4]) for (const p of worldOf(seed).places.filter((x) => hidesMine(newEcon(seed), x))) {
+    for (const seed of [1, 2, 3, 4]) for (const p of worldOf(seed).places.filter((x) => hidesMore(newEcon(seed), x))) {
       let s: Econ = { ...newEcon(seed), holdings: { [p.id]: { worked: {} } } };
       for (const layer of [2, DEEPEST]) {
-        s = findTunnel(s, p);
+        s = findLayer(s, p);
         const map = mapOf(s, p);
         expect(stillIn(map, newCorpse(1, map)), `${seed} ${p.id} ${layer}`).toEqual(holdsOf(s, p));
         for (const f of map.finds) expect(wayTo(map.mouth, f.hex, map).length).toBeGreaterThan(0);
         for (const ch of map.chambers.slice(1)) expect(wayTo(map.mouth, ch.at!, map).length).toBeGreaterThan(0);
         const last = map.chambers.filter((ch) => ch.fight).at(-1)!;
-        expect(last.name === 'The bottom').toBe(layer === DEEPEST);
+        expect(isBossRoom(last.name)).toBe(layer === DEEPEST);
         if (layer === DEEPEST) expect(last.fight!.foes).toHaveLength(1);
-        s = withMine(s, p, { waiting: false });
+        s = withDepth(s, p, { waiting: false });
       }
     }
   });
 
   it('can be fought through and retaken by a squad that is ready for it', () => {
     let s = held(mine, undefined, { people: trio, weapons: [...newEcon(SEED).weapons, 'stoneSpear', 'longBow', 'boundStaff', 'ironSpear', 'crossbow'] });
-    for (const change of [findTunnel, overrun, findTunnel]) {
+    for (const change of [findLayer, overrun, findLayer]) {
       s = change(s, mine);
       expect(needsClearing(s, mine)).toBe(true);
       const inside = throughIt(enter({ ...s, wounds: {} }), mapOf(s, mine));
@@ -218,7 +220,7 @@ describe('a mine', () => {
     expect(count(5).iron).toBeGreaterThan(count(0).iron);
     const owned = { ...newEcon(SEED), items: ARTIFACTS.map((a) => a.id) };
     expect(prizeOf(owned, mine, 9).artifact).toBeUndefined();
-    const s = clearNow(withMine(held(mine), mine, { found: 3, waiting: true, artifact: 'bell' }));
+    const s = clearNow(withDepth(held(mine), mine, { found: 3, waiting: true, artifact: 'bell' }));
     expect(s.items).toEqual(['bell']);
   });
 });

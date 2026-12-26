@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, ECON, FIBERS, FOODS, GIANTS, RES, SIZES, SPOTS, buildingDef, spotDef, type Amounts, type ResId } from '../src/econ/data';
+import { BUILDINGS, DEPTHS, ECON, FIBERS, FOODS, GIANTS, RES, SIZES, SPOTS, buildingDef, spotDef, type Amounts, type ResId } from '../src/econ/data';
 import { itemDef } from '../src/corpse/mossback';
 import { mapOf } from '../src/econ/inside';
 import { findName, findWorth, siteExtra } from '../src/econ/sites';
@@ -366,7 +366,7 @@ describe('the materials', () => {
   });
 
   it('are all given by some giant or place, and the unknown ones are asked for nowhere', () => {
-    const given = new Set([...GIANTS.flatMap((g) => [g.gives, g.oddity, 'silk']), ...SPOTS.flatMap((p) => Object.keys(p.daily)), ...ECON.mine.daily.flatMap((a) => Object.keys(a))]);
+    const given = new Set([...GIANTS.flatMap((g) => [g.gives, g.oddity, 'silk']), ...SPOTS.flatMap((p) => Object.keys(p.daily)), ...Object.values(DEPTHS).flatMap((d) => d.daily.flatMap((a) => Object.keys(a)))]);
     for (const r of RES) expect(given.has(r.id), r.id).toBe(true);
     const costs = [...BUILDINGS.flatMap((b) => b.levels.map((l) => l.cost)), ...WEAPONS.map((w) => w.cost ?? {}), ECON.repairCost, ECON.outpostCost];
     for (const c of costs) for (const r of Object.keys(c)) expect(RES.find((x) => x.id === r)!.kind).not.toBe('unknown');
