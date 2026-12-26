@@ -1,16 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import { useKept } from '../notes/scene';
-import { ARMORS, armorById } from '../camp/items';
+import { armorById } from '../camp/items';
 import { ECON } from '../econ/data';
 import {
-  atCamp, isHungry, knowsIron, practiceOf, usedBy, canMake, canMakeGood, choicesFor, forgeMakes, goodCost, healthNow, healthOf, learnSkill, loadOf, loadsOf, makeGood, canMakeTools, makeTools, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, skillsFor, wear, type Econ,
+  atCamp, isHungry, knowsIron, practiceOf, usedBy, canMake, canMakeGood, choicesFor, giverOf, personOn, spareArmor, forgeMakes, goodCost, healthNow, healthOf, learnSkill, loadOf, loadsOf, makeGood, canMakeTools, makeTools, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, skillsFor, wear, type Econ,
 } from '../econ/economy';
-import { WEAPONS, attacksOf, type WeaponDef } from '../econ/gear';
-import { ATTRIBUTES, ATTRIBUTE_IDS, GOODS, START, skillDef, type Attribute, type GoodId, type Person } from '../econ/people';
+import { ARMOR, WEAPONS, attacksOf, type WeaponDef } from '../econ/gear';
+import { ATTRIBUTES, ATTRIBUTE_IDS, BASICS, START, skillDef, type Attribute, type GoodId, type Person } from '../econ/people';
 import { UNIT_KINDS, type KindId } from '../fight/rules';
 import { ENTRY_KINDS, FIELD_NOTES } from '../story/story';
 import { BuildTabs, CostBars, Sheet, type CampView } from './EconCamp';
 import { GOOD_GLYPH, Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
+import { CAMP_JOBS, JobWork } from './EconJobs';
 import { Face, MoveSheet, StatDots, jobName } from './EconPeople';
 import { HeroIcon } from './HeroIcon';
 import { useMapView } from './MapView';
@@ -24,8 +25,8 @@ type Slot = 'melee' | 'ranged' | 'armor';
 
 /** Every attribute once, with everything it is good for. */
 const GOOD_FOR: Record<Attribute, string> = {
-  strength: `Health. Keeping stone and iron. Guarding quarries. From ${ECON.strongAt}, hits 1 harder`,
-  agility: `Keeping fiber. Exploring quarries. From ${ECON.keenAt}, sees 1 hex farther`,
+  strength: `Health. Keeping stone and iron. Guarding quarries. Making armor. From ${ECON.strongAt}, hits 1 harder`,
+  agility: `Keeping fiber. Exploring quarries. Ranging. From ${ECON.keenAt}, sees 1 hex farther`,
   knack: `Keeping wood and giant parts. Crafting. From ${ECON.deftAt}, stronger salves and bombs`,
   wits: 'Keeping food. Trading. Sizing up places',
 };
@@ -201,12 +202,14 @@ function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person; onClos
   return (
     <Sheet title={`Armor for ${who.name}`} onClose={onClose}>
       <div className="cs-pick">
-        {[armorById(null), ...ARMORS].map((a, i) => {
-          const id = i ? a.id : null;
+        {[null, ...ARMOR].map((made) => {
+          const id = made && made.id;
+          const a = armorById(id);
           const on = (s.armor[who.id] ?? null) === id;
-          const other = id && s.people.find((x) => x.id !== who.id && s.armor[x.id] === id);
+          const missing = !!id && !s.armors[id];
+          const other = id && !missing && giverOf(s, who.id, id);
           return (
-            <Pick key={a.id} on={on} disabled={!atCamp(s)} onPick={() => onChange(wear(s, who.id, id))}>
+            <Pick key={a.id} on={on} missing={missing} disabled={missing || !atCamp(s)} onPick={() => onChange(wear(s, who.id, id))}>
               <span className="cs-line">
                 <Glyph id="armor" size={20} dashed={!id} />
                 <strong>{a.name}</strong>
@@ -215,7 +218,9 @@ function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person; onClos
               </span>
               <span className="cs-words">{a.note}</span>
               <Lines lines={armorLines(a)} />
+              {id && !missing && !on && !other && <small>{spareArmor(s, id)} to spare</small>}
               {other && <small>{other.name} wears it now.</small>}
+              {missing && <small>An Armorer with Strength {made!.strength} makes it.</small>}
             </Pick>
           );
         })}
@@ -227,7 +232,7 @@ function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person; onClos
 
 // ---- 9. Crafting ----
 
-const GOOD_LOOK: Record<GoodId, GlyphId> = { salve: 'heart', bomb: 'burr', torch: 'flame' };
+const GOOD_LOOK: Record<GoodId, GlyphId> = { salve: 'heart', bomb: 'burr', torch: 'flame', strongSalve: 'heart', bigBomb: 'burr', whetstone: 'claws' };
 
 export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampView): void }) {
   const maker = makerOf(s);
@@ -282,7 +287,7 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
       <h3 className="cs-line">
         <Face who={maker} size={24} /> {maker.name} makes
       </h3>
-      {GOODS.map((g) => (
+      {BASICS.map((g) => (
         <div key={g.id} className="cs-card cs-build">
           <div className="cs-line">
             <Glyph id={GOOD_GLYPH[g.id]} size={20} />
@@ -299,6 +304,20 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
           <CostBars s={s} cost={goodCost(g.id, maker)} />
         </div>
       ))}
+      <h3>Made at camp, day by day</h3>
+      {CAMP_JOBS.filter((j) => j.id === 'crafter' || j.id === 'armorer').map((j) => {
+        const on = personOn(s, j.id);
+        return (
+          <div key={j.id} className={`cs-card cs-slot cs-holding${on ? '' : ' is-locked'}`}>
+            {on ? <Face who={on} size={24} /> : <Glyph id={j.glyph} size={20} />}
+            <span className="cs-slot-text">
+              <strong>{j.name}</strong>
+              <small>{on ? on.name : j.does}</small>
+            </span>
+            {on ? <JobWork s={s} job={j.id} who={on} onChange={onChange} /> : <button type="button" className="cs-plain" onClick={() => onView('people')}>Choose who</button>}
+          </div>
+        );
+      })}
       <h3>The squad carries</h3>
       <div className="cs-card">
         {loadsOf(s).flatMap(({ who, load }) =>
@@ -389,12 +408,13 @@ const HOW = [
   `Work at a holding or at camp trains the attribute it uses, up to ${ECON.attributeTop}. A day out with the squad trains as much as a day of work: ${ATTRIBUTE_IDS.map((a) => `${ATTRIBUTES[a]} by ${TAUGHT_BY[a]}`).join(', ')}. A hungry camp learns nothing.`,
   `With ${START.skillAt} in an attribute, someone picks one of its two skills, for good.`,
   `An outpost's crew works as an average Keeper for its ${ECON.outpostCrew} nearest places.`,
+  `Four people can work at camp, one at each job. The Crafter makes salves, bombs and torches, and stronger things with more Knack. The Armorer makes armor and keeps the tools whole. The Ranger slows infestations everywhere and brings a little food or fiber each day. The Trader gets visitors in more often and trades better.`,
   'Everyone eats from camp\'s one store of food, wherever they are.',
   'On People, hold a face to drag someone onto the squad, a holding, a camp job or Free, or tap a spot\'s name to choose. A filled spot swaps the two. Whoever stands first in the squad leads.',
   'Every place is walked and fought through turn by turn. Most places near camp are easy. Giants are dangerous, so get better weapons and armor first. Anyone can use any weapon.',
   `Every turn inside counts, ${ECON.turnsPerDay} to a day. You can walk out any time with what you carry and come back later. What someone carries is lost if they fall.`,
   'A giant is yours once the creature at its heart falls and the squad is out again. Any other place is yours once nothing in it is left alive. The first giant of each kind also holds a find.',
-  'Anyone in the squad can use what is in the bag. Salves heal, burr bombs slow creatures down, and torches burn vines away.',
+  'Anyone in the squad can use what is in the bag. Salves heal, burr bombs slow creatures down, and torches burn vines away. A whetstone is used from the bag inside a place, and everyone hits harder until the squad is out.',
   'Wounds last until the squad is back at camp or at an outpost.',
   'Pinch, or hold ctrl and scroll, to zoom.',
 ];

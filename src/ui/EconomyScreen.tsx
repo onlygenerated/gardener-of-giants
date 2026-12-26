@@ -603,7 +603,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
           worth={WORTH}
           pilot={pilot}
           extra={auto && !pilot && <button type="button" className="squad-take squad-back" onClick={() => setS(handBack(s))}>Let the squad go on</button>}
-          supplies={<Supplies s={s} />}
+          supplies={<Supplies s={s} onChange={setS} />}
           strip={
             <InsideStrip
               s={s}

@@ -1,6 +1,6 @@
 // Line icons for the round buttons over the map: 24 by 24, drawn in ink with the current text color.
 
-export type IconId = 'wait' | 'aimed' | 'mark' | 'bomb' | 'shot' | 'flask' | 'swap' | 'reach' | 'bag' | 'stop' | 'out' | 'menu' | 'leaf' | 'home' | 'close' | 'burr' | 'torch';
+export type IconId = 'wait' | 'aimed' | 'mark' | 'bomb' | 'shot' | 'flask' | 'swap' | 'reach' | 'bag' | 'stop' | 'out' | 'menu' | 'leaf' | 'home' | 'close' | 'burr' | 'bigBurr' | 'torch';
 
 const PATHS: Record<IconId, string> = {
   // An hourglass.
@@ -31,6 +31,8 @@ const PATHS: Record<IconId, string> = {
   close: 'M6 6l12 12 M18 6L6 18',
   // A burr: a small round body and its hooks.
   burr: 'M12 8.5a3.5 3.5 0 1 0 0.01 0 M12 3v5.5 M12 15.5V21 M3 12h5.5 M15.5 12H21 M5.6 5.6l3.9 3.9 M14.5 14.5l3.9 3.9 M18.4 5.6l-3.9 3.9 M9.5 14.5l-3.9 3.9',
+  // The same with a second ring of hooks.
+  bigBurr: 'M12 9a3 3 0 1 0 0.01 0 M12 2v7 M12 15v7 M2 12h7 M15 12h7 M5 5l4.900 4.900 M14.100 14.100L19 19 M19 5l-4.900 4.900 M9.900 14.100L5 19 M12 5.500a6.500 6.500 0 0 1 6.500 6.500 M12 18.500A6.500 6.500 0 0 1 5.500 12',
   // A flame.
   torch: 'M12 21c-4 0-6-2.6-6-5.8 0-4 3.7-5.7 3.9-10.2 2.8 1.6 4.1 4 4.1 6.3 1-.7 1.6-1.9 1.7-3.3 1.6 1.9 2.3 4.2 2.3 7.2 0 3.3-2 5.8-6 5.800z',
 };
