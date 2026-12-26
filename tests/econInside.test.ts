@@ -102,11 +102,11 @@ describe('inside a giant', () => {
     expect(s.people.map((x) => healthOf(s, x))).toEqual([14, 12, 10]);
     expect(enter(s).inside!.now.world.squad.map((m) => m.maxHp)).toEqual([14, 12, 10]);
     expect(trio.map((x) => [gearOf(s, x).shotBonus, gearOf(s, x).sightBonus])).toEqual([[0, 0], [0, 0], [0, 1]]);
-    const tough = { ...trio[0], skills: { ...trio[0].skills, strength: 4 } };
+    const tough = { ...trio[0], attributes: { ...trio[0].attributes, strength: 4 } };
     expect(healthOf(s, tough)).toBe(healthOf(s, trio[0]) + ECON.strengthHealth);
     expect(gearOf(s, tough).shotBonus).toBe(1);
     // From Knack 4 a salve heals more and a burr bomb slows for longer.
-    const deft = { ...trio[0], skills: { ...trio[0].skills, knack: ECON.deftAt } };
+    const deft = { ...trio[0], attributes: { ...trio[0].attributes, knack: ECON.deftAt } };
     expect([gearOf(s, trio[0]).healBonus, gearOf(s, trio[0]).slowBonus]).toEqual([0, 0]);
     expect([gearOf(s, deft).healBonus, gearOf(s, deft).slowBonus]).toEqual([ECON.deftHeal, ECON.deftSlow]);
   });

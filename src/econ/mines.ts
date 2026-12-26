@@ -5,7 +5,7 @@ import type { Place } from './world';
 
 // Quarries that turn out to be mines (economy sandbox, test-only). Some quarries hide a tunnel, and nobody can tell which:
 // the only sign is that creatures come up from below. A Keeper mines, explores and guards at once, and is best at their
-// specialty. A mine has three layers. The first is the quarry. Each of the others has to be found, and then cleared by the
+// focus. A mine has three layers. The first is the quarry. Each of the others has to be found, and then cleared by the
 // squad. If the creatures are left alone they overrun the place, and the squad has to win it back. The numbers are ECON.mine.
 
 /** What a quarry's Keeper gives most of their time to. */
@@ -51,8 +51,8 @@ export const isSettled = (s: Econ, p: Place) => {
   const m = mineOf(s, p);
   return !m.waiting && (m.found === DEEPEST || m.explored >= 1);
 };
-/** Held, with more to find and creatures to keep out: here a Keeper has a specialty. */
-export const hasSpecialty = (s: Econ, p: Place) => isQuarry(p) && !!s.holdings[p.id] && !tunnelAt(s, p) && !isSettled(s, p);
+/** Held, with more to find and creatures to keep out: here a Keeper has a focus. */
+export const hasFocus = (s: Econ, p: Place) => isQuarry(p) && !!s.holdings[p.id] && !tunnelAt(s, p) && !isSettled(s, p);
 
 /** How dangerous a place is as it stands. Only a quarry changes: when it is overrun, and the deeper it goes. */
 export function dangerOf(s: Econ, p: Place): number {
@@ -65,21 +65,21 @@ export function dangerOf(s: Econ, p: Place): number {
 export const mined = (s: Econ, p: Place) => mineOf(s, p).found - (tunnelAt(s, p) ? 1 : 0);
 
 /** The share of a Keeper's yield bonus that they bring. All of it anywhere but in a quarry where they do something else. */
-export const mineShare = (s: Econ, p: Place) => (hasSpecialty(s, p) && mineOf(s, p).focus !== 'yield' ? ECON.mine.offYield : 1);
+export const mineShare = (s: Econ, p: Place) => (hasFocus(s, p) && mineOf(s, p).focus !== 'yield' ? ECON.mine.offYield : 1);
 
 /** How much of the search a day adds. `agility` is the Keeper's, as a share of the most there is, and null for nobody. */
 export function exploreRate(s: Econ, p: Place, agility: number | null): number {
-  if (agility === null || !hasSpecialty(s, p)) return 0;
+  if (agility === null || !hasFocus(s, p)) return 0;
   const { found, focus } = mineOf(s, p);
   return ((agility * (focus === 'explore' ? 1 : ECON.mine.offExplore)) / ECON.mine.exploreDays[found - 1]) * (s.items.includes('lantern') ? ECON.mine.lantern : 1);
 }
 
-/** The share of the creatures a Keeper with this much strength holds off. All of them with guarding as their specialty. */
+/** The share of the creatures a Keeper with this much strength holds off. All of them with guarding as their focus. */
 export const guardShare = (s: Econ, p: Place, strength: number | null) => (strength === null ? 0 : mineOf(s, p).focus === 'guard' ? 1 : strength * ECON.mine.offGuard);
 
 /** How much an infestation grows in a day, or shrinks. Only over a mine, and never while a tunnel waits. */
 export function infestRate(s: Econ, p: Place, strength: number | null): number {
-  if (!hasSpecialty(s, p) || !hidesMine(s, p)) return 0;
+  if (!hasFocus(s, p) || !hidesMine(s, p)) return 0;
   if (strength !== null && mineOf(s, p).focus === 'guard') return -strength / ECON.mine.driveBackDays;
   return ((1 - guardShare(s, p, strength)) / ECON.mine.overrunDays) * (s.items.includes('bell') ? ECON.mine.bell : 1);
 }

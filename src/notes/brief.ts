@@ -4,13 +4,13 @@ import { chamberById, type Inside } from '../corpse/corpse';
 import { MOSSBACK_MAP, itemDef } from '../corpse/mossback';
 import { titleOf } from '../econ/advisor';
 import { ECON, amountsText, type Amounts } from '../econ/data';
-import { atCamp, dayOf, growthOf, healthNow, healthOf, inBag, isHungry, loadOf, placeHere, squadOf, type Econ } from '../econ/economy';
-import { GOODS } from '../econ/people';
+import { atCamp, dayOf, healthNow, healthOf, inBag, isHungry, loadOf, placeHere, squadOf, type Econ } from '../econ/economy';
+import { GOODS, skillDef } from '../econ/people';
 import { dangerOf } from '../econ/mines';
 import { worldOf } from '../econ/world';
 import { UNIT_KINDS } from '../fight/rules';
 import type { LabSetup } from '../lab/lab';
-import { placeAt } from '../overworld/world';
+import { memberName, placeAt } from '../overworld/world';
 import type { Snapshot } from '../save/save';
 import type { Scene } from './scene';
 
@@ -29,7 +29,7 @@ function insideFacts({ world, corpse }: Inside): Fact[] {
   const squad = world.squad.map((m) => {
     const held = [...new Set([m.gear?.melee, m.gear?.ranged])].filter((id) => !!id).map((id) => weaponById(id!).name);
     const unit = d?.units.find((u) => u.id === m.kind);
-    return and([`${UNIT_KINDS[m.kind].name}${m.kind === world.leader ? ' (leads)' : ''} ${unit?.hp ?? m.hp}/${unit?.maxHp ?? m.maxHp} health`, held.join(' and ') || 'bare hands', unit && unit.armor > 0 && `armor ${unit.armor}`]);
+    return and([`${memberName(world, m.kind).name}${m.kind === world.leader ? ' (leads)' : ''} ${unit?.hp ?? m.hp}/${unit?.maxHp ?? m.maxHp} health`, held.join(' and ') || 'bare hands', unit && unit.armor > 0 && `armor ${unit.armor}`]);
   });
   const finds = [...Object.values(corpse.slots).flatMap((l) => l ?? []), ...corpse.pack].map((id) => itemDef(id).name);
   const hunting = d?.units.filter((u) => u.alive && d.hunting?.includes(u.id)).map((u) => `${u.name} ${u.hp}/${u.maxHp}`) ?? [];
@@ -50,7 +50,7 @@ function econFacts(s: Econ, view: unknown): Fact[] {
   const turn = s.turn % ECON.turnsPerDay;
   const squad = squadOf(s).map((x) => {
     const armor = s.armor[x.id];
-    return and([`${x.name}${x.id === s.lead ? ' (leads)' : ''} ${healthNow(s, x)}/${healthOf(s, x)} health`, loadOf(s, x).map((w) => w.name).join(' and ') || 'bare hands', armor && armorById(armor).name, `level ${growthOf(s, x.id).level}`]);
+    return and([`${x.name}${x.id === s.lead ? ' (leads)' : ''} ${healthNow(s, x)}/${healthOf(s, x)} health`, loadOf(s, x).map((w) => w.name).join(' and ') || 'bare hands', armor && armorById(armor).name, ...x.skills.map((k) => skillDef(k).name)]);
   });
   const bag = Object.entries(inBag(s)).filter(([, n]) => n > 0).map(([id, n]) => `${n} ${GOODS.find((g) => g.id === id)!.name.toLowerCase()}`);
   const stores = Object.fromEntries(Object.entries(s.stores).filter(([, n]) => n > 0)) as Amounts;

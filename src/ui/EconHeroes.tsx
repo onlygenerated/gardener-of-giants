@@ -1,13 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { useKept } from '../notes/scene';
 import { ARMORS, armorById } from '../camp/items';
-import { pathFor } from '../camp/levels';
 import { ECON } from '../econ/data';
 import {
-  atCamp, canGrow, isHungry, knowsIron, practiceOf, usedBy, canMake, canMakeGood, choicesFor, forgeMakes, growthOf, healthNow, healthOf, levelUp, loadOf, loadsOf, makeGood, canMakeTools, makeTools, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, wear, type Econ,
+  atCamp, isHungry, knowsIron, practiceOf, usedBy, canMake, canMakeGood, choicesFor, forgeMakes, goodCost, healthNow, healthOf, learnSkill, loadOf, loadsOf, makeGood, canMakeTools, makeTools, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, skillsFor, wear, type Econ,
 } from '../econ/economy';
 import { WEAPONS, attacksOf, type WeaponDef } from '../econ/gear';
-import { GOODS, SKILLS, type GoodId, type Person, type Skill } from '../econ/people';
+import { ATTRIBUTES, ATTRIBUTE_IDS, GOODS, START, skillDef, type Attribute, type GoodId, type Person } from '../econ/people';
 import { UNIT_KINDS, type KindId } from '../fight/rules';
 import { ENTRY_KINDS, FIELD_NOTES } from '../story/story';
 import { BuildTabs, CostBars, Sheet, type CampView } from './EconCamp';
@@ -15,36 +14,34 @@ import { GOOD_GLYPH, Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
 import { Face, MoveSheet, StatDots, jobName } from './EconPeople';
 import { HeroIcon } from './HeroIcon';
 import { useMapView } from './MapView';
-import { AttackTable, HeroTop, Lines, PathAdds, armorLines } from './Stats';
+import { AttackTable, HealthBar, Lines, armorLines } from './Stats';
 
-// The economy sandbox's screens about heroes and gear: one person's page, the picker for what they carry, crafting,
-// the creatures in the journal, and the menu. Levels, armor and creatures are the campaign's own, and count in a
+// The economy sandbox's screens about one person and gear: one person's page, the picker for what they carry, crafting,
+// the creatures in the journal, and the menu. Armor and creatures are the campaign's own, and count in a
 // fight (src/econ/inside.ts).
-
-const HEROES = { hunter: { name: 'Hunter', role: 'Melee' }, brewer: { name: 'Brewer', role: 'Expert' }, spotter: { name: 'Spotter', role: 'Ranged' } };
 
 type Slot = 'melee' | 'ranged' | 'armor';
 
-/** Every skill once, with everything it is good for. */
-const GOOD_FOR: Record<Skill, string> = {
-  strength: `Keeping stone and iron. Guarding quarries. More health. From ${ECON.strongAt}, shots hit 1 harder`,
+/** Every attribute once, with everything it is good for. */
+const GOOD_FOR: Record<Attribute, string> = {
+  strength: `Health. Keeping stone and iron. Guarding quarries. From ${ECON.strongAt}, hits 1 harder`,
   agility: `Keeping fiber. Exploring quarries. From ${ECON.keenAt}, sees 1 hex farther`,
   knack: `Keeping wood and giant parts. Crafting. From ${ECON.deftAt}, stronger salves and bombs`,
   wits: 'Keeping food. Trading. Sizing up places',
 };
+/** What teaches it out with the squad. */
+const TAUGHT_BY: Record<Attribute, string> = { strength: 'fighting up close', agility: 'shooting', knack: 'using salves, bombs and torches', wits: 'leading the squad' };
 
 interface Props {
   s: Econ;
   onChange(next: Econ): void;
 }
 
-// ---- 6. Hero ----
+// ---- 6. One person ----
 
 export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
   const [slot, setSlot] = useKept<Slot | null>('hero.slot', null);
   const [moving, setMoving] = useKept('hero.moving', false);
-  const grown = growthOf(s, who.id);
-  const path = who.hero && pathFor(who.hero);
   const load = loadOf(s, who);
   const both = load.find((w) => w.hand === 'two');
   const armor = s.armor[who.id];
@@ -64,23 +61,29 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
     <>
       <div className="cs-slot-line cs-hero">
         <Face who={who} size={56} />
-        <HeroTop level={grown.level} health={healthNow(s, who)} of={healthOf(s, who)} path={grown.path ? path!.name : who.hero ? HEROES[who.hero].role : 'Guest'} xp={grown.xp} />
+        <HealthBar now={healthNow(s, who)} of={healthOf(s, who)} />
       </div>
-      {path && canGrow(s, who) && (
-        <div className="cs-card is-open">
-          <strong className="cs-ready">Ready for level {grown.level + 1}</strong>
-          <PathAdds path={path.id} />
-          <div className="cs-buttons">
-            <button type="button" className="cs-amber" disabled={!atCamp(s)} onClick={() => onChange(levelUp(s, who.id))}>
-              <Glyph id="star" size={18} /> Level up as the {path.name}
-            </button>
+      {ATTRIBUTE_IDS.filter((a) => skillsFor(who).some((k) => k.attribute === a)).map((a) => (
+        <div key={a} className="cs-card is-open">
+          <strong className="cs-ready">
+            {ATTRIBUTES[a]} {who.attributes[a]}: choose a skill
+          </strong>
+          <div className="cs-pick">
+            {skillsFor(who)
+              .filter((k) => k.attribute === a)
+              .map((k) => (
+                <button key={k.id} type="button" className="cs-card cs-gear" onClick={() => onChange(learnSkill(s, who.id, k.id))}>
+                  <strong>{k.name}</strong>
+                  <span className="cs-words">{k.does}</span>
+                </button>
+              ))}
           </div>
         </div>
-      )}
+      ))}
       <h3>Job</h3>
       <button type="button" className="cs-card cs-slot" onClick={() => setMoving(true)}>
         <span className="cs-slot-text">
-          <strong>{who.id === s.lead ? 'Leads the expedition' : jobName(s, who)}</strong>
+          <strong>{who.id === s.lead ? 'Leads the squad' : jobName(s, who)}</strong>
         </span>
         <small className="cs-soft">Change</small>
         <Glyph id="next" className="is-soft" />
@@ -90,19 +93,20 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
       {hand('ranged')}
       {row('armor', 'Armor', armor ? 'armor' : null, armor ? armorById(armor).name : 'Field clothes')}
       {!atCamp(s) && <p className="cs-soft">Gear can be changed at camp.</p>}
-      <h3>Skills</h3>
-      <div className="cs-card cs-skills">
-        {(Object.keys(SKILLS) as Skill[]).map((skill) => {
-          const used = usedBy(s, who).includes(skill);
-          const practice = practiceOf(who, skill);
+      <h3>Attributes</h3>
+      <div className="cs-card cs-attributes">
+        {ATTRIBUTE_IDS.map((a) => {
+          const used = usedBy(s, who).includes(a);
+          const practice = practiceOf(who, a);
           return (
-            <div key={skill}>
-              <span>{SKILLS[skill]}</span>
-              <StatDots n={who.skills[skill]} of={ECON.skillTop} label={SKILLS[skill]} />
-              <small>{GOOD_FOR[skill]}</small>
+            <div key={a}>
+              <span>{ATTRIBUTES[a]}</span>
+              <b>{who.attributes[a]}</b>
+              <StatDots n={who.attributes[a]} of={ECON.attributeTop} label={ATTRIBUTES[a]} />
+              <small>{GOOD_FOR[a]}</small>
               {practice && (used || practice.days > 0) && (
                 <span className="cs-practice">
-                  <span className="st-bar" role="img" aria-label={`${SKILLS[skill]} training`}>
+                  <span className="st-bar" role="img" aria-label={`${ATTRIBUTES[a]} training`}>
                     <i style={{ width: `${(practice.days / practice.of) * 100}%` }} />
                   </span>
                   <small>{Math.floor(practice.days * 2) / 2}/{practice.of} days{used && !isHungry(s) ? '' : ', paused'}</small>
@@ -112,6 +116,17 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
           );
         })}
       </div>
+      <h3>Skills</h3>
+      {who.skills.map(skillDef).map((k) => (
+        <div key={k.id} className="cs-card cs-slot">
+          <span className="cs-slot-text">
+            <strong>{k.name}</strong>
+            <small>{k.does}</small>
+          </span>
+          <small className="cs-soft">{ATTRIBUTES[k.attribute]}</small>
+        </div>
+      ))}
+      {!who.skills.length && <p className="cs-soft">None yet. {who.name} can learn one with {START.skillAt} in an attribute.</p>}
       {moving && <MoveSheet s={s} who={who} onChange={onChange} onClose={() => setMoving(false)} />}
       {slot === 'armor' && <ArmorSheet s={s} who={who} onChange={onChange} onClose={() => setSlot(null)} />}
       {slot && slot !== 'armor' && <GearSheet s={s} who={who} hand={slot} onChange={onChange} onClose={() => setSlot(null)} />}
@@ -163,15 +178,14 @@ function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Person; h
           {where}
         </span>
         <AttackTable actions={attacksOf(w)} />
-        {other && <small>The {other.name} carries it now.</small>}
+        {other && <small>{other.name} carries it now.</small>}
       </Pick>
     );
   };
-  const choices = choicesFor(s, who, hand).filter((w) => !w.cost?.iron || knowsIron(s));
+  const choices = choicesFor(s, hand).filter((w) => !w.cost?.iron || knowsIron(s));
   return (
-    <Sheet title={`${hand === 'melee' ? 'Melee' : 'Ranged'} for the ${who.name}`} onClose={onClose}>
+    <Sheet title={`${hand === 'melee' ? 'Melee' : 'Ranged'} for ${who.name}`} onClose={onClose}>
       <div className="cs-pick">{choices.map(card)}</div>
-      {!choices.length && <p className="cs-soft">The {who.name} knows no weapon for this hand.</p>}
       <Done onClose={onClose}>
         {s.picks[who.id] && (
           <button type="button" disabled={!atCamp(s)} onClick={() => onChange(pickStrongest(s, who.id))}>
@@ -185,7 +199,7 @@ function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Person; h
 
 function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person; onClose(): void }) {
   return (
-    <Sheet title={`Armor for the ${who.name}`} onClose={onClose}>
+    <Sheet title={`Armor for ${who.name}`} onClose={onClose}>
       <div className="cs-pick">
         {[armorById(null), ...ARMORS].map((a, i) => {
           const id = i ? a.id : null;
@@ -201,7 +215,7 @@ function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person; onClos
               </span>
               <span className="cs-words">{a.note}</span>
               <Lines lines={armorLines(a)} />
-              {other && <small>The {other.name} wears it now.</small>}
+              {other && <small>{other.name} wears it now.</small>}
             </Pick>
           );
         })}
@@ -225,7 +239,6 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
         <div className="cs-line">
           <Glyph id={WEAPON_GLYPH[w.id]} size={20} />
           <strong>{w.name}</strong>
-          <small>{HEROES[w.hero].name}</small>
           <button type="button" className={`cs-tag${goal ? ' is-on' : ''}`} aria-pressed={goal} aria-label={`${w.name} as your goal`} onClick={() => onChange(setGoal(s, w.id))}>
             Goal
           </button>
@@ -283,7 +296,7 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
               Make
             </button>
           </div>
-          <CostBars s={s} cost={g.cost} />
+          <CostBars s={s} cost={goodCost(g.id, maker)} />
         </div>
       ))}
       <h3>The squad carries</h3>
@@ -372,12 +385,13 @@ export function CreaturesScreen({ s, onView }: { s: Econ; onView(v: CampView): v
 const HOW = [
   'Camp gets what the squad carries out of a place: pick up what lies about, and take what creatures leave behind. Whatever you miss stays there, and you can go back for it.',
   'A cleared place gives its daily yield by itself. A Keeper there adds a bonus: Strength helps with stone, Agility with fiber, Knack with wood and giant parts, Wits with food.',
-  'The Keeper of a quarry mines, explores and guards at once, and is best at the specialty you pick: Strength helps with mining and guarding, Agility with exploring. Some quarries have more below. What lives there comes up and overruns the place if nobody holds it off. When a tunnel is found, mining waits until the squad has cleared it.',
-  `Work at a holding or at camp trains the skill it uses, up to ${ECON.trainDays.length} points over where someone started. A hungry camp learns nothing.`,
+  'The Keeper of a quarry mines, explores and guards at once, and is best at the focus you pick: Strength helps with mining and guarding, Agility with exploring. Some quarries have more below. What lives there comes up and overruns the place if nobody holds it off. When a tunnel is found, mining waits until the squad has cleared it.',
+  `Work at a holding or at camp trains the attribute it uses, up to ${ECON.attributeTop}. A day out with the squad trains as much as a day of work: ${ATTRIBUTE_IDS.map((a) => `${ATTRIBUTES[a]} by ${TAUGHT_BY[a]}`).join(', ')}. A hungry camp learns nothing.`,
+  `With ${START.skillAt} in an attribute, someone picks one of its two skills, for good.`,
   `An outpost's crew works as an average Keeper for its ${ECON.outpostCrew} nearest places.`,
   'Everyone eats from camp\'s one store of food, wherever they are.',
-  'On People, hold a face to drag someone onto the expedition, a holding, a camp job or Free, or tap a spot\'s name to choose. A filled spot swaps the two. Whoever stands first in the expedition leads.',
-  'Every place is walked and fought through turn by turn. Most places near camp are easy. Giants are dangerous, so get better weapons and armor first.',
+  'On People, hold a face to drag someone onto the squad, a holding, a camp job or Free, or tap a spot\'s name to choose. A filled spot swaps the two. Whoever stands first in the squad leads.',
+  'Every place is walked and fought through turn by turn. Most places near camp are easy. Giants are dangerous, so get better weapons and armor first. Anyone can use any weapon.',
   `Every turn inside counts, ${ECON.turnsPerDay} to a day. You can walk out any time with what you carry and come back later. What someone carries is lost if they fall.`,
   'A giant is yours once the creature at its heart falls and the squad is out again. Any other place is yours once nothing in it is left alive. The first giant of each kind also holds a find.',
   'Anyone in the squad can use what is in the bag. Salves heal, burr bombs slow creatures down, and torches burn vines away.',

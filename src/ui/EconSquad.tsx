@@ -114,9 +114,9 @@ const personOf = (s: Econ, id: string) => s.people.find((x) => x.id === id)!;
 export function AskCard({ s, onAnswer, onTake }: { s: Econ; onAnswer(a: Answer): void; onTake(): void }) {
   const { auto, now } = s.inside!;
   const { why, who, room } = auto!.ask!;
-  const names = who.map((id) => `The ${personOf(s, id).name}`);
+  const names = who.map((id) => personOf(s, id).name);
   const said: Record<typeof why, [string, ReactNode]> = {
-    hurt: [`${names.join(' and ').replace(/ and The /g, ' and the ')} ${names.length > 1 ? 'are' : 'is'} badly hurt`, 'Nothing hunts the squad right now.'],
+    hurt: [`${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} badly hurt`, 'Nothing hunts the squad right now.'],
     side: [`A side room: ${room}`, 'There is something in it to pick up.'],
     fight: [`A fight ahead: ${room}`, 'It has not noticed the squad. Not everyone is at their best.'],
     last: ['The last fight ahead', 'The creature at the heart of this giant has not noticed the squad.'],

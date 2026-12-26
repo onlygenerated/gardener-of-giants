@@ -6,7 +6,7 @@ import {
   clearNow, dailyOf, exploreIn, findTunnel, giveJob, holdsOf, homeField, income, isCleared, keepersOf, knowsIron, leftIn, makeTools, makeWeapon, needsClearing, newEcon, overrun, overrunIn, payOf, rest, setFocus, usedBy, wearOf, yieldOf, type Econ,
 } from '../src/econ/economy';
 import { enter, isWon, leave, mapOf, roomsToWin, stillIn } from '../src/econ/inside';
-import { DEEPEST, dangerOf, hasSpecialty, hidesMine, infestRate, isOverrun, isSettled, mineOf, prizeOf, tunnelAt, withMine } from '../src/econ/mines';
+import { DEEPEST, dangerOf, hasFocus, hidesMine, infestRate, isOverrun, isSettled, mineOf, prizeOf, tunnelAt, withMine } from '../src/econ/mines';
 import { GUESTS, START_PEOPLE, type Job, type Person } from '../src/econ/people';
 import { nearOf, worldOf, type Place } from '../src/econ/world';
 import { throughIt, wayTo } from './econWalk';
@@ -42,16 +42,16 @@ describe('quarries', () => {
     expect(found.filter(Boolean).length / found.length).toBeLessThan(0.58);
     for (const p of [mine, plain]) {
       const s = held(p, guest('mason'));
-      expect([titleOf(s, p), hasSpecialty(s, p), exploreIn(s, p)]).toEqual(['Quarry', true, exploreIn(held(mine, guest('mason')), mine)]);
+      expect([titleOf(s, p), hasFocus(s, p), exploreIn(s, p)]).toEqual(['Quarry', true, exploreIn(held(mine, guest('mason')), mine)]);
       expect(dailyOf(s, p)).toEqual(dailyOf(newEcon(SEED), p));
     }
     expect(hidesMine(newEcon(SEED), WORLD.places.find((p) => p.spot === 'thicket')!)).toBe(false);
   });
 
-  it('pay a Keeper who mines what they always did, and half the bonus with another specialty', () => {
+  it('pay a Keeper who mines what they always did, and half the bonus with another focus', () => {
     const s = held(mine, guest('mason'));
     const bonus = (x: Econ) => yieldOf(x, mine, keepersOf(x).get(mine.id))[0].bonus;
-    expect(bonus(s)).toBeCloseTo(spotDef('quarry').daily.stone! * (4 / ECON.skillTop));
+    expect(bonus(s)).toBeCloseTo(spotDef('quarry').daily.stone! * (4 / ECON.attributeTop));
     for (const f of ['explore', 'guard'] as const) expect(bonus(setFocus(s, mine, f))).toBeCloseTo(bonus(s) * ECON.mine.offYield);
   });
 
@@ -70,9 +70,9 @@ describe('quarries', () => {
     let s = setFocus(held(plain, guest('forager')), plain, 'explore');
     s = days(s, exploreIn(s, plain)!);
     expect(mineOf(s, plain).infested).toBe(0);
-    expect([isSettled(s, plain), tunnelAt(s, plain), hasSpecialty(s, plain)]).toEqual([true, false, false]);
+    expect([isSettled(s, plain), tunnelAt(s, plain), hasFocus(s, plain)]).toEqual([true, false, false]);
     expect(s.log.at(-1)!.text).toMatch(/Nothing lies below/);
-    expect(yieldOf(s, plain, s.people[2])[0].bonus).toBeCloseTo(dailyOf(s, plain).stone! * (s.people[2].skills.strength / ECON.skillTop));
+    expect(yieldOf(s, plain, s.people[2])[0].bonus).toBeCloseTo(dailyOf(s, plain).stone! * (s.people[2].attributes.strength / ECON.attributeTop));
     expect(days(held(plain), 60).holdings[plain.id]).toBeDefined();
   });
 });
