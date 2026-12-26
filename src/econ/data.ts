@@ -298,9 +298,9 @@ export const ECON = {
     /** The boss's health against the other creatures of its layer. */
     bossHealth: 1.5,
     /** Days the best explorer there could be takes to find the second layer, and the third. */
-    exploreDays: [6, 10],
+    exploreDays: [3, 5],
     /** Days until a mine nobody guards is overrun, and days the best guard takes to drive all of an infestation back. */
-    overrunDays: 20,
+    overrunDays: 10,
     driveBackDays: 5,
     /** The early warning: how far along an infestation is by then. */
     warnAt: 0.5,
