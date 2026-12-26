@@ -3,7 +3,7 @@ import { ARTIFACTS, DEPTHS, ECON, type Amounts, type DepthDef, type ItemId, type
 import type { Econ } from './economy';
 import type { Place } from './world';
 
-// Places that turn out to have more layers (economy sandbox, test-only): quarries go down into mines, and thickets go up
+// Places that turn out to have more layers (the game's economy): quarries go down into mines, and thickets go up
 // into great trees. Only some of them hide more, and nobody can tell which: the only sign is that creatures come out of it.
 // A Keeper works, explores and guards at once, and is best at their focus. There are three layers. The first is the place
 // itself. Each of the others has to be found, and then cleared by the squad. If the creatures are left alone they overrun the place, and the squad has to win it back. The numbers are ECON.depth,

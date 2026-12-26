@@ -14,7 +14,7 @@ import { ATTRIBUTES, ATTRIBUTE_IDS, BASICS, CAMP_JOB_USES, GOODS, GUESTS, SKILL,
 import { hexOf, nearOf, worldOf, type Place } from './world';
 import type { Auto } from './squad';
 
-// The economy sandbox's rules (test-only), plain data with no drawing. Every place is walked and fought through on a map
+// The game's rules at camp and on the map, plain data with no drawing. Every place is walked and fought through on a map
 // of its own (inside.ts). The clock is in game turns, 100 to a day. Walking, every turn inside a place,
 // building outposts and resting spend turns; camp menus do not. At the end of each day cleared places pay camp, camp eats, tools wear, guests come or go.
 //

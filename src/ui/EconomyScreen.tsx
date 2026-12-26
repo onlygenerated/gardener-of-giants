@@ -422,7 +422,7 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
           lines={[
             { glyph: 'sun', name: 'Days', value: dayOf(s) },
             { glyph: 'heart', name: 'Giants cleared', value: giants },
-            { glyph: 'tabJournal', name: 'Other places cleared', value: cleared.length - giants },
+            { glyph: 'tabJournal', name: 'Other places', value: cleared.length - giants },
           ]}
         />
         <div className="setup-go">
