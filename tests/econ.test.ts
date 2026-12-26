@@ -361,8 +361,8 @@ describe('weapons', () => {
 });
 
 describe('the materials', () => {
-  it('are four everyday ones, iron, five giant parts and two unknown', () => {
-    expect(['everyday', 'metal', 'part', 'unknown'].map((k) => RES.filter((r) => r.kind === k).length)).toEqual([4, 1, 5, 2]);
+  it('are four everyday ones, iron and heartwood, five giant parts and two unknown', () => {
+    expect(['everyday', 'deep', 'part', 'unknown'].map((k) => RES.filter((r) => r.kind === k).length)).toEqual([4, 2, 5, 2]);
   });
 
   it('are all given by some giant or place, and the unknown ones are asked for nowhere', () => {

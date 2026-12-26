@@ -3,13 +3,15 @@ import { newCorpse } from '../src/corpse/corpse';
 import { needsOf, titleOf } from '../src/econ/advisor';
 import { ARTIFACTS, ECON, RES, spotDef, type ResId } from '../src/econ/data';
 import {
-  clearNow, dailyOf, exploreIn, findLayer, giveJob, holdsOf, homeField, income, isCleared, keepersOf, knowsIron, leftIn, makeTools, makeWeapon, needsClearing, newEcon, overrun, overrunIn, payOf, rest, setFocus, usedBy, wearOf, yieldOf, type Econ,
+  clearNow, dailyOf, exploreIn, findLayer, giveJob, holdsOf, homeField, income, isCleared, keepersOf, knowsIron, leftIn, makeTools, makeWeapon, needsClearing, newEcon, overrun, overrunIn, payOf, rest, setFocus, usedBy, wearOf, yieldOf, knowsWeapon, ordersOf, pickWeapon, type Econ,
 } from '../src/econ/economy';
-import { enter, isWon, leave, mapOf, roomsToWin, stillIn } from '../src/econ/inside';
+import { enter, gearOf, isWon, leave, mapOf, roomsToWin, stillIn } from '../src/econ/inside';
 import { DEEPEST, dangerOf, hasFocus, hidesMore, infestRate, isOverrun, isSettled, depthOf, prizeOf, layerWaits, withDepth } from '../src/econ/depths';
 import { isBossRoom } from '../src/econ/sites';
+import { weaponDef } from '../src/econ/gear';
 import { SKILL, type Person } from '../src/econ/people';
 import { nearOf, worldOf, type Place } from '../src/econ/world';
+import { at } from './econAt';
 import { START_PEOPLE, guest } from './econCast';
 import { throughIt, wayTo } from './econWalk';
 
@@ -237,5 +239,113 @@ describe('iron', () => {
     expect([tools.tools, wearOf(tools)]).toEqual([100, wearOf(rich) * ECON.ironTools.wear]);
     expect(rest(tools, 4).tools).toBe(100 - 4 * wearOf(tools));
     expect(makeTools(tools)).toBe(tools);
+  });
+});
+
+describe('great trees', () => {
+  const thickets = (seed: number) => worldOf(seed).places.filter((p) => p.spot === 'thicket' && p.size === 1 && !p.danger);
+  /** The first game with a thicket of each kind among its easy ones. */
+  const seed = Array.from({ length: 50 }, (_, i) => i + 1).find((n) => new Set(thickets(n).map((p) => hidesMore(newEcon(n), p))).size === 2)!;
+  const tree = thickets(seed).find((p) => hidesMore(newEcon(seed), p))!;
+  const bare = thickets(seed).find((p) => !hidesMore(newEcon(seed), p))!;
+  const holding = (p: Place, keeper?: Person, over: Partial<Econ> = {}) =>
+    at(seed, p, { stores: full(20), holdings: { [p.id]: { worked: {} } }, people: [...START_PEOPLE.slice(0, 2), ...(keeper ? [{ ...keeper, job: p.id }] : [])], ...over });
+  const pass = (s: Econ, n: number) => {
+    for (let i = 0; i < n; i++) s = rest({ ...s, at: worldOf(seed).camp, stores: full(20) }, 1);
+    return s;
+  };
+
+  it('stand in about half of all thickets, and nobody can tell which', () => {
+    const found = Array.from({ length: 60 }, (_, i) => newEcon(i + 1)).flatMap((s) => worldOf(s.seed).places.filter((p) => p.spot === 'thicket').map((p) => hidesMore(s, p)));
+    expect(found.filter(Boolean).length / found.length).toBeGreaterThan(0.42);
+    expect(found.filter(Boolean).length / found.length).toBeLessThan(0.58);
+    for (const p of [tree, bare]) {
+      const s = holding(p, guest('forager'));
+      expect([titleOf(s, p), hasFocus(s, p), exploreIn(s, p)]).toEqual(['Thicket', true, exploreIn(holding(tree, guest('forager')), tree)]);
+      expect(dailyOf(s, p)).toEqual(spotDef('thicket').daily);
+    }
+  });
+
+  it('are not in every thicket: a plain one is never overrun, pays its Keeper in full, and says so once searched', () => {
+    let s = setFocus(holding(bare, guest('forager')), bare, 'explore');
+    s = pass(s, exploreIn(s, bare)!);
+    expect([isSettled(s, bare), layerWaits(s, bare), titleOf(s, bare)]).toEqual([true, false, 'Thicket']);
+    expect(s.log.at(-1)!.text).toMatch(/Nothing lies above/);
+    expect(isCleared(pass(holding(bare), 60), bare)).toBe(true);
+    const k = guest('forager');
+    expect(yieldOf(holding(bare, k), bare, k)[0].bonus).toBeCloseTo(spotDef('thicket').daily.wood! * (k.attributes.knack / ECON.attributeTop));
+  });
+
+  it('are climbed layer by layer: each stops the wood until it is cleared, and gives more wood and heartwood after', () => {
+    let s = holding(tree, guest('forager'));
+    expect(knowsWeapon(s, weaponDef('heartBow'))).toBe(true);
+    expect(knowsWeapon({ ...s, stores: { ...s.stores, heartwood: 0 } }, weaponDef('heartBow'))).toBe(false);
+    const pay = [dailyOf(s, tree)];
+    for (const layer of [2, DEEPEST]) {
+      s = setFocus(s, tree, 'explore');
+      s = pass(withDepth(s, tree, { infested: 0 }), exploreIn(s, tree)!);
+      expect([layerWaits(s, tree), depthOf(s, tree).found, titleOf(s, tree)]).toEqual([true, layer, 'Great tree']);
+      expect(s.log.map((l) => l.text).join()).toMatch(layer === 2 ? /A great tree was found in the thicket\. Cutting stops/ : /A way further up was found in the great tree/);
+      expect(Object.values(payOf(s, tree)).every((n) => n === 0)).toBe(true);
+      expect(needsOf(s)).toContainEqual(expect.objectContaining({ id: 'depth', title: layer === 2 ? 'Way up found' : 'Higher way up found', note: 'Cutting waits for the squad' }));
+      s = clearNow({ ...s, at: tree.at });
+      pay.push(dailyOf(s, tree));
+    }
+    for (const r of ['wood', 'heartwood'] as const) for (const i of [1, 2]) expect(pay[i][r]).toBeGreaterThan(pay[i - 1][r] ?? 0);
+    expect(knowsWeapon({ ...s, stores: { ...s.stores, heartwood: 0 } }, weaponDef('heartBow'))).toBe(true);
+    expect(knowsIron({ ...s, stores: { ...s.stores, iron: 0 } })).toBe(false);
+    expect([isSettled(s, tree), isCleared(pass(s, 60), tree)]).toEqual([true, true]);
+  });
+
+  it('are overrun when nobody guards them, later with a Ranger at camp, and can be won back', () => {
+    const s = holding(tree);
+    expect(overrunIn(s, tree)).toBe(ECON.depth.overrunDays);
+    expect(overrunIn({ ...s, people: [...s.people, { ...guest('forager'), job: 'ranger' }] }, tree)!).toBeGreaterThan(ECON.depth.overrunDays);
+    const lost = pass(s, ECON.depth.overrunDays);
+    expect([isOverrun(lost, tree), isCleared(lost, tree), payOf(lost, tree)]).toEqual([true, false, {}]);
+    const back = clearNow({ ...lost, at: tree.at });
+    expect([isCleared(back, tree), back.log.at(-1)!.text]).toEqual([true, 'Thicket won back.']);
+  });
+
+  it('train a Keeper by their focus: Knack for wood, Agility to explore, Strength to guard', () => {
+    const who = guest('mason');
+    const uses = (['yield', 'explore', 'guard'] as const).map((f) => usedBy(setFocus(holding(tree, who), tree, f), { ...who, job: tree.id }));
+    expect(uses).toEqual([['knack'], ['agility'], ['strength']]);
+  });
+
+  it('can be fought through to the crown and retaken by a squad with heartwood in its hands', () => {
+    let s = holding(tree, undefined, { people: trio, weapons: [...newEcon(seed).weapons, 'stoneSpear', 'longBow', 'heartShield', 'heartBow'] });
+    for (const change of [findLayer, overrun, findLayer]) {
+      const inside = throughIt(enter({ ...change(s, tree), wounds: {} }), mapOf(change(s, tree), tree));
+      expect(isWon(inside)).toBe(true);
+      s = leave(inside);
+      expect(needsClearing(s, tree)).toBe(false);
+    }
+    expect(isSettled(s, tree)).toBe(true);
+    expect(mapOf(s, tree).chambers.at(-1)!.name).toBe('The crown');
+  });
+
+  it('leave heartwood in the haul, and iron only in mines', () => {
+    const hauls = (p: Place) => Array.from({ length: 60 }, (_, i) => prizeOf({ ...newEcon(seed), seed: i }, p, 2).haul).filter((x) => x);
+    expect(hauls(tree).every((x) => x!.heartwood! > 0 && !x!.iron)).toBe(true);
+    expect(hauls(mine).every((x) => x!.iron! > 0 && !x!.heartwood)).toBe(true);
+  });
+});
+
+describe('heartwood', () => {
+  it('makes a bow, and a shield that takes 1 off every hit on whoever holds it, on top of their armor', () => {
+    const rich: Econ = { ...newEcon(SEED), people: trio, stores: full(20), built: { workshop: 0, forge: 2, rack: 0, hut: 0 } };
+    const s = makeWeapon(makeWeapon(rich, 'heartBow'), 'heartShield');
+    expect(s.weapons).toEqual(expect.arrayContaining(['heartBow', 'heartShield']));
+    const [who] = trio;
+    const bare = { ...s, armor: {} };
+    expect(gearOf(pickWeapon(bare, who.id, 'heartShield'), who).armor).toBe(gearOf(pickWeapon(bare, who.id, 'huntingKnife'), who).armor! + 1);
+    expect(gearOf(pickWeapon({ ...bare, armor: { [who.id]: 'barkPlate' } }, who.id, 'heartShield'), who).armor).toBe(2);
+  });
+
+  it('never comes from a visitor', () => {
+    const s: Econ = { ...newEcon(SEED), people: [...START_PEOPLE, { ...guest('mason'), job: 'trader', attributes: { strength: 1, agility: 1, knack: 1, wits: 10 } }] };
+    expect(ordersOf(s)).toContain('iron');
+    expect(ordersOf(s)).not.toContain('heartwood');
   });
 });
