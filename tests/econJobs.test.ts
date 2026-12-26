@@ -246,6 +246,9 @@ describe('what they make, in a fight', () => {
     const state = fight([]);
     expect(shotDamage(state, heroes(sharp)[0], foe, 4).damage).toBe(shotDamage(state, heroes(s)[0], foe, 4).damage + 1);
     expect([sharp.carry.whetstone, sharp.goods.whetstone, canHone(sharp), hone(sharp)]).toEqual([1, 1, false, sharp]);
+    // A turn begun before it was used comes in after: everyone stays sharp.
+    const late = goOn(sharp, playTurn(s.inside!.now, { type: 'wait' }, mapOf(s, giant)).inside);
+    expect(heroes(late).map((u) => u.shotBonus)).toEqual(heroes(sharp).map((u) => u.shotBonus));
     const again = enter(leave(sharp));
     expect(heroes(again).map((u) => u.shotBonus ?? 0)).toEqual(heroes(s).map((u) => u.shotBonus ?? 0));
     expect(canHone(again)).toBe(true);

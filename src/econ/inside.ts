@@ -176,7 +176,7 @@ export function gearOf(s: Econ, who: Person): HeroGear {
   const held = load.map((w) => weaponById(w.fights ?? w.id));
   const melee = held.find((w) => w.hand !== 'ranged') ?? null;
   const ranged = held.find((w) => w.hand !== 'melee') ?? null;
-  const { strength, agility, knack } = who.attributes;
+  const { agility, knack } = who.attributes;
   const deft = knack >= ECON.deftAt;
   return {
     name: who.name,
@@ -189,7 +189,7 @@ export function gearOf(s: Econ, who: Person): HeroGear {
     ranged: ranged?.id ?? null,
     spares: [],
     ignites: held.some((w) => w.ignites),
-    shotBonus: strength >= ECON.strongAt ? 1 : 0,
+    shotBonus: strongHits(who),
     aimBonus: hasSkill(who, 'sharpshot') ? SKILL.sharpshot : 0,
     sightBonus: agility >= ECON.keenAt ? 1 : 0,
     healBonus: (hasSkill(who, 'healer') ? SKILL.healer : 0) + (deft ? ECON.deftHeal : 0),
@@ -232,18 +232,22 @@ function setWeak(now: Inside, weak: number): Inside {
 
 /** Whether a whetstone can be used now: one is in the bag, and none has been used in here. */
 export const canHone = (s: Econ) => !!s.inside && !s.inside.honed && s.carry.whetstone > 0;
+const strongHits = (who?: Person) => (who && who.attributes.strength >= ECON.strongAt ? 1 : 0);
+/** Everyone in there hits with a sharpened weapon. The same again when they already do. */
+function sharpened(s: Econ, now: Inside): Inside {
+  const hits = (id: string) => strongHits(s.people.find((x) => x.id === id)) + ECON.whetstone;
+  const d = now.corpse.dungeon;
+  if (now.world.squad.every((m) => m.gear?.shotBonus === hits(m.kind)) && (!d || d.units.every((u) => u.side !== 'hero' || u.shotBonus === hits(u.kind)))) return now;
+  return {
+    world: { ...now.world, squad: now.world.squad.map((m) => ({ ...m, gear: { ...m.gear, shotBonus: hits(m.kind) } })) },
+    corpse: d ? { ...now.corpse, dungeon: { ...d, units: d.units.map((u) => (u.side === 'hero' ? { ...u, shotBonus: hits(u.kind) } : u)) } } : now.corpse,
+  };
+}
 /** Sharpens everyone's weapons: they hit for 1 more until the squad is out. It takes no time. */
 export function hone(s: Econ): Econ {
   if (!canHone(s)) return s;
-  const { now } = s.inside!;
-  const d = now.corpse.dungeon;
-  const more = (n?: number) => (n ?? 0) + ECON.whetstone;
-  const sharp: Inside = {
-    world: { ...now.world, squad: now.world.squad.map((m) => ({ ...m, gear: { ...m.gear, shotBonus: more(m.gear?.shotBonus) } })) },
-    corpse: d ? { ...now.corpse, dungeon: { ...d, units: d.units.map((u) => (u.side === 'hero' ? { ...u, shotBonus: more(u.shotBonus) } : u)) } } : now.corpse,
-  };
   const used = (all: Econ['goods']) => ({ ...all, whetstone: all.whetstone - 1 });
-  return note({ ...s, carry: used(s.carry), goods: used(s.goods), inside: { ...s.inside!, honed: true, now: sharp } }, `The squad used a ${goodDef('whetstone').name.toLowerCase()}.`);
+  return note({ ...s, carry: used(s.carry), goods: used(s.goods), inside: { ...s.inside!, honed: true, now: sharpened(s, s.inside!.now) } }, `The squad used a ${goodDef('whetstone').name.toLowerCase()}.`);
 }
 
 /** The bag is shared: what one of them used is gone for all. */
@@ -295,6 +299,8 @@ function practised(s: Econ, before: Inside, now: Inside): Econ {
 export function goOn(s: Econ, now: Inside): Econ {
   if (!s.inside || s.inside.now === now) return s;
   ({ s, now } = share(s, now));
+  // A turn that was under way when the whetstone came out does not undo it.
+  if (s.inside!.honed) now = sharpened(s, now);
   const stay = s.inside!;
   s = practised(s, stay.now, now);
   // The leader's own turns count. After the lead has passed on, those of whoever has it now.

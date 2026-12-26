@@ -87,7 +87,7 @@ export function JobWork({ s, job, who, onChange }: Props & { job: CampJob; who: 
     ) : (
       <Lines
         lines={[
-          { glyph: 'claws', name: 'Infestations grow', value: `−${percent(rangerSlows(s, who))}` },
+          { glyph: 'claws', name: 'Infestations', value: `${percent(rangerSlows(s, who))} slower` },
           { glyph: found.id, name: `${RES.find((r) => r.id === found.id)!.name} a day`, value: perDay(found.amount) },
         ]}
       />
@@ -96,7 +96,7 @@ export function JobWork({ s, job, who, onChange }: Props & { job: CampJob; who: 
     const order = s.order && canOrder(s, s.order) ? RES.find((r) => r.id === s.order)! : null;
     body = (
       <>
-        {order && <Lines lines={[{ glyph: order.id, name: 'Next visitor brings', value: order.name }]} />}
+        {order && <Lines lines={[{ glyph: order.id, name: 'Ordered', value: order.name }]} />}
         {ordersOf(s).length ? change(order ? 'Order something else' : 'Order something') : <small className="cs-soft">Takes orders with Wits {ECON.trader.orderAt}</small>}
         {open && <OrderSheet s={s} onChange={onChange} onClose={close} />}
       </>

@@ -1,6 +1,6 @@
 # Camp economy: days, upkeep and expansion
 
-Status: draft (Dec 26, 2026, sixteenth version)
+Status: draft (Dec 26, 2026, seventeenth version)
 
 Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). There is a sandbox in the Lab (`?lab=economy`). Every place there opens a map of its own, giants and ordinary places alike, walked and fought through with the campaign's [open dungeon fights](../mvp-prd.md#rules-from-milestone-16-open-dungeon-one-leader). The campaign does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
 
@@ -33,7 +33,7 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - **No clear time for a corpse,** anywhere the player can see.
 - Places within a day there and back of the starting camp start scouted. Building an outpost scouts the same ring around it.
 - Corpses in a ring are only "bigger and more dangerous", never how much.
-- **The player gives everyone a job:** out with the squad, on a cleared place, or a camp job (Crafter, Trader).
+- **The player gives everyone a job:** out with the squad, on a cleared place, or one of four camp jobs, one for each attribute: Crafter, Armorer, Ranger and Trader. Each has things only it can do.
 - **A place gives its default yield with nobody there,** and that is normal, never a penalty. Whoever is sent to run it is its **Keeper**, who adds a bonus on top. Different attributes give different bonuses, and the game shows the default and the most there could be.
 - **Salves, bombs and torches** can be made and packed. In a fight salves heal, bombs slow and torches burn vines.
 - **Visitors barter.** There is no money.
@@ -260,9 +260,9 @@ Anyone can use any of them. Whoever leads takes the strongest first, then the se
 ## A person and their gear
 
 - **A person's page** is one tap away, on their face. It shows their health, a skill to choose when there is one, their job, what they carry and wear, every attribute once with everything it is good for, and the skills they know. A tap on the job or a gear slot opens the list to choose from. Traits are hidden until they do something in a fight.
-- **Armor** is the campaign's Padded hide and Bark plate, one of each.
+- **Armor** is Padded hide (2 more health), Bark plate (hits do 1 less, 2 less health) and Bone mail (hits do 1 less). Camp starts with one of each of the first two, and the Armorer makes more. With none to spare, putting one on someone takes it from another, from camp before the squad.
 - **A goal** is one weapon to save for. Camp home says when it can be made.
-- **By hand,** whoever is Thrifty, or else has the most Knack, makes salves (2 moss), bombs (2 spore sacs) and torches (1 amber resin, 1 fiber). It takes no time. What is made goes in the bag while there is room.
+- **By hand,** whoever is Thrifty, or else has the most Knack, makes salves (2 moss), bombs (2 spore sacs) and torches (1 amber resin, 1 fiber). It takes no time. The stronger things only a Crafter makes. What is made goes in the bag while there is room.
 - **Creatures** in the journal are the campaign's eight. The boar and the deer turn up in the garden, and the orchid only at a giant's heart. The others live in giants and in ordinary places. Each goes in once the squad has seen it.
 
 ## The bag
@@ -274,6 +274,9 @@ The squad shares one bag. Whoever leads can use what is in it, and what one uses
 | Moss salve | Heals 4, for anyone within 2 hexes. A companion uses one by itself on someone at half health or less |
 | Burr bomb | 2 damage to every foe on a hex or next to it, up to 4 hexes away. For 3 rounds they take twice as long over everything |
 | Resin torch | Burns away a whole curtain of vines, up to 3 hexes away. Whatever is in the vines catches fire, and so does a moss or fungus creature in the open: 2 damage a round for 3 rounds |
+| Strong salve | Heals 8, for anyone within 2 hexes. It shares a button with the salve: whoever uses one takes the weaker, unless the stronger would heal at least 2 more |
+| Big burr bomb | 4 damage to every foe within 2 hexes of where it lands, up to 4 hexes away, and slows like a burr bomb |
+| Whetstone | Used from the bag inside a place, at no time. Every blow and shot of the squad does 1 more until it is out again. A squad that goes through a place by itself uses one in its first fight there, but not in an easy place |
 
 - **None of them hurts the squad.** Companions never throw a bomb or a torch by themselves.
 - **It holds 4 things.** It is filled at camp and at outposts from what camp has.
@@ -288,7 +291,7 @@ Three people start camp. Guests move in while there are beds and food. The rules
 | Word | What it means |
 |---|---|
 | Attribute | Strength, Agility, Knack or Wits, from 1 to 10 |
-| Job | What someone is sent to do: the squad, a holding (as its Keeper), Crafter, Trader, or Free |
+| Job | What someone is sent to do: the squad, a holding (as its Keeper), Crafter, Armorer, Ranger, Trader, or Free |
 | Focus | What a quarry's Keeper gives most of their time to: yield, explore or guard |
 | Skill | One of two things someone learns with 6 in an attribute, and keeps for good |
 | Trait | Something small that sets a person apart from the start. Hidden until it does something |
@@ -305,8 +308,8 @@ Three people start camp. Guests move in while there are beds and food. The rules
 
 | Attribute | What it does |
 |---|---|
-| Strength | Keeps stone and iron, guards quarries, adds 1 health a point, and from 8 hits 1 harder |
-| Agility | Keeps fiber, explores quarries, and from 8 sees 1 hex farther |
+| Strength | Keeps stone and iron, guards quarries, makes armor as the Armorer, adds 1 health a point, and from 8 hits 1 harder |
+| Agility | Keeps fiber, explores quarries, slows infestations as the Ranger, and from 8 sees 1 hex farther |
 | Knack | Keeps wood and giant parts. A Crafter makes a quarter of a thing a day for each point. From 8, stronger salves and bombs |
 | Wits | Keeps food, gets better trades as a Trader, and sizes up new places: roughly from 4, clearly from 8 |
 
@@ -320,14 +323,14 @@ With 6 in an attribute, someone chooses one of its two on their page. Camp home 
 |---|---|---|
 | Strength | Fierce guard: as a Keeper, drives infestations back twice as fast | Hardy: 3 more health |
 | Agility | Tunnel nose: finds tunnels half as fast again | Sharp shot: 1 more damage on every shot |
-| Knack | Thrifty: one less material for a salve, bomb or torch | Healer: salves they use heal 2 more |
+| Knack | Thrifty: one less material for anything they craft | Healer: salves they use heal 2 more |
 | Wits | Haggler: one more trade with each visitor | Mark: can mark a creature, so everyone hits it harder |
 
 A Haggler counts as the Trader, or, with no Trader, in the squad while it is at camp. Thrifty saves some of what the thing takes most of.
 
 ### Work and trips train
 
-- A Keeper trains the attribute their place asks for, a Crafter Knack and a Trader Wits. A place that gives two things, such as a stream, trains both, each at half the pace.
+- A Keeper trains the attribute their place asks for, a Crafter Knack, an Armorer Strength, a Ranger Agility and a Trader Wits. A place that gives two things, such as a stream, trains both, each at half the pace.
 - **A day out trains as much as a day of work.** Fighting up close trains Strength, shooting Agility, using salves, bombs and torches Knack, and leading the squad Wits. The days out are shared evenly between everything someone did on the trip, and count once the squad is back at camp or at an outpost. Whoever did nothing learns nothing.
 - The first point takes 5 days, and each one after it 2 days more: 5, 7, 9 and so on, up to 10 in the attribute.
 - A hungry camp learns nothing.
@@ -338,8 +341,7 @@ A Haggler counts as the Trader, or, with no Trader, in the squad while it is at 
 - **The squad** is one to three people, chosen at camp. More people are stronger. Whoever stands first leads.
 - **A Keeper** runs one cleared place and adds a bonus to its default yield. The next table says how much.
 - **An outpost's crew** counts as an average Keeper, with half the bonus, for the two nearest places without one.
-- **The Crafter** makes salves, bombs and torches from what camp has, up to 3 of each.
-- **The Trader** brings a visitor every 3 days in place of 5, gets better trades, and can trade while the squad is out.
+- **The four camp jobs** are for one person each. The next section has them.
 - People at camp can be given a new job from anywhere. Someone new is free until they get one.
 - **Moving someone** onto a filled spot swaps the two people. A swap between the squad and camp happens only at camp, like any change to who goes out.
 
@@ -352,6 +354,42 @@ A Haggler counts as the Trader, or, with no Trader, in the squad while it is at 
 
 Each point is a tenth of the bonus, which is what lies between the default and the max, so a thicket that gives 2.5 wood gives 4.25 with a Keeper of Knack 7. Only training reaches 10. "Send to the best places" matches everyone who is free to where they add the most.
 
+### The camp jobs
+
+One for each attribute. Anyone can have any of them, and more of the attribute opens more. A hungry camp gets nothing from the Crafter, the Armorer or the Ranger.
+
+| Job | Attribute | From the start | With more |
+|---|---|---|---|
+| Crafter | Knack | Salves, bombs and torches | Strong salve at 4, big burr bomb at 6, whetstone at 8 |
+| Armorer | Strength | Keeps the tools at 100, for nothing | Padded hide at 4, bark plate at 6, bone mail at 8 |
+| Ranger | Agility | Infestations grow slower everywhere, by an eighteenth for each point. Brings 0.125 food or fiber a day for each point | |
+| Trader | Wits | A visitor every 3 days in place of 5, better trades, and trades while the squad is out | Orders at 4, iron and silk at 8, artifacts at 10 |
+
+- **The player picks what the Crafter makes.** Until then they make whichever basic thing there is least of. A basic thing takes 4 days divided by their Knack, and each of the others twice that. They stop at 3 of a kind.
+- **The player picks what the Armorer makes.** Until then they only see to the tools. A piece takes 24 days divided by their Strength, so 4 days at 6. They stop once there is one for everyone.
+- **Materials are taken when a thing is done.** While camp has too few, the work waits and nothing is lost. A new choice keeps the work done so far.
+- **The Ranger** brings whichever of food and fiber fills less of its store. With Agility 8 an unguarded mine lasts 18 days in place of 10. That counts on top of what its Keeper holds off and of the Warning bell. It does not help a Keeper to drive an infestation back.
+- **An order** is for the next visitor, who brings it in place of their own goods, at the usual price. It can be any material but food, with iron and silk only from Wits 8.
+- **From Wits 8** every visitor also sells iron and silk, for the same thing they ask for.
+- **With Wits 10** about one visitor in three has an artifact, for 10 silk and 10 bone and one of their trades. Only the Deep lantern and the Warning bell, each once in a game, and never one that a boss holds.
+
+| Made by | Thing | Cost |
+|---|---|---|
+| Crafter | Strong salve | 3 moss, 1 silk |
+| Crafter | Big burr bomb | 3 spore sacs, 1 bone |
+| Crafter | Whetstone | 2 stone, 1 amber resin |
+| Armorer | Padded hide | 5 fiber |
+| Armorer | Bark plate | 5 wood, 2 amber resin |
+| Armorer | Bone mail | 4 bone, 3 silk |
+
+**What a Ranger changes,** for the scripted player below on the same 18 maps. With one, whoever is not in the squad and has the most Agility becomes the Ranger once camp holds a quarry, and stays it.
+
+| | No Ranger | A Ranger |
+|---|---|---|
+| Quarries overrun in a game, on average | 8.5 | 5.3 |
+| In the middle, and the range | 7 (3 to 25) | 4 (2 to 12) |
+| Day everything is cleared, in the middle | 108 | 107 |
+
 ## The visitors
 
 A visitor stays 2 days and trades up to 3 times. They ask for what camp has most of, out of what they take, and offer what it has least of. Three may stay for good if there is a spare bed and they have traded once.
@@ -363,7 +401,7 @@ A visitor stays 2 days and trades up to 3 times. They ask for what camp has most
 | Lost Gardener | food, fiber | moss, spore sacs | Knack | yes |
 | Rope Seller | wood, stone, fiber, bone, moss | wood, stone, fiber | none | no |
 
-| Trade | No Trader | Wits 1 | Wits 2 and 3 | Wits 4 and 5 |
+| Trade | No Trader | Wits 2 and 3 | Wits 4 to 7 | Wits 8 to 10 |
 |---|---|---|---|---|
 | Giant part for giant part | 3 for 2 | 2 for 2 | 2 for 2 | 2 for 3 |
 | Everyday for giant part | 6 for 1 | 5 for 1 | 4 for 1 | 3 for 1 |
@@ -489,7 +527,7 @@ Those were measured before the harder places near camp, the extra creature in ev
 ## Upkeep
 
 - **Keepers:** nobody has to run a place. It gives its default yield either way.
-- **Tools** lose 5 points a day. Under 50% cleared places give half, except the garden. Fixing costs 3 wood and 2 stone. Iron tools lose 2.5.
+- **Tools** lose 5 points a day. Under 50% cleared places give half, except the garden. Fixing costs 3 wood and 2 stone. Iron tools lose 2.5. With an Armorer they lose nothing.
 - **Caps:** camp holds 30 food and 20 of each material at first. A full store takes nothing more, and a giant does not thin then.
 - **The garden** feeds three people forever once it is cleared, so a camp that has it cannot go hungry for long. The best Keeper would bring it to 10 food, enough for five, so a bigger camp needs more than the garden.
 
