@@ -10,10 +10,10 @@ import { CAMP_JOB_USES, GOODS, ATTRIBUTES, visitorDef, type Job, type Person, ty
 import { worldOf, type Place } from '../econ/world';
 import { Sheet, type CampView } from './EconCamp';
 import { useDragPeople } from './EconDrag';
-import { hasFocus } from '../econ/mines';
+import { hasFocus } from '../econ/depths';
 import { CAMP_JOBS, JobWork, unlocks } from './EconJobs';
 import { DailyBars } from './EconPlaces';
-import { MineBars, KeeperFocus } from './EconMine';
+import { DepthBars, KeeperFocus } from './EconDepth';
 import { CostRows, Lines, Tag } from './Stats';
 import { GOOD_GLYPH, Glyph, type GlyphId } from './EconIcons';
 
@@ -138,7 +138,7 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
           {gain && <span className="cs-gain-over">{isHungry(s) ? <small>Adds nothing while hungry</small> : <Adds rows={gain} />}</span>}
         </span>
         <DailyBars rows={yieldOf(s, p, keepers.get(p.id))} />
-        <MineBars s={s} p={p} keepers={keepers} />
+        <DepthBars s={s} p={p} keepers={keepers} />
         <KeeperFocus s={s} p={p} keepers={keepers} onChange={onChange} />
       </div>
     );

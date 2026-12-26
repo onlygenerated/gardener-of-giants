@@ -79,6 +79,9 @@ export type ActionId =
   | 'longQuick'
   | 'longAimed'
   | 'ironThrust'
+  | 'shieldShove'
+  | 'heartQuick'
+  | 'heartAimed'
   | 'bolt'
   | 'fullDraw'
   | 'sparkJab'
@@ -211,6 +214,9 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   longQuick: { name: 'Quick shot', short: 'Quick', cost: 20, effect: 'shot', damage: 3, range: 5 },
   longAimed: { name: 'Aimed shot', short: 'Aimed', cost: 40, effect: 'shot', damage: 6, range: 6 },
   ironThrust: { name: 'Iron thrust', short: 'Thrust', cost: 20, effect: 'shot', damage: 4, range: 2, melee: true, note: 'Reaches two hexes, and hits harder than a stone point.' },
+  shieldShove: { name: 'Shove', short: 'Shove', cost: 20, effect: 'shot', damage: 2, range: 1, melee: true, note: 'The edge of the shield, put hard into whatever is close.' },
+  heartQuick: { name: 'Light shot', short: 'Light', cost: 15, effect: 'shot', damage: 2, range: 5, note: 'Springs back at once, so the next one comes twice as soon.' },
+  heartAimed: { name: 'Full draw', short: 'Full', cost: 40, effect: 'shot', damage: 6, range: 7 },
   bolt: { name: 'Light bolt', short: 'Bolt', cost: 20, effect: 'shot', damage: 4, range: 5 },
   fullDraw: { name: 'Full draw', short: 'Full', cost: 40, effect: 'shot', damage: 7, range: 6 },
   sparkJab: { name: 'Ember jab', short: 'Jab', cost: 20, effect: 'shot', damage: 4, range: 2, melee: true, note: 'A short, hot thrust with reach. Sets fungus and moss creatures burning.' },
@@ -523,6 +529,9 @@ export const SPEED: Record<ActionId, Speed> = {
   longQuick: 'normal',
   longAimed: 'slow',
   ironThrust: 'normal',
+  shieldShove: 'normal',
+  heartQuick: 'quick',
+  heartAimed: 'slow',
   bolt: 'normal',
   fullDraw: 'slow',
   sparkJab: 'normal',

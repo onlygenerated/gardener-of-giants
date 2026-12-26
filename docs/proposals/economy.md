@@ -44,9 +44,10 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - Exact numbers are for testing and are kept apart from what the player sees.
 - Camp's stores are shown as shelves, with a slim strip on the map.
 - **The camp screens** follow the [13 mockups](https://claude.ai/artifact/8FMVJU3hoZHWFxeymkVee3), with tabs along the bottom. Rest is led by pictures. The others, Build among them, balance pictures with short words.
-- **Twelve materials,** listed below.
+- **Thirteen materials,** listed below.
 - **Some quarries hide a mine** with three layers and a boss in the last, and nobody can tell which. Infestations are the sign. A quarry's Keeper always mines, explores and guards a little, and picks one focus. An overrun quarry has to be cleared again, and a tunnel stops mining until the squad has cleared the new layer. The boss leaves an artifact or a big haul.
-- **Each kind of holding will have three tiers of material.** For quarries: stone, then metal, then something like glowstone. Only metal is built.
+- **Some thickets hide a great tree** (approved Dec 26). It goes up where a mine goes down, by the same rules, and gives heartwood.
+- **Each kind of holding will have three tiers of material.** For quarries: stone, then metal, then something like glowstone. Only metal is built, and heartwood for thickets.
 - **The forge only makes weapons,** and the squad is as strong as the weapons it carries.
 - Dirt roads run to cleared places. Outposts are built on the overland and extend the range.
 
@@ -78,11 +79,11 @@ These are for a fair-sized place. Every place also has 2 more of its first mater
 | Kind | Materials | Where from |
 |---|---|---|
 | Everyday | food, wood, stone, fiber | Ordinary places |
-| Metal | iron | The lower layers of mines |
+| From the layers | iron, heartwood | The lower layers of mines, and the upper layers of great trees |
 | Giant parts | amber resin, moss, spore sacs, bone, silk | Giants. Silk comes from all of them |
 | Still unknown | curled quill, bog pearl | One in each Mossback, one in each Mireback |
 
-Sinew counts as bone, dry bristle as fiber and sun amber as amber resin. Heartwood, shell plate, drift spores and sky oil are gone. Nothing asks for the two unknown ones yet, and the stores screen says so.
+Sinew counts as bone, dry bristle as fiber and sun amber as amber resin. Shell plate, drift spores and sky oil are gone. Nothing asks for the two unknown ones yet, and the stores screen says so.
 
 ## The giants
 
@@ -155,7 +156,7 @@ The starting pair wins 85% of the harder places by itself, with orders to be car
 
 ## Mines under quarries
 
-About half of all quarries hide a mine. A quarry's card and its Keeper look the same either way. The rules are in `src/econ/mines.ts` and the numbers in `ECON.mine`.
+About half of all quarries hide a mine. A quarry's card and its Keeper look the same either way. The rules are in `src/econ/depths.ts`, shared with the great trees below. The numbers are `ECON.depth`, and what is particular to a mine is in `DEPTHS`.
 
 **The Keeper's three jobs.** Every Keeper of a quarry does all three. Their focus, picked on People or the quarry's card, says which gets most of their time. An outpost's crew counts as an average Keeper here too. It can be changed from anywhere.
 
@@ -203,6 +204,44 @@ A Keeper can bring each yield to double, as anywhere.
 
 The same script won the second layer in all 29 mines tried with any of those weapons, losing 1 or 2 people in all, and won back all 29 overrun quarries without a loss, even with the first two people and their first weapons.
 
+## Great trees in thickets
+
+About half of all thickets hide a great tree, 3 or 4 in a game. Everything under Mines under quarries holds here too: the Keeper's three jobs, infestations, a new layer that stops the work, overruns, the boss and what it leaves. Quarries go down and thickets go up. This is what differs:
+
+- **Yield** asks a thicket's Keeper for Knack, for wood and heartwood alike. Exploring still asks for Agility and guarding for Strength, and each focus trains its own attribute.
+- **A plain thicket** gives what it always did. Its Keeper can explore it too, and at the end hears that nothing lies above.
+- **The creatures** come from above.
+
+| Layer | Danger | Clearings: small, fair-sized, large | Holds | Default yield a day once cleared |
+|---|---|---|---|---|
+| 1, the thicket | its own | its own | 6 wood | 2.5 wood |
+| 2 | 1 more, at least 3 | 2, 3, 3 | 6 wood, 4 heartwood | 3.25 wood, 0.75 heartwood |
+| 3, with the boss | 2 more, at least 4 | 3, 4, 4 | 5 wood, 6 heartwood | 4 wood, 1.5 heartwood |
+
+- **Who lives there:** vine snakes, glow beetles and moss lynxes in the second layer, glow beetles, deer and moss lynxes in the third. **The boss** is a moss lynx or a moss boar, alone in the crown.
+- **What the boss leaves:** one of the same artifacts as in mines, at the same odds. Otherwise a haul of 8 heartwood, 2 silk and 3 bone, and more for each giant.
+
+**Heartwood** shows on the build screens once camp has found a great tree or has some. Only great trees give it: no visitor sells it, and a Trader cannot order it.
+
+| Made of heartwood | Cost | Needs | What it does |
+|---|---|---|---|
+| Heartwood shield | 3 fiber, 5 heartwood | Forge 2 | Held in the melee hand. Hits on whoever holds it do 1 less, on top of their armor |
+| Heartwood bow | 4 fiber, 6 heartwood | Forge 2 | Light shots that come twice as soon, or a slow one from farther than anything else |
+
+**How hard it is.** The same script as for mines, on the 42 great trees of 6 random maps, three people with no bag.
+
+| Squad | Won the crown | People lost in all |
+|---|---|---|
+| First weapons | 30 of 42 | 50 |
+| First forge's weapons | 38 of 42 | 31 |
+| Heartwood shield and bow | 39 of 42 | 22 |
+| Iron spear and crossbow | 40 of 42 | 20 |
+| The best there is | 41 of 42 | 11 |
+
+It won the second layer in all of them with any weapons, and won back an overrun thicket in 251 of 252 tries. On the same maps' mines it won the bottom in 17 of 28 with first weapons and 23 of 28 with iron, so trees are a little easier.
+
+**To give another kind of place layers,** add an entry to `DEPTHS` (`src/econ/data.ts`) for its yields, haul and words, and one to `LAYERS` (`src/econ/sites.ts`) for what its layers look like and who lives there. The rules, the cards, the Ranger, the artifacts and the squad's stop before the boss follow from that.
+
 ## Inside any place
 
 - **Time:** each turn the leader takes counts, 200 to a day. Camp goes on meanwhile.
@@ -230,6 +269,8 @@ The squad's strength is the power of what it carries, a rough, hidden measure be
 | Long bow | ranged | 2 | 1 | 4 wood, 4 fiber |
 | Iron spear | melee | 3 | 2 | 4 wood, 4 iron |
 | Crossbow | ranged | 3 | 2 | 4 wood, 4 fiber, 5 iron |
+| Heartwood shield | melee | 2 | 2 | 3 fiber, 5 heartwood |
+| Heartwood bow | ranged | 3 | 2 | 4 fiber, 6 heartwood |
 | Ember spear | two | 5 | 2 | 3 amber resin, 3 bone |
 | Silk-bound staff | two | 2 | 2 | 4 wood, 3 silk |
 | Spore flail | two | 4 | 3 | 6 wood, 5 spore sacs, 4 silk |
@@ -247,6 +288,8 @@ The squad's strength is the power of what it carries, a rough, hidden measure be
 | Long bow | | 3 at range 5, or 6 at range 6, slow |
 | Iron spear | 4, reach 2 | |
 | Crossbow | | 4 at range 5, or 7 at range 6, slow |
+| Heartwood shield | 2, and 1 armor | |
+| Heartwood bow | | 2 at range 5, quick, or 6 at range 7, slow |
 | Ember spear | 4, reach 2, burns | 6 at range 4, slow, burns |
 | Silk-bound staff | 2, quick | 3 at range 4 |
 | Spore flail | 5, and 2 to every other foe next to the one it hits | 3 at range 4, and 1 to those |
@@ -292,7 +335,7 @@ Three people start camp. Guests move in while there are beds and food. The rules
 |---|---|
 | Attribute | Strength, Agility, Knack or Wits, from 1 to 10 |
 | Job | What someone is sent to do: the squad, a holding (as its Keeper), Crafter, Armorer, Ranger, Trader, or Free |
-| Focus | What a quarry's Keeper gives most of their time to: yield, explore or guard |
+| Focus | What the Keeper of a quarry or a thicket gives most of their time to: yield, explore or guard |
 | Skill | One of two things someone learns with 6 in an attribute, and keeps for good |
 | Trait | Something small that sets a person apart from the start. Hidden until it does something |
 | Squad | The people who go out together, one to three |
@@ -308,9 +351,9 @@ Three people start camp. Guests move in while there are beds and food. The rules
 
 | Attribute | What it does |
 |---|---|
-| Strength | Keeps stone and iron, guards quarries, makes armor as the Armorer, adds 1 health a point, and from 8 hits 1 harder |
-| Agility | Keeps fiber, explores quarries, slows infestations as the Ranger, and from 8 sees 1 hex farther |
-| Knack | Keeps wood and giant parts. A Crafter makes a quarter of a thing a day for each point. From 8, stronger salves and bombs |
+| Strength | Keeps stone and iron, guards quarries and thickets, makes armor as the Armorer, adds 1 health a point, and from 8 hits 1 harder |
+| Agility | Keeps fiber, explores quarries and thickets, slows infestations as the Ranger, and from 8 sees 1 hex farther |
+| Knack | Keeps wood, heartwood and giant parts. A Crafter makes a quarter of a thing a day for each point. From 8, stronger salves and bombs |
 | Wits | Keeps food, gets better trades as a Trader, and sizes up new places: roughly from 4, clearly from 8 |
 
 A point counts half of what it did when attributes went to 5, and every cutoff is twice as high. So average yields stay as they were: the average person has 4.5 in each, and had the like of 4.3.
@@ -322,7 +365,7 @@ With 6 in an attribute, someone chooses one of its two on their page. Camp home 
 | Attribute | One | Or the other |
 |---|---|---|
 | Strength | Fierce guard: as a Keeper, drives infestations back twice as fast | Hardy: 3 more health |
-| Agility | Tunnel nose: finds tunnels half as fast again | Sharp shot: 1 more damage on every shot |
+| Agility | Tunnel nose: finds new layers half as fast again | Sharp shot: 1 more damage on every shot |
 | Knack | Thrifty: one less material for anything they craft | Healer: salves they use heal 2 more |
 | Wits | Haggler: one more trade with each visitor | Mark: can mark a creature, so everyone hits it harder |
 
@@ -349,7 +392,7 @@ A Haggler counts as the Trader, or, with no Trader, in the squad while it is at 
 |---|---|
 | Stone, iron | Strength |
 | Fiber | Agility |
-| Wood, giant parts | Knack |
+| Wood, heartwood, giant parts | Knack |
 | Food | Wits |
 
 Each point is a tenth of the bonus, which is what lies between the default and the max, so a thicket that gives 2.5 wood gives 4.25 with a Keeper of Knack 7. Only training reaches 10. "Send to the best places" matches everyone who is free to where they add the most.
@@ -368,8 +411,8 @@ One for each attribute. Anyone can have any of them, and more of the attribute o
 - **The player picks what the Crafter makes.** Until then they make whichever basic thing there is least of. A basic thing takes 4 days divided by their Knack, and each of the others twice that. They stop at 3 of a kind.
 - **The player picks what the Armorer makes.** Until then they only see to the tools. A piece takes 24 days divided by their Strength, so 4 days at 6. They stop once there is one for everyone.
 - **Materials are taken when a thing is done.** While camp has too few, the work waits and nothing is lost. A new choice keeps the work done so far.
-- **The Ranger** brings whichever of food and fiber fills less of its store. With Agility 8 an unguarded mine lasts 18 days in place of 10. That counts on top of what its Keeper holds off and of the Warning bell. It does not help a Keeper to drive an infestation back.
-- **An order** is for the next visitor, who brings it in place of their own goods, at the usual price. It can be any material but food, with iron and silk only from Wits 8.
+- **The Ranger** brings whichever of food and fiber fills less of its store. With Agility 8 an unguarded mine or great tree lasts 18 days in place of 10. That counts on top of what its Keeper holds off and of the Warning bell. It does not help a Keeper to drive an infestation back.
+- **An order** is for the next visitor, who brings it in place of their own goods, at the usual price. It can be any material but food and heartwood, with iron and silk only from Wits 8.
 - **From Wits 8** every visitor also sells iron and silk, for the same thing they ask for.
 - **With Wits 10** about one visitor in three has an artifact, for 10 silk and 10 bone and one of their trades. Only the Deep lantern and the Warning bell, each once in a game, and never one that a boss holds.
 
@@ -501,7 +544,7 @@ Those were measured before the harder places near camp, the extra creature in ev
 | The same | Aggressive | 7 of 10 | 3 | 0 | 4 | 69 |
 
 - **In a mine** the squad is sent into a new layer or an overrun quarry the same way as into any place. Nobody has read what a new layer holds, so with the order to take everything it looks into every corner.
-- **Before a mine's boss** it stops and asks, as soon as any of the last room comes into sight (added Dec 26). It counts toward the three stops.
+- **Before the boss of a mine or a great tree** it stops and asks, as soon as any of the last room comes into sight (added Dec 26). It counts toward the three stops.
 
 ## The clock
 
@@ -612,6 +655,18 @@ It found a first tunnel on 15 maps, around day 42 (22 to 87), and killed a boss 
 **What faster mines changed.** The numbers above were measured with searches taking twice as long and an overrun after 20 days. With both halved, the same player on the same 18 maps cleared every place once around day 108.5 (92 to 126), up from 104.5. It found a first tunnel on 17 maps, around day 42 (16 to 79), and killed a boss on 16, around day 78.5 (35 to 100). Quarries were overrun 7.5 times a game at the median (1 to 16), up from 5.
 
 **What people of their own changed.** The same player on the same 18 maps, against the version just before: a first corpse on day 7 (4 to 15) both times, every building at level 1 on day 22.5 (9 to 42) after 22, and every place cleared once on day 108.5 (96 to 123) after 110. That player does not fight, so its people learn only from their jobs and from leading.
+
+**What great trees changed.** The same player on the same 18 maps, before and after. Everything cleared means every place, and every layer found by then. The Ranger is the one described under The camp jobs.
+
+| | Before | With great trees |
+|---|---|---|
+| First corpse | day 7 (4 to 15) | day 7 (4 to 15) |
+| Everything cleared, no Ranger | day 109.5 (96 to 123) | day 122 (105 to 140) |
+| Everything cleared, a Ranger | day 108.5 (96 to 127) | day 115.5 (103 to 132) |
+| Overruns in a game on average, no Ranger | 8.3 | 15.3, of them 8.5 in thickets |
+| Overruns in a game on average, a Ranger | 5.1 | 7.6, of them 3.7 in thickets |
+
+So clearing everything takes about 12 days longer, or 7 with a Ranger, who matters more than before. That player ends with about 100 heartwood it has no use for, as it does with iron.
 
 ## Open questions
 

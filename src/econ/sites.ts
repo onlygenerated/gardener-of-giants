@@ -37,18 +37,42 @@ const SITES: Record<SpotId, SiteDef> = {
   ruins: { wall: 'stone', ground: { meadow: 4, stone: 1, roots: 1, moss: 1 }, rooms: ['Fallen gate', 'Roofless hall', 'Store room', 'Cellar steps'], weak: ['puffcap', 'boar'], strong: ['glowBeetle', 'mossLynx'], atLeast: { moss: 4 }, find: 'wood' },
 };
 
-/** The layers under a quarry (mines.ts): the one the first tunnel leads to, and the last, which ends in the boss's room. */
-const MINES: Omit<SiteDef, 'weak' | 'find'>[] = [
-  { wall: 'stone', ground: { meadow: 5, stone: 1, moss: 2, roots: 1 }, atLeast: { moss: 4 }, rooms: ['First gallery', 'Old props', 'Iron face'], strong: ['puffcap', 'glowBeetle', 'mossLynx'] },
-  { wall: 'stone', ground: { meadow: 5, stone: 1, moss: 2, pool: 1 }, atLeast: { moss: 4 }, rooms: ['Long drop', 'Flooded gallery', 'Red seam'], strong: ['glowBeetle', 'mossBoar', 'mossLynx'] },
-];
-/** The last room of a mine, where the boss is. */
-export const BOSS_ROOM = 'The bottom';
-/** Who may be at the bottom. */
-const BOSSES: { foe: KindId; intro: string }[] = [
-  { foe: 'mossBoar', intro: 'The rock at the back gets up. It is the biggest moss boar anyone has seen, and all of this is its burrow.' },
-  { foe: 'mossLynx', intro: 'Two eyes open far too high off the ground. The lynx down here never stopped growing.' },
-];
+interface LayersDef {
+  /** The second layer, and the last, which ends in the boss's room. */
+  maps: Omit<SiteDef, 'weak' | 'find'>[];
+  bossRoom: string;
+  /** Who may be in it. */
+  bosses: { foe: KindId; intro: string }[];
+}
+
+/** What the layers of a place look like (depths.ts), for each kind in DEPTHS. */
+const LAYERS: Partial<Record<SpotId, LayersDef>> = {
+  quarry: {
+    maps: [
+      { wall: 'stone', ground: { meadow: 5, stone: 1, moss: 2, roots: 1 }, atLeast: { moss: 4 }, rooms: ['First gallery', 'Old props', 'Iron face'], strong: ['puffcap', 'glowBeetle', 'mossLynx'] },
+      { wall: 'stone', ground: { meadow: 5, stone: 1, moss: 2, pool: 1 }, atLeast: { moss: 4 }, rooms: ['Long drop', 'Flooded gallery', 'Red seam'], strong: ['glowBeetle', 'mossBoar', 'mossLynx'] },
+    ],
+    bossRoom: 'The bottom',
+    bosses: [
+      { foe: 'mossBoar', intro: 'The rock at the back gets up. It is the biggest moss boar anyone has seen, and all of this is its burrow.' },
+      { foe: 'mossLynx', intro: 'Two eyes open far too high off the ground. The lynx down here never stopped growing.' },
+    ],
+  },
+  thicket: {
+    maps: [
+      { wall: 'thicket', ground: { meadow: 5, roots: 2, moss: 2, vines: 1 }, atLeast: { vines: 3, moss: 4 }, rooms: ['Low boughs', 'Hollow trunk', 'Hanging moss'], strong: ['vineSnake', 'glowBeetle', 'mossLynx'] },
+      { wall: 'thicket', ground: { meadow: 5, fern: 1, moss: 2, vines: 1 }, atLeast: { vines: 3, moss: 4 }, rooms: ['High boughs', 'Old nests', 'Bare limb'], strong: ['glowBeetle', 'deer', 'mossLynx'] },
+    ],
+    bossRoom: 'The crown',
+    bosses: [
+      { foe: 'mossLynx', intro: 'What looked like a bough swings its tail. The lynx up here has never had to come down.' },
+      { foe: 'mossBoar', intro: 'The heap of moss in the crown gets up. It is a moss boar, far too big for any tree, and nobody can say how it climbed.' },
+    ],
+  },
+};
+const layersOf = (spot: SpotId) => LAYERS[spot]!;
+/** Whether a room is the last one of a place with layers, where the boss is. */
+export const isBossRoom = (name: string) => Object.values(LAYERS).some((x) => x.bossRoom === name);
 
 const INTRO: Partial<Record<KindId, string>> = {
   boar: 'A boar lowers its tusks.',
@@ -141,17 +165,18 @@ export function siteMap(spot: SpotId, size: number, danger: number, seed: number
   return lay(spot, def, fights, seed, holds, rng);
 }
 
-/** A layer of a mine: 2, or 3 with the boss in a room of its own. `haul` is what the boss leaves behind. */
-export function mineMap(layer: number, size: number, danger: number, seed: number, holds: Amounts, fight: Tough, haul: Amounts): Corpse {
-  const def = MINES[layer - 2];
+/** A layer of a mine or a great tree: 2, or 3 with the boss in a room of its own. `haul` is what the boss leaves behind. */
+export function layerMap(spot: SpotId, layer: number, size: number, danger: number, seed: number, holds: Amounts, fight: Tough, haul: Amounts): Corpse {
+  const { maps, bossRoom, bosses } = layersOf(spot);
+  const def = maps[layer - 2];
   const rng = createRng(seed ^ 0x51f15e);
-  const fights: Room[] = foesOf({ ...def, weak: [] }, danger, ECON.mine.rooms[size], rng).map((foes, i) => ({ name: def.rooms[i], foes, ...fight, intro: INTRO[foes[0]]!, loot: [] }));
+  const fights: Room[] = foesOf({ ...def, weak: [] }, danger, ECON.depth.rooms[size], rng).map((foes, i) => ({ name: def.rooms[i], foes, ...fight, intro: INTRO[foes[0]]!, loot: [] }));
   if (layer > 2) {
-    const { foe, intro } = BOSSES[Math.floor(rng() * BOSSES.length)];
+    const { foe, intro } = bosses[Math.floor(rng() * bosses.length)];
     const loot = (Object.entries(haul) as [ResId, number][]).map(([r, n], i) => findId(r, n, 90 + i));
-    fights.push({ name: BOSS_ROOM, foes: [foe], healthScale: fight.healthScale * ECON.mine.bossHealth, harder: fight.harder, intro, loot });
+    fights.push({ name: bossRoom, foes: [foe], healthScale: fight.healthScale * ECON.depth.bossHealth, harder: fight.harder, intro, loot });
   }
-  return lay('quarry', def, fights, seed, holds, rng);
+  return lay(spot, def, fights, seed, holds, rng);
 }
 
 /** A clearing and the fight in it. */

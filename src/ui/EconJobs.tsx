@@ -10,7 +10,7 @@ import { BASICS, GOODS, type CampJob, type Person } from '../econ/people';
 import { useKept } from '../notes/scene';
 import { CostBars, Sheet } from './EconCamp';
 import { GOOD_GLYPH, Glyph, type GlyphId } from './EconIcons';
-import { Bar, days } from './EconMine';
+import { Bar, days } from './EconDepth';
 import { Lines, Tag, armorLines } from './Stats';
 
 // The four camp jobs (economy sandbox): what each is, what whoever has it is doing now, and the sheets to choose what the
