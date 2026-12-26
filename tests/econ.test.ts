@@ -615,7 +615,7 @@ describe('people', () => {
 
   it('never carry the same weapon twice, and the last in line takes what the others leave', () => {
     const start = giveJob(s, 'third', 'trip');
-    expect(strengthOf(start)).toBe(5);
+    expect([strengthOf(s), strengthOf(start)]).toEqual([3, 4]);
     const armedGuest = { ...s, ...armed('emberSpear'), people: [...START_PEOPLE.slice(0, 2), guest('mason', 'trip')] };
     const carried = loadsOf(armedGuest).flatMap((x) => x.load.map((w) => w.id));
     expect(new Set(carried).size).toBe(carried.length);

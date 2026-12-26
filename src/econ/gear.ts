@@ -24,10 +24,10 @@ export interface WeaponDef {
 
 export const WEAPONS: WeaponDef[] = [
   { id: 'boneSpear', name: 'Bone spear', hand: 'melee', reach: 2, power: 1, does: 'Strikes past a companion.' },
-  { id: 'huntingKnife', name: 'Hunting knife', hand: 'melee', reach: 1, power: 1, does: 'Quick, but only right next to you.' },
+  { id: 'huntingKnife', name: 'Hunting knife', hand: 'melee', reach: 1, power: 0.5, does: 'Quick, but only right next to you.' },
   { id: 'huntingBow', name: 'Hunting bow', hand: 'ranged', reach: 3, power: 1, does: 'Quick and aimed shots.' },
   { id: 'gnarledStaff', name: 'Gnarled staff', hand: 'two', reach: 1, power: 1, does: 'A blow up close, and thrown stones.' },
-  { id: 'sling', name: 'Sling', hand: 'ranged', reach: 3, power: 1, does: 'Small stones thrown far, or one heavy one.' },
+  { id: 'sling', name: 'Sling', hand: 'ranged', reach: 3, power: 0.5, does: 'Small stones thrown far, or one heavy one.' },
   { id: 'stoneSpear', name: 'Stone spear', hand: 'melee', reach: 2, power: 2, does: 'A heavy point that goes through hide.', forge: 1, cost: { wood: 3, stone: 4 } },
   { id: 'longBow', name: 'Long bow', hand: 'ranged', reach: 3, power: 2, does: 'Shoots farther and hits harder.', forge: 1, cost: { wood: 4, fiber: 4 } },
   { id: 'ironSpear', name: 'Iron spear', hand: 'melee', reach: 2, power: 3, does: 'Keeps its edge in the thickest hide.', forge: 2, cost: { wood: 4, iron: 4 } },
@@ -47,12 +47,12 @@ export const attacksOf = (w: WeaponDef) => weaponById(w.fights ?? w.id).actions;
 
 export const weaponDef = (id: string): WeaponDef => WEAPONS.find((w) => w.id === id)!;
 
-/** The strongest someone can carry out of these: a two-handed weapon, or one in each hand. */
+/** The strongest someone can carry out of these: a two-handed weapon, or one in each hand, which wins a tie. */
 export function bestLoad(owned: string[]): WeaponDef[] {
   const best = (hand: WeaponDef['hand']) => WEAPONS.filter((w) => w.hand === hand && owned.includes(w.id)).sort((a, b) => b.power - a.power)[0];
   const pair = [best('melee'), best('ranged')].filter((w) => w !== undefined);
   const two = best('two');
-  return two && two.power >= loadPower(pair) ? [two] : pair;
+  return two && two.power > loadPower(pair) ? [two] : pair;
 }
 
 export const loadPower = (load: WeaponDef[]) => load.reduce((n, w) => n + w.power, 0);
