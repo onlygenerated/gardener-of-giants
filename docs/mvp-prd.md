@@ -4,7 +4,59 @@ Dec 13, 2026 · @Phil
 
 > **This is the game's design doc.** It describes the game as it should be now. Build PRs name the section they build and update it when a build changes how something works. What is built today is listed in [status.md](status.md). Ideas not yet agreed live in [proposals/](proposals/README.md); the wider world is in [concept.md](concept.md).
 
+## The game
+
+Phil approved this on Dec 26, 2026: the camp, people and big map tried out in the Lab's sandbox are the game. This section says what it is. The rules, numbers and what was measured are in [the economy plan](proposals/economy.md), and every screen that shows a number follows [showing-stats.md](showing-stats.md).
+
+**Everything after this section describes the old campaign,** the first version of the game. It is played from the Lab. The new game still uses its fights ([open dungeon, one leader](#rules-from-milestone-16-open-dungeon-one-leader)), its board, camera and look, and the playtest notes. Where the two differ, this section wins.
+
+### The loop
+
+1. **Camp** opens with three people. Everyone has a job: out with the squad, Keeper of a cleared place, or one of four camp jobs.
+2. **The big map** lies under fog. The squad walks to a place and the entrance card says what is known of it.
+3. **Inside,** the player steers the leader turn by turn, or gives orders and watches the squad. Camp gets what the squad carries out.
+4. **A cleared place** pays every day, more with a Keeper. Some quarries hide mines and some thickets great trees, which can be overrun and won back.
+5. **Camp grows:** buildings, weapons, armor, guests and visitors, outposts that reach farther out.
+6. **Giants** are the dangerous places, with the rare materials and the finds.
+
+### What must hold
+
+- [ ] The page opens the game, on a phone and on a desktop, with no test tools in sight.
+- [ ] Each new game has new land, new people and giants dealt at random.
+- [ ] People have names and four attributes from 1 to 10, trained by what they do, and learn a skill at 6. Nobody has a type or a level. [Details](proposals/economy.md#the-people)
+- [ ] The four camp jobs each have things only they can do. [Details](proposals/economy.md#the-camp-jobs)
+- [ ] Nothing stops the squad at an entrance. The card warns and the player decides.
+- [ ] Every turn inside counts on the day clock, 200 to a day.
+- [ ] Whoever falls is gone for good.
+- [ ] A place without a Keeper gives its normal yield, never shown as a loss.
+
+### Saving
+
+- [ ] One game, autosave only, kept in the browser. It has its own save, and the old campaign's is never touched.
+- [ ] It is saved at every change at camp and on the map, on going into a place, at each room entered or cleared, when someone falls, on coming out, and when the page is hidden or closed.
+- [ ] A reload brings the player back to where they were, in the middle of a fight too. It cannot undo a death.
+- [ ] New game asks once more, then replaces the old one.
+
+### Story and journal
+
+- [ ] Short cards at a few moments, each once a game: a new camp, the first giant, and the first giant cleared. The people who are there speak, by name.
+- [ ] The Journal lists the places found and the creatures seen, with the field notes of the old campaign.
+- **Open:** where the rest of the campaign's story goes: the first sightings inside a giant, the lookout's reveal, and an end to the first chapter.
+
+### The end
+
+- [ ] The game is over when nobody is left. A card says how many days it lasted and what was cleared, and starts a new game.
+- [ ] Nothing else ends it.
+- **Open:** whether there should be something to win.
+
+### Test tools
+
+- [ ] Exact numbers, hidden names, shortcuts and the other screens are behind Test tools in the menu, off by default. The Note button is off by default too.
+- [ ] The Lab has the room lab, a copy of the game that saves nothing, and the old campaign.
+
 ## Goal and player experience
+
+> From here on this is the old campaign, played from the Lab. See [The game](#the-game).
 
 The MVP plays the whole loop once in about 30 minutes: leave camp, find the first corpse, clear it, come home, and spend what you found on the first garden upgrade. It ends when the guest hut, a camp building paid for with garden resin, brings in the Spotter. Its job is to show whether exploring inside a giant, fighting in simultaneous turns, and growing camp from loot are fun together on a phone.
 
@@ -834,7 +886,7 @@ Uses 16 to 22. Done when the rounds and turn-order modes, their toggle and their
 
 ## Speed, loot, camp, party, stats and sight (accepted Dec 17)
 
-Phil accepted these six proposals on Dec 17. All of it is on paper: none is built. The order to build it is in [status.md](status.md). Each build PR names the subsection it builds. Open questions stay marked **Open**.
+Phil accepted these six proposals on Dec 17. The camp economy, party and stats parts were replaced by [The game](#the-game) on Dec 26. The order to build it is in [status.md](status.md). Each build PR names the subsection it builds. Open questions stay marked **Open**.
 
 ### Speed scale and weapons
 
@@ -866,6 +918,8 @@ Source: [world-lore](proposals/world-lore.md).
 
 ### Camp economy
 
+Replaced by [The game](#the-game) and [the economy plan](proposals/economy.md), Dec 26.
+
 Source: [camp-and-party](proposals/camp-and-party.md).
 
 - After clearing, the garden and the Mossback both become ongoing farming or mining operations that feed resources to camp each trip. Bigger amounts let you craft useful things.
@@ -875,11 +929,15 @@ Source: [camp-and-party](proposals/camp-and-party.md).
 
 ### Party
 
+Replaced by [The game](#the-game), Dec 26.
+
 - The party cap is three for now. Camp holds more (for example five beds); extra people work camp (farm, craft, trade stall). A great fighter or someone who keeps the farm running is a real choice. Turned-away visitors may wander to another camp and be met again later.
 - Party members can be swapped any time the squad is back at camp. A retreat is a real choice: the cost is the trip, and the dungeon may shift or refill a bit.
 - Ways to join: the Spotter at the guest hut, a garden win, visitors who stay, and rescues (someone trapped inside a corpse). Companions have permadeath.
 
 ### Stats, traits and roles
+
+Replaced by [The game](#the-game), Dec 26: four attributes and skills, and no roles.
 
 Source: [stats-and-roles](proposals/stats-and-roles.md).
 
