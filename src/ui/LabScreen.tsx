@@ -29,11 +29,12 @@ function Icon({ kind }: { kind: KindId }) {
 interface Props {
   isDesktop: boolean;
   switcher: ReactNode;
+  onCampaign(): void;
 }
 
 const noop = () => {};
 
-export function LabScreen({ isDesktop, switcher }: Props) {
+export function LabScreen({ isDesktop, switcher, onCampaign }: Props) {
   const query = new URLSearchParams(location.search);
   const giant = giants.find(name => name.toLowerCase() === query.get('lab'));
   const preview = !!giant || query.get('lab') === 'mossback';
@@ -46,7 +47,7 @@ export function LabScreen({ isDesktop, switcher }: Props) {
       : null,
   );
   const [run, setRun] = useState(0);
-  // The economy sandbox: camp and two overland maps with mock clears, no fights.
+  // The sandbox: the game itself, with nothing saved.
   const [economy, setEconomy] = useKept('lab.economy', query.get('lab') === 'economy');
   const [note, setNote] = useKept('lab.note', '');
   const [typed, setTyped] = useState(String(setup.seed));
@@ -137,7 +138,10 @@ export function LabScreen({ isDesktop, switcher }: Props) {
           <p className="setup-lead">Straight into a generated Mossback with a squad of your choice. Nothing is saved, and nobody dies for good here.</p>
           <div className="setup-go">
             <button type="button" onClick={() => setEconomy(true)}>
-              Economy sandbox: camp and mock clears
+              Sandbox: the game, unsaved
+            </button>
+            <button type="button" onClick={onCampaign}>
+              Old campaign, with its own save
             </button>
           </div>
           {note && <p className="setup-lead">{note}</p>}

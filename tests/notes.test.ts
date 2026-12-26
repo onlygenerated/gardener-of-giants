@@ -59,6 +59,7 @@ describe('what a note says', () => {
   it('tells the sandbox by day, turn, squad and stores', () => {
     const out = facts({ 'app.screen': 'lab', 'econ.s': rest(newEcon(5), 2), 'econ.view': 'stores' });
     expect(out.Where).toBe('Economy sandbox, camp screen "stores", squad at camp');
+    expect(facts({ 'app.screen': 'game', 'econ.s': newEcon(5), 'econ.view': 'home' }).Where).toBe('Game, camp screen "home", squad at camp');
     expect(out.When).toMatch(/^day 3, turn 0 of 200$/);
     expect(out['Map seed']).toBe('5');
     expect(out.Squad).toMatch(/^[A-Z][a-z]+ \(leads\) \d+\/\d+ health, .*Bone spear/);
@@ -76,6 +77,7 @@ describe('what a note says', () => {
   it('tells the campaign at camp, on the overland and inside', () => {
     const g = freshSnapshot();
     expect(facts({ 'app.screen': 'game', 'app.game': g })).toMatchObject({ Where: 'Campaign, at camp', 'Map seed': 'none yet' });
+    expect(facts({ 'app.screen': 'campaign', 'app.game': g }).Where).toBe('Campaign, at camp');
     expect(facts({ 'app.screen': 'game', 'app.game': { ...g, out: true } }).Where).toBe('Campaign, the overland, Camp');
     const deep: Snapshot = { ...g, ...labStart(DEFAULT_LAB), out: true, inside: true };
     expect(facts({ 'app.screen': 'game', 'app.game': deep }).Where).toMatch(/^Campaign, inside the Mossback/);
