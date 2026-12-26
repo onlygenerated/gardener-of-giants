@@ -209,7 +209,7 @@ export const ECON = {
    * holds a second kind. And how much of the easy places near camp are made harder.
    */
   hardDanger: 2,
-  hardHealth: 0.75,
+  hardHealth: 0.7,
   hardBlows: 1,
   hardSecond: 0.45,
   hardShare: 0.5,

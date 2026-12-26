@@ -619,7 +619,7 @@ describe('people', () => {
     const armedGuest = { ...s, ...armed('emberSpear'), people: [...START_PEOPLE.slice(0, 2), guest('mason', 'trip')] };
     const carried = loadsOf(armedGuest).flatMap((x) => x.load.map((w) => w.id));
     expect(new Set(carried).size).toBe(carried.length);
-    expect(loadsOf(armedGuest)[2].load.map((w) => w.id).sort()).toEqual(['boneSpear', 'huntingBow']);
+    expect(loadsOf(armedGuest).map((x) => x.load.map((w) => w.id).sort())).toEqual([['emberSpear'], ['boneSpear', 'huntingBow'], ['huntingKnife', 'sling']]);
   });
 
   it('size up what they find as well as the sharpest of them can', () => {
