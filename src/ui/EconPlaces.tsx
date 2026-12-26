@@ -11,7 +11,7 @@ import type { Place } from '../econ/world';
 import { CostBars, type CampView } from './EconCamp';
 import { JournalTabs } from './EconHeroes';
 import { Glyph } from './EconIcons';
-import { MineBars, Specialty } from './EconMine';
+import { MineBars, KeeperFocus } from './EconMine';
 import { Face } from './EconPeople';
 import { TestBox, ToolBar } from './EconStores';
 import { HealthBar, Lines, Tag, YieldBars, type Line } from './Stats';
@@ -248,7 +248,7 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
           )}
         </Yield>
         <MineBars s={s} p={p} keepers={keepers} />
-        <Specialty s={s} p={p} keepers={keepers} onChange={onChange} />
+        <KeeperFocus s={s} p={p} keepers={keepers} onChange={onChange} />
         {deeper ? (
           <>
             <Lines title={mineOf(s, p).found < DEEPEST ? 'The tunnel' : 'The deeper tunnel'} lines={deeper.holds.map((r): Line => ({ glyph: r, name: NAME(r), value: 'Unknown' }))} />
@@ -466,7 +466,7 @@ export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProp
     );
   };
   const eye = sharpest(s);
-  const sharper = s.people.filter((x) => eyeOf(x) > eyeOf(eye)).sort((a, b) => b.skills.wits - a.skills.wits)[0];
+  const sharper = s.people.filter((x) => eyeOf(x) > eyeOf(eye)).sort((a, b) => b.attributes.wits - a.attributes.wits)[0];
   const unsure = open.some((p) => (estimateOf(s, p)?.level ?? 3) < 3);
   return (
     <>
@@ -482,7 +482,7 @@ export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProp
       )}
       {unsure && (
         <p className="cs-soft">
-          {sharper ? `Bring a sharper eye, like the ${sharper.name}, to learn more.` : eyeOf(eye) > 2 ? `Go closer with the ${eye.name} to learn more.` : 'Someone with more Wits could tell more from afar.'}
+          {sharper ? `Bring a sharper eye, like ${sharper.name}, to learn more.` : eyeOf(eye) > 2 ? `Go closer with ${eye.name} to learn more.` : 'Someone with more Wits could tell more from afar.'}
         </p>
       )}
     </>

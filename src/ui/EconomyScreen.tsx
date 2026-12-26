@@ -14,7 +14,7 @@ import { dangerOf, isOverrun, tunnelAt } from '../econ/mines';
 import { findName } from '../econ/sites';
 import { carried } from '../corpse/corpse';
 import { LAYOUT, hexOf, worldOf, type Place } from '../econ/world';
-import type { Person } from '../econ/people';
+import { FIRST, type Person } from '../econ/people';
 import { FIRST_ORDERS, answer, drive, handBack, runOn, sendIn, takeOver, type Orders } from '../econ/squad';
 import { hexKey, type Hex } from '../hex/hex';
 import { freshSeed } from '../lab/lab';
@@ -137,7 +137,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
   /** The camp screen that is open, or null for the map. */
   const [view, setView] = useKept<CampView | null>('econ.view', null);
   /** Whose page is open, and the screen it was opened from. */
-  const [hero, setHero] = useKept<{ id: string; from: CampView }>('econ.hero', { id: 'hunter', from: 'people' });
+  const [hero, setHero] = useKept<{ id: string; from: CampView }>('econ.hero', { id: FIRST[0].id, from: 'people' });
   /** A way back from the stores: to the map when the strip there opened them. */
   const [fromMap, setFromMap] = useKept('econ.fromMap', false);
   const [sheet, setSheet] = useKept<'rest' | 'fix' | 'visitor' | null>('econ.sheet', null);

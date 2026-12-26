@@ -4,27 +4,27 @@ import { newCorpse, walkable } from '../src/corpse/corpse';
 import { leaderTurn, playTurn } from '../src/corpse/dungeon';
 import { CHAMBER_DEFS, type Corpse } from '../src/corpse/mossback';
 import { ECON, GIANTS, type ResId } from '../src/econ/data';
-import { giantAt, growthOf, guessTurns, hasLeft, healthNow, healthOf, holdsOf, homeField, isCleared, isHungry, leftIn, isOver, newEcon, rest, strengthOf, type Econ } from '../src/econ/economy';
+import { giantAt, guessTurns, hasLeft, healthNow, healthOf, holdsOf, homeField, isCleared, isHungry, leftIn, isOver, newEcon, rest, settle, strengthOf, type Econ } from '../src/econ/economy';
 import { WEAPONS } from '../src/econ/gear';
 import { HEART, enter, foeHarder, foeHealth, gearOf, goOn, haul, foesLeft, isWon, leave, mapOf, plainName, roomsToWin, stillIn, worthOf } from '../src/econ/inside';
-import { GUESTS, START_PEOPLE, VISITORS, type Person } from '../src/econ/people';
+import { ATTRIBUTE_IDS, FIRST, GUESTS, SKILL, VISITORS, type Person } from '../src/econ/people';
 import { nearOf, worldOf, type Place } from '../src/econ/world';
 import { shotDamage } from '../src/fight/resolve';
 import { ACTIONS, GUEST_KINDS, SPEED, SPEEDS } from '../src/fight/rules';
 import type { FightState } from '../src/fight/state';
 import { hexDistance, hexEquals } from '../src/hex/hex';
 import { ENTRY_KINDS, entryKind } from '../src/story/story';
+import { START_PEOPLE, guest, withA } from './econCast';
 import { throughIt, wayTo } from './econWalk';
 
 const WORLD = worldOf(1);
 const CORPSES = WORLD.places.filter((p) => p.corpse !== undefined).sort((a, b) => a.danger - b.danger);
 const near = CORPSES[0];
-const guest = (id: string): Person => ({ ...GUESTS.find((g) => g.id === id)!, job: 'trip' });
 const trio = START_PEOPLE.map((x): Person => ({ ...x, job: 'trip' }));
 
 /** The squad at a giant's entrance on a fully known map, having come from the side of home. */
 function at(p: Place, over: Partial<Econ> = {}): Econ {
-  const s = { ...newEcon(1), explored: new Uint8Array(WORLD.open.length).fill(1), ...over };
+  const s = { ...newEcon(1), people: START_PEOPLE, explored: new Uint8Array(WORLD.open.length).fill(1), ...over };
   const prev = nearOf(p.at).find((n) => n >= 0 && WORLD.open[n] === 1 && homeField(s).dist[n] >= 0 && n !== p.beyond)!;
   return { ...s, at: p.at, prev };
 }
@@ -83,44 +83,42 @@ describe('inside a giant', () => {
     expect(CHAMBER_DEFS.some((d) => d.enterMoment)).toBe(true);
   });
 
-  it('takes health, armor, level and weapons along, and wounds', () => {
-    const s = at(near, { people: [...trio, guest('mason')], wounds: { hunter: 4 }, armor: { brewer: 'paddedHide' } });
+  it('takes health, armor and weapons along, and wounds', () => {
+    const s = at(near, { people: [...trio, guest('mason', 'trip')], wounds: { first: 4 }, armor: { second: 'paddedHide' } });
     const { squad } = enter(s).inside!.now.world;
-    expect(squad.map((m) => m.kind)).toEqual(['hunter', 'brewer', 'spotter', 'mason']);
+    expect(squad.map((m) => m.kind)).toEqual(['first', 'second', 'third', 'mason']);
     for (const x of s.people) expect(squad.find((m) => m.kind === x.id)).toMatchObject({ maxHp: healthOf(s, x), hp: healthNow(s, x) });
     expect(squad[0].hp).toBe(squad[0].maxHp - 4);
     const strong = { ...s, weapons: [...s.weapons, 'stoneSpear', 'longBow'] };
     const hardest = (x: Econ) => Math.max(...gearOf(x, trio[0]).kit!.map((a) => (ACTIONS[a].effect === 'shot' ? ACTIONS[a].damage! : 0)));
     expect(hardest(strong)).toBeGreaterThan(hardest(s));
-    const grown = { ...s, growth: { hunter: { xp: 0, level: 2, path: 'tracker' as const } } };
-    expect(gearOf(grown, trio[0])).not.toEqual(gearOf(s, trio[0]));
   });
 
-  it('gives heroes the rules guests have, with the same health totals as the campaign', () => {
-    const s = at(near, { people: trio });
-    // The campaign's 12, 12 and 10, with the Hunter's padded hide.
-    expect(s.people.map((x) => healthOf(s, x))).toEqual([14, 12, 10]);
-    expect(enter(s).inside!.now.world.squad.map((m) => m.maxHp)).toEqual([14, 12, 10]);
-    expect(trio.map((x) => [gearOf(s, x).shotBonus, gearOf(s, x).sightBonus])).toEqual([[0, 0], [0, 0], [0, 1]]);
-    const tough = { ...trio[0], skills: { ...trio[0].skills, strength: 4 } };
-    expect(healthOf(s, tough)).toBe(healthOf(s, trio[0]) + ECON.strengthHealth);
+  it('gives everyone the same health but for Strength, and the same bonuses for the same attributes', () => {
+    const plain = trio.map((x) => ({ ...x, skills: [] }));
+    const s = at(near, { people: plain, armor: {} });
+    expect(plain.map((x) => healthOf(s, x))).toEqual([11, 9, 9]);
+    expect(enter(s).inside!.now.world.squad.map((m) => m.maxHp)).toEqual([11, 9, 9]);
+    expect(plain.map((x) => [gearOf(s, x).shotBonus, gearOf(s, x).sightBonus])).toEqual([[0, 0], [0, 0], [0, 1]]);
+    const tough = withA(plain[0], { strength: ECON.strongAt });
+    expect(healthOf(s, tough)).toBe(healthOf(s, plain[0]) + 2 * ECON.strengthHealth);
     expect(gearOf(s, tough).shotBonus).toBe(1);
-    // From Knack 4 a salve heals more and a burr bomb slows for longer.
-    const deft = { ...trio[0], skills: { ...trio[0].skills, knack: ECON.deftAt } };
-    expect([gearOf(s, trio[0]).healBonus, gearOf(s, trio[0]).slowBonus]).toEqual([0, 0]);
+    // From Knack 8 a salve heals more and a burr bomb slows for longer.
+    const deft = withA(plain[0], { knack: ECON.deftAt });
+    expect([gearOf(s, plain[0]).healBonus, gearOf(s, plain[0]).slowBonus]).toEqual([0, 0]);
     expect([gearOf(s, deft).healBonus, gearOf(s, deft).slowBonus]).toEqual([ECON.deftHeal, ECON.deftSlow]);
   });
 
   it('knows a way to fight with every weapon, and everyone who can come along', () => {
-    // Nothing the forge makes does less than what the same hero starts with at the same reach, blow for blow.
+    // Nothing the forge makes does less than what camp starts with at the same reach, blow for blow.
     const worth = (w: (typeof WEAPONS)[number], melee: boolean) => Math.max(0, ...weaponById(w.fights ?? w.id).actions.filter((a) => !!ACTIONS[a].melee === melee).map((a) => ACTIONS[a].damage! / SPEEDS[SPEED[a]]));
     for (const w of WEAPONS) {
       const def = weaponById(w.fights ?? w.id);
-      expect([def.name, def.hand, def.hero], w.id).toEqual([w.name, w.hand, w.hero]);
+      expect([def.name, def.hand], w.id).toEqual([w.name, w.hand]);
       if (w.hand !== 'ranged') expect(Math.max(...def.actions.filter((a) => ACTIONS[a].melee).map((a) => ACTIONS[a].range!)), w.id).toBe(w.reach);
-      for (const first of WEAPONS.filter((x) => !x.forge && x.id !== 'antlerStaff' && x.hero === w.hero && x.hand === w.hand && x.reach === w.reach && x.power < w.power)) for (const melee of [true, false]) expect(worth(w, melee), w.id).toBeGreaterThanOrEqual(worth(first, melee));
+      for (const first of WEAPONS.filter((x) => !x.forge && x.id !== 'antlerStaff' && weaponById(x.fights ?? x.id).hero === def.hero && x.hand === w.hand && x.reach === w.reach && x.power < w.power)) for (const melee of [true, false]) expect(worth(w, melee), w.id).toBeGreaterThanOrEqual(worth(first, melee));
     }
-    expect([...GUESTS, ...VISITORS.filter((x) => x.stays)].map((x) => x.id).sort()).toEqual([...GUEST_KINDS].sort());
+    expect([...FIRST, ...GUESTS, ...VISITORS.filter((x) => x.stays)].map((x) => x.id).sort()).toEqual([...GUEST_KINDS].sort());
   });
 
   it('passes a turn of the day for each of the leader\'s, and everyone eats', () => {
@@ -132,7 +130,7 @@ describe('inside a giant', () => {
     expect((later.owed.eat ?? 0) - (i.owed.eat ?? 0)).toBeCloseTo(i.people.length * ECON.eats * (100 / ECON.turnsPerDay));
     // With the digging claw the same turns take less of the day.
     const quick = wait({ ...i, items: ['claw'] }, 75, map);
-    const acts = (x: Econ) => x.inside!.now.corpse.dungeon!.turns.acts.hunter;
+    const acts = (x: Econ) => x.inside!.now.corpse.dungeon!.turns.acts.first;
     expect(acts(quick)).toBeGreaterThanOrEqual(acts(later) - 1);
   });
 
@@ -212,7 +210,7 @@ describe('inside a giant', () => {
     const back = leave(goOn(again, { ...now, corpse: { ...now.corpse, taken: map.finds.map((f) => f.id), cleared: map.chambers.map((ch) => ch.id), pack: [find.id] } }));
     // Paid for what was carried, and not cleared a second time.
     for (const [r, n] of Object.entries(worthOf(find.id)) as [ResId, number][]) expect(back.stores[r]).toBe(worked.stores[r] + n);
-    expect([back.holdings, back.items, growthOf(back, 'hunter').xp]).toEqual([worked.holdings, worked.items, growthOf(won, 'hunter').xp]);
+    expect([back.holdings, back.items]).toEqual([worked.holdings, worked.items]);
     expect([hasLeft(back, near), foesLeft(back, near)]).toEqual([false, false]);
     expect(enter(back)).toBe(back);
   });
@@ -220,7 +218,7 @@ describe('inside a giant', () => {
   it('can be gone back into from the outpost at it, which makes the squad whole', () => {
     const s = enter(at(near));
     const won = leave(goOn(s, { ...s.inside!.now, corpse: { ...s.inside!.now.corpse, cleared: [HEART] } }));
-    const base = { ...won, outposts: [near.at], wounds: { hunter: 2 } };
+    const base = { ...won, outposts: [near.at], wounds: { first: 2 } };
     const out = leave(wait(enter(base), 40, mapOf(s, near)));
     expect(out.wounds).toEqual({});
   });
@@ -229,7 +227,7 @@ describe('inside a giant', () => {
     const s = enter(at(near));
     const [find, ...others] = mapOf(s, near).finds;
     const now = { ...s.inside!.now, corpse: { ...s.inside!.now.corpse, taken: [find.id], pack: [find.id] } };
-    const lost = goOn(goOn(s, now), without(goOn(s, now), 'hunter', 'brewer'));
+    const lost = goOn(goOn(s, now), without(goOn(s, now), 'first', 'second'));
     expect(lost.stores).toEqual(s.stores);
     expect(others.length).toBeGreaterThan(0);
     const [r, n] = Object.entries(worthOf(find.id))[0] as [ResId, number];
@@ -237,10 +235,10 @@ describe('inside a giant', () => {
   });
 
   it('keeps whoever falls, for good, and the lead passes on', () => {
-    const s = enter(at(near, { people: [...trio, guest('mason')], armor: { hunter: 'paddedHide' } }));
-    const one = goOn(s, without(s, 'hunter'));
-    expect(one.people.map((x) => x.id)).toEqual(['brewer', 'spotter', 'mason']);
-    expect([one.lead, one.fallen, one.armor]).toEqual(['brewer', ['hunter'], {}]);
+    const s = enter(at(near, { people: [...trio, guest('mason', 'trip')], armor: { first: 'paddedHide' } }));
+    const one = goOn(s, without(s, 'first'));
+    expect(one.people.map((x) => x.id)).toEqual(['second', 'third', 'mason']);
+    expect([one.lead, one.fallen, one.armor]).toEqual(['second', ['first'], {}]);
     expect(one.weapons).toEqual(s.weapons);
     // The Mason does not move in again, however many beds there are.
     let after: Econ = { ...leave(goOn(s, without(s, 'mason'))), at: WORLD.camp, built: { ...s.built, hut: ECON.beds.length - 1 }, stores: { ...s.stores, food: 999 } };
@@ -249,18 +247,53 @@ describe('inside a giant', () => {
     expect(after.people.some((x) => x.id === 'mason')).toBe(false);
   });
 
+  it('teaches by what each of the squad does there, and the leader Wits, once they are home', () => {
+    const s = enter(at(near, { people: trio }));
+    const done = throughIt(s, mapOf(s, near));
+    const did = done.outing.did;
+    expect(did.first!.length).toBeGreaterThan(0);
+    expect(Object.values(did).flat().every((a) => ATTRIBUTE_IDS.includes(a))).toBe(true);
+    const out = leave(done);
+    expect(out.people.some((x) => x.training)).toBe(false);
+    const days = out.outing.turns / ECON.turnsPerDay;
+    expect(days).toBeGreaterThan(0);
+    const back = settle({ ...out, at: WORLD.camp });
+    expect(back.outing.turns).toBe(0);
+    expect(back.people[0].training!.wits!.days).toBeGreaterThan(0);
+    for (const x of back.people) expect(Object.values(x.training ?? {}).reduce((n, t) => n + t.days, 0)).toBeCloseTo(did[x.id] || x.id === out.lead ? days : 0);
+  });
+
+  it('has the skills people know: health, harder shots, stronger salves and the Mark', () => {
+    const knows = (skill: Person['skills'][number]) => {
+      const x = { ...trio[1], skills: [skill] };
+      const s = at(near, { people: [x] });
+      return { health: healthOf(s, x), ...gearOf(s, x) };
+    };
+    const none = knows('thrifty');
+    expect(knows('hardy').health).toBe(none.health + SKILL.hardy);
+    expect((knows('sharpshot').aimBonus ?? 0) - (none.aimBonus ?? 0)).toBe(SKILL.sharpshot);
+    expect(knows('healer').healBonus! - none.healBonus!).toBe(SKILL.healer);
+    expect([none.kit!.includes('mark'), knows('mark').kit!.includes('mark')]).toEqual([false, true]);
+    // A sharp shot adds to shots, and nothing to blows up close.
+    const s = enter(at(near, { people: [{ ...trio[0], skills: ['sharpshot'] }] }));
+    const { units } = s.inside!.now.corpse.dungeon!;
+    const by = units.find((u) => u.side === 'hero')!;
+    expect(by.aimBonus).toBe(SKILL.sharpshot);
+    expect(by.name).toBe(trio[0].name);
+  });
+
   it('is left to someone from camp when nobody comes back, and the game ends when there is no one', () => {
     const s = enter(at(near));
-    const lost = goOn(s, without(s, 'hunter', 'brewer'));
+    const lost = goOn(s, without(s, 'first', 'second'));
     expect(lost.inside).toBeNull();
-    expect([lost.at, lost.lead, lost.people.map((x) => x.job)]).toEqual([WORLD.camp, 'spotter', ['trip']]);
+    expect([lost.at, lost.lead, lost.people.map((x) => x.job)]).toEqual([WORLD.camp, 'third', ['trip']]);
     expect(isOver(lost)).toBe(false);
     const all = enter(at(near, { people: trio }));
-    expect(isOver(goOn(all, without(all, 'hunter', 'brewer', 'spotter')))).toBe(true);
+    expect(isOver(goOn(all, without(all, 'first', 'second', 'third')))).toBe(true);
   });
 
   it('can be fought through by a squad that is ready for it', () => {
-    const s = at(near, { people: trio, weapons: [...newEcon(1).weapons, 'stoneSpear', 'longBow'] });
+    const s = at(near, { people: trio, armor: { first: 'barkPlate', second: 'paddedHide' }, weapons: [...newEcon(1).weapons, 'stoneSpear', 'longBow'] });
     expect(strengthOf(s)).toBeGreaterThanOrEqual(near.danger);
     const done = leave(throughIt(enter(s), mapOf(s, near)));
     expect(isCleared(done, near)).toBe(true);

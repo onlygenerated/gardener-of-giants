@@ -374,7 +374,7 @@ export function playTick(next: FightState, starting: Map<string, Action>, tick: 
       const { hit, length } = castShot(next, u, lock.angle, def.range ?? 99);
       const ev: ShotEvent = { by: id, type: a.type, from: { ...u.hex }, angle: lock.angle, length, target: lock.target, hit: null, damage: 0, cover: false };
       if (hit) {
-        const d = shotDamage(next, u, hit.unit, def.damage ?? 0);
+        const d = shotDamage(next, u, hit.unit, (def.damage ?? 0) + (def.melee ? 0 : (u.aimBonus ?? 0)));
         ev.hit = hit.unit.id;
         ev.damage = d.damage;
         ev.cover = d.cover;

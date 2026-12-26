@@ -1,7 +1,7 @@
 import { ECON, RES, SIZES, type Amounts, type ResId } from './data';
 import {
-  canGrow, canMake, capOf, overrunIn, clearedPlaces, dayOf, emptyPlaces, guessTurns, growthOf, healthNow, healthOf, isCleared, isHungry, isSlowed, isWorn, keepersOf, nameOf, holdsOf, leftIn, richness,
-  eyeOf, sharpest, squadOf, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
+  canMake, capOf, overrunIn, clearedPlaces, dayOf, emptyPlaces, guessTurns, healthNow, healthOf, isCleared, isHungry, isSlowed, isWorn, keepersOf, nameOf, holdsOf, leftIn, richness,
+  eyeOf, sharpest, skillsFor, squadOf, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
 } from './economy';
 import { weaponDef } from './gear';
 import { DEEPEST, dangerOf, isOverrun, mineOf, tunnelAt } from './mines';
@@ -222,7 +222,7 @@ export function perDay(net: number): string {
 
 // ---- what needs the player at camp ----
 
-export type Need = { id: 'tools' | 'visitor' | 'free' | 'level' | 'goal'; title: string; note: string; who?: Person } | { id: 'mine'; title: string; note: string; place: Place } | { id: 'full'; title: string; note: string; shelf: Shelf };
+export type Need = { id: 'tools' | 'visitor' | 'free' | 'skill' | 'goal'; title: string; note: string; who?: Person } | { id: 'mine'; title: string; note: string; place: Place } | { id: 'full'; title: string; note: string; shelf: Shelf };
 
 export const leavesIn = (days: number) => `Leaves in ${days} ${days === 1 ? 'day' : 'days'}`;
 
@@ -245,9 +245,9 @@ export function needsOf(s: Econ): Need[] {
   }
   if (s.tools < ECON.toolsLow) out.push({ id: 'tools', title: isWorn(s) ? 'Tools are worn' : 'Tools wearing', note: isWorn(s) ? 'Places give half' : 'Fix them' });
   const free = s.people.filter((x) => x.job === 'free');
-  if (free.length && emptyPlaces(s).length) out.push({ id: 'free', title: free.length === 1 ? `The ${free[0].name} is free` : `${free.length} people are free`, note: `Make ${free.length === 1 ? 'them a Keeper' : 'them Keepers'}` });
+  if (free.length && emptyPlaces(s).length) out.push({ id: 'free', title: free.length === 1 ? `${free[0].name} is free` : `${free.length} people are free`, note: `Make ${free.length === 1 ? 'them a Keeper' : 'them Keepers'}` });
   if (s.goal && canMake(s, weaponDef(s.goal))) out.push({ id: 'goal', title: `${weaponDef(s.goal).name} can be made`, note: 'Your goal' });
-  for (const who of s.people.filter((x) => canGrow(s, x))) out.push({ id: 'level', title: `${who.name} can reach level ${growthOf(s, who.id).level + 1}`, note: '', who });
+  for (const who of s.people.filter((x) => skillsFor(x).length)) out.push({ id: 'skill', title: `${who.name} can learn a skill`, note: '', who });
   // One card for the store that fills up first. The shelves under it show the rest.
   const full = shelves.filter((x) => x.id !== 'food' && isNearlyFull(x)).sort((a, b) => a.fullIn! - b.fullIn!)[0];
   if (full) out.push({ id: 'full', title: full.fullIn ? `${full.name} nearly full` : `${full.name} is full`, note: full.fullIn ? `Full ${inDays(full.fullIn)}` : 'More goes to waste', shelf: full });
