@@ -1,8 +1,8 @@
 import { Fragment, type ReactNode } from 'react';
 import { ECON, RES, amountsText, spotDef, SIZES, type Amounts, type ResId } from '../econ/data';
-import { EYES, aDay, estimateOf, headsUpOf, knownOf, payStateOf, saidAt, titleOf, whereOf, type Estimate, type HeadsUp } from '../econ/advisor';
+import { EYES, aDay, crewTimes, estimateOf, headsUpOf, knownOf, payStateOf, saidAt, titleOf, whereOf, type Estimate, type HeadsUp } from '../econ/advisor';
 import {
-  OUTPOST_SHORT, dailyOf, findName, findOf, giantAt, guessTurns, hasLeft, isCleared, keepersOf, leftIn, nameOf, outpostBlock, outpostCost, personOn, eyeOf, sharpest, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
+  OUTPOST_SHORT, crewPlaces, dailyOf, findName, findOf, giantAt, guessTurns, hasLeft, isCleared, keepersOf, leftIn, nameOf, outpostBlock, outpostCost, personOn, eyeOf, sharpest, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
 } from '../econ/economy';
 import { findLayer, overrun } from '../econ/economy';
 import { foeHarder, foeHealth, foesLeft, siteHealth, siteHarder } from '../econ/inside';
@@ -92,10 +92,24 @@ function Gives({ guess }: { guess: Estimate | null }) {
   );
 }
 
-const outpostLines = (scouts: boolean): Line[] => [
+/** What its crew adds: one figure while every place it keeps gets the usual one, and otherwise the real figure for each. */
+function crewLines(s: Econ, at: number): Line[] {
+  const kept = crewPlaces(s, at).map((p) => ({ p, gets: crewTimes(s, p) }));
+  const where = `the ${ECON.outpostCrew} nearest places without a Keeper`;
+  if (kept.every((x) => x.gets.every((g) => g.times === OUTPOST_BOOST))) return [{ glyph: 'person', name: `${OUTPOST_BOOST}x yield at ${where}` }];
+  return [
+    { glyph: 'person', name: `More yield at ${where}` },
+    ...kept.map(({ p, gets }): Line => ({
+      glyph: p.spot ?? 'giant',
+      name: `${nameOf(s, p)}: ${gets.every((g) => g.times === gets[0].times) ? `${gets[0].times}x` : gets.map((g) => `${g.times}x ${NAME(g.id).toLowerCase()}`).join(', ')}`,
+    })),
+  ];
+}
+
+const outpostLines = (s: Econ, at: number, scouts: boolean): Line[] => [
   { glyph: 'heart', name: 'Heals the squad fully on arrival' },
   ...(scouts ? [{ glyph: 'eye', name: 'Finds places within a day' } as const] : []),
-  { glyph: 'person', name: `${OUTPOST_BOOST}x yield at the ${ECON.outpostCrew} nearest places without a Keeper` },
+  ...crewLines(s, at),
 ];
 
 /** The playtest view's numbers for a place, in one line for the map or the list. */
@@ -261,10 +275,10 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
             <HeadsUpBlock s={s} />
           </>
         )}
-        {outpost && <Lines title="Outpost" lines={outpostLines(false)} />}
+        {outpost && <Lines title="Outpost" lines={outpostLines(s, p.at, false)} />}
         {here && !outpost && (
           <>
-            <Lines title="Build an outpost" lines={outpostLines(true)} />
+            <Lines title="Build an outpost" lines={outpostLines(s, p.at, true)} />
             <CostBars s={s} cost={outpostCost(s)} />
             <div className="st-build">
               {block && block !== OUTPOST_SHORT && <Tag tone="bad">{block.replace(/\.$/, '')}</Tag>}
