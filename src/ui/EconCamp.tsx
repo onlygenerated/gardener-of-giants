@@ -3,7 +3,7 @@ import { useKept } from '../notes/scene';
 import { leavesIn, needsOf, perDay, shelvesOf, type Need, type Shelf } from '../econ/advisor';
 import { ARTIFACTS, BUILDINGS, ECON, GIANTS, RES, type BuildingDef, type BuildingId, type Cost, type ResId } from '../econ/data';
 import {
-  atBase, atCamp, beds, build, canBuild, canRepair, dayOf, fillStores, isHungry, knowsWeapon, nextLevel, repair, rest, strengthOf, wearOf, type Econ,
+  atBase, atCamp, beds, build, canBuild, canRepair, dayOf, fillStores, isHungry, knowsWeapon, nextLevel, repair, strengthOf, wearOf, type Econ,
 } from '../econ/economy';
 import { WEAPONS } from '../econ/gear';
 import { visitorDef } from '../econ/people';
@@ -17,13 +17,13 @@ import { CostRows, Tag } from './Stats';
 // bar at the bottom. Build and Rest are led by pictures, the others pair a picture with a few words. They can be looked
 // at from anywhere, but building, making and fixing only work at camp.
 
-export type CampView = 'home' | 'stores' | 'setout' | 'people' | 'hero' | 'build' | 'craft' | 'creatures' | 'places';
+export type CampView = 'home' | 'stores' | 'setout' | 'people' | 'hero' | 'build' | 'craft' | 'days' | 'creatures' | 'places';
 
 const TABS: { id: string; label: string; glyph: GlyphId; view: CampView; views: CampView[] }[] = [
   { id: 'camp', label: 'Camp', glyph: 'tabCamp', view: 'home', views: ['home', 'stores', 'setout'] },
   { id: 'people', label: 'People', glyph: 'tabPeople', view: 'people', views: ['people', 'hero'] },
   { id: 'build', label: 'Build', glyph: 'tools', view: 'build', views: ['build', 'craft'] },
-  { id: 'journal', label: 'Journal', glyph: 'tabJournal', view: 'places', views: ['places', 'creatures'] },
+  { id: 'journal', label: 'Journal', glyph: 'tabJournal', view: 'days', views: ['days', 'places', 'creatures'] },
 ];
 
 interface FrameProps {
@@ -35,13 +35,15 @@ interface FrameProps {
   onView(v: CampView): void;
   /** Closes the camp screens, back to the map. Shown in the header while the squad is out. */
   onMap?: () => void;
+  /** How many things need the player, on the Camp tab. */
+  needs: number;
   menu: ReactNode;
   foot?: ReactNode;
   children: ReactNode;
 }
 
 /** The frame every camp screen shares: a header, the screen, and the tabs. */
-export function CampFrame({ view, title, sub, onBack, onView, onMap, menu, foot, children }: FrameProps) {
+export function CampFrame({ view, title, sub, onBack, onView, onMap, needs, menu, foot, children }: FrameProps) {
   const [open, setOpen] = useKept('econ.menu', false);
   return (
     <section className="cs" role="dialog" aria-label={title}>
@@ -74,7 +76,10 @@ export function CampFrame({ view, title, sub, onBack, onView, onMap, menu, foot,
         <nav className="cs-tabs" aria-label="Camp sections">
           {TABS.map((t) => (
             <button key={t.id} type="button" aria-current={t.views.includes(view) ? 'page' : undefined} onClick={() => onView(t.view)}>
-              <Glyph id={t.glyph} size={22} />
+              <span className="cs-tab-icon">
+                <Glyph id={t.glyph} size={22} />
+                {t.id === 'camp' && needs > 0 && <b className="round-badge" aria-label={`${needs} need you`}>{needs}</b>}
+              </span>
               {t.label}
             </button>
           ))}
@@ -141,31 +146,25 @@ export const CampSub = ({ s }: { s: Econ }) => (
   </>
 );
 
-const NEED_GLYPH = (n: Need): GlyphId => (n.id === 'tools' ? 'tools' : 'shelf' in n ? n.shelf.id : n.id === 'goal' ? 'anvil' : n.id === 'depth' ? n.place.spot! : 'person');
+const NEED_GLYPH = (n: Need): GlyphId => (n.id === 'tools' ? 'tools' : n.id === 'hungry' ? 'food' : 'shelf' in n ? n.shelf.id : n.id === 'goal' ? 'anvil' : n.id === 'depth' ? n.place.spot! : 'person');
 
 interface HomeProps {
   s: Econ;
   test: boolean;
-  /** What happened while the squad rested. */
-  news: string[];
   onView(v: CampView): void;
   onFix(): void;
   onVisitor(): void;
   onHero(id: string): void;
   onPlace(p: Place): void;
+  onWait(days: number): void;
   onChange(next: Econ): void;
 }
 
-export function CampHome({ s, test, news, onView, onFix, onVisitor, onHero, onPlace, onChange }: HomeProps) {
+export function CampHome({ s, test, onView, onFix, onVisitor, onHero, onPlace, onWait, onChange }: HomeProps) {
   const needs = needsOf(s);
   const open = (n: Need) => (n.id === 'tools' ? onFix() : n.id === 'visitor' ? onVisitor() : n.id === 'skill' ? onHero(n.who!.id) : n.id === 'depth' ? onPlace(n.place) : onView(n.id === 'free' ? 'people' : n.id === 'goal' ? 'craft' : n.id === 'full' ? 'build' : 'stores'));
   return (
     <>
-      {news.map((text, i) => (
-        <p key={i} className="cs-news">
-          {text}
-        </p>
-      ))}
       <h3>Needs you</h3>
       {needs.map((n, i) => (
         <button key={`${n.title} ${i}`} type="button" className="cs-card cs-need" onClick={() => open(n)}>
@@ -190,7 +189,7 @@ export function CampHome({ s, test, news, onView, onFix, onVisitor, onHero, onPl
         ))}
       {test && (
         <TestBox className="econ-test-buttons">
-          <button type="button" disabled={!atBase(s)} onClick={() => onChange(rest(s, 5))}>
+          <button type="button" disabled={!atBase(s)} onClick={() => onWait(5)}>
             Wait 5 days
           </button>
           <button type="button" onClick={() => onChange(fillStores(s))}>

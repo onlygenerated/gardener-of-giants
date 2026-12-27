@@ -3,12 +3,12 @@ import { terrainOf, withGround } from '../board/board';
 import { TERRAIN } from '../board/terrain';
 import type { Inside } from '../corpse/corpse';
 import { leaderTurn } from '../corpse/dungeon';
-import { knownOf, estimateOf, titleOf, whereOf } from '../econ/advisor';
+import { knownOf, estimateOf, needsOf, titleOf, whereOf } from '../econ/advisor';
 import { ECON, spotDef, SIZES, type Amounts } from '../econ/data';
 import { enter, foeHarder, foeHealth, siteHealth, siteHarder, foodLeft, foodNames, goOn, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine, worthOf } from '../econ/inside';
 import {
-  HUNGER_NOTE, atBase, atCamp, buildOutpost, clearNow, dayOf, field, healthNow, healthOf, findOf, giantAt, isOver, needsClearing, nameOf, newEcon, outpostBlock,
-  isCleared, keepersOf, leftIn, placeHere, rest, roads, route, squadOf, step, strengthOf, type Econ,
+  atBase, atCamp, buildOutpost, clearNow, dayOf, field, healthNow, healthOf, findOf, giantAt, isOver, needsClearing, nameOf, newEcon, outpostBlock,
+  isCleared, keepersOf, leftIn, placeHere, roads, route, squadOf, step, strengthOf, type Econ,
 } from '../econ/economy';
 import { dangerOf, depthDef, isOverrun, layerWaits } from '../econ/depths';
 import { findName } from '../econ/sites';
@@ -30,10 +30,12 @@ import { Glyph } from './EconIcons';
 import { AskCard, OrdersCard, SquadHealth, WatchBar, type Speed } from './EconSquad';
 import { CorpseScreen, type Pilot } from './CorpseScreen';
 import { BuildScreen, CampFrame, CampHome, CampSub, FixSheet, RestSheet, Sheet, StoresScreen, type CampView } from './EconCamp';
+import { DaysScreen, NewsBanner, StopCard } from './EconNews';
 import { Find, InsideStrip, StoresStrip, Supplies, TestBox } from './EconStores';
 import { HexBoard, type CanvasLayers, type TapPoint } from './HexBoard';
 import { namedAt } from './canvas/names';
 import { addRun, averageOf, dayFrom, readRuns, type Run } from '../econ/runs';
+import { nextNews, resultLines, tellNews, waitDays, type News } from '../econ/news';
 import { linesOf, storyDue, STORY } from '../econ/story';
 import { loadGame, saveGame, savePoint, type GameStore } from '../save/game';
 import { browserStore } from '../save/save';
@@ -154,8 +156,8 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
   /** A way back from the stores: to the map when the strip there opened them. */
   const [fromMap, setFromMap] = useKept('econ.fromMap', false);
   const [sheet, setSheet] = useKept<'rest' | 'fix' | 'visitor' | null>('econ.sheet', null);
-  /** What happened over the last rest. */
-  const [news, setNews] = useKept<string[]>('econ.news', []);
+  /** Days of a wait still to go, when a stop card came in between. */
+  const [waiting, setWaiting] = useKept('econ.waiting', 0);
   /** The orders the squad got last, how fast it is watched, and whether the player takes the lead on its next turn. */
   const [orders, setOrders] = useKept<Orders>('econ.orders', () => saved?.orders ?? FIRST_ORDERS);
   const [speed, setSpeed] = useKept<Speed>('econ.speed', 1);
@@ -195,13 +197,9 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
   }, [store, replay]);
   const logged = useRef(s.log.length);
   useEffect(() => {
-    for (const l of s.log.slice(logged.current)) {
-      record(l.text);
-      // Said once, when it happens.
-      if (l.text === HUNGER_NOTE) setHint(l.text);
-    }
+    for (const l of s.log.slice(logged.current)) record(l.text);
     logged.current = s.log.length;
-  }, [s.log, setHint]);
+  }, [s.log]);
 
   // The playtest view's record of how long real visits take.
   const [runs, setRuns] = useState<Run[]>(() => (keptRuns ??= readRuns(browserStore(RUNS_KEY).read())));
@@ -240,6 +238,11 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
   const here = placeHere(s);
   const over = isOver(s);
 
+  // What the player has not been told yet, one at a time. News from inside a place waits for the result card to close.
+  const news = useMemo(() => (s.inside || over || card?.kind === 'done' ? null : nextNews(s)), [s, over, card]);
+  const stop = news?.where === 'stop' ? news : null;
+  const needs = useMemo(() => needsOf(s).length, [s]);
+
   const arrive = (at: Econ) => {
     const p = placeHere(at);
     if (atCamp(at)) setView('home');
@@ -248,7 +251,7 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
 
   // One step at a time toward the goal, on a steady beat. The way is worked out again each step, as new ground shows.
   useEffect(() => {
-    if (goal === null || paused) return;
+    if (goal === null || paused || stop) return;
     const id = window.setTimeout(() => {
       const way = s.at === goal ? null : route(s, goal);
       const next = way ? step(s, way[0]) : s;
@@ -265,7 +268,7 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
       }
     }, OVERWORLD.stepMs);
     return () => window.clearTimeout(id);
-  }, [goal, s, paused]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [goal, s, paused, !stop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = (v: CampView) => {
     setGoal(null);
@@ -280,12 +283,11 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
   const closeCamp = () => {
     setView(null);
     setSheet(null);
-    setNews([]);
   };
   const restFor = (days: number) => {
-    const next = rest(s, days);
-    setNews(next.log.slice(s.log.length).map((l) => l.text));
+    const { s: next, left } = waitDays(s, days);
     setS(next);
+    setWaiting(left);
     setSheet(null);
   };
 
@@ -304,6 +306,45 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
       setHint('No way there yet.');
     }
   };
+  const openPlace = (p: Place) => {
+    closeCamp();
+    setGoal(null);
+    setCard({ kind: 'place', place: p });
+  };
+
+  // ---- news ----
+  /** The stop card's button: to the place it is about, and for someone who left, to camp. */
+  const goLabel = (n: News) => (!n.place ? (camp ? 'See People' : 'Go to camp') : s.at === n.place.at ? 'See this place' : 'Go there');
+  const goTo = (n: News) => {
+    setS(tellNews(s, n));
+    setWaiting(0);
+    if (n.place) go(n.place.at);
+    else if (camp) open('people');
+    else go(world.camp);
+  };
+  const carryOn = (n: News) => {
+    const told = tellNews(s, n);
+    if (!waiting) return setS(told);
+    // The rest of the wait, up to the next thing that stops it.
+    const { s: next, left } = waitDays(told, waiting);
+    setS(next);
+    setWaiting(left);
+  };
+  const openNews = (n: News) => {
+    setS(tellNews(s, n));
+    if (n.place) return openPlace(n.place);
+    if (n.kind === 'visitor' || n.kind === 'worn') {
+      setGoal(null);
+      setSheet(n.kind === 'visitor' ? 'visitor' : 'fix');
+      return;
+    }
+    if (n.kind === 'skill' && n.who) {
+      setGoal(null);
+      setCard(null);
+      openHero(n.who);
+    } else open(n.kind === 'hungry' ? 'stores' : n.kind === 'made' ? 'craft' : 'people');
+  };
+
   // A tap on a place says what is known of it. A tap on open ground walks there.
   const onTap = (hex: Hex, at?: TapPoint) => {
     if (card || over) return;
@@ -371,13 +412,14 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
     const far = (p: Place) => (steps[p.at] < 0 ? 999 : steps[p.at]);
     const shown = world.places.filter((p) => s.explored[p.at]).sort((a, b) => far(a) - far(b));
     const away = (p: Place) => `${whereOf(s, p, fromCamp[p.at])}.${p.at === s.at ? ' You are here.' : steps[p.at] < 0 ? ' No way there yet.' : ''}`;
-    return <KnownPlaces s={s} places={shown} test={test} away={away} onOpen={(p) => (closeCamp(), setCard({ kind: 'place', place: p }))} onView={setView} />;
+    return <KnownPlaces s={s} places={shown} test={test} away={away} onOpen={openPlace} onView={setView} />;
   };
 
   const newGame = () => {
     setGoal(null);
     setCard(null);
     closeCamp();
+    setWaiting(0);
     setS(newEcon(freshSeed()));
     setTold([]);
     if (store) {
@@ -441,8 +483,6 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
 
   const doneCard = (p: Place, before: Before) => {
     const won = !needsClearing(s, p) && !before.again;
-    const giant = giantAt(s, p);
-    const news = s.log.slice(before.log).filter((l) => !(won && /^[^.]* (cleared|won back)(\.|$)/.test(l.text)) && !/^The squad (carried|walked) out/.test(l.text) && !(before.own && / fell\.$/.test(l.text)));
     // How everyone came out who went in by themselves.
     const crew = before.own && <SquadHealth title="The squad" all={before.own.map((who) => ({ who, now: s.people.some((x) => x.id === who.id) ? healthNow(s, who) : 0, of: healthOf(s, who) }))} />;
     // The squad is where it went in, unless nobody came out.
@@ -453,7 +493,6 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
       <div className="fight-end econ-card" role="dialog" aria-label={title}>
         <h2>{title}</h2>
         <p className="setup-lead">It is day {dayOf(s)}.</p>
-        {won && giant && <p>It was a {giant.name}.</p>}
         {crew}
         {back && <Harvest title="Harvested" a={before.got} foods={before.foods} none="Nothing" />}
         {won && before.find && (
@@ -466,9 +505,8 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
         )}
         {back && <Leftovers s={s} p={p} />}
         {won && <Yield s={s} p={p} keepers={keepers} title="Expected Daily Yield" />}
-        {won && p.beyond !== undefined && <p>The way through is open.</p>}
-        {news.map((l, i) => (
-          <p key={i}>{l.text}</p>
+        {resultLines(s, before.log, !!before.own).map((text, i) => (
+          <p key={i}>{text}</p>
         ))}
         {test && (
           <TestBox className="econ-mono">
@@ -503,7 +541,7 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
     </button>
   );
   const menu = (
-    <EconMenu s={s} saves={!store ? 'sandbox' : store.lasting ? 'yes' : 'no'} onNew={newGame}>
+    <EconMenu saves={!store ? 'sandbox' : store.lasting ? 'yes' : 'no'} onNew={newGame}>
       <h3>For testing</h3>
       {testSwitch}
       {/* The switcher has the notes too. */}
@@ -528,7 +566,7 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
     <RoundButton icon="stop" label="Stop walking" onClick={() => setGoal(null)} />
   ) : card || view || over ? null : (
     <>
-      <RoundButton icon="home" label={camp ? 'Camp' : 'Go home to camp'} onClick={() => go(world.camp)} />
+      <RoundButton icon="home" label={`${camp ? 'Camp' : 'Go home to camp'}${needs ? `, ${needs} need you` : ''}`} badge={needs || undefined} onClick={() => go(world.camp)} />
       {here && <RoundButton icon="reach" label={titleOf(s, here)} onClick={() => setCard({ kind: 'place', place: here })} />}
       <RoundButton icon="mark" label="Places" onClick={() => open('places')} />
     </>
@@ -538,11 +576,12 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
   const campScreen = view && (
     <CampFrame
       view={view}
-      title={{ home: 'Camp', stores: 'Stores', setout: 'Set out', people: 'People', hero: who?.name ?? '', build: 'Build', craft: 'Build', creatures: 'Journal', places: 'Journal' }[view]}
+      title={{ home: 'Camp', stores: 'Stores', setout: 'Set out', people: 'People', hero: who?.name ?? '', build: 'Build', craft: 'Build', days: 'Journal', creatures: 'Journal', places: 'Journal' }[view]}
       sub={view === 'home' ? <CampSub s={s} /> : view === 'people' ? <PeopleSub s={s} /> : undefined}
       onBack={view === 'hero' ? () => setView(hero.from) : view === 'stores' || view === 'setout' ? () => (fromMap ? closeCamp() : setView('home')) : undefined}
       onView={(v) => (setFromMap(false), setView(v))}
       onMap={away && view !== 'home' && !(view === 'stores' && fromMap) ? closeCamp : undefined}
+      needs={needs}
       menu={menu}
       foot={
         view === 'setout' ? (
@@ -570,11 +609,12 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
         )
       }
     >
-      {view === 'home' && <CampHome s={s} test={test} news={news} onView={(v) => (setFromMap(false), setView(v))} onFix={() => setSheet('fix')} onVisitor={() => setSheet('visitor')} onHero={openHero} onPlace={(p) => (closeCamp(), setCard({ kind: 'place', place: p }))} onChange={setS} />}
+      {view === 'home' && <CampHome s={s} test={test} onView={(v) => (setFromMap(false), setView(v))} onFix={() => setSheet('fix')} onVisitor={() => setSheet('visitor')} onHero={openHero} onPlace={openPlace} onWait={restFor} onChange={setS} />}
       {view === 'stores' && <StoresScreen s={s} test={test} />}
       {view === 'setout' && <SetOutScreen s={s} onView={(v) => (setFromMap(false), setView(v))} onChange={setS} onHero={openHero} />}
       {view === 'people' && <PeopleScreen s={s} onChange={setS} onHero={openHero} />}
       {view === 'hero' && who && <HeroScreen key={who.id} s={s} who={who} onChange={setS} />}
+      {view === 'days' && <DaysScreen s={s} onView={setView} />}
       {view === 'creatures' && <CreaturesScreen s={s} onView={setView} />}
       {view === 'build' && <BuildScreen s={s} onView={setView} onChange={setS} />}
       {view === 'craft' && <CraftScreen s={s} onView={setView} onChange={setS} />}
@@ -583,7 +623,10 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
   );
 
   // A story card waits until the squad stands still and has seen what it brought back.
-  const story = store && goal === null && card?.kind !== 'done' ? storyDue(s, told) : null;
+  const story = store && goal === null && !stop && card?.kind !== 'done' ? storyDue(s, told) : null;
+
+  /** A banner waits for whatever covers the screen and asks something first. */
+  const banner = news && !stop && !story && !sheet ? news : null;
 
   // ---- inside a place ----
   if (s.inside) {
@@ -679,7 +722,7 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
 
   return (
     <div className="economy-root">
-      <MapShell className={`economy${test ? ' is-test' : ''}`} title={`Day ${dayOf(s)}`} menu={menu} hint={card ? { text: '', n: hint.n } : hint} dock={dock}>
+      <MapShell className={`economy${test ? ' is-test' : ''}`} title={`Day ${dayOf(s)}`} menu={menu} hint={card || banner ? { text: '', n: hint.n } : hint} dock={dock}>
       <HexBoard
         wide
         board={board}
@@ -720,6 +763,8 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
       {sheet === 'rest' && <RestSheet s={s} onRest={restFor} onClose={() => setSheet(null)} />}
       {sheet === 'visitor' && s.visitor && <VisitorSheet s={s} onChange={setS} onClose={() => setSheet(null)} />}
       {sheet === 'fix' && <FixSheet s={s} onChange={setS} onClose={() => setSheet(null)} />}
+      {banner && <NewsBanner key={`${s.seed} ${banner.told[0]}`} s={s} news={banner} held={paused} atCamp={!!view} onOpen={() => openNews(banner)} onDone={() => setS((cur) => tellNews(cur, banner))} />}
+      {stop && <StopCard news={stop} go={goLabel(stop)} onGo={() => goTo(stop)} onClose={() => carryOn(stop)} />}
       {story && (
         // Closed by its button only, so a stray tap does not lose it.
         <Sheet title={STORY[story].title} onClose={nothing}>

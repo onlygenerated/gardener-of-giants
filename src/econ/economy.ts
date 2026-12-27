@@ -9,6 +9,7 @@ import {
 } from './data';
 import { ARMOR, START_ARMOR, START_WEAPONS, WEAPONS, bestLoad, fits, loadPower, weaponDef, type WeaponDef } from './gear';
 import { DEEPEST, FOCUSES, dangerOf, depthDef, exploreRate, freeArtifacts, hasFocus, hidesMore, infestRate, isOverrun, goesDeeper, depthOf, focusShare, workedLayers, prizeOf, layerWaits, withDepth, type Focus, type Depth } from './depths';
+import { EVENTS, type EventKind, type LogEntry } from './events';
 import { siteExtra } from './sites';
 import { ATTRIBUTES, ATTRIBUTE_IDS, BASICS, CAMP_JOB_USES, GOODS, GUESTS, SKILL, SKILLS, START, VISITORS, comer, goodDef, goodsOf, skillDef, starters, visitorDef, type Attribute, type CampJob, type GoodDef, type GoodId, type Job, type Person, type SkillDef, type SkillId } from './people';
 import { hexOf, nearOf, worldOf, type Place } from './world';
@@ -131,7 +132,9 @@ export interface Econ {
   hungry: number;
   /** Days waited for the next guest. */
   waited: number;
-  log: { day: number; text: string }[];
+  log: LogEntry[];
+  /** Lines of the log the player has yet to be told, by index (news.ts). */
+  unread: number[];
 }
 
 const NO_OUTING: Econ['outing'] = { turns: 0, did: {} };
@@ -143,11 +146,16 @@ export function newEcon(seed: number): Econ {
   return scout({
     seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), read: new Uint8Array(places.length), finder: {}, visited: new Uint8Array(places.length), people, lead: people[0].id, stores, owed: {}, inside: null, sites: {}, left: {}, fallen: [], wounds: {}, holdings: {}, depths: {},
     outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], weapons: START_WEAPONS, picks: {}, armors: START_ARMOR, armor: { [people[0].id]: 'paddedHide' }, outing: NO_OUTING, goal: null, creatures: [], goods: goodsOf(), bag: goodsOf(), carry: goodsOf(),
-    crafting: 0, armoring: 0, making: { crafter: null, armorer: null }, order: null, visitor: null, quiet: 0, visits: 0, tools: 100, ironTools: false, hungry: 0, waited: 0, log: [],
+    crafting: 0, armoring: 0, making: { crafter: null, armorer: null }, order: null, visitor: null, quiet: 0, visits: 0, tools: 100, ironTools: false, hungry: 0, waited: 0, log: [], unread: [],
   }, true);
 }
 
-export const note = (s: Econ, text: string): Econ => ({ ...s, log: [...s.log, { day: dayOf(s), text }] });
+/** Something happened: a line in the log, and in line to be shown if its kind is (events.ts). */
+export const note = (s: Econ, kind: EventKind, text: string, about: Pick<LogEntry, 'place' | 'who'> = {}): Econ => ({
+  ...s,
+  log: [...s.log, { day: dayOf(s), text, kind, ...about }],
+  unread: EVENTS[kind] === 'stop' || EVENTS[kind] === 'banner' ? [...s.unread, s.log.length] : s.unread,
+});
 /** Days are counted from 1. */
 export const dayOf = (s: Econ) => Math.floor(s.turn / ECON.turnsPerDay) + 1;
 export const atCamp = (s: Econ) => s.at === worldOf(s.seed).camp;
@@ -251,7 +259,7 @@ export function skillsFor(who: Person): SkillDef[] {
 export function learnSkill(s: Econ, id: string, skill: SkillId): Econ {
   const who = s.people.find((x) => x.id === id);
   if (!who || s.inside || !skillsFor(who).some((k) => k.id === skill)) return s;
-  return note({ ...s, people: s.people.map((x) => (x === who ? { ...x, skills: [...x.skills, skill] } : x)) }, `${who.name} learned a skill: ${skillDef(skill).name}.`);
+  return note({ ...s, people: s.people.map((x) => (x === who ? { ...x, skills: [...x.skills, skill] } : x)) }, 'learned', `${who.name} learned a skill: ${skillDef(skill).name}.`, { who: id });
 }
 
 /** Health in a fight, when whole: the same for everyone, and what Strength, armor and skill add, and the charm for all. */
@@ -633,7 +641,7 @@ export function practiceOf(who: Person, a: Attribute): { days: number; of: numbe
 /** Everyone in `who` has done this many days of what they do. A hungry camp learns nothing. */
 function train(s: Econ, days: number, learns: (who: Person) => boolean): Econ {
   if (isHungry(s) || !days) return s;
-  const better: string[] = [];
+  const better: { who: string; text: string; skill: boolean }[] = [];
   const people = s.people.map((who) => {
     const used = learns(who) ? usedBy(s, who) : [];
     let next = who;
@@ -649,11 +657,12 @@ function train(s: Econ, days: number, learns: (who: Person) => boolean): Econ {
         attributes: up ? { ...next.attributes, [a]: next.attributes[a] + 1 } : next.attributes,
         training: { ...next.training, [a]: up ? { gained: gained + 1, days: tidy(done - now.of) } : { gained, days: done } },
       };
-      if (up) better.push(`${who.name}'s ${ATTRIBUTES[a]} is ${next.attributes[a]} now.${skillsFor(next).length > chose ? ` ${who.name} can learn a skill.` : ''}`);
+      const skill = skillsFor(next).length > chose;
+      if (up) better.push({ who: who.id, skill, text: `${who.name}'s ${ATTRIBUTES[a]} is ${next.attributes[a]} now.${skill ? ` ${who.name} can learn a skill.` : ''}` });
     }
     return next;
   });
-  return better.reduce(note, { ...s, people });
+  return better.reduce((n, { who, skill, text }) => note(n, skill ? 'skill' : 'trained', text, { who }), { ...s, people } as Econ);
 }
 
 /** The squad learns from the time it was out, as from a day of work or the part of one it was. */
@@ -776,7 +785,7 @@ export function findLayer(s: Econ, p: Place): Econ {
   const found = depthOf(s, p).found + 1;
   const giants = clearedPlaces(s).filter((x) => x.corpse !== undefined).length;
   const next = newMap(s, p, { found, waiting: true, explored: 0, infested: 0, lost: 0, ...(found === DEEPEST ? prizeOf(s, p, giants) : {}) });
-  return note(next, `${depthDef(p)!.found[found - 2]} the ${the(s, p)}. ${depthDef(p)!.work} stops until the squad clears it.`);
+  return note(next, 'layer', `${depthDef(p)!.found[found - 2]} the ${the(s, p)}. ${depthDef(p)!.work} stops until the squad clears it.`, { place: p.id });
 }
 
 /** The creatures take a place. Whoever kept it runs to camp, and the squad has to win it back. */
@@ -785,7 +794,7 @@ export function overrun(s: Econ, p: Place): Econ {
   const { [p.id]: _, ...holdings } = s.holdings;
   const who = personOn(s, p.id);
   const next = newMap(s, p, { infested: 0, lost: depthOf(s, p).lost + 1 });
-  return note({ ...next, holdings, people: s.people.map((x) => (x === who ? { ...x, job: 'free' as const } : x)) }, `The ${the(s, p)} is overrun. ${who ? `${who.name} fled to camp. ` : ''}The squad has to clear it again.`);
+  return note({ ...next, holdings, people: s.people.map((x) => (x === who ? { ...x, job: 'free' as const } : x)) }, 'overrun', `The ${the(s, p)} is overrun. ${who ? `${who.name} fled to camp. ` : ''}The squad has to clear it again.`, { place: p.id });
 }
 
 /** So that days added up reach a whole. */
@@ -804,9 +813,9 @@ function stir(s: Econ, keepers: Map<number, Keeper>): Econ {
     const done = explored >= 1;
     next = withDepth(next, p, { explored, infested });
     if (done && hidesMore(s, p)) next = findLayer(next, p);
-    else if (done) next = note(next, `The ${the(s, p)} is explored to the end. Nothing lies ${depthDef(p)!.from} it.`);
+    else if (done) next = note(next, 'explored', `The ${the(s, p)} is explored to the end. Nothing lies ${depthDef(p)!.from} it.`, { place: p.id });
     else if (infested >= 1) next = overrun(next, p);
-    else if (infested >= ECON.depth.warnAt && m.infested < ECON.depth.warnAt) next = note(next, `Creatures keep coming ${depthDef(p)!.from === 'below' ? 'up' : 'down'} in the ${the(s, p)}. It will be overrun if nobody guards it.`);
+    else if (infested >= ECON.depth.warnAt && m.infested < ECON.depth.warnAt) next = note(next, 'infested', `Creatures keep coming ${depthDef(p)!.from === 'below' ? 'up' : 'down'} in the ${the(s, p)}. It will be overrun if nobody guards it.`, { place: p.id });
   }
   return next;
 }
@@ -858,12 +867,12 @@ function endDay(s: Econ): Econ {
   const short = next.stores.food < due;
   next.stores.food = Math.max(0, next.stores.food - due);
   next.hungry = short ? next.hungry + 1 : 0;
-  if (short && next.hungry === 1) next = note(next, HUNGER_NOTE);
+  if (short && next.hungry === 1) next = note(next, 'hungry', HUNGER_NOTE);
   const guest = next.people.filter((x) => !x.first && x.job !== 'trip').at(-1);
-  if (next.hungry >= ECON.guestLeavesAfter && guest) next = note({ ...next, people: next.people.filter((x) => x !== guest), hungry: 1 }, `${guest.name} was hungry and left camp.`);
+  if (next.hungry >= ECON.guestLeavesAfter && guest) next = note({ ...next, people: next.people.filter((x) => x !== guest), hungry: 1 }, 'left', `${guest.name} was hungry and left camp.`, { who: guest.id });
 
   next.tools = working(s, 'armorer') ? 100 : Math.max(0, s.tools - wearOf(s));
-  if (isWorn(next) && !isWorn(s)) next = note(next, `The tools are worn. Cleared places give ${ECON.wornPay}x until they are fixed.`);
+  if (isWorn(next) && !isWorn(s)) next = note(next, 'worn', `The tools are worn. Cleared places give ${ECON.wornPay}x until they are fixed.`);
 
   if (next.people.length < beds(next) && !short && next.stores.food >= next.people.length * ECON.eats) {
     next.waited += 1;
@@ -876,7 +885,7 @@ function endDay(s: Econ): Econ {
 function moveIn(s: Econ): Econ {
   const from = Math.floor(createRng(s.seed * 17 + 5)() * GUESTS.length);
   const who = GUESTS.map((_, i) => GUESTS[(from + i * 3) % GUESTS.length]).find((g) => !s.people.some((x) => x.id === g.id) && !s.fallen.includes(g.id));
-  return who ? note({ ...s, people: [...s.people, comer(s.seed, who.id)] }, `${comer(s.seed, who.id).name} moved into camp.`) : s;
+  return who ? note({ ...s, people: [...s.people, comer(s.seed, who.id)] }, 'joined', `${comer(s.seed, who.id).name} moved into camp.`, { who: who.id }) : s;
 }
 
 /** Whether a Crafter is good enough to make something. */
@@ -903,7 +912,7 @@ function craft(s: Econ): Econ {
     const done = next.crafting + work;
     if (done + EPS < what.work) return { ...next, crafting: tidy(done) };
     work = done - what.work;
-    next = note(addGood({ ...pay(next, goodCost(what.id, who)), crafting: 0 }, what.id), `${who.name} made a ${what.name.toLowerCase()}.`);
+    next = note(addGood({ ...pay(next, goodCost(what.id, who)), crafting: 0 }, what.id), 'made', `${who.name} made a ${what.name.toLowerCase()}.`, { who: who.id });
   }
   return next;
 }
@@ -926,7 +935,7 @@ function forgeArmor(s: Econ): Econ {
   const done = tidy(s.armoring + armorRate(who));
   if (done + EPS < 1) return { ...s, armoring: done };
   const armors = { ...s.armors, [what.id]: (s.armors[what.id] ?? 0) + 1 };
-  return note({ ...pay(s, what.cost), armors, armoring: tidy(Math.max(0, done - 1)) }, `${who.name} made a piece of ${armorById(what.id).name.toLowerCase()}.`);
+  return note({ ...pay(s, what.cost), armors, armoring: tidy(Math.max(0, done - 1)) }, 'made', `${who.name} made a piece of ${armorById(what.id).name.toLowerCase()}.`, { who: who.id });
 }
 
 /** Tells the Crafter or the Armorer what to make. Work already done counts for the new thing. It can be changed from anywhere. */
@@ -945,7 +954,7 @@ function visits(s: Econ): Econ {
   const give = order ?? who.gives.filter((r) => r !== want).sort((a, b) => s.stores[a] - s.stores[b])[0];
   const artifact = artifactFor(s);
   const visitor: Visitor = { id: who.id, leaves: dayOf(s) + ECON.visitDays, want, give, done: 0, ...(artifact && { artifact }) };
-  return note({ ...s, quiet, visits: s.visits + 1, visitor, order: order ? null : s.order }, `${who.title} came to trade${order ? `, with the ${resName(order)} you ordered` : ''}.`);
+  return note({ ...s, quiet, visits: s.visits + 1, visitor, order: order ? null : s.order }, 'visitor', `${who.title} came to trade${order ? `, with the ${resName(order)} you ordered` : ''}.`, { who: who.id });
 }
 
 const traderWits = (s: Econ) => personOn(s, 'trader')?.attributes.wits ?? 0;
@@ -1010,7 +1019,7 @@ export function win(s: Econ, p: Place): Econ {
   if (goesDeeper(p) && s.depths[p.id]) done = withDepth(done, p, { waiting: false, infested: 0 });
   if (item && 'id' in item) done = { ...done, items: [...done.items, item.id] };
   else if (item) done = { ...done, weapons: [...done.weapons, item.weapon] };
-  return look(note(done, `${nameOf(s, p)} ${isOverrun(s, p) ? 'won back' : 'cleared'}${item ? `. The squad found the ${findName(item).name}` : ''}.`));
+  return look(note(done, giantAt(s, p) ? 'giant' : isOverrun(s, p) ? 'wonBack' : 'cleared', `${nameOf(s, p)} ${isOverrun(s, p) ? 'won back' : 'cleared'}${item ? `. The squad found the ${findName(item).name}` : ''}.`, { place: p.id }));
 }
 
 /** Creatures the squad has seen go in the journal. */
@@ -1034,7 +1043,7 @@ export const canBuild = (s: Econ, id: BuildingId) => atCamp(s) && !!nextLevel(s,
 export function build(s: Econ, id: BuildingId): Econ {
   if (!canBuild(s, id)) return s;
   const level = s.built[id] + 1;
-  return note({ ...pay(s, nextLevel(s, id)!.cost), built: { ...s.built, [id]: level } }, `Built: ${buildingDef(id).name}${level > 1 ? `, level ${level}` : ''}.`);
+  return note({ ...pay(s, nextLevel(s, id)!.cost), built: { ...s.built, [id]: level } }, 'built', `Built: ${buildingDef(id).name}${level > 1 ? `, level ${level}` : ''}.`);
 }
 
 /** Whether camp's forge is good enough for a weapon it can make. */
@@ -1045,7 +1054,7 @@ export const canMake = (s: Econ, w: WeaponDef) => atCamp(s) && forgeMakes(s, w) 
 export function makeWeapon(s: Econ, id: string): Econ {
   const w = weaponDef(id);
   if (!canMake(s, w)) return s;
-  return note({ ...pay(s, w.cost!), weapons: [...s.weapons, id], goal: s.goal === id ? null : s.goal }, `Made: ${w.name}.`);
+  return note({ ...pay(s, w.cost!), weapons: [...s.weapons, id], goal: s.goal === id ? null : s.goal }, 'madeByHand', `Made: ${w.name}.`);
 }
 
 /** Camp has seen iron, or heartwood, so what is made of it can be shown. */
@@ -1055,7 +1064,7 @@ export const knowsIron = (s: Econ) => s.ironTools || knowsRes(s, 'iron');
 export const knowsWeapon = (s: Econ, w: WeaponDef) => (!w.cost?.iron || knowsIron(s)) && (!w.cost?.heartwood || knowsRes(s, 'heartwood'));
 export const canMakeTools = (s: Econ) => atCamp(s) && !s.ironTools && s.built.forge >= ECON.ironTools.forge && canPay(s, ECON.ironTools.cost);
 /** Iron tools take the place of the old ones for good. */
-export const makeTools = (s: Econ): Econ => (canMakeTools(s) ? note({ ...pay(s, ECON.ironTools.cost), ironTools: true, tools: 100 }, 'Made: Iron tools.') : s);
+export const makeTools = (s: Econ): Econ => (canMakeTools(s) ? note({ ...pay(s, ECON.ironTools.cost), ironTools: true, tools: 100 }, 'madeByHand', 'Made: Iron tools.') : s);
 
 /** Sets the weapon to save for, or clears it. */
 export const setGoal = (s: Econ, id: string): Econ => ({ ...s, goal: s.goal === id ? null : id });
@@ -1073,11 +1082,11 @@ export const canMakeGood = (s: Econ, id: GoodId) => atCamp(s) && !goodDef(id).kn
 /** Makes one by hand. It takes no turns. */
 export function makeGood(s: Econ, id: GoodId): Econ {
   if (!canMakeGood(s, id)) return s;
-  return note(addGood(pay(s, goodCost(id, makerOf(s))), id), `${makerOf(s).name} made a ${goodDef(id).name.toLowerCase()}.`);
+  return note(addGood(pay(s, goodCost(id, makerOf(s))), id), 'madeByHand', `${makerOf(s).name} made a ${goodDef(id).name.toLowerCase()}.`);
 }
 
 export const canRepair = (s: Econ) => atCamp(s) && s.tools < 100 && canPay(s, ECON.repairCost);
-export const repair = (s: Econ): Econ => (canRepair(s) ? note({ ...pay(s, ECON.repairCost), tools: 100 }, 'The tools are fixed.') : s);
+export const repair = (s: Econ): Econ => (canRepair(s) ? note({ ...pay(s, ECON.repairCost), tools: 100 }, 'fixed', 'The tools are fixed.') : s);
 
 export function outpostCost(s: Econ): Cost {
   const n = s.outposts.length;
@@ -1102,7 +1111,7 @@ export function buildOutpost(s: Econ): Econ {
   const done = elapse(pay(s, outpostCost(s)), ECON.outpostDays * ECON.turnsPerDay);
   const out = scout(settle({ ...done, outposts: [...done.outposts, s.at] }));
   const found = out.read.reduce((n, x, i) => n + (x && !s.read[i] ? 1 : 0), 0);
-  return note(out, `Outpost built at the ${nameOf(s, placeHere(s)!).toLowerCase()}. Its scouts found ${found === 0 ? 'nothing new' : `${found} new ${found === 1 ? 'place' : 'places'}`}.`);
+  return note(out, 'outpost', `Outpost built at the ${nameOf(s, placeHere(s)!).toLowerCase()}. Its scouts found ${found === 0 ? 'nothing new' : `${found} new ${found === 1 ? 'place' : 'places'}`}.`, { place: placeHere(s)!.id });
 }
 
 // ---- visitors and the bag ----
@@ -1132,7 +1141,7 @@ export function trade(s: Econ, give = s.visitor?.give): Econ {
   const v = s.visitor!;
   const { take, get } = offerOf(s, v, give);
   const paid = pay(s, { [v.want]: take });
-  return note({ ...paid, stores: { ...paid.stores, [give]: paid.stores[give] + get }, visitor: { ...v, done: v.done + 1 } }, `Traded ${amountsText({ [v.want]: take })} for ${amountsText({ [give]: get })}.`);
+  return note({ ...paid, stores: { ...paid.stores, [give]: paid.stores[give] + get }, visitor: { ...v, done: v.done + 1 } }, 'traded', `Traded ${amountsText({ [v.want]: take })} for ${amountsText({ [give]: get })}.`);
 }
 
 /** Buying the visitor's artifact takes one of their trades. */
@@ -1141,7 +1150,7 @@ export function buyArtifact(s: Econ): Econ {
   if (!canBuyArtifact(s)) return s;
   const { artifact, ...v } = s.visitor!;
   const { name } = ARTIFACTS.find((a) => a.id === artifact)!;
-  return note({ ...pay(s, ECON.artifactPrice), items: [...s.items, artifact!], visitor: { ...v, done: v.done + 1 } }, `Bought the ${name} for ${amountsText(ECON.artifactPrice)}.`);
+  return note({ ...pay(s, ECON.artifactPrice), items: [...s.items, artifact!], visitor: { ...v, done: v.done + 1 } }, 'traded', `Bought the ${name} for ${amountsText(ECON.artifactPrice)}.`);
 }
 
 /** Offers the visitor a spare bed. The staying kind says yes after a trade. */
@@ -1149,7 +1158,7 @@ export function offerBed(s: Econ): Econ {
   const def = s.visitor && visitorDef(s.visitor.id);
   if (!def?.stays || !canDeal(s) || !s.visitor!.done || s.people.length >= beds(s)) return s;
   const who = comer(s.seed, def.id);
-  return note({ ...s, visitor: null, quiet: 0, people: [...s.people, who] }, `${def.title} moved into camp, and goes by ${who.name}.`);
+  return note({ ...s, visitor: null, quiet: 0, people: [...s.people, who] }, 'bedTaken', `${def.title} moved into camp, and goes by ${who.name}.`, { who: who.id });
 }
 
 /** What is in the squad's bag. At a base it is filled from camp's stock with what the player wants in it. */
