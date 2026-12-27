@@ -51,15 +51,15 @@ export const GIANTS: GiantDef[] = [
   { id: 'mossback', name: 'Mossback', sprite: 'hill', gives: 'resin', oddity: 'quill', item: { id: 'lamp', name: 'Resin lamp', does: 'The squad sees 1 hex farther.' } },
   { id: 'rootstag', name: 'Rootstag', sprite: 'deer', gives: 'bone', item: { weapon: 'antlerStaff' } },
   { id: 'mireback', name: 'Mireback', sprite: 'rib', gives: 'moss', oddity: 'pearl', resident: { foes: ['vineSnake'], intro: 'One of the vines lets go of its branch, and it has eyes.' }, item: { id: 'charm', name: 'Pearl charm', does: 'Everyone in the squad has 2 more health.' } },
-  { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'bone', item: { id: 'claw', name: 'Digging claw', does: 'Clearing takes a quarter less time, inside a giant too.' } },
-  { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'spores', item: { id: 'bladder', name: 'Drift bladder', does: 'Food places give a quarter more.' } },
-  { id: 'skywhale', name: 'Skywhale', sprite: 'lookout', gives: 'silk', item: { id: 'oilskin', name: 'Oilskin boots', does: 'Walking takes a fifth less time.' } },
+  { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'bone', item: { id: 'claw', name: 'Digging claw', does: 'Clearing takes 0.75x the time, inside a giant too.' } },
+  { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'spores', item: { id: 'bladder', name: 'Drift bladder', does: 'Food places give 1.25x.' } },
+  { id: 'skywhale', name: 'Skywhale', sprite: 'lookout', gives: 'silk', item: { id: 'oilskin', name: 'Oilskin boots', does: 'Walking takes 0.8x the time.' } },
 ];
 
 /** Found on the boss of a mine or a great tree, each once in a game. */
 export const ARTIFACTS: { id: ArtifactId; name: string; does: string }[] = [
-  { id: 'lantern', name: 'Deep lantern', does: 'Keepers find new layers half as fast again.' },
-  { id: 'bell', name: 'Warning bell', does: 'Infestations grow half as fast.' },
+  { id: 'lantern', name: 'Deep lantern', does: 'Keepers find new layers 1.5x as fast.' },
+  { id: 'bell', name: 'Warning bell', does: 'Infestations grow 0.5x as fast.' },
 ];
 
 export type SpotId = 'garden' | 'orchard' | 'stream' | 'thicket' | 'reeds' | 'quarry' | 'ruins';

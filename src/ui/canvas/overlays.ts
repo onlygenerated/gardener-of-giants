@@ -1,4 +1,5 @@
 import { sprites, type SpriteId } from '../../art/sprites';
+import { nameSpot } from './names';
 import { cellAt, type Board } from '../../board/board';
 import { hexCorners, hexToPixel, pixelToHex, type Hex, type Point } from '../../hex/hex';
 import { board as boardTheme, colors, fight as fightTheme } from '../../theme';
@@ -218,8 +219,17 @@ export function drawPlaces(x: Ctx, size: number, places: PlaceView[], tilted = f
     x.fill();
     if (p.unknown) text(x, '?', { x: c.x, y: c.y + size * 0.26 }, colors.ink, size * 0.8);
     else drawSprite(x, p.sprite, { x: c.x, y: c.y - size * 0.08 }, size * 0.48 * big, colors.ink, 2);
-    const px = tilted ? 12 : 10;
-    const under = c.y + size * ((tilted ? 1.4 : 0.98) + (big - 1) * 0.8);
+    if (p.outpost) {
+      // A small hut at its shoulder.
+      const at = { x: c.x + size * 0.62 * big, y: c.y - size * 0.55 * big };
+      x.beginPath();
+      x.arc(at.x, at.y, size * 0.34, 0, Math.PI * 2);
+      x.fillStyle = colors.paper;
+      x.fill();
+      stroke(x, colors.ink, 1.5);
+      drawSprite(x, 'hut', at, size * 0.24, colors.ink, 1.5);
+    }
+    const { y: under, px } = nameSpot(p, size, tilted);
     text(x, p.label, { x: c.x, y: under }, colors.ink, px, tilted ? 4 : 3);
     if (p.test) text(x, p.test, { x: c.x, y: under + size * (tilted ? 0.62 : 0.4) }, colors.aim, px - 1, tilted ? 4 : 3);
   }

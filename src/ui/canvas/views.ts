@@ -120,6 +120,8 @@ export interface PlaceView {
   giant?: boolean;
   /** Seen from afar and nothing more: a gray hex with a question mark. */
   unknown?: boolean;
+  /** Camp has an outpost here: a small hut is drawn on it. */
+  outpost?: boolean;
   /** Drawn larger than its hex by this much. */
   scale?: number;
   /** A second line under the label in the playtest view's blue: what the player is not told. */

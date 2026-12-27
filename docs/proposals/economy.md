@@ -89,7 +89,7 @@ Sinew counts as bone, dry bristle as fiber and sun amber as amber resin. Shell p
 
 ## The giants
 
-Each holds 6 of its own part and 3 silk, and what the table under Inside a giant adds. Once cleared its default yield is 1.5 and 0.5 a day, and a Keeper can bring that to 3 and 1. A giant gives half as much after 4 days at its max, down to a tenth, and thins slower when it gives less. The first of each kind also gives a unique find.
+Each holds 6 of its own part and 3 silk, and what the table under Inside a giant adds. Once cleared its default yield is 1.5 and 0.5 a day, and the strongest Keeper makes that 3 and 1. A giant gives half as much after 4 days at that rate, down to a tenth, and thins slower when it gives less. The first of each kind also gives a unique find.
 
 | Giant | Part | Unique find |
 |---|---|---|
@@ -304,6 +304,7 @@ Anyone can use any of them. Whoever leads takes the strongest first, then the se
 
 ## A person and their gear
 
+- **Gear** can be changed at any time by anyone not in the squad, and by the squad at camp or an outpost. Camp cannot take what someone away from camp carries or wears. A list that cannot change says why.
 - **A person's page** is one tap away, on their face. It shows their health, a skill to choose when there is one, their job, what they carry and wear, every attribute once with everything it is good for, and the skills they know. A tap on the job or a gear slot opens the list to choose from. Traits are hidden until they do something in a fight.
 - **Armor** is Padded hide (2 more health), Bark plate (hits do 1 less, 2 less health) and Bone mail (hits do 1 less). Camp starts with one of each of the first two, and the Armorer makes more. With none to spare, putting one on someone takes it from another, from camp before the squad.
 - **A goal** is one weapon to save for. Camp home says when it can be made.
@@ -397,7 +398,7 @@ A Haggler counts as the Trader, or, with no Trader, in the squad while it is at 
 | Wood, heartwood, giant parts | Knack |
 | Food | Wits |
 
-Each point is a tenth of the bonus, which is what lies between the default and the max, so a thicket that gives 2.5 wood gives 4.25 with a Keeper of Knack 7. Only training reaches 10. "Send to the best places" matches everyone who is free to where they add the most.
+Each point is a tenth of the bonus, which is what lies between the default and twice the default (the garden's food goes to 10), so a thicket that gives 2.5 wood gives 4.25 with a Keeper of Knack 7. Only training reaches 10. "Send to the best places" matches everyone who is free to where they add the most.
 
 ### The camp jobs
 
@@ -566,7 +567,7 @@ Those were measured before the harder places near camp, the extra creature in ev
   - The Crafter makes nothing.
   - After two days guests at camp start to leave, one a day. The first three never do.
 - **Nothing warns** that food is running low. The store's shelf shows its amount and what a day takes.
-- **Outposts** go up on a cleared place at least 6 hexes from any other base, for 10 wood and 8 stone, 2 more of each every time. They take a quarter of a day. The squad heals and rests there and fills its bag, the crew is an average Keeper for the two nearest places without one, and its scouts cover the ring around it.
+- **Outposts** go up on a cleared place at least 6 hexes from any other base, for 10 wood and 8 stone, 2 more of each every time. They take a quarter of a day. The squad heals fully on arrival, can wait a day there, change its gear and fill its bag. The crew is an average Keeper (1.5x yield) for the two nearest places without one, and its scouts cover the ring around it. The place keeps its name and icon, with an Outpost tag on its card and a small hut on the map.
 - **Later:** vehicles or pack animals, to make long walks shorter.
 
 ## Upkeep
@@ -580,8 +581,8 @@ Those were measured before the harder places near camp, the extra creature in ev
 
 - **Camp home** opens whenever the squad comes home. It starts with what needs you: a visitor, tools wearing, someone free while a place has no Keeper, a store about to be full. Under that is a shelf for each store: a bar filled against its cap, tomorrow's gain in a paler green, and an amber end when it is nearly full.
 - **Stores** opens from a shelf. One shelf at a time shows what comes in and what goes out. A short line appears only when something needs attention. For food that is only once it has run out.
-- **Rest** shows tomorrow on the same bars, with what is used up in stripes, and rests one day or three.
-- **People** is where jobs are given. Hold a face and drag it onto the squad, a holding, a camp job or Free. A mouse drags at once. Or tap a spot's name to choose from a list. While someone is carried, each holding shows what they would add there, and spots they cannot take are dimmed. Each holding has one line and one bar for each thing it gives, such as "Food 2.5, max 5": the default in green and the Keeper's bonus in amber. Choosing a Keeper lists what each person would add there. Place cards and the Journal use the same bars.
+- **Wait a day** shows tomorrow on the same bars, with what is used up in stripes, and waits one day or three.
+- **People** is where jobs are given. Hold a face and drag it onto the squad, a holding, a camp job or Free. A mouse drags at once. Or tap a spot's name to choose from a list. While someone is carried, each holding shows what they would add there, and spots they cannot take are dimmed. Each holding has one line for each thing it gives, such as "Food 2.5", with no max and no bar. Choosing a Keeper lists what each would make of it, such as "2.5 → 4 (1.6x)". Place cards and the Journal use the same lines.
 - **Set out** is the last look before leaving: who goes, the leader first, and the bag.
 - **Crafting** is the other half of Build: the weapons the forge can make, and what is made by hand.
 - **The menu** has the camera, how camp works, what happened and a new game. At its foot are the switches for testing: the test tools, the notes and the Note button.
@@ -695,7 +696,6 @@ So clearing everything takes about 12 days longer, or 7 with a Ranger, who matte
 - About 22 outposts is a lot. Should each reach farther, so there are fewer?
 - After about day 50 materials pile up with nothing to buy. Vehicles, weapons, trade and visitors could use them.
 - Four of 18 maps finish building 23 days or more later with Keepers. Is that too slow, or does a person who moves Keepers around avoid it?
-- Is a max nobody can reach yet right for ordinary places, or should it be what the best person in the game would bring?
 - Is giving out jobs a real choice, or a chore once there are many places?
 - The squad does nothing while it rests at camp. Should its people work then?
 - Some maps start slower than others. Is that good variety, or should the maps be more even?

@@ -72,6 +72,7 @@ export const sprites = {
   // The lookout: a peak with a flag.
   lookout: { d: 'M-0.7 0.55 L0 -0.25 L0.7 0.55 Z M0 -0.25 L0 -0.7 L0.35 -0.55 L0 -0.42' },
   // Overworld landmarks. Camp: a tent with its flap open.
+  hut: { d: 'M-0.62 -0.02 L0 -0.6 L0.62 -0.02 M-0.44 -0.16 L-0.44 0.52 L0.44 0.52 L0.44 -0.16 M-0.14 0.52 L-0.14 0.14 L0.14 0.14 L0.14 0.52' },
   camp: { d: 'M-0.65 0.5 L0 -0.55 L0.65 0.5 Z M0 -0.55 L0 0.5 M-0.22 0.5 L0 0.1 L0.22 0.5 M0 -0.55 L0 -0.78' },
   // Garden: a drooping plant in a bed.
   garden: { d: 'M0 0.55 L0 -0.2 Q0.02 -0.55 0.4 -0.5 M0 0.15 Q-0.3 0.05 -0.5 0.3 M0 -0.05 Q0.28 -0.1 0.45 0.12 M-0.6 0.58 L0.6 0.58' },

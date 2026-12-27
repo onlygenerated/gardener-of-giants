@@ -1,20 +1,20 @@
 import { Fragment, type ReactNode } from 'react';
 import { ECON, RES, amountsText, spotDef, SIZES, type Amounts, type ResId } from '../econ/data';
-import { EYES, estimateOf, headsUpOf, knownOf, payStateOf, perDay, saidAt, titleOf, whereOf, type Estimate, type HeadsUp } from '../econ/advisor';
+import { EYES, aDay, estimateOf, headsUpOf, knownOf, payStateOf, saidAt, titleOf, whereOf, type Estimate, type HeadsUp } from '../econ/advisor';
 import {
-  OUTPOST_SHORT, dailyOf, findName, findOf, giantAt, guessTurns, hasLeft, isCleared, keepersOf, leftIn, mostOf, nameOf, outpostBlock, outpostCost, personOn, eyeOf, sharpest, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
+  OUTPOST_SHORT, dailyOf, findName, findOf, giantAt, guessTurns, hasLeft, isCleared, keepersOf, leftIn, nameOf, outpostBlock, outpostCost, personOn, eyeOf, sharpest, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
 } from '../econ/economy';
 import { findLayer, overrun } from '../econ/economy';
 import { foeHarder, foeHealth, foesLeft, siteHealth, siteHarder } from '../econ/inside';
 import { dangerOf, depthDef, goesDeeper, hidesMore, isOverrun, depthOf, layerWaits, DEEPEST } from '../econ/depths';
 import type { Place } from '../econ/world';
 import { CostBars, type CampView } from './EconCamp';
-import { JournalTabs } from './EconHeroes';
+import { JournalTabs, OUTPOST_BOOST } from './EconHeroes';
 import { Glyph } from './EconIcons';
 import { DepthBars, KeeperFocus } from './EconDepth';
 import { Face } from './EconPeople';
 import { TestBox, ToolBar } from './EconStores';
-import { HealthBar, Lines, Tag, YieldBars, type Line } from './Stats';
+import { HealthBar, Lines, Tag, type Line } from './Stats';
 
 // The economy sandbox's place cards: what is known from afar, the entrance, and a cleared place with its outpost. The
 // player's part speaks in the advisor's words. Exact numbers and hidden names are only in the playtest view's boxes.
@@ -41,10 +41,8 @@ export const Harvest = ({ title = 'Harvestable Resources', a, none = 'Nothing le
 export const Leftovers = ({ s, p }: { s: Econ; p: Place }) =>
   estimateOf(s, p) || isCleared(s, p) ? <Harvest title="Still inside" a={leftIn(s, p)} /> : <Lines title="Still inside" lines={[{ glyph: 'giant', name: 'Giant parts', value: 'Unknown' }]} />;
 const overrunLine = (p: Place) => `Creatures from ${depthDef(p)!.from} have overrun it. ${depthDef(p)!.idle} until the squad clears it again.`;
-/** An amount for a day, without its sign. */
-const aDay = (n: number) => perDay(n).slice(1);
-/** What a place gives a day, one bar for each thing. */
-export const DailyBars = ({ rows }: { rows: YieldRow[] }) => <YieldBars text={aDay} rows={rows.map((x) => ({ glyph: x.id, name: NAME(x.id), base: x.base, bonus: x.bonus, most: x.most }))} />;
+/** What a place gives a day, one line for each thing. */
+export const DailyLines = ({ rows }: { rows: YieldRow[] }) => <Lines lines={rows.map((x) => ({ glyph: x.id, name: NAME(x.id), value: aDay(x.base + x.bonus) }))} />;
 
 /** What a cleared place gives a day as things are, who its Keeper is, and what cuts it. */
 export function Yield({ s, p, keepers, title = 'Daily Yield', children }: { s: Econ; p: Place; keepers: Map<number, Keeper>; title?: string; children?: ReactNode }) {
@@ -53,14 +51,14 @@ export function Yield({ s, p, keepers, title = 'Daily Yield', children }: { s: E
     <div className="st-block is-wide">
       <div className="st-head">
         <h3>{title}</h3>
-        {keeper && <Tag tone={hungry ? '' : 'keeper'}>Keeper: {keeper === 'crew' ? 'outpost crew' : keeper.name}</Tag>}
+        {keeper && <Tag>Keeper: {keeper === 'crew' ? 'outpost crew' : keeper.name}</Tag>}
         {hungry && <Tag tone="bad">Hungry: adds nothing</Tag>}
-        {worn && <Tag tone="bad">Halved: worn tools</Tag>}
+        {worn && <Tag tone="bad">{ECON.wornPay}x: worn tools</Tag>}
         {layerWaits(s, p) && <Tag tone="bad">Stopped: {depthDef(p)!.way} not cleared</Tag>}
         {thinning && <Tag tone="warn">Thinning</Tag>}
         {children}
       </div>
-      <DailyBars rows={yieldOf(s, p, keepers.get(p.id))} />
+      <DailyLines rows={yieldOf(s, p, keepers.get(p.id))} />
     </div>
   );
 }
@@ -85,7 +83,7 @@ function Gives({ guess }: { guess: Estimate | null }) {
           <div className="st-head">
             <h3>Expected Daily Yield</h3>
           </div>
-          <DailyBars rows={guess.daily} />
+          <DailyLines rows={guess.daily} />
         </div>
       ) : (
         <Lines title="Expected Daily Yield" lines={unknown(guess.gives)} />
@@ -95,9 +93,9 @@ function Gives({ guess }: { guess: Estimate | null }) {
 }
 
 const outpostLines = (scouts: boolean): Line[] => [
-  { glyph: 'heart', name: 'Heals the squad, and a place to rest' },
+  { glyph: 'heart', name: 'Heals the squad fully on arrival' },
   ...(scouts ? [{ glyph: 'eye', name: 'Finds places within a day' } as const] : []),
-  { glyph: 'person', name: `An average Keeper for the ${ECON.outpostCrew} nearest places` },
+  { glyph: 'person', name: `${OUTPOST_BOOST}x yield at the ${ECON.outpostCrew} nearest places without a Keeper` },
 ];
 
 /** The playtest view's numbers for a place, in one line for the map or the list. */
@@ -119,7 +117,7 @@ function ExactBox({ s, p }: { s: Econ; p: Place }) {
       {!giant && `guess ${turns} turns = ${round(turns / ECON.turnsPerDay)} d · size x${SIZES[p.size].pays}`}
       <br />
       inside {amountsText(leftIn(s, p)) || 'nothing'}
-      {findOf(s, p) && ` + ${findName(findOf(s, p)!).name}`} · daily {amountsText(dailyOf(s, p))}, most {amountsText(mostOf(s, p))}
+      {findOf(s, p) && ` + ${findName(findOf(s, p)!).name}`} · daily {amountsText(dailyOf(s, p))}
       {giant && ` · halves every ${ECON.halfLife} d, floor ${ECON.floor * 100}%`}
       {goesDeeper(p) && (
         <>
@@ -161,7 +159,7 @@ function HeadsUpBlock({ s }: { s: Econ }) {
           <Glyph id="tools" size={20} />
           <span>Tools</span>
           <ToolBar s={s} />
-          <Tag tone="bad">Halves daily yields</Tag>
+          <Tag tone="bad">Yields {ECON.wornPay}x</Tag>
         </div>
       )}
     </div>
@@ -236,11 +234,10 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
     const alive = foesLeft(s, p);
     return (
       <div className="fight-end econ-card" role="dialog" aria-label={title}>
-        <h2>{outpost ? 'Outpost' : title}</h2>
-        <p className="setup-lead">
-          {outpost && `At the ${title.toLowerCase()}. `}
-          {where}
-        </p>
+        <h2>
+          {title} {outpost && <Tag>Outpost</Tag>}
+        </h2>
+        <p className="setup-lead">{where}</p>
         <Yield s={s} p={p} keepers={keepers}>
           {!personOn(s, p.id) && (
             <button type="button" className="st-fix" onClick={onPeople}>
@@ -293,7 +290,7 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
           <>
             {outpost && (
               <button type="button" onClick={onRest}>
-                Rest a day
+                Wait a day
               </button>
             )}
             {back && (
@@ -368,7 +365,7 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
         <>
           {s.outposts.includes(p.at) && (
             <button type="button" onClick={onRest}>
-              Rest a day
+              Wait a day
             </button>
           )}
           <button type="button" className="act-go" onClick={() => onClear(false)}>
@@ -421,6 +418,7 @@ export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProp
           <Glyph id={giant || (cleared && !p.spot) ? 'giant' : guess || cleared ? p.spot! : 'eye'} size={20} />
           <strong>{p.spot === 'garden' && (guess || cleared) ? 'Garden' : titleOf(s, p)}</strong>
           <span className="cs-gap" />
+          {s.outposts.includes(p.at) && <Tag>Outpost</Tag>}
           {isOverrun(s, p) && <Tag tone="bad">Overrun</Tag>}
           {level > 0 && <EyeTag level={level} />}
         </span>
@@ -459,7 +457,6 @@ export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProp
           {cleared && <DepthBars s={s} p={p} keepers={keepers} />}
         </span>
         <small>
-          {s.outposts.includes(p.at) && 'Outpost. '}
           {away(p)}
         </small>
         {test && <small className="econ-exact">{exactLine(s, p)}</small>}

@@ -191,7 +191,7 @@ export function CampHome({ s, test, news, onView, onFix, onVisitor, onHero, onPl
       {test && (
         <TestBox className="econ-test-buttons">
           <button type="button" disabled={!atBase(s)} onClick={() => onChange(rest(s, 5))}>
-            Rest 5 days
+            Wait 5 days
           </button>
           <button type="button" onClick={() => onChange(fillStores(s))}>
             Fill stores
@@ -408,7 +408,7 @@ const Suns = ({ n }: { n: number }) => (
 export function RestSheet({ s, onRest, onClose }: { s: Econ; onRest(days: number): void; onClose(): void }) {
   const rows = shelvesOf(s).filter((x) => Math.round(x.net * 2));
   return (
-    <Sheet title="Rest a day?" glyph="sun" onClose={onClose}>
+    <Sheet title="Wait a day?" glyph="sun" onClose={onClose}>
       <div className="cs-rest">
         {rows.map((x) => (
           <div key={x.id} className="cs-line">
@@ -441,10 +441,10 @@ export function RestSheet({ s, onRest, onClose }: { s: Econ; onRest(days: number
         <button type="button" onClick={onClose}>
           Not now
         </button>
-        <button type="button" className="cs-amber" aria-label="Rest 1 day" onClick={() => onRest(1)}>
-          <Suns n={1} /> Rest
+        <button type="button" className="cs-amber" aria-label="Wait 1 day" onClick={() => onRest(1)}>
+          <Suns n={1} /> Wait
         </button>
-        <button type="button" aria-label="Rest 3 days" onClick={() => onRest(3)}>
+        <button type="button" aria-label="Wait 3 days" onClick={() => onRest(3)}>
           <Suns n={3} />
         </button>
       </div>
@@ -459,7 +459,7 @@ export function FixSheet({ s, onChange, onClose }: { s: Econ; onChange(next: Eco
         <ToolBar s={s} />
         <b>{Math.round(s.tools)}%</b>
       </div>
-      <p className="cs-soft">Below the red mark, cleared places give half.</p>
+      <p className="cs-soft">Below the red mark, cleared places give {ECON.wornPay}x.</p>
       <CostBars s={s} cost={ECON.repairCost} />
       {!atCamp(s) && <p className="cs-soft">Go to camp to fix them.</p>}
       <div className="cs-buttons">

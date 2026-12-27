@@ -3450,26 +3450,6 @@ span.item-chip.is-empty {
   grid-template-columns: 16px 82px minmax(40px, 1fr) 84px;
 }
 
-.st-yield .is-bonus {
-  background: var(--c-amber);
-}
-
-.st-tag.is-keeper {
-  color: var(--c-ink);
-}
-
-.st-tag.is-keeper::before {
-  content: '';
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 5px;
-  border: 1.5px solid var(--c-ink);
-  border-radius: 3px;
-  background: var(--c-amber);
-  vertical-align: -1px;
-}
-
 /* Bars need the whole width, so everything beside them goes under one another. */
 .st-pair:has(> .is-wide) > * {
   grid-column: 1 / -1;
@@ -3511,8 +3491,16 @@ span.item-chip.is-empty {
   line-height: 1.1;
 }
 
-.cs-holding .st-costs {
+.cs-holding .st-costs,
+.cs-holding > .st-block {
   flex: 1 0 100%;
+}
+
+/* Lines inside another block go without its rule and space. */
+.cs-holding > .st-block,
+.st-block .st-block {
+  border-top: 0;
+  padding: 0;
 }
 
 /* A quarry's search, its infestation and its Keeper's specialty. */
@@ -3586,8 +3574,13 @@ span.item-chip.is-empty {
   font: 700 14px/1.2 var(--f-ui);
 }
 
+.cs-pick .cs-slot {
+  flex-wrap: wrap;
+}
+
 .cs-pick .cs-adds {
-  width: 84px;
+  flex: 1 0 100%;
+  padding-left: 40px;
 }
 
 .cs-sheet > .cs-line > b {
