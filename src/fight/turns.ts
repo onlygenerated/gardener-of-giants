@@ -188,6 +188,7 @@ export function takeTurn(s: FightState, choice: TurnChoice): TurnResult {
   t.clocks[u.id] = at + cost;
   t.spent[u.id] = (t.spent[u.id] ?? 0) + cost;
   t.acts[u.id] = (t.acts[u.id] ?? 0) + 1;
+  if (u.named && c.type !== 'wait') t.used = { ...t.used, [u.id]: { ...t.used?.[u.id], [c.type]: (t.used?.[u.id]?.[c.type] ?? 0) + 1 } };
   for (const v of next.units) v.plan = [];
   updateExplored(next);
 

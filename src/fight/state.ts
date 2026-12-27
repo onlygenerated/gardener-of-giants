@@ -29,6 +29,8 @@ export interface Unit {
   kind: KindId;
   side: Side;
   name: string;
+  /** `name` is a person's own, such as Fern, and not what they are, such as the Hunter (economy sandbox). See `called`. */
+  named?: boolean;
   hex: Hex;
   hp: number;
   maxHp: number;
@@ -59,6 +61,8 @@ export interface Unit {
   shotBonus?: number;
   markBonus?: number;
   healBonus?: number;
+  /** More damage on shots alone, not on blows (economy sandbox). */
+  aimBonus?: number;
   /** Rounds longer their burr bomb slows (economy sandbox). */
   slowBonus?: number;
   /** Taken off each blow and shot, never below 1: a hungry squad (economy sandbox). */
@@ -85,6 +89,9 @@ export interface HeroGear {
   markBonus?: number;
   healBonus?: number;
   slowBonus?: number;
+  aimBonus?: number;
+  /** The person's own name, in place of the kind's (economy sandbox). */
+  name?: string;
   /** Hexes the hero sees farther on the maps (the Lookout). Fights have no fog, so only the Mossback uses it. */
   sightBonus?: number;
   /** Taken off each blow and shot, never below 1: a hungry squad (economy sandbox). */
@@ -138,12 +145,17 @@ export interface TurnClock {
   moved: string[];
   /** The tick each creature's last wind-up struck, so it rests a while before the next. */
   struckAt: Record<string, number>;
+  /** How often each person with a name of their own took each action, which is what they learn from (economy sandbox). */
+  used?: Record<string, Partial<Record<ActionId, number>>>;
 }
 
 export function makeUnit(id: string, kind: KindId, at: Hex, name?: string): Unit {
   const k = UNIT_KINDS[kind];
   return { id, kind, side: k.side, name: name ?? k.name, hex: { ...at }, hp: k.hp, maxHp: k.hp, alive: true, plan: [], pending: null, marked: false, stock: { ...k.stock }, kit: [...k.actions], armor: k.armor ?? 0 };
 }
+
+/** How to speak of a unit: "the Hunter", or just "Fern" for someone with a name of their own. `start`: at the start of a sentence. */
+export const called = (u: { name: string; named?: boolean }, start = false): string => (u.named ? u.name : `${start ? 'The' : 'the'} ${u.name}`);
 
 export function unitById(s: FightState, id: string | null | undefined): Unit | undefined {
   return id ? s.units.find((u) => u.id === id) : undefined;

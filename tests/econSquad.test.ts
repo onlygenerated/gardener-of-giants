@@ -6,9 +6,9 @@ import { clearNow, findTunnel, isCleared, needsClearing, newEcon, overrun, type 
 import { enter, goOn, haul, isWon, leave, mapOf } from '../src/econ/inside';
 import { FIRST_ORDERS, SQUAD, answer, answersTo, canSend, drive, handBack, runOn, sendIn, takeOver, type Answer, type Orders } from '../src/econ/squad';
 import { hidesMine, isSettled } from '../src/econ/mines';
-import { START_PEOPLE } from '../src/econ/people';
 import { worldOf, type Place } from '../src/econ/world';
 import { at } from './econAt';
+import { START_PEOPLE } from './econCast';
 
 const ORDERS: Orders[] = (['careful', 'aggressive'] as const).flatMap((fight) => (['all', 'goal'] as const).flatMap((take) => (['hurt', 'never'] as const).map((leave) => ({ fight, take, leave }))));
 const near = (seed: number, spot: Place['spot']) => worldOf(seed).places.filter((p) => p.spot === spot).sort((a, b) => a.danger - b.danger || a.far - b.far)[0];
@@ -138,19 +138,19 @@ describe('a squad on its own', () => {
 
   it('rests on the day clock and heals a little', () => {
     const p = near(1, 'garden');
-    const s = start(1, p, FIRST_ORDERS, { wounds: { hunter: 9 } });
+    const s = start(1, p, FIRST_ORDERS, { wounds: { first: 9 } });
     const r = runOn(s);
-    expect([r.stop, r.s.inside!.auto!.ask!.why, r.s.inside!.auto!.ask!.who]).toEqual(['ask', 'hurt', ['hunter']]);
+    expect([r.stop, r.s.inside!.auto!.ask!.why, r.s.inside!.auto!.ask!.who]).toEqual(['ask', 'hurt', ['first']]);
     expect(answersTo(r.s)).toEqual(['on', 'rest', 'leave']);
-    const hp = (x: Econ) => x.inside!.now.world.squad.find((m) => m.kind === 'hunter')!.hp;
+    const hp = (x: Econ) => x.inside!.now.world.squad.find((m) => m.kind === 'first')!.hp;
     const done = until(answer(r.s, 'rest'), mapOf(s, p), (x) => x.inside!.auto!.rest === 0);
     expect(done.turn - r.s.turn).toBe(SQUAD.restTurns);
     expect(hp(done) - hp(r.s)).toBe(SQUAD.restHeals);
-    expect(done.inside!.now.corpse.dungeon!.units.find((u) => u.id === 'hunter')!.hp).toBe(hp(done));
+    expect(done.inside!.now.corpse.dungeon!.units.find((u) => u.id === 'first')!.hp).toBe(hp(done));
   });
 
   it('comes out when told to', () => {
-    const s = runOn(start(1, near(1, 'garden'), FIRST_ORDERS, { wounds: { hunter: 9 } })).s;
+    const s = runOn(start(1, near(1, 'garden'), FIRST_ORDERS, { wounds: { first: 9 } })).s;
     const r = runOn(answer(s, 'leave'));
     expect([r.stop, isWon(r.s)]).toEqual(['out', false]);
   });

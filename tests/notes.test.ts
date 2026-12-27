@@ -61,15 +61,16 @@ describe('what a note says', () => {
     expect(out.Where).toBe('Economy sandbox, camp screen "stores", squad at camp');
     expect(out.When).toMatch(/^day 3, turn 0 of 200$/);
     expect(out['Map seed']).toBe('5');
-    expect(out.Squad).toMatch(/^Hunter \(leads\) \d+\/\d+ health, .*Bone spear/);
+    expect(out.Squad).toMatch(/^[A-Z][a-z]+ \(leads\) \d+\/\d+ health, .*Bone spear/);
+    expect(out.Squad.startsWith(newEcon(5).people[0].name)).toBe(true);
     expect(out.Stores).toMatch(/\d+ food/);
   });
 
   it('tells health inside a place as it stands in the fight', () => {
     const s = inPlace(1);
     const now = s.inside!.now;
-    const hurt = { ...s, inside: { ...s.inside!, now: { ...now, corpse: { ...now.corpse, dungeon: { ...now.corpse.dungeon!, units: now.corpse.dungeon!.units.map((u) => (u.id === 'hunter' ? { ...u, hp: 3 } : u)) } } } } };
-    expect(facts({ 'econ.s': hurt }).Squad).toMatch(/^Hunter \(leads\) 3\//);
+    const hurt = { ...s, inside: { ...s.inside!, now: { ...now, corpse: { ...now.corpse, dungeon: { ...now.corpse.dungeon!, units: now.corpse.dungeon!.units.map((u) => (u.id === 'first' ? { ...u, hp: 3 } : u)) } } } } };
+    expect(facts({ 'econ.s': hurt }).Squad).toMatch(/^[A-Z][a-z]+ \(leads\) 3\//);
   });
 
   it('tells the campaign at camp, on the overland and inside', () => {

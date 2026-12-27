@@ -58,7 +58,8 @@ import { stockLeft } from '../fight/plan';
 import { playbackAt, type PlaybackView } from '../fight/playback';
 import { ACTIONS, FIGHT, TURNS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
 import { isConcealed } from '../fight/sight';
-import { living, unitById, type FightState } from '../fight/state';
+import { called, living, unitById, type FightState, type Unit } from '../fight/state';
+import { memberName } from '../overworld/world';
 import { actorOf, turnSpeed, type TurnChoice } from '../fight/turns';
 import { hexEquals, hexKey, type Hex } from '../hex/hex';
 import { linesFor, MOMENTS, type Line } from '../story/story';
@@ -140,8 +141,8 @@ interface Floater {
 
 const START_HINT = 'Tap a hex to walk there, walk into a creature to strike it, tap a companion for orders. Fire and the other buttons ask you to tap a target. Drag to look around. Long press for details.';
 
-function orderHint(name: string): string {
-  return `The ${name}: tap a foe to go for it or a hex to go there, pick a stance, or Take lead to steer it yourself. Tap the ${name} again to call it back.`;
+function orderHint(mate: Unit): string {
+  return `${called(mate, true)}: tap a foe to go for it or a hex to go there, pick a stance, or Take lead to steer it yourself. Tap ${called(mate)} again to call it back.`;
 }
 
 /** Creatures by kind for a hint line ("The Moss boar", "The Glow beetles and the Puffcap"), parts of a creature left out. */
@@ -229,10 +230,6 @@ function lineFor(id: string, worth?: (id: string) => string): string {
   return gives ? `${def.name} (${gives})` : def.name;
 }
 
-function whereName(to: KindId | 'pack', shared = 'the run pack'): string {
-  return to === 'pack' ? shared : `the ${UNIT_KINDS[to].name}`;
-}
-
 /** True when a turn did something the squad should watch: a shot, a strike, a heal, a cut, a fall. */
 function eventful(p: Played): boolean {
   return p.turn.frames.some((f) => f.shots.length || f.strikes.length || f.windups.length || f.marks.length || f.heals.length || f.cuts.length || f.spores.length || f.burns.length || f.fell.length);
@@ -247,13 +244,15 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   const gain = worth && ((id: string) => worth.lines(id).map((l) => `+${l.value} ${l.name}`).join(', '));
   const worthWords = (id: string) => worthOf(id, worth?.words) || undefined;
   // The sandbox has one store of food and no rations, so what nobody carries goes in a bag, not a "pack".
-  const whereTo = (to: KindId | 'pack') => whereName(to, worth ? 'the bag' : undefined);
+  const whereTo = (to: KindId | 'pack') => (to === 'pack' ? (worth ? 'the bag' : 'the run pack') : nameIn(to));
   // A save from before milestone 16 has no dungeon: it is made here, once.
   const inside = useMemo(() => (given.corpse.dungeon ? given : ensureDungeon(given, map)), [given, map]);
   useEffect(() => {
     if (inside !== given) setInside(inside);
   }, [inside, given, setInside]);
   const { world, corpse } = inside;
+  /** What someone in the squad is called in a sentence. */
+  const nameIn = (kind: KindId, start = false) => called(memberName(world, kind), start);
 
   const garden = corpse.site === 'garden';
   const restored = gardenCleared(corpse);
@@ -352,7 +351,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
       const squadKinds = next.world.squad.map((m) => m.kind);
       const talks: { title: string; lines: Line[] }[] = [];
       const fell: KindId[] = [];
-      addLog(eventMessages(events, gain));
+      addLog(eventMessages(events, gain, nameIn));
       for (const e of events) {
         if (e.kind === 'enter') {
           save = true;
@@ -398,7 +397,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
           const whole = next.corpse.dungeon!.units.filter((u) => u.alive && u.id.startsWith(`${e.chamber.id}:`)).every((u) => e.creatures.includes(u.id));
           const said = whole ? e.chamber.fight!.intro : names ? `${names.text} ${names.many ? 'notice' : 'notices'} the squad.` : '';
           if (e.opens) {
-            lines.push(`${said} ${first ? firstStrikeLine(next.world.leader) : ''}Walking away is the retreat.`);
+            lines.push(`${said} ${first ? firstStrikeLine(nameIn(next.world.leader, true)) : ''}Walking away is the retreat.`);
             addLog([{ text: said, tone: 'warn' }]);
             save = true;
           } else if (said) lines.push(said);
@@ -422,7 +421,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
         }
         if (e.kind === 'fell') {
           fell.push(...e.heroes);
-          lines.push(`${e.heroes.map((k) => `The ${UNIT_KINDS[k].name}`).join(' and ')} ${e.heroes.length === 1 ? 'falls' : 'fall'}.`);
+          lines.push(`${e.heroes.map((k) => nameIn(k, true)).join(' and ')} ${e.heroes.length === 1 ? 'falls' : 'fall'}.`);
         }
         if (e.kind === 'lost') {
           for (const r of e.reports) onFightEnd({ where: garden ? 'Garden' : 'Mossback', inside: true, auto: false }, r.report);
@@ -552,7 +551,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
       // The squad on its own. It waits while a card, the bag or the log is open.
       if (pilot.card || packOpen || logOpen) return;
       const own = pilotRef.current!;
-      const run = skipping ? () => addLog(eventMessages(own.skip(), gain)) : !myTurn ? playRest : () => {
+      const run = skipping ? () => addLog(eventMessages(own.skip(), gain, nameIn)) : !myTurn ? playRest : () => {
         lastStep.current = performance.now();
         const go = own.next();
         if (go) playOne(go.choice, go.inside);
@@ -642,14 +641,14 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     const mate = unitById(fight, orderFor);
     setOrderFor(null);
     if (!mate?.alive) return;
-    if (there?.id === mate.id) return order(clearOrders(inside, mate.id), `The ${mate.name} ${stanceTag(stanceOf(corpse.dungeon, mate.id))}.`);
+    if (there?.id === mate.id) return order(clearOrders(inside, mate.id), `${called(mate, true)} ${stanceTag(stanceOf(corpse.dungeon, mate.id))}.`);
     if (there?.side === 'hero') {
       if (there.id === world.leader) return setHint('Order dropped.');
       setOrderFor(there.id);
-      return setHint(orderHint(there.name));
+      return setHint(orderHint(unitById(fight, there.id)!));
     }
-    if (there && seenFoe(there.id)) return order(setAim(inside, mate.id, there.id), `The ${mate.name} goes for the ${there.name}.`);
-    order(sendTo(inside, mate.id, h, map), `The ${mate.name} heads there, and holds that spot in a fight.`);
+    if (there && seenFoe(there.id)) return order(setAim(inside, mate.id, there.id), `${called(mate, true)} goes for the ${there.name}.`);
+    order(sendTo(inside, mate.id, h, map), `${called(mate, true)} heads there, and holds that spot in a fight.`);
   };
 
   /** A companion takes a stance (milestone 18). Costs no time, so it works on anyone's turn. */
@@ -657,7 +656,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     const mate = unitById(fight, id);
     if (!mate) return;
     const def = COMPANION_STANCES.find((x) => x.id === stance)!;
-    order(setStance(inside, id, stance), `The ${mate.name} ${def.tag}. ${def.note}`);
+    order(setStance(inside, id, stance), `${called(mate, true)} ${def.tag}. ${def.note}`);
   };
 
   /** Any living hero can be made the leader at any time (milestone 18); the old leader goes back to its stance. */
@@ -665,13 +664,13 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     if (phase !== 'map' || show) return;
     const r = makeLeader(inside, id, map);
     if ('why' in r) return setHint(r.why);
-    const old = UNIT_KINDS[world.leader].name;
+    const old = nameIn(world.leader, true);
     setOrderFor(null);
     setQueue([]);
     setLeaving(false);
     apply(r.inside, r.events);
     // After apply, so the swap is what the hint says even when the new leader stands in another chamber.
-    setHint(`The ${UNIT_KINDS[r.inside.world.leader].name} leads now. The ${old} ${stanceTag(stanceOf(r.inside.corpse.dungeon, world.leader))}.`);
+    setHint(`${nameIn(r.inside.world.leader, true)} leads now. ${old} ${stanceTag(stanceOf(r.inside.corpse.dungeon, world.leader))}.`);
   };
 
   /** Tapping the map while a turn is being shown plays it to the end. */
@@ -687,7 +686,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     // A companion: give it an order.
     if (there && there.side === 'hero' && there.id !== world.leader) {
       setOrderFor(there.id);
-      setHint(orderHint(there.name));
+      setHint(orderHint(unitById(fight, there.id)!));
       return;
     }
     // A creature next to the leader: walking into it strikes it with the melee weapon at once (step F2).
@@ -715,7 +714,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     if (hexEquals(h, me.hex)) {
       setQueue([]);
       if (onMouth && !hunted) setPhase('mouth');
-      else setHint(`The ${me.name} leads. Tap a hex to walk there, a foe to aim at it, or a button.`);
+      else setHint(`${called(me, true)} leads. Tap a hex to walk there, a foe to aim at it, or a button.`);
       return;
     }
     if (!isSeen(corpse, h)) {
@@ -884,7 +883,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     const hp = used.world.squad.find((m) => m.kind === world.leader)?.hp;
     const d = used.corpse.dungeon;
     setInside(d && hp !== undefined ? { ...used, corpse: { ...used.corpse, dungeon: { ...d, units: d.units.map((u) => (u.id === world.leader ? { ...u, hp } : u)) } } } : used);
-    setHint(`The ${UNIT_KINDS[world.leader].name} drinks the ${itemDef(id).name} and heals ${itemDef(id).heal}.`);
+    setHint(`${nameIn(world.leader, true)} drinks the ${itemDef(id).name} and heals ${itemDef(id).heal}.`);
   };
   const leaderHurt = me ? me.hp < me.maxHp : false;
   const left = (t: ActionId | undefined) => (me && t && Number.isFinite(stockLeft(me, t)) ? stockLeft(me, t) : undefined);
@@ -958,8 +957,8 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
           badge: saps.length,
           run: () => {
             if (!canAct) return;
-            if (!sap) return setHint(`The ${UNIT_KINDS[world.leader].name} carries nothing to drink.`);
-            if (!leaderHurt) return setHint(`The ${UNIT_KINDS[world.leader].name} is not hurt.`);
+            if (!sap) return setHint(`${nameIn(world.leader, true)} carries nothing to drink.`);
+            if (!leaderHurt) return setHint(`${nameIn(world.leader, true)} is not hurt.`);
             setAiming(null);
             drinkSap(sap);
           },
@@ -1010,15 +1009,15 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   const mate = orderFor ? unitById(fight, orderFor) : undefined;
   const mateStance = mate ? stanceOf(corpse.dungeon, mate.id) : null;
   const matePanel = mate && mate.alive && (
-    <div className="mate-panel" role="group" aria-label={`Orders for the ${mate.name}`}>
-      <span className="mate-name">The {mate.name}: tap a foe or a hex, or pick a stance</span>
+    <div className="mate-panel" role="group" aria-label={`Orders for ${called(mate)}`}>
+      <span className="mate-name">{called(mate, true)}: tap a foe or a hex, or pick a stance</span>
       <div className="mate-actions">
         {COMPANION_STANCES.map((st) => (
           <button key={st.id} type="button" className={`act${mateStance === st.id ? ' is-picked' : ''}`} aria-pressed={mateStance === st.id} title={st.note} disabled={phase !== 'map'} onClick={() => pickStance(mate.id, st.id)}>
             <span className="act-name">{st.name}</span>
           </button>
         ))}
-        <button type="button" className="act act-go" title={`Make the ${mate.name} the leader. The ${UNIT_KINDS[world.leader].name} goes back to its stance.`} disabled={phase !== 'map' || !!show} onClick={() => takeLead(mate.id)}>
+        <button type="button" className="act act-go" title={`Make ${called(mate)} the leader. ${nameIn(world.leader, true)} goes back to its stance.`} disabled={phase !== 'map' || !!show} onClick={() => takeLead(mate.id)}>
           <span className="act-name">Take lead</span>
         </button>
         <button type="button" className="act" title="Close" aria-label="Close" onClick={() => (setOrderFor(null), setHint(''))}>
@@ -1066,8 +1065,8 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     const slots = slotsOf(corpse, m.kind);
     return (
       <div key={m.kind} className="pack-row">
-        <span className="camp-label">{UNIT_KINDS[m.kind].name}</span>
-        <div className="item-row" aria-label={`${UNIT_KINDS[m.kind].name}'s item slots`}>
+        <span className="camp-label">{memberName(world, m.kind).name}</span>
+        <div className="item-row" aria-label={`${memberName(world, m.kind).name}'s item slots`}>
           {slots.map(itemChip)}
           {emptyChips(MOSSBACK.itemSlots - slots.length)}
         </div>
@@ -1101,7 +1100,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
               const hp = used.world.squad.find((m) => m.kind === pickedHolder)?.hp;
               const d = used.corpse.dungeon;
               setInside(d && hp !== undefined ? { ...used, corpse: { ...used.corpse, dungeon: { ...d, units: d.units.map((u) => (u.id === pickedHolder ? { ...u, hp } : u)) } } } : used);
-              setHint(`The ${UNIT_KINDS[pickedHolder].name} drinks the sweet sap and heals ${pickedDef.heal}.`);
+              setHint(`${nameIn(pickedHolder, true)} drinks the sweet sap and heals ${pickedDef.heal}.`);
               setPickedItem(null);
             }}
           >
@@ -1119,7 +1118,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
                 setPickedItem(null);
               }}
             >
-              To {UNIT_KINDS[m.kind].name}
+              To {memberName(world, m.kind).name}
             </button>
           ))}
         {pickedHolder !== 'pack' && (
@@ -1149,7 +1148,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     if (phase !== 'map' || show) return;
     const r = equip(inside, heroId, weaponId, map);
     if ('why' in r) return setHint(r.why);
-    const line = `The ${UNIT_KINDS[heroId].name} takes the ${weaponById(weaponId).name} in hand${r.played ? ', and that takes the leader\'s turn' : ''}.`;
+    const line = `${nameIn(heroId, true)} takes the ${weaponById(weaponId).name} in hand${r.played ? ', and that takes the leader\'s turn' : ''}.`;
     addLog([line]);
     setPackOpen(false);
     setPickedItem(null);
@@ -1165,7 +1164,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     const held = [...new Set<ActionId>([...(bag.melee ? weaponById(bag.melee).actions : (['hit'] as const)), ...(bag.ranged ? weaponById(bag.ranged).actions : [])])];
     return (
       <div key={m.kind} className="bag-hero">
-        <strong>{UNIT_KINDS[m.kind].name}</strong>
+        <strong>{memberName(world, m.kind).name}</strong>
         <div className="st-rows">
           <span>Melee</span>
           <b>{bag.melee ? weaponById(bag.melee).name : 'Bare hands'}</b>
@@ -1176,7 +1175,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
         </div>
         <AttackTable actions={held} />
         {bag.spares.length > 0 && (
-          <ul className="bag-spares" aria-label={`Spare weapons of the ${UNIT_KINDS[m.kind].name}`}>
+          <ul className="bag-spares" aria-label={`Spare weapons of ${nameIn(m.kind)}`}>
             {bag.spares.map((id) => {
               const w = weaponById(id);
               return (

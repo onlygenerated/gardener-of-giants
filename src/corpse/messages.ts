@@ -1,6 +1,6 @@
 import { frameLines } from '../fight/describe';
-import { ACTIONS, UNIT_KINDS } from '../fight/rules';
-import type { FightState } from '../fight/state';
+import { ACTIONS, UNIT_KINDS, type KindId } from '../fight/rules';
+import { called, type FightState } from '../fight/state';
 import type { DungeonEvent, Played } from './dungeon';
 import { itemDef } from './mossback';
 
@@ -20,25 +20,26 @@ export interface Message {
 /** What one turn says: a line for each thing that happened, with the kills, falls and wind-ups floated. */
 export function turnMessages(before: FightState, played: Played): Message[] {
   const unit = (id: string) => before.units.find((u) => u.id === id);
+  const The = (id: string, none = id) => called(unit(id) ?? { name: none }, true);
   const out: Message[] = [];
   for (const f of played.turn.frames) {
     const fell = new Set(f.fell);
     for (const text of frameLines(f, before)) {
       // The fall lines are added below with their float, so they are not said twice.
-      if ([...fell].some((id) => text === `The ${unit(id)?.name ?? id} falls.`)) continue;
+      if ([...fell].some((id) => text === `${The(id)} falls.`)) continue;
       out.push({ text, tone: 'plain' });
     }
     for (const w of f.windups) {
       const strike = ACTIONS[w.type].strike;
-      const last = out.findIndex((m) => m.text.startsWith(`The ${unit(w.by)?.name} winds up`));
-      const float = `The ${unit(w.by)?.name ?? 'creature'} winds up${strike ? ` a ${ACTIONS[strike].name}` : ''}!`;
+      const last = out.findIndex((m) => m.text.startsWith(`${The(w.by)} winds up`));
+      const float = `${The(w.by, 'creature')} winds up${strike ? ` a ${ACTIONS[strike].name}` : ''}!`;
       if (last >= 0) out[last] = { ...out[last], tone: 'warn', float };
     }
     for (const id of f.fell) {
       const u = unit(id);
       if (!u) continue;
       const hero = u.side === 'hero';
-      out.push({ text: `The ${u.name} falls.`, tone: hero ? 'bad' : 'good', float: hero ? `The ${u.name} is down!` : `${u.name} slain` });
+      out.push({ text: `${The(id)} falls.`, tone: hero ? 'bad' : 'good', float: hero ? `${The(id)} is down!` : `${u.name} slain` });
     }
   }
   return out;
@@ -47,7 +48,7 @@ export function turnMessages(before: FightState, played: Played): Message[] {
 /**
  * What the corpse's own events say that the turn lines do not: finds, rooms cleared, creatures giving up. `gain` says what
  * an item is worth ("+3 Food") where that matters more than its name (the economy sandbox), and what the squad does not
- * split between its heroes goes in a bag there.
+ * split between its heroes goes in a bag there. `nameOf` says who took it.
  */
 function findText(item: string, gain?: (item: string) => string): string {
   const { name } = itemDef(item);
@@ -57,10 +58,10 @@ function findText(item: string, gain?: (item: string) => string): string {
   return worth.endsWith(name) ? worth : `${worth}: ${name}`;
 }
 
-export function eventMessages(events: DungeonEvent[], gain?: (item: string) => string): Message[] {
+export function eventMessages(events: DungeonEvent[], gain?: (item: string) => string, nameOf: (who: KindId) => string = (who) => `the ${UNIT_KINDS[who].name}`): Message[] {
   const out: Message[] = [];
   for (const e of events) {
-    if (e.kind === 'find') out.push({ text: `${findText(e.item, gain)}. It goes to ${e.to === 'pack' ? (gain ? 'the bag' : 'the run pack') : `the ${UNIT_KINDS[e.to].name}`}.`, tone: 'good', float: gain ? gain(e.item) : `Found ${itemDef(e.item).name}` });
+    if (e.kind === 'find') out.push({ text: `${findText(e.item, gain)}. It goes to ${e.to === 'pack' ? (gain ? 'the bag' : 'the run pack') : nameOf(e.to)}.`, tone: 'good', float: gain ? gain(e.item) : `Found ${itemDef(e.item).name}` });
     if (e.kind === 'won') {
       const loot = e.loot.map((l) => (gain ? gain(l.item) : itemDef(l.item).name));
       out.push({ text: `The last foe falls.${loot.length ? ` Taken: ${loot.join(', ')}.` : ''}`, tone: 'good', float: `Fight won${loot.length ? `: ${loot.join(', ')}` : ''}` });

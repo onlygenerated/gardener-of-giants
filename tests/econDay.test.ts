@@ -3,9 +3,9 @@ import { ECON } from '../src/econ/data';
 import { homeField, newEcon, type Econ } from '../src/econ/economy';
 import { WEAPONS } from '../src/econ/gear';
 import { enter, isWon, mapOf } from '../src/econ/inside';
-import { START_PEOPLE } from '../src/econ/people';
 import { averageOf, dayFrom, readRuns, type Run } from '../src/econ/runs';
 import { nearOf, worldOf, type Place } from '../src/econ/world';
+import { START_PEOPLE } from './econCast';
 import { throughIt } from './econWalk';
 
 // The length of a day in the economy sandbox: about 1.5 times what a giant takes, to its heart and out again (Phil, Dec 23).

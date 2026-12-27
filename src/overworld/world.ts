@@ -25,6 +25,12 @@ export interface Hero {
   gear?: HeroGear;
 }
 
+/** What someone in the squad is called, for `called` (src/fight/state.ts). */
+export function memberName(s: OverworldState, kind: KindId): { name: string; named?: boolean } {
+  const own = s.squad.find((m) => m.kind === kind)?.gear?.name;
+  return own ? { name: own, named: true } : { name: UNIT_KINDS[kind].name };
+}
+
 function member(h: Hero): Member {
   const maxHp = Math.max(1, UNIT_KINDS[h.kind].hp + (h.gear?.hpBonus ?? 0));
   return { kind: h.kind, hp: maxHp, maxHp, gear: h.gear };

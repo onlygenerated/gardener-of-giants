@@ -9,7 +9,7 @@ import { vinesFrom } from '../fight/resolve';
 import { nextRand } from '../fight/rng';
 import { ACTIONS, FIGHT, SPEEDS, TURNS, UNIT_KINDS, type ActionId, type KindId } from '../fight/rules';
 import { lineOfSight, squadVision, lightFrom } from '../fight/sight';
-import { cloneFight, makeUnit, terrainAt, unitById, walkable as fightWalkable, type FightState, type TurnClock, type Unit } from '../fight/state';
+import { called, cloneFight, makeUnit, terrainAt, unitById, walkable as fightWalkable, type FightState, type TurnClock, type Unit } from '../fight/state';
 import { arenaRoster, outfit } from '../fight/testFight';
 import { DIRECTIONS, hexAdd, hexDistance, hexEquals, hexKey, neighbors, parseHexKey, type Hex } from '../hex/hex';
 import type { OverworldState } from '../overworld/world';
@@ -1022,12 +1022,12 @@ export function sendTo(inside: Inside, heroId: string, at: Hex | null, map: Corp
     delete spots[heroId];
     return withOrders(inside, aims, spots);
   }
-  if (hexEquals(u.hex, at)) return { why: `The ${u.name} is there already.` };
+  if (hexEquals(u.hex, at)) return { why: `${called(u, true)} is there already.` };
   if (!inside.corpse.explored.includes(hexKey(at))) return { why: 'Fog. Nobody has seen that hex.' };
   const s = fightOf(inside.corpse, map);
   if (!fightWalkable(s.board, at)) return { why: 'Nobody can stand there.' };
   if (s.units.some((v) => v.alive && hexEquals(v.hex, at))) return { why: 'Someone stands there.' };
-  if (!stepToward(s, u.hex, at, u)) return { why: `The ${u.name} has no way there.` };
+  if (!stepToward(s, u.hex, at, u)) return { why: `${called(u, true)} has no way there.` };
   delete aims[heroId];
   spots[heroId] = { ...at };
   return withOrders(inside, aims, spots);
@@ -1148,7 +1148,7 @@ export function makeLeader(inside: Inside, heroId: string, map: Corpse = MOSSBAC
   const d = inside.corpse.dungeon;
   const u = aliveHero(inside, heroId);
   if (!d || !u || !inside.world.squad.some((m) => m.kind === heroId)) return { why: 'That hero is not here.' };
-  if (heroId === inside.world.leader) return { why: `The ${u.name} leads already.` };
+  if (heroId === inside.world.leader) return { why: `${called(u, true)} leads already.` };
   const world = { ...inside.world, leader: heroId as KindId };
   const spots = { ...(d.spots ?? {}) };
   const posts = { ...(d.posts ?? {}) };
@@ -1286,7 +1286,7 @@ export function barTargets(inside: Inside, key: BarKey, map: Corpse = MOSSBACK_M
     const hurt = s.units.filter((v) => isHero(v) && v.alive && v.hp < v.maxHp && hexDistance(v.hex, lead.hex) <= range).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
     const options = hurt.flatMap((v): BarOption[] => {
       const c = heroChoice(s, { type: salve, target: v.id });
-      return 'choice' in c ? [{ target: v.id, choice: c.choice, label: `${ACTIONS[salve].name} on the ${v.id === lead.id ? `${v.name} (you)` : v.name}` }] : [];
+      return 'choice' in c ? [{ target: v.id, choice: c.choice, label: `${ACTIONS[salve].name} on ${called(v)}${v.id === lead.id ? ' (you)' : ''}` }] : [];
     });
     return options.length ? { options } : { why: 'Nobody hurt near' };
   }

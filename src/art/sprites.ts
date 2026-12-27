@@ -11,7 +11,7 @@ export interface Sprite {
   fill?: boolean;
 }
 
-/** Everyone from camp who is no hero: a head and shoulders under a hood. */
+/** Everyone from the sandbox's camp: a head and shoulders under a hood. */
 const guest: Sprite = { d: 'M-0.55 0.6 Q-0.5 0.05 0 0.02 Q0.5 0.05 0.55 0.6 Z M-0.28 -0.3 a0.28 0.28 0 1 0 0.56 0 a0.28 0.28 0 1 0 -0.56 0' };
 
 export const sprites = {

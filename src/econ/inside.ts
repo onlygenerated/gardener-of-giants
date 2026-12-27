@@ -1,6 +1,5 @@
-import { UNIT_KINDS } from '../fight/rules';
+import { ACTIONS, UNIT_KINDS } from '../fight/rules';
 import { armorById, kitWith, weaponById } from '../camp/items';
-import { pathGear } from '../camp/levels';
 import { carried, enterCorpse, newCorpse, walkable, type CorpseState, type Inside } from '../corpse/corpse';
 import { ensureDungeon } from '../corpse/dungeon';
 import { CHAMBER_DEFS, itemDef, type ChamberFight, type Corpse } from '../corpse/mossback';
@@ -11,15 +10,15 @@ import { hornedMossback } from '../gen/horned';
 import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { newOverworld, withHeroes } from '../overworld/world';
 import { ECON, amountsText, spotDef, type Amounts, type GiantDef, type ResId } from './data';
-import { bank, elapse, giantAt, growthOf, healthOf, hasLeft, holdsOf, inBag, isHungry, needsClearing, loadOf, meet, note, packBag, placeHere, settle, squadOf, sum, win, type Econ, type Stay } from './economy';
-import { GOODS, type GoodId, type Person } from './people';
+import { bank, elapse, giantAt, hasSkill, healthOf, hasLeft, holdsOf, inBag, isHungry, needsClearing, loadOf, meet, note, packBag, placeHere, practise, settle, squadOf, sum, win, type Econ, type Stay } from './economy';
+import { GOODS, SKILL, type Attribute, type GoodId, type Person } from './people';
 import { dangerOf, mineOf } from './mines';
 import { findId, findName, findWorth, mineMap, siteMap } from './sites';
 import { createRng } from '../rng';
 import { worldOf, type Place } from './world';
 
 // Inside a place (economy sandbox, test-only): a giant, or an ordinary place with a small map of its own (sites.ts). The
-// squad walks the map and fights in the campaign's open dungeon (src/corpse/dungeon.ts), with the health, armor, level and weapons its people have at camp. Every turn the
+// squad walks the map and fights in the campaign's open dungeon (src/corpse/dungeon.ts), with the health, armor, skills and weapons its people have at camp. Every turn the
 // leader takes is a turn on the day clock, so camp goes on meanwhile and everyone eats.
 //
 // A giant is camp's once the creature at its heart is down, an ordinary place once every creature is, and the squad is
@@ -175,14 +174,12 @@ export function gearOf(s: Econ, who: Person): HeroGear {
   const held = load.map((w) => weaponById(w.fights ?? w.id));
   const melee = held.find((w) => w.hand !== 'ranged') ?? null;
   const ranged = held.find((w) => w.hand !== 'melee') ?? null;
-  const { path } = growthOf(s, who.id);
-  const learned = pathGear(kindOf(who), path);
-  const { strength, agility, knack } = who.skills;
+  const { strength, agility, knack } = who.attributes;
   const deft = knack >= ECON.deftAt;
   return {
-    ...learned,
-    // The campaign's Brewer brings flasks of its own. Here what is in the bag is for anyone.
-    kit: [...kitWith(kindOf(who), melee, ranged).filter((a) => a !== 'bomb' && a !== 'salve'), ...GOODS.map((g) => g.use)],
+    name: who.name,
+    // What is in the bag is for anyone.
+    kit: [...kitWith(kindOf(who), melee, ranged), ...(hasSkill(who, 'mark') ? (['mark'] as const) : []), ...GOODS.map((g) => g.use)],
     armor: armorById(s.armor[who.id] ?? null).armor,
     // A fight starts from the campaign's health for their kind.
     hpBonus: healthOf(s, who) - UNIT_KINDS[kindOf(who)].hp,
@@ -190,9 +187,10 @@ export function gearOf(s: Econ, who: Person): HeroGear {
     ranged: ranged?.id ?? null,
     spares: [],
     ignites: held.some((w) => w.ignites),
-    shotBonus: (learned.shotBonus ?? 0) + (strength >= ECON.strongAt ? 1 : 0),
-    sightBonus: (learned.sightBonus ?? 0) + (agility >= ECON.keenAt ? 1 : 0),
-    healBonus: (learned.healBonus ?? 0) + (deft ? ECON.deftHeal : 0),
+    shotBonus: strength >= ECON.strongAt ? 1 : 0,
+    aimBonus: hasSkill(who, 'sharpshot') ? SKILL.sharpshot : 0,
+    sightBonus: agility >= ECON.keenAt ? 1 : 0,
+    healBonus: (hasSkill(who, 'healer') ? SKILL.healer : 0) + (deft ? ECON.deftHeal : 0),
     slowBonus: deft ? ECON.deftSlow : 0,
     weak: isHungry(s) ? ECON.hungryWeak : 0,
     stock: stockOf(inBag(s)),
@@ -256,11 +254,31 @@ function share(s: Econ, now: Inside): { s: Econ; now: Inside } {
   };
 }
 
+/** What each action teaches: blows Strength, shots Agility, and what comes out of the bag Knack. */
+const TEACHES = (Object.keys(ACTIONS) as (keyof typeof ACTIONS)[]).reduce<Partial<Record<string, Attribute>>>((all, a) => {
+  const { effect, melee } = ACTIONS[a];
+  const teaches = GOODS.some((g) => g.use === a) ? 'knack' : effect !== 'shot' ? undefined : melee ? 'strength' : 'agility';
+  return teaches ? { ...all, [a]: teaches } : all;
+}, {});
+
+/** Notes what everyone did since the squad was at `before`, for them to learn from. */
+function practised(s: Econ, before: Inside, now: Inside): Econ {
+  const used = now.corpse.dungeon?.turns.used ?? {};
+  const had = before.corpse.dungeon?.turns.used ?? {};
+  if (used === had) return s;
+  for (const [id, acts] of Object.entries(used)) {
+    if (acts === had[id]) continue;
+    for (const [a, n] of Object.entries(acts)) if (TEACHES[a] && n > (had[id]?.[a as keyof typeof acts] ?? 0)) s = practise(s, id, TEACHES[a]);
+  }
+  return s;
+}
+
 /** The dungeon moved on to `now`: the clock and camp follow, and whoever fell is gone. */
 export function goOn(s: Econ, now: Inside): Econ {
   if (!s.inside || s.inside.now === now) return s;
   ({ s, now } = share(s, now));
   const stay = s.inside!;
+  s = practised(s, stay.now, now);
   // The leader's own turns count. After the lead has passed on, those of whoever has it now.
   const lead = now.world.squad.length ? now.world.leader : stay.now.world.leader;
   const acts = (i: Inside) => i.corpse.dungeon?.turns.acts[lead] ?? 0;
@@ -278,7 +296,7 @@ function bury(s: Econ, fell: Person[]): Econ {
   const gone = (id: string) => fell.some((x) => x.id === id);
   const keep = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([id]) => !gone(id)));
   // Their weapons and armor are carried home.
-  return fell.reduce((n, x) => note(n, `The ${x.name} fell.`), { ...s, fallen: [...s.fallen, ...fell.map((x) => x.id)], people: s.people.filter((x) => !gone(x.id)), picks: keep(s.picks), armor: keep(s.armor), growth: keep(s.growth), wounds: keep(s.wounds) });
+  return fell.reduce((n, x) => note(n, `${x.name} fell.`), { ...s, fallen: [...s.fallen, ...fell.map((x) => x.id)], people: s.people.filter((x) => !gone(x.id)), picks: keep(s.picks), armor: keep(s.armor), wounds: keep(s.wounds) });
 }
 
 /** What can still be carried out of a place: finds nobody took, and what the creatures left alive would leave behind. */
@@ -288,13 +306,13 @@ export const stillIn = (map: Corpse, c: CorpseState): Amounts =>
 /** What a place remembers once the squad is out of it. */
 const kept = (stay: Stay) => ({ ...stay.now.corpse, slots: {}, pack: [], dungeon: undefined });
 
-/** Everyone who went in fell. Whoever is left at camp goes on, a hero first. */
+/** Everyone who went in fell. Whoever is left at camp goes on, one of the first three before the others. */
 function lose(s: Econ): Econ {
   const stay = s.inside!;
   const { camp } = worldOf(s.seed);
-  const next = s.people.find((x) => x.hero) ?? s.people[0];
+  const next = s.people.find((x) => x.first) ?? s.people[0];
   return {
-    ...note(s, next ? `Nobody came back. The ${next.name} takes over the expedition.` : 'Nobody came back, and nobody is left at camp.'),
+    ...note(s, next ? `Nobody came back. ${next.name} leads the squad now.` : 'Nobody came back, and nobody is left at camp.'),
     inside: null,
     sites: { ...s.sites, [stay.place]: kept(stay) },
     left: { ...s.left, [stay.place]: stillIn(mapOf(s, placeInside(s)), stay.now.corpse) },
@@ -303,6 +321,7 @@ function lose(s: Econ): Econ {
     goods: Object.fromEntries(GOODS.map((g) => [g.id, s.goods[g.id] - s.carry[g.id]])) as Econ['goods'],
     people: s.people.map((x) => (x === next ? { ...x, job: 'trip' as const } : x)),
     lead: next?.id ?? '',
+    outing: { turns: 0, did: {} },
   };
 }
 

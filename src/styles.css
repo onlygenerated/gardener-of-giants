@@ -2769,6 +2769,15 @@ span.item-chip.is-empty {
   border-radius: 50%;
 }
 
+.cs-dots.is-many {
+  gap: 2px;
+}
+
+.cs-dots.is-many i {
+  width: 8px;
+  height: 8px;
+}
+
 .cs-dots .is-on {
   background: var(--c-ink);
 }
@@ -3172,26 +3181,31 @@ span.item-chip.is-empty {
 }
 
 /* One skill to a line: its name, its dots, and what it is good for. */
-.cs-skills > div {
+.cs-attributes > div {
   display: grid;
-  grid-template-columns: 78px 62px minmax(0, 1fr);
+  grid-template-columns: 72px 18px minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   font: 600 13px/1.3 var(--f-ui);
 }
 
-.cs-skills small {
+.cs-attributes small {
+  grid-column: 1 / -1;
   font: 12px/1.3 var(--f-ui);
   color: var(--c-inkSoft);
 }
 
-/* Work toward the next point of a skill, under its dots. */
+/* Work toward the next point of an attribute, under what it is good for. */
 .cs-practice {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 62px auto;
+  grid-template-columns: 98px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
+}
+
+.cs-practice small {
+  grid-column: auto;
 }
 
 .cs-practice .st-bar {

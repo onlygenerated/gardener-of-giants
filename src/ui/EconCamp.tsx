@@ -160,7 +160,7 @@ interface HomeProps {
 
 export function CampHome({ s, test, news, onView, onFix, onVisitor, onHero, onPlace, onChange }: HomeProps) {
   const needs = needsOf(s);
-  const open = (n: Need) => (n.id === 'tools' ? onFix() : n.id === 'visitor' ? onVisitor() : n.id === 'level' ? onHero(n.who!.id) : n.id === 'mine' ? onPlace(n.place) : onView(n.id === 'free' ? 'people' : n.id === 'goal' ? 'craft' : n.id === 'full' ? 'build' : 'stores'));
+  const open = (n: Need) => (n.id === 'tools' ? onFix() : n.id === 'visitor' ? onVisitor() : n.id === 'skill' ? onHero(n.who!.id) : n.id === 'mine' ? onPlace(n.place) : onView(n.id === 'free' ? 'people' : n.id === 'goal' ? 'craft' : n.id === 'full' ? 'build' : 'stores'));
   return (
     <>
       {news.map((text, i) => (
@@ -171,7 +171,7 @@ export function CampHome({ s, test, news, onView, onFix, onVisitor, onHero, onPl
       <h3>Needs you</h3>
       {needs.map((n, i) => (
         <button key={`${n.title} ${i}`} type="button" className="cs-card cs-need" onClick={() => open(n)}>
-          {n.id === 'visitor' ? <Face who={visitorDef(s.visitor!.id)} /> : n.id === 'level' ? <Face who={n.who} /> : <Glyph id={NEED_GLYPH(n)} size={18} />}
+          {n.id === 'visitor' ? <Face who={visitorDef(s.visitor!.id)} /> : n.id === 'skill' ? <Face who={n.who} /> : <Glyph id={NEED_GLYPH(n)} size={18} />}
           <span className={'shelf' in n || n.id === 'tools' ? 'cs-need-text' : 'cs-need-text is-wide'}>
             {n.title}
             {n.note && <small>{n.note}</small>}
@@ -179,7 +179,7 @@ export function CampHome({ s, test, news, onView, onFix, onVisitor, onHero, onPl
           {n.id === 'tools' && <ToolBar s={s} />}
           {'shelf' in n && <StoreBar x={n.shelf} />}
           {n.id === 'visitor' && <Glyph id="swap" />}
-          {n.id === 'level' && <Glyph id="star" className="is-warn" />}
+          {n.id === 'skill' && <Glyph id="star" className="is-warn" />}
           <Glyph id="next" className="is-soft" />
         </button>
       ))}
@@ -429,7 +429,7 @@ export function RestSheet({ s, onRest, onClose }: { s: Econ; onRest(days: number
         {s.visitor && (
           <div className="cs-line cs-rest-visitor">
             <Face who={visitorDef(s.visitor.id)} />
-            <span className="cs-name">{visitorDef(s.visitor.id).name}</span>
+            <span className="cs-name">{visitorDef(s.visitor.id).title}</span>
             <span className="cs-gap" />
             <span className="is-warn" role="img" aria-label={leavesIn(s.visitor.leaves - dayOf(s))}>
               {Array.from({ length: s.visitor.leaves - dayOf(s) }, (_, i) => (

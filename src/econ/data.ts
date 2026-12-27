@@ -1,6 +1,6 @@
 import type { SpriteId } from '../art/sprites';
 import type { KindId } from '../fight/rules';
-import type { Skill } from './people';
+import type { Attribute } from './people';
 
 // The economy sandbox's numbers (test-only, opened from the Lab). Everything the mock economy uses is in this file, so
 // balance is an edit and not a search. The plan behind them is the draft in docs/proposals/economy.md.
@@ -13,19 +13,19 @@ export type ResId = 'food' | 'wood' | 'stone' | 'fiber' | 'resin' | 'moss' | 'sp
 export type Cost = Partial<Record<ResId, number>>;
 export type Amounts = Partial<Record<ResId, number>>;
 
-export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: string; kind: 'everyday' | 'metal' | 'part' | 'unknown'; /** What makes someone a good Keeper of it. */ skill: Skill }[] = [
-  { id: 'food', name: 'Food', kind: 'everyday', skill: 'wits' },
-  { id: 'wood', name: 'Wood', kind: 'everyday', skill: 'knack' },
-  { id: 'stone', name: 'Stone', kind: 'everyday', skill: 'strength' },
-  { id: 'fiber', name: 'Fiber', kind: 'everyday', skill: 'agility' },
-  { id: 'iron', name: 'Iron', kind: 'metal', skill: 'strength' },
-  { id: 'resin', name: 'Amber resin', short: 'Resin', kind: 'part', skill: 'knack' },
-  { id: 'moss', name: 'Moss', kind: 'part', skill: 'knack' },
-  { id: 'spores', name: 'Spore sacs', kind: 'part', skill: 'knack' },
-  { id: 'bone', name: 'Bone', kind: 'part', skill: 'knack' },
-  { id: 'silk', name: 'Silk', kind: 'part', skill: 'knack' },
-  { id: 'quill', name: 'Curled quill', kind: 'unknown', skill: 'knack' },
-  { id: 'pearl', name: 'Bog pearl', kind: 'unknown', skill: 'knack' },
+export const RES: { id: ResId; name: string; /** For a narrow row. */ short?: string; kind: 'everyday' | 'metal' | 'part' | 'unknown'; /** What makes someone a good Keeper of it. */ attribute: Attribute }[] = [
+  { id: 'food', name: 'Food', kind: 'everyday', attribute: 'wits' },
+  { id: 'wood', name: 'Wood', kind: 'everyday', attribute: 'knack' },
+  { id: 'stone', name: 'Stone', kind: 'everyday', attribute: 'strength' },
+  { id: 'fiber', name: 'Fiber', kind: 'everyday', attribute: 'agility' },
+  { id: 'iron', name: 'Iron', kind: 'metal', attribute: 'strength' },
+  { id: 'resin', name: 'Amber resin', short: 'Resin', kind: 'part', attribute: 'knack' },
+  { id: 'moss', name: 'Moss', kind: 'part', attribute: 'knack' },
+  { id: 'spores', name: 'Spore sacs', kind: 'part', attribute: 'knack' },
+  { id: 'bone', name: 'Bone', kind: 'part', attribute: 'knack' },
+  { id: 'silk', name: 'Silk', kind: 'part', attribute: 'knack' },
+  { id: 'quill', name: 'Curled quill', kind: 'unknown', attribute: 'knack' },
+  { id: 'pearl', name: 'Bog pearl', kind: 'unknown', attribute: 'knack' },
 ];
 
 export type GiantId = 'mossback' | 'rootstag' | 'mireback' | 'burrowback' | 'puffwarden' | 'skywhale';
@@ -189,17 +189,18 @@ export const ECON = {
   scoutDays: 1,
   /** What the digging claw makes of each turn inside a place, on the day clock. */
   clawShare: 0.75,
-  /** Health the pearl charm gives everyone, what anyone has for each point of Strength after the first, and the Strength and Agility that make one hit harder and see farther. */
+  /** Health the pearl charm gives everyone, what everyone has before Strength, what each point of Strength adds, and the Strength and Agility that make one hit harder and see farther. */
   charmHealth: 2,
-  strengthHealth: 2,
-  strongAt: 4,
-  keenAt: 4,
+  baseHealth: 5,
+  strengthHealth: 1,
+  strongAt: 8,
+  keenAt: 8,
   /** From this Knack, a salve someone uses heals this much more, and their bomb slows this many rounds longer. */
-  deftAt: 4,
+  deftAt: 8,
   deftHeal: 1,
   deftSlow: 1,
-  /** A hero's health before Strength: the campaign's, less what the Strength they start with adds here. */
-  heroHealth: { hunter: 8, brewer: 10, spotter: 8 },
+  /** The Wits it takes to size up a place roughly, and clearly. */
+  eyeAt: [4, 8],
   /** Health of the weak creatures in ordinary places near camp, against the campaign's. */
   weakHealth: 0.5,
   /**
@@ -208,7 +209,7 @@ export const ECON = {
    * holds a second kind. And how much of the easy places near camp are made harder.
    */
   hardDanger: 2,
-  hardHealth: 0.75,
+  hardHealth: 0.7,
   hardBlows: 1,
   hardSecond: 0.45,
   hardShare: 0.5,
@@ -258,17 +259,18 @@ export const ECON = {
   /** By the guest hut's level. */
   beds: [3, 5, 7, 10],
   guestEvery: 2,
-  /** Days in a row without enough food before a guest leaves. The heroes never do. */
+  /** Days in a row without enough food before a guest leaves. The first three never do. */
   guestLeavesAfter: 2,
-  /** What the best Keeper there could be makes of a place's daily yield. Others add a share of that bonus, by their skill. */
+  /** What the best Keeper there could be makes of a place's daily yield. Others add a share of that bonus, by their attributes. */
   keeperMost: 2,
-  /** Where every skill ends. A Keeper at the end of it brings the whole bonus. */
-  skillTop: 5,
+  /** Where every attribute ends. A Keeper at the end of it brings the whole bonus. */
+  attributeTop: 10,
   /**
-   * Days of work for the first point a job trains in a skill, and for the second, which is as far as work takes anyone.
-   * A place that gives two things trains both its skills, each at half the pace.
+   * Days of work for the first point someone gains in an attribute, and how many more each one after it takes. A day out
+   * counts as a day of work. Whoever uses two attributes in a day trains both, each at half the pace.
    */
-  trainDays: [10, 20],
+  trainDays: 5,
+  trainMore: 2,
   /** The share of the bonus an outpost's crew brings, as an average Keeper. */
   crewShare: 0.5,
   /** Tools start at 100 and lose this a day. Under `wornAt` places give `wornPay` of their yield. */
@@ -304,7 +306,7 @@ export const ECON = {
     driveBackDays: 5,
     /** The early warning: how far along an infestation is by then. */
     warnAt: 0.5,
-    /** What a Keeper does of what is not their specialty: of their yield bonus, of the search, and how much of the creatures the strongest there could be holds off. */
+    /** What a Keeper does of what is not their focus: of their yield bonus, of the search, and how much of the creatures the strongest there could be holds off. */
     offYield: 0.5,
     offExplore: 0.35,
     offGuard: 0.8,
@@ -326,7 +328,7 @@ export const ECON = {
   visitDays: 2,
   visitTrades: 3,
   /**
-   * What a visitor takes and gives in one trade, by the Trader's Wits from 1 to 5 (first with no Trader): giant parts for giant
+   * What a visitor takes and gives in one trade, by half the Trader's Wits, rounded down (first with no Trader): giant parts for giant
    * parts, everyday stuff for a giant part, a giant part for everyday stuff, everyday stuff for everyday stuff.
    */
   barter: {
@@ -336,11 +338,8 @@ export const ECON = {
     dayDay: [[4, 2], [3, 2], [2, 2], [2, 2], [2, 3], [2, 3]],
   } as Record<'partPart' | 'dayPart' | 'partDay' | 'dayDay', [number, number][]>,
   /** Things a Crafter makes in a day, for each point of Knack, and how many of each kind they keep in stock. */
-  craftPerKnack: 0.5,
+  craftPerKnack: 0.25,
   goodsKept: 3,
-  /** Experience for everyone who went when a place is cleared: an ordinary one, and a corpse. */
-  xpPlace: 1,
-  xpCorpse: 5,
   /** The most salves, bombs and torches the bag holds together. */
   bag: 4,
 } as const;

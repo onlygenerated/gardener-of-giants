@@ -3,16 +3,16 @@ import { useKept } from '../notes/scene';
 import { leavesIn, perDay, whereOf } from '../econ/advisor';
 import { ECON, RES, resName } from '../econ/data';
 import {
-  atCamp, bagRoom, beds, canDeal, canTrade, clearedPlaces, dayOf, emptyPlaces, fillPlaces, inBag, isHungry, keepersOf, moveBlock, movePerson, nameOf, offerBed, offerOf, packGood, personOn, rankedPlaces,
-  sharpest, skillFor, squadOf, trade, yieldOf, type Econ, type YieldRow,
+  atCamp, beds, canDeal, canTrade, clearedPlaces, dayOf, emptyPlaces, fillPlaces, inBag, isHungry, keepersOf, moveBlock, movePerson, nameOf, offerBed, offerOf, packGood, personOn, rankedPlaces,
+  sharpest, attributeFor, squadOf, trade, tradesLeft, yieldOf, type Econ, type YieldRow,
 } from '../econ/economy';
-import { GOODS, SKILLS, visitorDef, type Job, type Person, type Skill } from '../econ/people';
+import { GOODS, ATTRIBUTES, visitorDef, type Job, type Person, type Attribute } from '../econ/people';
 import { worldOf, type Place } from '../econ/world';
 import { Sheet, type CampView } from './EconCamp';
 import { useDragPeople } from './EconDrag';
-import { hasSpecialty } from '../econ/mines';
+import { hasFocus } from '../econ/mines';
 import { DailyBars } from './EconPlaces';
-import { MineBars, Specialty } from './EconMine';
+import { MineBars, KeeperFocus } from './EconMine';
 import { Tag } from './Stats';
 import { GOOD_GLYPH, Glyph, type GlyphId } from './EconIcons';
 
@@ -20,15 +20,15 @@ import { GOOD_GLYPH, Glyph, type GlyphId } from './EconIcons';
 // look before leaving (Set out), and the visitor who came to trade. People is the only place where jobs are given.
 
 /** A person as a round mask in their own color. No person: a dashed place for one. */
-export const Face = ({ who, size = 32, ring }: { who?: { name: string; color: string }; size?: number; ring?: boolean }) => (
+export const Face = ({ who, size = 32, ring }: { who?: { color: string }; size?: number; ring?: boolean }) => (
   <span className={`cs-face${who ? '' : ' is-empty'}${ring ? ' is-lead' : ''}`} style={{ width: size, height: size, background: who?.color }}>
     <Glyph id={who ? 'mask' : 'person'} size={Math.round(size * 0.6)} dashed={!who} />
   </span>
 );
 
-/** A count as dots, such as a skill or the trades left. */
+/** A count as dots, such as an attribute or the trades left. */
 export const StatDots = ({ n, of = 3, label }: { n: number; of?: number; label: string }) => (
-  <span className="cs-dots" role="img" aria-label={`${label}: ${n} of ${of}`}>
+  <span className={`cs-dots${of > 5 ? ' is-many' : ''}`} role="img" aria-label={`${label}: ${n} of ${of}`}>
     {Array.from({ length: of }, (_, i) => (
       <i key={i} className={i < n ? 'is-on' : ''} />
     ))}
@@ -44,7 +44,7 @@ export const PeopleSub = ({ s }: { s: Econ }) => (
 const the = (s: Econ, p: Place) => (p.spot === 'garden' ? 'the garden' : `the ${nameOf(s, p).toLowerCase()}`);
 
 /** What the things a place gives ask of its Keeper. */
-const skillsAt = (s: Econ, p: Place): Skill[] => [...new Set([...yieldOf(s, p, undefined).map((x) => skillFor(x.id)), ...(hasSpecialty(s, p) ? (['agility'] as const) : [])])];
+const attributesAt = (s: Econ, p: Place): Attribute[] => [...new Set([...yieldOf(s, p, undefined).map((x) => attributeFor(x.id)), ...(hasFocus(s, p) ? (['agility'] as const) : [])])];
 const adds = (rows: YieldRow[]) => rows.reduce((n, x) => n + x.bonus, 0);
 const placeOf = (s: Econ, job: number) => worldOf(s.seed).places[job];
 export function jobName(s: Econ, who: Person): string {
@@ -74,7 +74,7 @@ const RANKS = [
   { name: 'Third', ask: 'Who goes third?' },
 ];
 
-/** A spot to fill: a job, and in the expedition which place in the line. */
+/** A spot to fill: a job, and in the squad which place in the line. */
 type Spot = { job: Job; rank?: number };
 
 /** How far down People was scrolled, to come back to the same place from someone's page. */
@@ -143,7 +143,7 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
         </span>
         <DailyBars rows={yieldOf(s, p, keepers.get(p.id))} />
         <MineBars s={s} p={p} keepers={keepers} />
-        <Specialty s={s} p={p} keepers={keepers} onChange={onChange} />
+        <KeeperFocus s={s} p={p} keepers={keepers} onChange={onChange} />
       </div>
     );
   };
@@ -151,7 +151,7 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
   return (
     <div className={`cs-people${drag ? ' is-dragging' : ''}`} {...handlers}>
       <p className="cs-soft">Hold a face to drag it, or tap a spot's name to choose.</p>
-      <h3>Expedition</h3>
+      <h3>Squad</h3>
       <div className={`cs-card cs-squad${look('trip')}`} data-drop="trip">
         {RANKS.slice(0, ECON.squadMost).map((rank, i) => {
           const x: Person | undefined = squad[i];
@@ -236,11 +236,11 @@ function PickSheet({ s, spot, onChange, onClose }: Props & { spot: Spot; onClose
   const title =
     job === 'trip' ? (rank === undefined ? 'Who goes out?' : RANKS[rank].ask) : job === 'crafter' ? 'Who crafts?' : job === 'trader' ? 'Who trades?' : typeof job === 'number' ? `Who keeps ${the(s, placeOf(s, job))}?` : '';
   const place = typeof job === 'number' ? placeOf(s, job) : null;
-  const used: Skill[] = place ? skillsAt(s, place) : [job === 'crafter' ? 'knack' : 'wits'];
+  const used: Attribute[] = place ? attributesAt(s, place) : [job === 'crafter' ? 'knack' : 'wits'];
   // Someone already in the line has nowhere to move to on an empty spot, short of the back.
   const rows = s.people
     .filter((x) => (job === 'trip' ? x.id !== on?.id && (!!on || x.job !== 'trip') : x.job !== job))
-    .sort((a, b) => Number(b.job === 'free') - Number(a.job === 'free') || (place ? adds(yieldOf(s, place, b)) - adds(yieldOf(s, place, a)) : b.skills[used[0]] - a.skills[used[0]]));
+    .sort((a, b) => Number(b.job === 'free') - Number(a.job === 'free') || (place ? adds(yieldOf(s, place, b)) - adds(yieldOf(s, place, a)) : b.attributes[used[0]] - a.attributes[used[0]]));
   const pick = (id: string, to: Job, onto?: string) => (onChange(movePerson(s, id, to, onto)), onClose());
   return (
     <Sheet title={title} onClose={onClose}>
@@ -253,7 +253,7 @@ function PickSheet({ s, spot, onChange, onClose }: Props & { spot: Spot; onClose
           </div>
         </>
       )}
-      {on && <p className="cs-soft">Whoever you pick swaps with the {on.name}.</p>}
+      {on && <p className="cs-soft">Whoever you pick swaps with {on.name}.</p>}
       <div className="cs-pick">
         {rows.map((x) => {
           const block = moveBlock(s, x.id, job, on?.id);
@@ -265,10 +265,12 @@ function PickSheet({ s, spot, onChange, onClose }: Props & { spot: Spot; onClose
                 <small>{block ?? jobName(s, x)}</small>
               </span>
               <span className="cs-stat">
-                {used.map((skill) => (
-                  <Fragment key={skill}>
-                    <small>{SKILLS[skill]}</small>
-                    <StatDots n={x.skills[skill]} of={ECON.skillTop} label={SKILLS[skill]} />
+                {used.map((a) => (
+                  <Fragment key={a}>
+                    <small>
+                      {ATTRIBUTES[a]} {x.attributes[a]}
+                    </small>
+                    <StatDots n={x.attributes[a]} of={ECON.attributeTop} label={ATTRIBUTES[a]} />
                   </Fragment>
                 ))}
               </span>
@@ -305,14 +307,14 @@ export function MoveSheet({ s, who, onChange, onClose }: Props & { who: Person; 
     { job: 'free', name: 'Free', glyph: 'bed' },
   ];
   return (
-    <Sheet title={`Move the ${who.name}`} face={<Face who={who} size={44} />} onClose={onClose}>
+    <Sheet title={`Move ${who.name}`} face={<Face who={who} size={44} />} onClose={onClose}>
       <div className="cs-moves">
         {jobs
           .filter((j) => j.job !== who.job)
           .map((j) => {
             const on = j.job === 'trip' || j.job === 'free' ? undefined : personOn(s, j.job);
             const block = moveBlock(s, who.id, j.job);
-            const note = block ?? (on ? `Swaps with the ${on.name}` : j.at);
+            const note = block ?? (on ? `Swaps with ${on.name}` : j.at);
             return (
               <button key={j.job} type="button" disabled={!!block} onClick={() => (onChange(movePerson(s, who.id, j.job)), onClose())}>
                 <Glyph id={j.glyph} size={18} />
@@ -358,12 +360,12 @@ export function SetOutScreen({ s, onChange, onView, onHero }: Props & { onView(v
       </div>
       <p className="cs-line cs-eye">
         <Glyph id="eye" size={18} />
-        The {sharpest(s).name} sizes up what you find
+        {sharpest(s).name} sizes up what you find
         <span className="cs-gap" />
-        <StatDots n={sharpest(s).skills.wits} of={ECON.skillTop} label="Wits" />
+        <StatDots n={sharpest(s).attributes.wits} of={ECON.attributeTop} label="Wits" />
       </p>
       <h3>
-        Bag <small>{packed} of {bagRoom(s)}</small>
+        Bag <small>{packed} of {ECON.bag}</small>
       </h3>
       {!made && <p className="cs-soft">Nothing to pack yet. A Crafter makes salves, bombs and torches, and so can you under Build.</p>}
       {made &&
@@ -379,7 +381,7 @@ export function SetOutScreen({ s, onChange, onView, onHero }: Props & { onView(v
                 −
               </button>
               <b>{n}</b>
-              <button type="button" className="cs-round" aria-label={`One ${g.name.toLowerCase()} more`} disabled={n >= s.goods[g.id] || packed >= bagRoom(s)} onClick={() => onChange(packGood(s, g.id, n + 1))}>
+              <button type="button" className="cs-round" aria-label={`One ${g.name.toLowerCase()} more`} disabled={n >= s.goods[g.id] || packed >= ECON.bag} onClick={() => onChange(packGood(s, g.id, n + 1))}>
                 +
               </button>
             </div>
@@ -424,7 +426,7 @@ export function VisitorSheet({ s, onChange, onClose }: Props & { onClose(): void
               <Glyph id={v.give} /> {get} {resName(v.give)}
             </b>
             <span>Trades left</span>
-            <StatDots n={v.left} of={Math.max(ECON.visitTrades, v.left)} label="Trades left" />
+            <StatDots n={tradesLeft(s)} of={Math.max(ECON.visitTrades, tradesLeft(s))} label="Trades left" />
           </span>
         </span>,
         <button type="button" className="cs-go" disabled={!canTrade(s)} onClick={() => onChange(trade(s))}>
@@ -464,7 +466,7 @@ export function VisitorSheet({ s, onChange, onClose }: Props & { onClose(): void
           </button>,
         )}
       <p className="cs-soft">
-        {!canDeal(s) ? 'Go to camp to trade, or make someone the Trader.' : trader ? `The ${trader.name} does the bartering.` : 'Someone with more Wits as the Trader would get a better deal.'}
+        {!canDeal(s) ? 'Go to camp to trade, or make someone the Trader.' : trader ? `${trader.name} does the bartering.` : 'Someone with more Wits as the Trader would get a better deal.'}
       </p>
       <div className="cs-buttons">
         <button type="button" onClick={onClose}>
