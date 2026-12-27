@@ -1,10 +1,12 @@
 # Camp economy: days, upkeep and expansion
 
-Status: draft (Dec 26, 2026, eighteenth version)
+Status: accepted (Dec 26, 2026, eighteenth version)
+
+Folded into [mvp-prd.md](../mvp-prd.md#the-game), section "The game". This file keeps the rules, the numbers and what was measured.
 
 Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). This is the game that opens on the page, and the Lab has a copy that saves nothing (`?lab=economy`). Every place there opens a map of its own, giants and ordinary places alike, walked and fought through with the campaign's [open dungeon fights](../mvp-prd.md#rules-from-milestone-16-open-dungeon-one-leader). The old campaign, played from the Lab, does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
 
-**What would change in the design doc:** cleared places pay per day, not per trip; camp costs something to run; the overland becomes one large map under fog, with no regions. People at camp have jobs the player gives them, and how well a new place is sized up depends on who found it.
+**What changed in the design doc:** cleared places pay per day, not per trip; camp costs something to run; the overland becomes one large map under fog, with no regions. People at camp have jobs the player gives them, and how well a new place is sized up depends on who found it.
 
 ## The idea
 
