@@ -17,6 +17,7 @@ const PATHS = {
   quill: 'M5 19c4-8 8-12 14-14-2 6-6 10-14 14zM5 19l7-7',
   pearl: 'M12 5a7 7 0 1 0 .01 0M9 11c.5-1.5 1.5-2.5 3-3',
   iron: 'M3 18l3-8h12l3 8zM6 10l2-4h8l2 4M9 14h6',
+  heartwood: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 17c-3-2-5-3.5-5-5.5a2.5 2.5 0 0 1 5-.5 2.5 2.5 0 0 1 5 .5c0 2-2 3.5-5 5.5z',
   // Places
   garden: 'M12 20v-8M12 12c-4 0-6-2-6-6 4 0 6 2 6 6zM12 14c3 0 5-2 5-5-3 0-5 2-5 5zM5 20h14',
   orchard: 'M12 21v-6M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM10 10h.5M14 9h.5',
@@ -89,7 +90,7 @@ export const Glyph = ({ id, size = 16, dashed, label, className = '' }: Props) =
 
 /** The picture for a weapon, by the kind of thing it is. */
 export const WEAPON_GLYPH: Record<string, GlyphId> = {
-  boneSpear: 'spear', stoneSpear: 'spear', emberSpear: 'spear', ribLance: 'spear', huntingBow: 'bow', longBow: 'bow', gnarledStaff: 'staff', boundStaff: 'staff', antlerStaff: 'staff', sporeFlail: 'flail', sling: 'sling', huntingKnife: 'knife', ironSpear: 'spear', crossbow: 'crossbow',
+  boneSpear: 'spear', stoneSpear: 'spear', emberSpear: 'spear', ribLance: 'spear', huntingBow: 'bow', longBow: 'bow', gnarledStaff: 'staff', boundStaff: 'staff', antlerStaff: 'staff', sporeFlail: 'flail', sling: 'sling', huntingKnife: 'knife', ironSpear: 'spear', crossbow: 'crossbow', heartShield: 'shield', heartBow: 'bow',
 };
 
 export const GOOD_GLYPH: Record<GoodId, GlyphId> = { salve: 'jar', bomb: 'burr', torch: 'flame', strongSalve: 'jar', bigBomb: 'burr', whetstone: 'whetstone' };

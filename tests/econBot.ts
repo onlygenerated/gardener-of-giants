@@ -4,7 +4,7 @@ import {
   canMake, fillPlaces, forgeMakes, makeWeapon, repair, placeHere, guessTurns, rest, route, step, strengthOf, win, type Econ,
 } from '../src/econ/economy';
 import { WEAPONS } from '../src/econ/gear';
-import { dangerOf, hasFocus, mineOf } from '../src/econ/mines';
+import { dangerOf, hasFocus, depthOf } from '../src/econ/depths';
 import { hexOf, nearOf, worldOf, type Place } from '../src/econ/world';
 import { hexDistance } from '../src/hex/hex';
 
@@ -77,13 +77,13 @@ export function shop(s: Econ): Econ {
 
 const seen = (s: Econ, p: Place) => s.explored[p.at] === 1;
 
-/** Every quarry is searched, but guarded once an infestation is halfway. */
-const quarries = (s: Econ): Econ =>
-  worldOf(s.seed).places.filter((p) => hasFocus(s, p)).reduce((n, p) => setFocus(n, p, mineOf(n, p).infested >= ECON.mine.warnAt ? 'guard' : mineOf(n, p).focus === 'guard' && mineOf(n, p).infested > 0 ? 'guard' : 'explore'), s);
+/** Every quarry and thicket is searched, but guarded once an infestation is halfway. */
+const focused = (s: Econ): Econ =>
+  worldOf(s.seed).places.filter((p) => hasFocus(s, p)).reduce((n, p) => setFocus(n, p, depthOf(n, p).infested >= ECON.depth.warnAt ? 'guard' : depthOf(n, p).focus === 'guard' && depthOf(n, p).infested > 0 ? 'guard' : 'explore'), s);
 
 /** One decision: a clear, an outpost, a look past the fog, or a day at camp. */
 export function turn(s: Econ): Econ {
-  s = quarries(fillPlaces(shop(s)));
+  s = focused(fillPlaces(shop(s)));
   const steps = (i: number) => route(s, i);
   const fits = (p: Place) => {
     if (!steps(p.at)) return null;

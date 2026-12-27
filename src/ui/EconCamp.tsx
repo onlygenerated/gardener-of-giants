@@ -3,7 +3,7 @@ import { useKept } from '../notes/scene';
 import { leavesIn, needsOf, perDay, shelvesOf, type Need, type Shelf } from '../econ/advisor';
 import { ARTIFACTS, BUILDINGS, ECON, GIANTS, RES, type BuildingDef, type BuildingId, type Cost, type ResId } from '../econ/data';
 import {
-  atBase, atCamp, beds, build, canBuild, canRepair, dayOf, fillStores, isHungry, knowsIron, nextLevel, repair, rest, strengthOf, wearOf, type Econ,
+  atBase, atCamp, beds, build, canBuild, canRepair, dayOf, fillStores, isHungry, knowsWeapon, nextLevel, repair, rest, strengthOf, wearOf, type Econ,
 } from '../econ/economy';
 import { WEAPONS } from '../econ/gear';
 import { visitorDef } from '../econ/people';
@@ -143,7 +143,7 @@ export const CampSub = ({ s }: { s: Econ }) => (
   </>
 );
 
-const NEED_GLYPH = (n: Need): GlyphId => (n.id === 'tools' ? 'tools' : 'shelf' in n ? n.shelf.id : n.id === 'goal' ? 'anvil' : n.id === 'mine' ? 'quarry' : 'person');
+const NEED_GLYPH = (n: Need): GlyphId => (n.id === 'tools' ? 'tools' : 'shelf' in n ? n.shelf.id : n.id === 'goal' ? 'anvil' : n.id === 'depth' ? n.place.spot! : 'person');
 
 interface HomeProps {
   s: Econ;
@@ -160,7 +160,7 @@ interface HomeProps {
 
 export function CampHome({ s, test, news, onView, onFix, onVisitor, onHero, onPlace, onChange }: HomeProps) {
   const needs = needsOf(s);
-  const open = (n: Need) => (n.id === 'tools' ? onFix() : n.id === 'visitor' ? onVisitor() : n.id === 'skill' ? onHero(n.who!.id) : n.id === 'mine' ? onPlace(n.place) : onView(n.id === 'free' ? 'people' : n.id === 'goal' ? 'craft' : n.id === 'full' ? 'build' : 'stores'));
+  const open = (n: Need) => (n.id === 'tools' ? onFix() : n.id === 'visitor' ? onVisitor() : n.id === 'skill' ? onHero(n.who!.id) : n.id === 'depth' ? onPlace(n.place) : onView(n.id === 'free' ? 'people' : n.id === 'goal' ? 'craft' : n.id === 'full' ? 'build' : 'stores'));
   return (
     <>
       {news.map((text, i) => (
@@ -250,11 +250,11 @@ function InAndOut({ x }: { x: Shelf }) {
 export function StoresScreen({ s, test }: { s: Econ; test: boolean }) {
   const [open, setOpen] = useKept<ResId | null>('econ.shelf', 'food');
   const all = shelvesOf(s);
-  const metal = all.filter((x) => !flows(x) && RES.find((r) => r.id === x.id)!.kind === 'metal');
-  const still = all.filter((x) => !flows(x) && !metal.includes(x));
+  const deep = all.filter((x) => !flows(x) && RES.find((r) => r.id === x.id)!.kind === 'deep');
+  const still = all.filter((x) => !flows(x) && !deep.includes(x));
   return (
     <>
-      {all.filter((x) => flows(x) || metal.includes(x)).map((x) => (
+      {all.filter((x) => flows(x) || deep.includes(x)).map((x) => (
         <div key={x.id} className={open === x.id ? 'cs-card is-open' : 'cs-closed'}>
           {open === x.id ? (
             <>
@@ -315,7 +315,7 @@ function Gain({ s, id }: { s: Econ; id: BuildingId }) {
   const at = s.built[id];
   const next = nextLevel(s, id) ? at + 1 : at;
   const change = (by: readonly number[]) => (next > at ? `${by[at]} → ${by[next]}` : `${by[at]}`);
-  const names = (keep: (forge: number) => boolean) => WEAPONS.filter((w) => w.forge && keep(w.forge) && (!w.cost!.iron || knowsIron(s))).map((w) => w.name).join(', ');
+  const names = (keep: (forge: number) => boolean) => WEAPONS.filter((w) => w.forge && keep(w.forge) && knowsWeapon(s, w)).map((w) => w.name).join(', ');
   const [glyph, label, value]: [GlyphId, string, string] =
     id === 'hut'
       ? ['bed', 'Beds', change(ECON.beds)]

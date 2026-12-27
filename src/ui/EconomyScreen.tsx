@@ -10,7 +10,7 @@ import {
   HUNGER_NOTE, atBase, atCamp, buildOutpost, clearNow, dayOf, field, healthNow, healthOf, findOf, giantAt, isOver, needsClearing, nameOf, newEcon, outpostBlock,
   keepersOf, leftIn, placeHere, rest, roads, route, squadOf, step, strengthOf, type Econ,
 } from '../econ/economy';
-import { dangerOf, isOverrun, tunnelAt } from '../econ/mines';
+import { dangerOf, depthDef, isOverrun, layerWaits } from '../econ/depths';
 import { findName } from '../econ/sites';
 import { carried } from '../corpse/corpse';
 import { LAYOUT, hexOf, worldOf, type Place } from '../econ/world';
@@ -298,7 +298,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
       out.push({
         hex: hexOf(p.at),
         sprite: outpost ? 'camp' : giant ? (cleared ? giant.sprite : 'heart') : spotDef(p.spot!).sprite,
-        label: outpost ? 'Outpost' : vague ? '' : `${p.spot === 'garden' ? 'Garden' : titleOf(s, p)}${tunnelAt(s, p) ? ' · tunnel' : isOverrun(s, p) ? ' · overrun' : cleared ? ' ✓' : guess?.size && p.size !== 1 ? ` · ${guess.size.toLowerCase()}` : ''}`,
+        label: outpost ? 'Outpost' : vague ? '' : `${p.spot === 'garden' ? 'Garden' : titleOf(s, p)}${layerWaits(s, p) ? ` · ${depthDef(p)!.way}` : isOverrun(s, p) ? ' · overrun' : cleared ? ' ✓' : guess?.size && p.size !== 1 ? ` · ${guess.size.toLowerCase()}` : ''}`,
         calling: false,
         unknown: vague,
         giant: !!giant && !cleared && !vague,
@@ -308,7 +308,7 @@ export function EconomyScreen({ isDesktop, switcher, onLab }: Props) {
     }
     // Larger markers last, so they lie over their neighbors.
     return out.sort((a, b) => (a.scale ?? 1) - (b.scale ?? 1));
-  }, [test, world, s.holdings, s.mines, s.outposts, s.explored, s.read, s.visited, s.items]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [test, world, s.holdings, s.depths, s.outposts, s.explored, s.read, s.visited, s.items]); // eslint-disable-line react-hooks/exhaustive-deps
   const slideMs = OVERWORLD.stepMs + OVERWORLD.slideOverlapMs;
   const shown = squadOf(s).map(kindOf);
   const scene: CanvasLayers = {

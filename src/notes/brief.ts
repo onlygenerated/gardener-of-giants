@@ -6,7 +6,7 @@ import { titleOf } from '../econ/advisor';
 import { ECON, amountsText, type Amounts } from '../econ/data';
 import { atCamp, dayOf, healthNow, healthOf, inBag, isHungry, loadOf, placeHere, squadOf, type Econ } from '../econ/economy';
 import { GOODS, skillDef } from '../econ/people';
-import { dangerOf } from '../econ/mines';
+import { dangerOf } from '../econ/depths';
 import { worldOf } from '../econ/world';
 import { UNIT_KINDS } from '../fight/rules';
 import type { LabSetup } from '../lab/lab';

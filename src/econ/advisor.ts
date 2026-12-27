@@ -4,7 +4,7 @@ import {
   eyeOf, sharpest, skillsFor, squadOf, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
 } from './economy';
 import { weaponDef } from './gear';
-import { DEEPEST, dangerOf, isOverrun, mineOf, tunnelAt } from './mines';
+import { dangerOf, depthDef, isOverrun, depthOf, layerWaits } from './depths';
 import { visitorDef, type Person } from './people';
 import { spotOnPage, worldOf, type Place } from './world';
 
@@ -57,11 +57,11 @@ export interface Estimate {
 export function estimateOf(s: Econ, p: Place): Estimate | null {
   const known = knownOf(s, p);
   if (p.corpse !== undefined || known === 'unseen' || known === 'unknown') return null;
-  // Nobody has seen what lies in a new layer of a mine.
-  const level = known === 'scouted' ? s.read[p.id] : tunnelAt(s, p) ? 2 : 3;
+  // Nobody has seen what lies in a new layer.
+  const level = known === 'scouted' ? s.read[p.id] : layerWaits(s, p) ? 2 : 3;
   // Worn tools are a matter of today, not of the place.
   const daily = yieldOf({ ...s, tools: 100 }, p, undefined);
-  const out: Estimate = { level, gives: daily.map((x) => x.id), holds: Object.keys(tunnelAt(s, p) ? ECON.mine.holds[mineOf(s, p).found - 1] : holdsOf(s, p)) as ResId[] };
+  const out: Estimate = { level, gives: daily.map((x) => x.id), holds: Object.keys(layerWaits(s, p) ? depthDef(p)!.holds[depthOf(s, p).found - 1] : holdsOf(s, p)) as ResId[] };
   if (level > 1) {
     const days = guessTurns(s, p) / ECON.turnsPerDay;
     out.size = SIZES[p.size].name;
@@ -224,7 +224,7 @@ export function perDay(net: number): string {
 
 // ---- what needs the player at camp ----
 
-export type Need = { id: 'tools' | 'visitor' | 'free' | 'skill' | 'goal'; title: string; note: string; who?: Person } | { id: 'mine'; title: string; note: string; place: Place } | { id: 'full'; title: string; note: string; shelf: Shelf };
+export type Need = { id: 'tools' | 'visitor' | 'free' | 'skill' | 'goal'; title: string; note: string; who?: Person } | { id: 'depth'; title: string; note: string; place: Place } | { id: 'full'; title: string; note: string; shelf: Shelf };
 
 export const leavesIn = (days: number) => `Leaves in ${days} ${days === 1 ? 'day' : 'days'}`;
 
@@ -238,12 +238,12 @@ export function needsOf(s: Econ): Need[] {
   }
   const keepers = keepersOf(s);
   for (const p of worldOf(s.seed).places) {
-    if (!s.mines[p.id]) continue;
+    if (!s.depths[p.id]) continue;
     const name = nameOf(s, p);
     const days = overrunIn(s, p, keepers.get(p.id));
-    if (isOverrun(s, p)) out.push({ id: 'mine', title: `${name} overrun`, note: 'Clear it again', place: p });
-    else if (tunnelAt(s, p)) out.push({ id: 'mine', title: mineOf(s, p).found < DEEPEST ? 'Tunnel found' : 'Deeper tunnel found', note: 'Mining waits for the squad', place: p });
-    else if (mineOf(s, p).infested >= ECON.mine.warnAt && days !== null) out.push({ id: 'mine', title: `${name} infested`, note: `Overrun ${inDays(days)}`, place: p });
+    if (isOverrun(s, p)) out.push({ id: 'depth', title: `${name} overrun`, note: 'Clear it again', place: p });
+    else if (layerWaits(s, p)) out.push({ id: 'depth', title: `${depthDef(p)!.ways[depthOf(s, p).found - 2]} found`, note: `${depthDef(p)!.work} waits for the squad`, place: p });
+    else if (depthOf(s, p).infested >= ECON.depth.warnAt && days !== null) out.push({ id: 'depth', title: `${name} infested`, note: `Overrun ${inDays(days)}`, place: p });
   }
   if (s.tools < ECON.toolsLow) out.push({ id: 'tools', title: isWorn(s) ? 'Tools are worn' : 'Tools wearing', note: isWorn(s) ? 'Places give half' : 'Fix them' });
   const free = s.people.filter((x) => x.job === 'free');

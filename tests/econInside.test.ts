@@ -110,13 +110,13 @@ describe('inside a giant', () => {
   });
 
   it('knows a way to fight with every weapon, and everyone who can come along', () => {
-    // Nothing the forge makes does less than what camp starts with at the same reach, blow for blow.
+    // Nothing the forge makes does less than what camp starts with at the same reach, blow for blow. A shield gives armor for it.
     const worth = (w: (typeof WEAPONS)[number], melee: boolean) => Math.max(0, ...weaponById(w.fights ?? w.id).actions.filter((a) => !!ACTIONS[a].melee === melee).map((a) => ACTIONS[a].damage! / SPEEDS[SPEED[a]]));
     for (const w of WEAPONS) {
       const def = weaponById(w.fights ?? w.id);
       expect([def.name, def.hand], w.id).toEqual([w.name, w.hand]);
       if (w.hand !== 'ranged') expect(Math.max(...def.actions.filter((a) => ACTIONS[a].melee).map((a) => ACTIONS[a].range!)), w.id).toBe(w.reach);
-      for (const first of WEAPONS.filter((x) => !x.forge && x.id !== 'antlerStaff' && weaponById(x.fights ?? x.id).hero === def.hero && x.hand === w.hand && x.reach === w.reach && x.power < w.power)) for (const melee of [true, false]) expect(worth(w, melee), w.id).toBeGreaterThanOrEqual(worth(first, melee));
+      for (const first of WEAPONS.filter((x) => !w.armor && !x.forge && x.id !== 'antlerStaff' && weaponById(x.fights ?? x.id).hero === def.hero && x.hand === w.hand && x.reach === w.reach && x.power < w.power)) for (const melee of [true, false]) expect(worth(w, melee), w.id).toBeGreaterThanOrEqual(worth(first, melee));
     }
     expect([...FIRST, ...GUESTS, ...VISITORS.filter((x) => x.stays)].map((x) => x.id).sort()).toEqual([...GUEST_KINDS].sort());
   });

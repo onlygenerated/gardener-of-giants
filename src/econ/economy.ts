@@ -8,7 +8,7 @@ import {
   type Amounts, type BuildingId, type Cost, type GiantDef, type ItemId, type ResId,
 } from './data';
 import { ARMOR, START_ARMOR, START_WEAPONS, WEAPONS, bestLoad, fits, loadPower, weaponDef, type WeaponDef } from './gear';
-import { DEEPEST, FOCUSES, dangerOf, exploreRate, freeArtifacts, hasFocus, hidesMine, infestRate, isOverrun, isQuarry, mineOf, mineShare, mined, prizeOf, tunnelAt, withMine, type Focus, type Mine } from './mines';
+import { DEEPEST, FOCUSES, dangerOf, depthDef, exploreRate, freeArtifacts, hasFocus, hidesMore, infestRate, isOverrun, goesDeeper, depthOf, focusShare, workedLayers, prizeOf, layerWaits, withDepth, type Focus, type Depth } from './depths';
 import { siteExtra } from './sites';
 import { ATTRIBUTES, ATTRIBUTE_IDS, BASICS, CAMP_JOB_USES, GOODS, GUESTS, SKILL, SKILLS, START, VISITORS, comer, goodDef, goodsOf, skillDef, starters, visitorDef, type Attribute, type CampJob, type GoodDef, type GoodId, type Job, type Person, type SkillDef, type SkillId } from './people';
 import { hexOf, nearOf, worldOf, type Place } from './world';
@@ -90,8 +90,8 @@ export interface Econ {
   wounds: Record<string, number>;
   /** By place id. */
   holdings: Record<number, Holding>;
-  /** What is known of the mines under quarries, by place id. Missing for a quarry nothing has happened in yet. */
-  mines: Record<number, Mine>;
+  /** What is known of the layers of quarries and thickets (depths.ts), by place id. Missing for one nothing has happened in yet. */
+  depths: Record<number, Depth>;
   /** Hexes with an outpost, in the order they were built. */
   outposts: number[];
   built: Record<BuildingId, number>;
@@ -141,7 +141,7 @@ export function newEcon(seed: number): Econ {
   const { camp, open, places } = worldOf(seed);
   const people = starters(seed);
   return scout({
-    seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), read: new Uint8Array(places.length), finder: {}, visited: new Uint8Array(places.length), people, lead: people[0].id, stores, owed: {}, inside: null, sites: {}, left: {}, fallen: [], wounds: {}, holdings: {}, mines: {},
+    seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), read: new Uint8Array(places.length), finder: {}, visited: new Uint8Array(places.length), people, lead: people[0].id, stores, owed: {}, inside: null, sites: {}, left: {}, fallen: [], wounds: {}, holdings: {}, depths: {},
     outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], weapons: START_WEAPONS, picks: {}, armors: START_ARMOR, armor: { [people[0].id]: 'paddedHide' }, outing: NO_OUTING, goal: null, creatures: [], goods: goodsOf(), bag: goodsOf(), carry: goodsOf(),
     crafting: 0, armoring: 0, making: { crafter: null, armorer: null }, order: null, visitor: null, quiet: 0, visits: 0, tools: 100, ironTools: false, hungry: 0, waited: 0, log: [],
   }, true);
@@ -157,8 +157,8 @@ export const atBase = (s: Econ) => !s.inside && (atCamp(s) || s.outposts.include
 /** Nobody is left. The game is over. */
 export const isOver = (s: Econ) => !s.people.length;
 export const isCleared = (s: Econ, p: Place) => !!s.holdings[p.id];
-/** The squad has something to clear there: a place that is not camp's, or a new layer of a mine that is. */
-export const needsClearing = (s: Econ, p: Place) => !isCleared(s, p) || tunnelAt(s, p);
+/** The squad has something to clear there: a place that is not camp's, or a new layer of one that is. */
+export const needsClearing = (s: Econ, p: Place) => !isCleared(s, p) || layerWaits(s, p);
 export const placeHere = (s: Econ): Place | undefined => worldOf(s.seed).places[worldOf(s.seed).placeAt[s.at]];
 /** Someone went without at the end of the last day, and nothing has come in since. */
 export const isHungry = (s: Econ) => s.hungry > 0 && s.stores.food <= 0;
@@ -321,7 +321,7 @@ export const rankedPlaces = (s: Econ): Place[] => clearedPlaces(s).sort((a, b) =
 /** Those with neither a Keeper nor an outpost's crew. */
 export function emptyPlaces(s: Econ): Place[] {
   const kept = keepersOf({ ...s, hungry: 0 });
-  return rankedPlaces(s).filter((p) => !kept.has(p.id) && !tunnelAt(s, p));
+  return rankedPlaces(s).filter((p) => !kept.has(p.id) && !layerWaits(s, p));
 }
 /** Makes everyone who is free a Keeper, each time the one and the place that add the most together. */
 export function fillPlaces(s: Econ): Econ {
@@ -357,7 +357,7 @@ export function giantsOf(seed: number): GiantDef[] {
 }
 
 export const giantAt = (s: Econ, p: Place): GiantDef | undefined => (p.corpse === undefined ? undefined : giantsOf(s.seed)[p.corpse]);
-export const nameOf = (s: Econ, p: Place): string => giantAt(s, p)?.name ?? (mineOf(s, p).found > 1 ? 'Mine' : spotDef(p.spot!).name);
+export const nameOf = (s: Econ, p: Place): string => giantAt(s, p)?.name ?? (depthOf(s, p).found > 1 ? depthDef(p)! : spotDef(p.spot!)).name;
 
 // ---- seeing and walking ----
 
@@ -540,7 +540,7 @@ const fed = (s: Econ, a: Amounts): Amounts => (s.items.includes('bladder') && a.
 export function dailyOf(s: Econ, p: Place): Amounts {
   const g = giantAt(s, p);
   if (g) return withSilk(g.gives, ECON.corpseDaily);
-  return fed(s, scaled(mined(s, p) > 1 ? ECON.mine.daily[mined(s, p) - 1] : spotDef(p.spot!).daily, p, 4));
+  return fed(s, scaled(workedLayers(s, p) > 1 ? depthDef(p)!.daily[workedLayers(s, p) - 1] : spotDef(p.spot!).daily, p, 4));
 }
 /** What it would give with the best Keeper there could be, before it thins. */
 export function mostOf(s: Econ, p: Place): Amounts {
@@ -561,10 +561,10 @@ const hasFiber = (seed: number, p: Place) => p.spot === 'orchard' && createRng(s
 /** Everything there is to carry out of a place nobody has touched. Its map (inside.ts) holds exactly this. */
 export function holdsOf(s: Econ, p: Place): Amounts {
   const g = giantAt(s, p);
-  const m = mineOf(s, p);
+  const m = depthOf(s, p);
   // Won back from an infestation there is only what lay in it before.
   if (m.lost) return sum(m.lying, m.haul ?? {});
-  if (m.found > 1) return sum(scaled(ECON.mine.holds[m.found - 1], p, 1), m.lying, m.haul ?? {});
+  if (m.found > 1) return sum(scaled(depthDef(p)!.holds[m.found - 1], p, 1), m.lying, m.haul ?? {});
   if (!g) return sum(scaled(spotDef(p.spot!).holds, p, 1), siteExtra(p.spot!, p.size, p.danger), hasFiber(s.seed, p) ? { fiber: ECON.orchardFiber } : {});
   return sum(withSilk(g.gives, ECON.corpseHolds), g.oddity ? { [g.oddity]: 1 } : {}, { [g.gives]: (ECON.corpseLying[g.gives] ?? 0) + ECON.extraDrop }, ECON.corpseAlways);
 }
@@ -577,8 +577,8 @@ export function richness(s: Econ, p: Place, res: ResId): number {
   return p.corpse === undefined ? 1 : Math.max(ECON.floor, 0.5 ** ((s.holdings[p.id]?.worked[res] ?? 0) / ECON.halfLife));
 }
 
-/** Cleared, and giving something: not a mine that waits for the squad. */
-const isWorked = (s: Econ, p: Place) => isCleared(s, p) && !tunnelAt(s, p);
+/** Cleared, and giving something: not one whose new layer waits for the squad. */
+const isWorked = (s: Econ, p: Place) => isCleared(s, p) && !layerWaits(s, p);
 
 export const clearedPlaces = (s: Econ) => worldOf(s.seed).places.filter((p) => isCleared(s, p));
 
@@ -601,7 +601,7 @@ export function usedBy(s: Econ, who: Person): Attribute[] {
   if (typeof who.job !== 'number') return [CAMP_JOB_USES[who.job]];
   const p = worldOf(s.seed).places[who.job];
   if (!isWorked(s, p)) return [];
-  if (hasFocus(s, p) && mineOf(s, p).focus === 'explore') return ['agility'];
+  if (hasFocus(s, p) && depthOf(s, p).focus !== 'yield') return [depthOf(s, p).focus === 'explore' ? 'agility' : 'strength'];
   return [...new Set((Object.keys(dailyOf(s, p)) as ResId[]).map(attributeFor))];
 }
 
@@ -649,12 +649,12 @@ export function practise(s: Econ, id: string, a: Attribute): Econ {
 /** What someone adds a day as the Keeper of a place, before it thins. */
 const bonusOf = (s: Econ, p: Place, k: Keeper): Amounts => {
   const daily = dailyOf(s, p);
-  return mapped(mostOf(s, p), (r, n) => (n - daily[r]!) * keeperShare(k, r) * mineShare(s, p));
+  return mapped(mostOf(s, p), (r, n) => (n - daily[r]!) * keeperShare(k, r) * focusShare(s, p));
 };
 
 /** What a Keeper would add to a place a day, all told: this one, or the best there could be. Stores that are full count for nothing. */
 const worthOf = (s: Econ, p: Place, who?: Person) => {
-  if (tunnelAt(s, p)) return 0;
+  if (layerWaits(s, p)) return 0;
   const adds = who ? bonusOf(s, p, who) : mapped(mostOf(s, p), (r, n) => n - dailyOf(s, p)[r]!);
   return (Object.entries(adds) as [ResId, number][]).reduce((n, [r, v]) => n + (s.stores[r] < capOf(s, r) ? v * richness(s, p, r) : 0), 0);
 };
@@ -671,7 +671,7 @@ export function keepersOf(s: Econ): Map<number, Keeper> {
 function crewed(s: Econ, taken: Map<number, Keeper>): Map<number, Keeper> {
   const out = new Map<number, Keeper>();
   if (!s.outposts.length) return out;
-  const open = clearedPlaces(s).filter((p) => !taken.has(p.id) && !tunnelAt(s, p));
+  const open = clearedPlaces(s).filter((p) => !taken.has(p.id) && !layerWaits(s, p));
   for (const o of s.outposts) {
     const near = open.filter((p) => !out.has(p.id)).sort((a, b) => hexDistance(hexOf(a.at), hexOf(o)) - hexDistance(hexOf(b.at), hexOf(o)));
     for (const p of near.slice(0, ECON.outpostCrew)) out.set(p.id, 'crew');
@@ -696,7 +696,7 @@ export function yieldOf(s: Econ, p: Place, keeper: Keeper | undefined): YieldRow
   const most = mostOf(s, p);
   const bonus = keeper ? bonusOf(s, p, keeper) : {};
   // Nothing comes up while a new layer waits to be cleared.
-  const works = tunnelAt(s, p) ? 0 : isSlowed(s, p) ? ECON.wornPay : 1;
+  const works = layerWaits(s, p) ? 0 : isSlowed(s, p) ? ECON.wornPay : 1;
   return (Object.entries(dailyOf(s, p)) as [ResId, number][]).map(([id, n]) => {
     const rich = richness(s, p, id);
     return { id, base: n * rich * works, bonus: (bonus[id] ?? 0) * rich * works, most: most[id]! * rich };
@@ -707,13 +707,13 @@ export function yieldOf(s: Econ, p: Place, keeper: Keeper | undefined): YieldRow
 export const payOf = (s: Econ, p: Place, keepers = keepersOf(s)): Amounts =>
   isCleared(s, p) ? Object.fromEntries(yieldOf(s, p, keepers.get(p.id)).map((x) => [x.id, x.base + x.bonus])) : {};
 
-// ---- mines ----
+// ---- places with layers ----
 
-/** What the Keeper of a quarry gives most of their time to. It can be changed from anywhere. */
-export const setFocus = (s: Econ, p: Place, focus: Focus): Econ => (hasFocus(s, p) && FOCUSES.includes(focus) ? withMine(s, p, { focus }) : s);
+/** What the Keeper of a quarry or a thicket gives most of their time to. It can be changed from anywhere. */
+export const setFocus = (s: Econ, p: Place, focus: Focus): Econ => (hasFocus(s, p) && FOCUSES.includes(focus) ? withDepth(s, p, { focus }) : s);
 
 const knows = (k: Keeper | undefined, id: SkillId) => !!k && k !== 'crew' && hasSkill(k, id);
-/** How much of the search of a quarry a day with this Keeper adds. */
+/** How much of the search a day with this Keeper adds. */
 export const searchRate = (s: Econ, p: Place, k: Keeper | undefined): number => exploreRate(s, p, k ? shareOf(k, 'agility') : null) * (knows(k, 'tunnels') ? SKILL.tunnels : 1);
 /** How much an infestation grows in a day with this Keeper, or shrinks. */
 export function pestRate(s: Econ, p: Place, k: Keeper | undefined): number {
@@ -732,64 +732,64 @@ export function forage(s: Econ, who = working(s, 'ranger')): { id: ResId; amount
   return { id: full('fiber') < full('food') ? 'fiber' : 'food', amount: who.attributes.agility * ECON.rangerBrings };
 }
 
-/** Days until a quarry is searched to the end, or null when nobody searches. */
+/** Days until a place is searched to the end, or null when nobody searches. */
 export function exploreIn(s: Econ, p: Place, k = keepersOf(s).get(p.id)): number | null {
   const rate = searchRate(s, p, k);
-  return rate > 0 ? Math.ceil((1 - mineOf(s, p).explored) / rate - EPS) : null;
+  return rate > 0 ? Math.ceil((1 - depthOf(s, p).explored) / rate - EPS) : null;
 }
-/** Days until a mine is overrun as things are, or null when it never will be. */
+/** Days until a place is overrun as things are, or null when it never will be. */
 export function overrunIn(s: Econ, p: Place, k = keepersOf(s).get(p.id)): number | null {
   const rate = pestRate(s, p, k);
-  return rate > 0 ? Math.ceil((1 - mineOf(s, p).infested) / rate - EPS) : null;
+  return rate > 0 ? Math.ceil((1 - depthOf(s, p).infested) / rate - EPS) : null;
 }
 
 /** The place gets a new map, for a new layer or for the creatures that took it. What lay in the old one lies there. */
-function newMap(s: Econ, p: Place, change: Partial<Mine>): Econ {
+function newMap(s: Econ, p: Place, change: Partial<Depth>): Econ {
   const { [p.id]: _site, ...sites } = s.sites;
   const { [p.id]: _left, ...left } = s.left;
   const lying = leftIn(s, p);
-  return withMine({ ...s, sites, left }, p, { lying, artifact: undefined, haul: undefined, ...change });
+  return withDepth({ ...s, sites, left }, p, { lying, artifact: undefined, haul: undefined, ...change });
 }
 
 const the = (s: Econ, p: Place) => nameOf(s, p).toLowerCase();
 
-/** The way down is found, if there is one: a layer the squad has to clear before mining goes on. */
-export function findTunnel(s: Econ, p: Place): Econ {
-  if (!isWorked(s, p) || !hidesMine(s, p) || mineOf(s, p).found === DEEPEST) return s;
-  const found = mineOf(s, p).found + 1;
+/** The way to the next layer is found, if there is one. The squad has to clear it before the work goes on. */
+export function findLayer(s: Econ, p: Place): Econ {
+  if (!isWorked(s, p) || !hidesMore(s, p) || depthOf(s, p).found === DEEPEST) return s;
+  const found = depthOf(s, p).found + 1;
   const giants = clearedPlaces(s).filter((x) => x.corpse !== undefined).length;
   const next = newMap(s, p, { found, waiting: true, explored: 0, infested: 0, lost: 0, ...(found === DEEPEST ? prizeOf(s, p, giants) : {}) });
-  return note(next, `${found === DEEPEST ? 'A way further down was found in' : 'A tunnel was found under'} the ${the(s, p)}. Mining stops until the squad clears it.`);
+  return note(next, `${depthDef(p)!.found[found - 2]} the ${the(s, p)}. ${depthDef(p)!.work} stops until the squad clears it.`);
 }
 
-/** The creatures take a mine. Whoever kept it runs to camp, and the squad has to win it back. */
+/** The creatures take a place. Whoever kept it runs to camp, and the squad has to win it back. */
 export function overrun(s: Econ, p: Place): Econ {
-  if (!isWorked(s, p) || !hidesMine(s, p) || mineOf(s, p).found === DEEPEST) return s;
+  if (!isWorked(s, p) || !hidesMore(s, p) || depthOf(s, p).found === DEEPEST) return s;
   const { [p.id]: _, ...holdings } = s.holdings;
   const who = personOn(s, p.id);
-  const next = newMap(s, p, { infested: 0, lost: mineOf(s, p).lost + 1 });
+  const next = newMap(s, p, { infested: 0, lost: depthOf(s, p).lost + 1 });
   return note({ ...next, holdings, people: s.people.map((x) => (x === who ? { ...x, job: 'free' as const } : x)) }, `The ${the(s, p)} is overrun. ${who ? `${who.name} fled to camp. ` : ''}The squad has to clear it again.`);
 }
 
 /** So that days added up reach a whole. */
 const tidy = (n: number) => Math.round(n * 1e6) / 1e6;
 
-/** A day in the quarries: Keepers search for what lies below, and what lives there comes up. Nothing changes where the squad is inside. */
-function dig(s: Econ, keepers: Map<number, Keeper>): Econ {
+/** A day in the quarries and thickets: Keepers search for the next layer, and what lives there comes out. Nothing changes where the squad is inside. */
+function stir(s: Econ, keepers: Map<number, Keeper>): Econ {
   let next = s;
   for (const p of clearedPlaces(s)) {
     if (!hasFocus(s, p) || s.inside?.place === p.id) continue;
     const k = keepers.get(p.id);
-    const m = mineOf(s, p);
+    const m = depthOf(s, p);
     const explored = tidy(Math.min(1, m.explored + searchRate(s, p, k)));
     const infested = tidy(Math.max(0, m.infested + pestRate(s, p, k)));
     if (explored === m.explored && infested === m.infested) continue;
     const done = explored >= 1;
-    next = withMine(next, p, { explored, infested });
-    if (done && hidesMine(s, p)) next = findTunnel(next, p);
-    else if (done) next = note(next, `The ${the(s, p)} is explored to the end. Nothing lies below it.`);
+    next = withDepth(next, p, { explored, infested });
+    if (done && hidesMore(s, p)) next = findLayer(next, p);
+    else if (done) next = note(next, `The ${the(s, p)} is explored to the end. Nothing lies ${depthDef(p)!.from} it.`);
     else if (infested >= 1) next = overrun(next, p);
-    else if (infested >= ECON.mine.warnAt && m.infested < ECON.mine.warnAt) next = note(next, `Creatures keep coming up in the ${the(s, p)}. It will be overrun if nobody guards it.`);
+    else if (infested >= ECON.depth.warnAt && m.infested < ECON.depth.warnAt) next = note(next, `Creatures keep coming ${depthDef(p)!.from === 'below' ? 'up' : 'down'} in the ${the(s, p)}. It will be overrun if nobody guards it.`);
   }
   return next;
 }
@@ -808,7 +808,7 @@ export function income(s: Econ): Amounts {
 /** What the tools lose in a day. An Armorer sees to them every day. */
 export const wearOf = (s: Econ) => (working(s, 'armorer') ? 0 : ECON.wearPerDay) * (s.ironTools ? ECON.ironTools.wear : 1);
 
-/** The end of a day: places pay, camp eats, tools wear, guests come or go, and things stir under the quarries. */
+/** The end of a day: places pay, camp eats, tools wear, guests come or go, and things stir in the quarries and thickets. */
 function endDay(s: Econ): Econ {
   let next: Econ = { ...s, stores: { ...s.stores }, owed: { ...s.owed }, holdings: { ...s.holdings } };
   const keepers = keepersOf(s);
@@ -852,7 +852,7 @@ function endDay(s: Econ): Econ {
     next.waited += 1;
     if (next.waited >= ECON.guestEvery) next = moveIn({ ...next, waited: 0 });
   }
-  return visits(dig(train(learnOut(forgeArmor(craft(next))), 1, (x) => x.job !== 'trip'), keepers));
+  return visits(stir(train(learnOut(forgeArmor(craft(next))), 1, (x) => x.job !== 'trip'), keepers));
 }
 
 /** The next guest: the first from this game's own order who is not here already. */
@@ -932,9 +932,9 @@ function visits(s: Econ): Econ {
 }
 
 const traderWits = (s: Econ) => personOn(s, 'trader')?.attributes.wits ?? 0;
-/** What a Trader can order: any material but food, and iron and silk only once visitors sell them. */
+/** What a Trader can order: any material but food and heartwood, which nobody but camp cuts, and iron and silk only once visitors sell them. */
 export const ordersOf = (s: Econ): ResId[] =>
-  traderWits(s) < ECON.trader.orderAt ? [] : RES.filter((r) => r.id !== 'food' && r.kind !== 'unknown' && (!RARE.includes(r.id) || traderWits(s) >= ECON.trader.metalAt)).map((r) => r.id);
+  traderWits(s) < ECON.trader.orderAt ? [] : RES.filter((r) => r.id !== 'food' && r.id !== 'heartwood' && r.kind !== 'unknown' && (!RARE.includes(r.id) || traderWits(s) >= ECON.trader.metalAt)).map((r) => r.id);
 const RARE: ResId[] = ['iron', 'silk'];
 export const canOrder = (s: Econ, r: ResId) => ordersOf(s).includes(r);
 /** Asks the next visitor to bring something, or nothing after all. */
@@ -963,11 +963,11 @@ export function elapse(s: Econ, turns: number, out = !atBase(s)): Econ {
 
 /** Turns an ordinary place takes, as the camp advisor guesses. What counts is every turn inside (inside.ts). */
 export const guessTurns = (s: Econ, p: Place) =>
-  Math.round(spotDef(p.spot!).clearTurns * SIZES[p.size].time * (dangerOf(s, p) ? ECON.wildTime : 1) * ECON.mine.time[mineOf(s, p).found - 1] * (s.items.includes('claw') ? ECON.clawShare : 1));
+  Math.round(spotDef(p.spot!).clearTurns * SIZES[p.size].time * (dangerOf(s, p) ? ECON.wildTime : 1) * ECON.depth.time[depthOf(s, p).found - 1] * (s.items.includes('claw') ? ECON.clawShare : 1));
 
 /** The one-off find a place holds, or null when it has none left to give. */
 export function findOf(s: Econ, p: Place): GiantDef['item'] | null {
-  const item = giantAt(s, p)?.item ?? ARTIFACTS.find((a) => a.id === mineOf(s, p).artifact);
+  const item = giantAt(s, p)?.item ?? ARTIFACTS.find((a) => a.id === depthOf(s, p).artifact);
   if (!item) return null;
   return ('id' in item ? s.items.includes(item.id) : s.weapons.includes(item.weapon)) ? null : item;
 }
@@ -990,7 +990,7 @@ export function clearNow(s: Econ): Econ {
 export function win(s: Econ, p: Place): Econ {
   const item = findOf(s, p);
   let done: Econ = { ...s, holdings: { ...s.holdings, [p.id]: { worked: {} } } };
-  if (isQuarry(p) && s.mines[p.id]) done = withMine(done, p, { waiting: false, infested: 0 });
+  if (goesDeeper(p) && s.depths[p.id]) done = withDepth(done, p, { waiting: false, infested: 0 });
   if (item && 'id' in item) done = { ...done, items: [...done.items, item.id] };
   else if (item) done = { ...done, weapons: [...done.weapons, item.weapon] };
   return look(note(done, `${nameOf(s, p)} ${isOverrun(s, p) ? 'won back' : 'cleared'}${item ? `. The squad found the ${findName(item).name}` : ''}.`));
@@ -1031,8 +1031,11 @@ export function makeWeapon(s: Econ, id: string): Econ {
   return note({ ...pay(s, w.cost!), weapons: [...s.weapons, id], goal: s.goal === id ? null : s.goal }, `Made: ${w.name}.`);
 }
 
-/** Camp has seen iron, so what is made of it can be shown. */
-export const knowsIron = (s: Econ) => s.stores.iron > 0 || s.ironTools || Object.values(s.mines).some((m) => m.found > 1);
+/** Camp has seen iron, or heartwood, so what is made of it can be shown. */
+export const knowsRes = (s: Econ, r: ResId) => s.stores[r] > 0 || Object.entries(s.depths).some(([id, m]) => m.found > 1 && r in depthDef(worldOf(s.seed).places[Number(id)])!.daily[1]);
+export const knowsIron = (s: Econ) => s.ironTools || knowsRes(s, 'iron');
+/** Whether a weapon can be shown: nothing in it that camp has never seen. */
+export const knowsWeapon = (s: Econ, w: WeaponDef) => (!w.cost?.iron || knowsIron(s)) && (!w.cost?.heartwood || knowsRes(s, 'heartwood'));
 export const canMakeTools = (s: Econ) => atCamp(s) && !s.ironTools && s.built.forge >= ECON.ironTools.forge && canPay(s, ECON.ironTools.cost);
 /** Iron tools take the place of the old ones for good. */
 export const makeTools = (s: Econ): Econ => (canMakeTools(s) ? note({ ...pay(s, ECON.ironTools.cost), ironTools: true, tools: 100 }, 'Made: Iron tools.') : s);

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Econ } from '../econ/economy';
+import { depthDef } from '../econ/depths';
 import { placeInside } from '../econ/inside';
 import type { Person } from '../econ/people';
 import { SQUAD, answersTo, type Answer, type Orders } from '../econ/squad';
@@ -120,7 +121,7 @@ export function AskCard({ s, onAnswer, onTake }: { s: Econ; onAnswer(a: Answer):
     side: [`A side room: ${room}`, 'There is something in it to pick up.'],
     fight: [`A fight ahead: ${room}`, 'It has not noticed the squad. Not everyone is at their best.'],
     last: ['The last fight ahead', 'The creature at the heart of this giant has not noticed the squad.'],
-    boss: ['The boss ahead', 'The boss at the bottom of this mine has not noticed the squad.'],
+    boss: ['The boss ahead', `The boss ${depthDef(placeInside(s))?.boss ?? ''} has not noticed the squad.`],
     stuck: ['The squad sees no way on', `It has gone round in circles in this ${placeInside(s).spot ? 'place' : 'giant'}. Someone has to lead it.`],
   };
   const [title, line] = said[why];

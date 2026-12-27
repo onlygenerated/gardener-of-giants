@@ -12,8 +12,8 @@ import { newOverworld, withHeroes } from '../overworld/world';
 import { ECON, amountsText, spotDef, type Amounts, type GiantDef, type ResId } from './data';
 import { bank, elapse, giantAt, hasSkill, healthOf, hasLeft, holdsOf, inBag, isHungry, needsClearing, loadOf, meet, note, packBag, placeHere, practise, settle, squadOf, sum, win, type Econ, type Stay } from './economy';
 import { GOODS, SKILL, goodDef, type Attribute, type GoodId, type Person } from './people';
-import { dangerOf, mineOf } from './mines';
-import { findId, findName, findWorth, mineMap, siteMap } from './sites';
+import { dangerOf, depthDef, depthOf } from './depths';
+import { findId, findName, findWorth, layerMap, siteMap } from './sites';
 import { createRng } from '../rng';
 import { worldOf, type Place } from './world';
 
@@ -144,9 +144,9 @@ const less = (all: Amounts, off: Amounts): Amounts => Object.fromEntries((Object
 
 const maps = new Map<string, Corpse>();
 const MAPS_KEPT = 4;
-/** The place's map: the same every time the squad comes back to it, until a mine under it goes deeper or is overrun. */
+/** The place's map: the same every time the squad comes back to it, until a new layer of it is found or it is overrun. */
 export function mapOf(s: Econ, p: Place): Corpse {
-  const { found, lost, lying, haul = {} } = mineOf(s, p);
+  const { found, lost, lying, haul = {} } = depthOf(s, p);
   const key = [s.seed, p.id, found, lost, JSON.stringify([lying, haul])].join(':');
   let map = maps.get(key);
   if (!map) {
@@ -155,7 +155,7 @@ export function mapOf(s: Econ, p: Place): Corpse {
     const tough = { healthScale: siteHealth(danger), harder: siteHarder(danger) };
     map = p.spot
       ? found > 1
-        ? mineMap(found, p.size, danger, seed, less(holdsOf(s, p), haul), tough, haul)
+        ? layerMap(p.spot, found, p.size, danger, seed, less(holdsOf(s, p), haul), tough, haul)
         : siteMap(p.spot, p.size, danger, seed, holdsOf(s, p), tough)
       : giantMap(giantAt(s, p)!, seed, { healthScale: foeHealth(p.danger), harder: foeHarder(p.danger) });
     if (maps.size >= MAPS_KEPT) maps.delete(maps.keys().next().value!);
@@ -170,6 +170,8 @@ export const kindOf = (who: Person) => who.id as KindId;
 const USED = GOODS.flatMap((g) => (g.use ? [{ id: g.id, use: g.use }] : []));
 const stockOf = (bag: Record<GoodId, number>) => Object.fromEntries(USED.map((g) => [g.use, bag[g.id]]));
 
+/** What is taken off every hit on someone, by what they wear and by a shield. */
+export const armorOf = (s: Econ, who: Person) => armorById(s.armor[who.id] ?? null).armor + loadOf(s, who).reduce((n, w) => n + (w.armor ?? 0), 0);
 /** What someone brings into a fight. */
 export function gearOf(s: Econ, who: Person): HeroGear {
   const load = loadOf(s, who);
@@ -182,7 +184,7 @@ export function gearOf(s: Econ, who: Person): HeroGear {
     name: who.name,
     // What is in the bag is for anyone.
     kit: [...kitWith(kindOf(who), melee, ranged), ...(hasSkill(who, 'mark') ? (['mark'] as const) : []), ...USED.map((g) => g.use)],
-    armor: armorById(s.armor[who.id] ?? null).armor,
+    armor: armorOf(s, who),
     // A fight starts from the campaign's health for their kind.
     hpBonus: healthOf(s, who) - UNIT_KINDS[kindOf(who)].hp,
     melee: melee?.id ?? null,
@@ -375,7 +377,7 @@ export function leave(s: Econ): Econ {
   });
   const found = Object.keys(got).length ? `The squad carried out ${amountsText(got)}.` : '';
   if (isWon(s) && needsClearing(s, p)) return win(found ? note(out, found) : out, p);
-  return note(out, `The squad walked out of the ${mineOf(s, p).found > 1 ? 'mine' : plainName(p)}. ${found || 'It carried nothing out.'}`);
+  return note(out, `The squad walked out of the ${depthOf(s, p).found > 1 ? depthDef(p)!.name.toLowerCase() : plainName(p)}. ${found || 'It carried nothing out.'}`);
 }
 
 /** Creatures seen inside go in the journal. */

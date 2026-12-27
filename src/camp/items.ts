@@ -58,6 +58,8 @@ export const SANDBOX_WEAPONS: WeaponDef[] = [
   { id: 'longBow', name: 'Long bow', hero: 'hunter', hand: 'ranged', actions: ['longQuick', 'longAimed'], note: 'Shoots a hex farther than the hunting bow, and harder.' },
   { id: 'ironSpear', name: 'Iron spear', hero: 'hunter', hand: 'melee', actions: ['ironThrust'], note: 'Keeps its edge in the thickest hide. Reaches two hexes.' },
   { id: 'crossbow', name: 'Crossbow', hero: 'spotter', hand: 'ranged', actions: ['bolt', 'fullDraw'], note: 'A light bolt, or a slow one at full draw.' },
+  { id: 'heartShield', name: 'Heartwood shield', hero: 'hunter', hand: 'melee', actions: ['shieldShove'], note: 'Hits on whoever holds it do 1 less. A shove up close.' },
+  { id: 'heartBow', name: 'Heartwood bow', hero: 'hunter', hand: 'ranged', actions: ['heartQuick', 'heartAimed'], note: 'Quick, light shots, or a slow one from very far.' },
   { id: 'sparkSpear', name: 'Ember spear', hero: 'hunter', hand: 'two', actions: ['sparkJab', 'sparkThrow'], ignites: true, note: 'Two-handed. Its hits set moss and fungus creatures burning.' },
   { id: 'boundStaff', name: 'Silk-bound staff', hero: 'brewer', hand: 'two', actions: ['boundBlow', 'boundStones'], note: 'Light and springy: its blows are quick.' },
   { id: 'sporeFlail', name: 'Spore flail', hero: 'brewer', hand: 'two', actions: ['flailBlow', 'sacThrow'], note: 'Every hit bursts a sac over the foes next to it.' },
