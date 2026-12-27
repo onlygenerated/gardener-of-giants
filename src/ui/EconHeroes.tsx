@@ -425,7 +425,7 @@ const HOW = [
   'The Keeper of a quarry or a thicket works, explores and guards at once, and is best at the focus you pick: Agility helps with exploring, Strength with guarding. Some quarries have more below, and some thickets hide a great tree. What lives there comes out and overruns the place if nobody holds it off. When a new layer is found, work there waits until the squad has cleared it.',
   `Work at a holding or at camp trains the attribute it uses, up to ${ECON.attributeTop}. A day out with the squad trains as much as a day of work: ${ATTRIBUTE_IDS.map((a) => `${ATTRIBUTES[a]} by ${TAUGHT_BY[a]}`).join(', ')}. A hungry camp learns nothing.`,
   `With ${START.skillAt} in an attribute, someone picks one of its two skills, for good.`,
-  `An outpost heals the squad fully on arrival. Its crew gives ${OUTPOST_BOOST}x yield at the ${ECON.outpostCrew} nearest places without a Keeper.`,
+  `An outpost heals the squad fully on arrival. Its crew gives ${OUTPOST_BOOST}x yield at the ${ECON.outpostCrew} nearest places without a Keeper, and less for food at your garden.`,
   `Four people can work at camp, one at each job. The Crafter makes salves, bombs and torches, and stronger things with more Knack. The Armorer makes armor and keeps the tools whole. The Ranger slows infestations everywhere and brings a little food or fiber each day. The Trader gets visitors in more often and trades better.`,
   'Everyone eats from camp\'s one store of food, wherever they are.',
   'On People, hold a face to drag someone onto the squad, a holding, a camp job or Free, or tap a spot\'s name to choose. A filled spot swaps the two. Whoever stands first in the squad leads.',

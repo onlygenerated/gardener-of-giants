@@ -242,6 +242,11 @@ export function changeText({ before, after }: Change): string {
   return `${a} → ${b}${Number(a) > 0 ? ` (${Math.round((Number(b) / Number(a)) * 10) / 10}x)` : ''}`;
 }
 
+/** How many times its own yield a place gives with an outpost's crew, for each thing it gives. */
+export function crewTimes(s: Econ, p: Place): { id: ResId; times: number }[] {
+  return yieldOf({ ...s, tools: 100 }, p, 'crew').filter((x) => x.base > 0).map((x) => ({ id: x.id, times: Math.round(((x.base + x.bonus) / x.base) * 10) / 10 }));
+}
+
 // ---- what needs the player at camp ----
 
 export type Need = { id: 'tools' | 'visitor' | 'free' | 'skill' | 'goal'; title: string; note: string; who?: Person } | { id: 'depth'; title: string; note: string; place: Place } | { id: 'full'; title: string; note: string; shelf: Shelf };

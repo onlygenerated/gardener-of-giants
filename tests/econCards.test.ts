@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changeOf, changeText } from '../src/econ/advisor';
-import { armorBlock, atBase, gearBlock, loadsOf, newEcon, pickStrongest, pickWeapon, wear, weaponBlock, type Econ } from '../src/econ/economy';
+import { changeOf, changeText, crewTimes } from '../src/econ/advisor';
+import { armorBlock, atBase, crewPlaces, keepersOf, gearBlock, loadsOf, newEcon, pickStrongest, pickWeapon, wear, weaponBlock, type Econ } from '../src/econ/economy';
 import { START_WEAPONS } from '../src/econ/gear';
 import { nearOf, worldOf } from '../src/econ/world';
 import { hexToPixel, pixelToHex, hexEquals } from '../src/hex/hex';
@@ -84,5 +84,25 @@ describe('choosing a Keeper', () => {
     const s: Econ = { ...newEcon(1), holdings: { [quarry.id]: { worked: {} } }, people: START_PEOPLE };
     const [row] = changeOf(s, quarry, guest('mason'));
     expect(row.after).toBeGreaterThan(row.before);
+  });
+});
+
+describe('an outpost', () => {
+  const w = worldOf(1);
+  const garden = w.places.find((p) => p.spot === 'garden')!;
+  const quarry = w.places.find((p) => p.spot === 'quarry')!;
+  const s: Econ = { ...newEcon(1), holdings: { [garden.id]: { worked: {} }, [quarry.id]: { worked: {} } } };
+
+  it('knows which places its crew keeps, before and after it is built', () => {
+    const would = crewPlaces(s, quarry.at);
+    expect(would.map((p) => p.id).sort()).toEqual([garden.id, quarry.id].sort());
+    const built = { ...s, outposts: [quarry.at] };
+    expect(crewPlaces(built, quarry.at)).toEqual(would);
+    expect([...keepersOf(built).keys()].sort()).toEqual([garden.id, quarry.id].sort());
+  });
+
+  it('gives the figure each place really gets, which is less for food at the garden', () => {
+    expect(crewTimes(s, garden)).toEqual([{ id: 'food', times: 1.2 }, { id: 'fiber', times: 1.5 }]);
+    expect(crewTimes(s, quarry)[0].times).toBe(1.5);
   });
 });

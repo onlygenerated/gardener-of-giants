@@ -567,7 +567,7 @@ Those were measured before the harder places near camp, the extra creature in ev
   - The Crafter makes nothing.
   - After two days guests at camp start to leave, one a day. The first three never do.
 - **Nothing warns** that food is running low. The store's shelf shows its amount and what a day takes.
-- **Outposts** go up on a cleared place at least 6 hexes from any other base, for 10 wood and 8 stone, 2 more of each every time. They take a quarter of a day. The squad heals fully on arrival, can wait a day there, change its gear and fill its bag. The crew is an average Keeper (1.5x yield) for the two nearest places without one, and its scouts cover the ring around it. The place keeps its name and icon, with an Outpost tag on its card and a small hut on the map.
+- **Outposts** go up on a cleared place at least 6 hexes from any other base, for 10 wood and 8 stone, 2 more of each every time. They take a quarter of a day. The squad heals fully on arrival, can wait a day there, change its gear and fill its bag. The crew is an average Keeper (1.5x yield, about 1.2x for the garden's food) for the two nearest places without one, and the card shows each place's real figure when it differs, and its scouts cover the ring around it. The place keeps its name and icon, with an Outpost tag on its card and a small hut on the map.
 - **Later:** vehicles or pack animals, to make long walks shorter.
 
 ## Upkeep

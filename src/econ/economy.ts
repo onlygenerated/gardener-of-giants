@@ -683,20 +683,26 @@ const worthOf = (s: Econ, p: Place, who?: Person) => {
  * without one. The Keepers of a hungry camp add nothing, so they are left out. Outpost crews feed themselves.
  */
 export function keepersOf(s: Econ): Map<number, Keeper> {
-  const mine = new Map<number, Keeper>(s.people.flatMap((x) => (typeof x.job === 'number' && isCleared(s, worldOf(s.seed).places[x.job]) ? [[x.job, x] as const] : [])));
-  const crews = crewed(s, mine);
-  return isHungry(s) ? crews : new Map([...mine, ...crews]);
+  const mine = chosen(s);
+  const hired = crewed(s, mine);
+  return isHungry(s) ? hired : new Map([...mine, ...hired]);
 }
-function crewed(s: Econ, taken: Map<number, Keeper>): Map<number, Keeper> {
-  const out = new Map<number, Keeper>();
+/** The places each outpost's crew keeps, by the hex of the outpost: the nearest without a Keeper, in the order they were built. */
+function crews(s: Econ, taken: Map<number, Keeper>): Map<number, Place[]> {
+  const out = new Map<number, Place[]>();
   if (!s.outposts.length) return out;
-  const open = clearedPlaces(s).filter((p) => !taken.has(p.id) && !layerWaits(s, p));
+  let open = clearedPlaces(s).filter((p) => !taken.has(p.id) && !layerWaits(s, p));
   for (const o of s.outposts) {
-    const near = open.filter((p) => !out.has(p.id)).sort((a, b) => hexDistance(hexOf(a.at), hexOf(o)) - hexDistance(hexOf(b.at), hexOf(o)));
-    for (const p of near.slice(0, ECON.outpostCrew)) out.set(p.id, 'crew');
+    const near = open.sort((a, b) => hexDistance(hexOf(a.at), hexOf(o)) - hexDistance(hexOf(b.at), hexOf(o))).slice(0, ECON.outpostCrew);
+    out.set(o, near);
+    open = open.filter((p) => !near.includes(p));
   }
   return out;
 }
+const chosen = (s: Econ) => new Map<number, Keeper>(s.people.flatMap((x) => (typeof x.job === 'number' && isCleared(s, worldOf(s.seed).places[x.job]) ? [[x.job, x] as const] : [])));
+const crewed = (s: Econ, taken: Map<number, Keeper>) => new Map<number, Keeper>([...crews(s, taken).values()].flat().map((p) => [p.id, 'crew']));
+/** The places the crew of an outpost on this hex keeps, or would keep if one were built there now. */
+export const crewPlaces = (s: Econ, at: number): Place[] => crews(s.outposts.includes(at) ? s : { ...s, outposts: [...s.outposts, at] }, chosen(s)).get(at) ?? [];
 
 const needsTools = (p: Place) => !p.spot || !spotDef(p.spot).noTools;
 /** Worn tools cut what this place gives. */
