@@ -466,7 +466,7 @@ A test Phil asked for on Dec 24, 2026: is choosing the squad, its gear and its o
 - **What everyone carries counts.** It fights with their weapons, health and skills, and uses the salves, bombs and torches in the bag.
 - **Watching** is on the normal map at 1x or 4x. Skip plays on to the next stop or the end.
 - **Take over** works at any time, also in a fight. The player leads from the leader's next turn, and can hand the lead back.
-- **Stops:** three at the most in one visit. Someone is badly hurt (two fifths of their health or less) and nothing hunts the squad, a side room has something in it, a fight is ahead and someone is worn, or the last fight of a giant is ahead. The choices are Push on, Rest or Look inside, and Leave.
+- **Stops:** three at the most in one visit. Someone is badly hurt (two fifths of their health or less) and nothing hunts the squad, a side room has something in it, a fight is ahead and someone is worn, or the last fight of a giant or a mine's boss is ahead. The choices are Push on, Rest or Look inside, and Leave.
 - **A rest** takes 20 turns of the day and gives everyone 3 health. It ends early if something comes.
 - **The result card** shows how everyone came out and who fell, what was won and what was carried out.
 - **If it gets nowhere** for 110 turns it heads out. If it cannot get out either, it asks the player to take over. That has not happened in any test since it was tuned.
@@ -501,7 +501,7 @@ Those were measured before the harder places near camp, the extra creature in ev
 | The same | Aggressive | 7 of 10 | 3 | 0 | 4 | 69 |
 
 - **In a mine** the squad is sent into a new layer or an overrun quarry the same way as into any place. Nobody has read what a new layer holds, so with the order to take everything it looks into every corner.
-- **It gives no warning before a mine's boss.** The stop before the last fight is only for giants.
+- **Before a mine's boss** it stops and asks, as soon as any of the last room comes into sight (added Dec 26). It counts toward the three stops.
 
 ## The clock
 

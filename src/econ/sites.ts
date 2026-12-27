@@ -42,7 +42,8 @@ const MINES: Omit<SiteDef, 'weak' | 'find'>[] = [
   { wall: 'stone', ground: { meadow: 5, stone: 1, moss: 2, roots: 1 }, atLeast: { moss: 4 }, rooms: ['First gallery', 'Old props', 'Iron face'], strong: ['puffcap', 'glowBeetle', 'mossLynx'] },
   { wall: 'stone', ground: { meadow: 5, stone: 1, moss: 2, pool: 1 }, atLeast: { moss: 4 }, rooms: ['Long drop', 'Flooded gallery', 'Red seam'], strong: ['glowBeetle', 'mossBoar', 'mossLynx'] },
 ];
-const BOSS_ROOM = 'The bottom';
+/** The last room of a mine, where the boss is. */
+export const BOSS_ROOM = 'The bottom';
 /** Who may be at the bottom. */
 const BOSSES: { foe: KindId; intro: string }[] = [
   { foe: 'mossBoar', intro: 'The rock at the back gets up. It is the biggest moss boar anyone has seen, and all of this is its burrow.' },

@@ -11,6 +11,7 @@ import { hexDistance, hexEquals, hexKey, type Hex } from '../hex/hex';
 import { hasLeft, isCleared, needsClearing, type Econ, type Stay } from './economy';
 import { dangerOf, tunnelAt } from './mines';
 import { HEART, canHone, goOn, hone, isWon, mapOf, placeInside, see } from './inside';
+import { BOSS_ROOM } from './sites';
 
 // The squad on its own (economy sandbox, a test): it goes through a place by itself, by who went, what they carry and the
 // orders it got at the entrance. It plays the leader's turns by the same rules as a tap would, so nothing in a fight, on
@@ -57,7 +58,7 @@ export const SQUAD = {
   bombHealth: 7,
 };
 
-export type AskWhy = 'hurt' | 'side' | 'fight' | 'last' | 'stuck';
+export type AskWhy = 'hurt' | 'side' | 'fight' | 'last' | 'boss' | 'stuck';
 /** A stop for the player. `who` are the ids of the badly hurt, and `room` the name of the room it is about. */
 export interface Ask {
   why: AskWhy;
@@ -391,6 +392,17 @@ export function drive(s: Econ): Drive {
       if (auto.stops < SQUAD.stops) return ask('hurt', { who: badly });
       if (orders.leave === 'hurt') auto.out = 'hurt';
     } else if (orders.leave === 'hurt') auto.out = 'hurt';
+  }
+
+  // A mine's boss is asked about as soon as any of its room comes into sight. Waiting until it sees the boss, or picks it as
+  // its next fight, is too late: a lynx hides until the squad is close enough to be noticed.
+  const bottom = map.chambers.find((ch) => ch.name === BOSS_ROOM);
+  if (bottom && !auto.out && auto.stops < SQUAD.stops && !auto.asked.includes(`fight:${bottom.id}`) && bottom.hexes.some((h) => v.known.has(hexKey(h)))) {
+    const boss = v.fight.units.find((u) => u.side === 'foe' && u.alive && homeOf(u.id) === bottom.id);
+    if (boss && !v.hunters.includes(boss.id)) {
+      auto.asked = [...auto.asked, `fight:${bottom.id}`];
+      return ask('boss', { room: bottom.name, roomId: bottom.id });
+    }
   }
 
   const hunting = v.foes.filter((u) => v.hunters.includes(u.id));
