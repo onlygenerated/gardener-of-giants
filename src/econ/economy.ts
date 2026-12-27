@@ -4,13 +4,13 @@ import type { CorpseState, Inside } from '../corpse/corpse';
 import { hexDistance } from '../hex/hex';
 import { createRng } from '../rng';
 import {
-  ARTIFACTS, ECON, GIANTS, RES, SIZES, amountsText, buildingDef, spotDef,
+  ARTIFACTS, ECON, GIANTS, RES, SIZES, amountsText, buildingDef, resName, spotDef,
   type Amounts, type BuildingId, type Cost, type GiantDef, type ItemId, type ResId,
 } from './data';
-import { START_WEAPONS, WEAPONS, bestLoad, fits, loadPower, weaponDef, type WeaponDef } from './gear';
-import { DEEPEST, FOCUSES, dangerOf, exploreRate, hasFocus, hidesMine, infestRate, isOverrun, isQuarry, mineOf, mineShare, mined, prizeOf, tunnelAt, withMine, type Focus, type Mine } from './mines';
+import { ARMOR, START_ARMOR, START_WEAPONS, WEAPONS, bestLoad, fits, loadPower, weaponDef, type WeaponDef } from './gear';
+import { DEEPEST, FOCUSES, dangerOf, exploreRate, freeArtifacts, hasFocus, hidesMine, infestRate, isOverrun, isQuarry, mineOf, mineShare, mined, prizeOf, tunnelAt, withMine, type Focus, type Mine } from './mines';
 import { siteExtra } from './sites';
-import { ATTRIBUTES, ATTRIBUTE_IDS, GOODS, GUESTS, SKILL, SKILLS, START, VISITORS, comer, skillDef, starters, visitorDef, type Attribute, type GoodId, type Job, type Person, type SkillDef, type SkillId } from './people';
+import { ATTRIBUTES, ATTRIBUTE_IDS, BASICS, CAMP_JOB_USES, GOODS, GUESTS, SKILL, SKILLS, START, VISITORS, comer, goodDef, goodsOf, skillDef, starters, visitorDef, type Attribute, type CampJob, type GoodDef, type GoodId, type Job, type Person, type SkillDef, type SkillId } from './people';
 import { hexOf, nearOf, worldOf, type Place } from './world';
 import type { Auto } from './squad';
 
@@ -22,7 +22,7 @@ import type { Auto } from './squad';
 // runs out everyone hits weaker, Keepers add nothing and, after a while, guests leave.
 // Camp and every outpost know the places within a day there and back. What is known of a place is in advisor.ts.
 //
-// Everyone at camp has a job the player gave them: out with the squad, the Keeper of a cleared place, crafting or trading.
+// Everyone at camp has a job the player gave them: out with the squad, the Keeper of a cleared place, or one of the four camp jobs.
 // A cleared place gives its daily yield with nobody there, and a Keeper adds a bonus by their attributes. What people do trains them, and at 6 in an attribute they learn a skill. Who is in the squad also decides how strong it is and how well it sizes up what it finds.
 
 export interface Holding {
@@ -38,6 +38,8 @@ export interface Visitor {
   give: ResId;
   /** Trades done. See tradesLeft. */
   done: number;
+  /** An artifact they have to sell. */
+  artifact?: ItemId;
 }
 
 /** The squad inside a giant or an ordinary place. */
@@ -51,6 +53,8 @@ export interface Stay {
   acts: number;
   /** How things stood at the entrance, to tell afterwards what it came to. */
   since: { turn: number; log: number; people: Person[] };
+  /** A whetstone has been used: everyone hits harder until the squad is out. */
+  honed?: boolean;
   /** The squad's orders and what it remembers, when it goes through the place by itself (squad.ts). */
   auto?: Auto;
 }
@@ -96,7 +100,8 @@ export interface Econ {
   weapons: string[];
   /** Weapons the player picked, by person. Someone without an entry takes the strongest there is. */
   picks: Record<string, string[]>;
-  /** The armor each person wears, by its id in the campaign. */
+  /** How many of each armor camp has, worn or not, and what each person wears, by its id in src/camp/items.ts. */
+  armors: Record<string, number>;
   armor: Record<string, string>;
   /** The time out that has not taught anyone yet: how many turns, and what each of the squad used in fights, by id. */
   outing: { turns: number; did: Record<string, Attribute[]> };
@@ -108,8 +113,13 @@ export interface Econ {
   goods: Record<GoodId, number>;
   bag: Record<GoodId, number>;
   carry: Record<GoodId, number>;
-  /** The part of a thing the Crafter has done. */
+  /** Work the Crafter has done on the next thing (GoodDef.work), and the share of the next piece the Armorer has. */
   crafting: number;
+  armoring: number;
+  /** What the player asked them to make. Null: the Crafter makes whichever basic thing camp is short of, the Armorer only sees to the tools. */
+  making: { crafter: GoodId | null; armorer: string | null };
+  /** What the Trader asked the next visitor to bring. */
+  order: ResId | null;
   /** Who is at camp to trade, days since the last one left, and how many have come. */
   visitor: Visitor | null;
   quiet: number;
@@ -132,8 +142,8 @@ export function newEcon(seed: number): Econ {
   const people = starters(seed);
   return scout({
     seed, turn: 0, at: camp, prev: camp, explored: new Uint8Array(open.length), read: new Uint8Array(places.length), finder: {}, visited: new Uint8Array(places.length), people, lead: people[0].id, stores, owed: {}, inside: null, sites: {}, left: {}, fallen: [], wounds: {}, holdings: {}, mines: {},
-    outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], weapons: START_WEAPONS, picks: {}, armor: { [people[0].id]: 'paddedHide' }, outing: NO_OUTING, goal: null, creatures: [], goods: { salve: 0, bomb: 0, torch: 0 }, bag: { salve: 0, bomb: 0, torch: 0 }, carry: { salve: 0, bomb: 0, torch: 0 },
-    crafting: 0, visitor: null, quiet: 0, visits: 0, tools: 100, ironTools: false, hungry: 0, waited: 0, log: [],
+    outposts: [], built: { workshop: 0, forge: 0, rack: 0, hut: 0 }, items: [], weapons: START_WEAPONS, picks: {}, armors: START_ARMOR, armor: { [people[0].id]: 'paddedHide' }, outing: NO_OUTING, goal: null, creatures: [], goods: goodsOf(), bag: goodsOf(), carry: goodsOf(),
+    crafting: 0, armoring: 0, making: { crafter: null, armorer: null }, order: null, visitor: null, quiet: 0, visits: 0, tools: 100, ironTools: false, hungry: 0, waited: 0, log: [],
   }, true);
 }
 
@@ -199,10 +209,16 @@ export function pickStrongest(s: Econ, id: string): Econ {
 export const choicesFor = (s: Econ, hand: 'melee' | 'ranged'): WeaponDef[] =>
   WEAPONS.filter((w) => fits(w, hand)).sort((a, b) => Number(s.weapons.includes(b.id)) - Number(s.weapons.includes(a.id)));
 
-/** Camp has one of each armor, so whoever wore it before goes without. Null: plain clothes. */
+/** Armor camp has that nobody wears. */
+export const spareArmor = (s: Econ, armor: string) => (s.armors[armor] ?? 0) - Object.values(s.armor).filter((a) => a === armor).length;
+/** Whoever has to go without so that someone else can wear this: nobody while there is one to spare, and someone at camp before the squad. */
+export const giverOf = (s: Econ, id: string, armor: string): Person | undefined =>
+  s.armor[id] === armor || spareArmor(s, armor) > 0 ? undefined : s.people.filter((x) => x.id !== id && s.armor[x.id] === armor).sort((a, b) => Number(a.job === 'trip') - Number(b.job === 'trip'))[0];
+/** Puts an armor on someone. With none to spare whoever wore one goes without. Null: plain clothes. */
 export function wear(s: Econ, id: string, armor: string | null): Econ {
-  if (!atCamp(s) || !s.people.some((x) => x.id === id)) return s;
-  const others = Object.fromEntries(Object.entries(s.armor).filter(([who, a]) => who !== id && a !== armor));
+  if (!atCamp(s) || !s.people.some((x) => x.id === id) || (armor && !s.armors[armor])) return s;
+  const giver = armor && giverOf(s, id, armor);
+  const others = Object.fromEntries(Object.entries(s.armor).filter(([who]) => who !== id && who !== (giver && giver.id)));
   return { ...s, armor: armor ? { ...others, [id]: armor } : others };
 }
 
@@ -581,9 +597,8 @@ export const shareOf = (k: Keeper, a: Attribute) => (k === 'crew' ? ECON.crewSha
 /** The attributes someone's work uses. Out with the squad it is the leader's Wits, and what they have done in fights since they last learned from it. */
 export function usedBy(s: Econ, who: Person): Attribute[] {
   if (who.job === 'trip') return [...new Set([...(who.id === s.lead ? (['wits'] as const) : []), ...(s.outing.did[who.id] ?? [])])];
-  if (who.job === 'crafter') return ['knack'];
-  if (who.job === 'trader') return ['wits'];
-  if (typeof who.job !== 'number') return [];
+  if (who.job === 'free') return [];
+  if (typeof who.job !== 'number') return [CAMP_JOB_USES[who.job]];
   const p = worldOf(s.seed).places[who.job];
   if (!isWorked(s, p)) return [];
   if (hasFocus(s, p) && mineOf(s, p).focus === 'explore') return ['agility'];
@@ -703,7 +718,18 @@ export const searchRate = (s: Econ, p: Place, k: Keeper | undefined): number => 
 /** How much an infestation grows in a day with this Keeper, or shrinks. */
 export function pestRate(s: Econ, p: Place, k: Keeper | undefined): number {
   const rate = infestRate(s, p, k ? shareOf(k, 'strength') : null);
-  return rate < 0 && knows(k, 'fierce') ? rate * SKILL.fierce : rate;
+  return rate > 0 ? rate * (1 - rangerSlows(s)) : knows(k, 'fierce') ? rate * SKILL.fierce : rate;
+}
+
+/** Someone with a camp job, while camp is not too hungry for it to do any good. */
+export const working = (s: Econ, job: CampJob): Person | undefined => (isHungry(s) ? undefined : personOn(s, job));
+/** The share a Ranger takes off how fast every infestation grows. */
+export const rangerSlows = (s: Econ, who = working(s, 'ranger')): number => (who ? who.attributes.agility * ECON.rangerSlow : 0);
+/** What a Ranger brings to camp in a day: food or fiber, whichever store is emptier for its size. */
+export function forage(s: Econ, who = working(s, 'ranger')): { id: ResId; amount: number } | null {
+  if (!who) return null;
+  const full = (r: ResId) => s.stores[r] / capOf(s, r);
+  return { id: full('fiber') < full('food') ? 'fiber' : 'food', amount: who.attributes.agility * ECON.rangerBrings };
 }
 
 /** Days until a quarry is searched to the end, or null when nobody searches. */
@@ -773,13 +799,14 @@ export function income(s: Econ): Amounts {
   const keepers = keepersOf(s);
   const out: Amounts = {};
   for (const p of clearedPlaces(s)) for (const [r, n] of Object.entries(payOf(s, p, keepers)) as [ResId, number][]) out[r] = (out[r] ?? 0) + n;
-  return out;
+  const found = forage(s);
+  return found ? sum(out, { [found.id]: found.amount }) : out;
 }
 
 // ---- the clock ----
 
-/** What the tools lose in a day. */
-export const wearOf = (s: Econ) => ECON.wearPerDay * (s.ironTools ? ECON.ironTools.wear : 1);
+/** What the tools lose in a day. An Armorer sees to them every day. */
+export const wearOf = (s: Econ) => (working(s, 'armorer') ? 0 : ECON.wearPerDay) * (s.ironTools ? ECON.ironTools.wear : 1);
 
 /** The end of a day: places pay, camp eats, tools wear, guests come or go, and things stir under the quarries. */
 function endDay(s: Econ): Econ {
@@ -802,6 +829,13 @@ function endDay(s: Econ): Econ {
     next.holdings[p.id] = { worked };
   }
 
+  const found = forage(s);
+  if (found) {
+    const got = (next.owed.forage ?? 0) + found.amount;
+    next.owed.forage = got - Math.floor(got + EPS);
+    next.stores[found.id] += Math.min(Math.floor(got + EPS), Math.max(0, capOf(s, found.id) - next.stores[found.id]));
+  }
+
   const due = Math.floor((next.owed.eat ?? 0) + EPS);
   next.owed.eat = (next.owed.eat ?? 0) - due;
   const short = next.stores.food < due;
@@ -811,14 +845,14 @@ function endDay(s: Econ): Econ {
   const guest = next.people.filter((x) => !x.first && x.job !== 'trip').at(-1);
   if (next.hungry >= ECON.guestLeavesAfter && guest) next = note({ ...next, people: next.people.filter((x) => x !== guest), hungry: 1 }, `${guest.name} was hungry and left camp.`);
 
-  next.tools = Math.max(0, s.tools - wearOf(s));
+  next.tools = working(s, 'armorer') ? 100 : Math.max(0, s.tools - wearOf(s));
   if (isWorn(next) && !isWorn(s)) next = note(next, 'The tools are worn. Cleared places give half until they are fixed.');
 
   if (next.people.length < beds(next) && !short && next.stores.food >= next.people.length * ECON.eats) {
     next.waited += 1;
     if (next.waited >= ECON.guestEvery) next = moveIn({ ...next, waited: 0 });
   }
-  return visits(dig(train(learnOut(craft(next)), 1, (x) => x.job !== 'trip'), keepers));
+  return visits(dig(train(learnOut(forgeArmor(craft(next))), 1, (x) => x.job !== 'trip'), keepers));
 }
 
 /** The next guest: the first from this game's own order who is not here already. */
@@ -828,19 +862,59 @@ function moveIn(s: Econ): Econ {
   return who ? note({ ...s, people: [...s.people, comer(s.seed, who.id)] }, `${comer(s.seed, who.id).name} moved into camp.`) : s;
 }
 
-/** The Crafter's day: whatever there is least of and camp can pay for. */
+/** Whether a Crafter is good enough to make something. */
+export const canCraft = (who: Person, g: GoodDef) => who.attributes.knack >= (g.knack ?? 0);
+/** What the Crafter makes: what the player picked, if they are good enough for it, and else null for the basic things. */
+export function craftPick(s: Econ, who: Person): GoodDef | null {
+  const pick = s.making.crafter && goodDef(s.making.crafter);
+  return pick && canCraft(who, pick) ? pick : null;
+}
+/** What they work on now: that, or whichever basic thing there is least of. Undefined with enough of it, or too little to make it from. */
+export function craftNext(s: Econ, who: Person): GoodDef | undefined {
+  const pick = craftPick(s, who);
+  return (pick ? [pick] : BASICS).filter((g) => s.goods[g.id] < ECON.goodsKept && canPay(s, goodCost(g.id, who))).sort((a, b) => s.goods[a.id] - s.goods[b.id])[0];
+}
+export const craftRate = (who: Person) => who.attributes.knack * ECON.craftPerKnack;
+/** The Crafter's day. What a thing is made of is taken when it is done. */
 function craft(s: Econ): Econ {
-  const who = personOn(s, 'crafter');
-  if (!who || isHungry(s)) return s;
-  let next = { ...s, crafting: s.crafting + who.attributes.knack * ECON.craftPerKnack };
-  while (next.crafting + EPS >= 1) {
-    const what = GOODS.filter((g) => next.goods[g.id] < ECON.goodsKept && canPay(next, goodCost(g.id, who))).sort((a, b) => next.goods[a.id] - next.goods[b.id])[0];
-    // With nothing to make, the day's work is not saved up.
-    if (!what) return { ...next, crafting: 0 };
-    next = note(addGood({ ...pay(next, goodCost(what.id, who)), crafting: next.crafting - 1 }, what.id), `${who.name} made a ${what.name.toLowerCase()}.`);
+  const who = working(s, 'crafter');
+  if (!who) return s;
+  let next = s;
+  let work = craftRate(who);
+  // A day with nothing to make is not saved up.
+  for (let what = craftNext(next, who); what && work > EPS; what = craftNext(next, who)) {
+    const done = next.crafting + work;
+    if (done + EPS < what.work) return { ...next, crafting: tidy(done) };
+    work = done - what.work;
+    next = note(addGood({ ...pay(next, goodCost(what.id, who)), crafting: 0 }, what.id), `${who.name} made a ${what.name.toLowerCase()}.`);
   }
   return next;
 }
+
+type ArmorWork = (typeof ARMOR)[number];
+export const canArmor = (who: Person, a: ArmorWork) => who.attributes.strength >= a.strength;
+/** What the player picked for the Armorer to make, if they are strong enough for it. */
+export function armorPick(s: Econ, who: Person): ArmorWork | null {
+  const pick = ARMOR.find((a) => a.id === s.making.armorer);
+  return pick && canArmor(who, pick) ? pick : null;
+}
+/** Camp has one of these for everyone. */
+export const armorEnough = (s: Econ, id: string) => (s.armors[id] ?? 0) >= s.people.length;
+export const armorRate = (who: Person) => who.attributes.strength / ECON.armorWork;
+/** The Armorer's day at the pieces. The tools are seen to in endDay. */
+function forgeArmor(s: Econ): Econ {
+  const who = working(s, 'armorer');
+  const what = who && armorPick(s, who);
+  if (!who || !what || armorEnough(s, what.id) || !canPay(s, what.cost)) return s;
+  const done = tidy(s.armoring + armorRate(who));
+  if (done + EPS < 1) return { ...s, armoring: done };
+  const armors = { ...s.armors, [what.id]: (s.armors[what.id] ?? 0) + 1 };
+  return note({ ...pay(s, what.cost), armors, armoring: tidy(Math.max(0, done - 1)) }, `${who.name} made a piece of ${armorById(what.id).name.toLowerCase()}.`);
+}
+
+/** Tells the Crafter or the Armorer what to make. Work already done counts for the new thing. It can be changed from anywhere. */
+export const setCraft = (s: Econ, crafter: GoodId | null): Econ => ({ ...s, making: { ...s.making, crafter } });
+export const setArmor = (s: Econ, armorer: string | null): Econ => ({ ...s, making: { ...s.making, armorer } });
 
 /** Visitors leave and come. One who has moved in does not come again. */
 function visits(s: Econ): Econ {
@@ -849,9 +923,27 @@ function visits(s: Econ): Econ {
   if (quiet < (personOn(s, 'trader') ? ECON.visitEveryTrader : ECON.visitEvery)) return { ...s, quiet };
   const all = VISITORS.filter((v) => !s.people.some((x) => x.id === v.id) && !s.fallen.includes(v.id));
   const who = all[(Math.floor(createRng(s.seed * 13 + 7)() * VISITORS.length) + s.visits) % all.length];
-  const want = [...who.wants].sort((a, b) => s.stores[b] - s.stores[a])[0];
-  const give = who.gives.filter((r) => r !== want).sort((a, b) => s.stores[a] - s.stores[b])[0];
-  return note({ ...s, quiet, visits: s.visits + 1, visitor: { id: who.id, leaves: dayOf(s) + ECON.visitDays, want, give, done: 0 } }, `${who.title} came to trade.`);
+  const order = s.order && canOrder(s, s.order) ? s.order : null;
+  const want = who.wants.filter((r) => r !== order).sort((a, b) => s.stores[b] - s.stores[a])[0];
+  const give = order ?? who.gives.filter((r) => r !== want).sort((a, b) => s.stores[a] - s.stores[b])[0];
+  const artifact = artifactFor(s);
+  const visitor: Visitor = { id: who.id, leaves: dayOf(s) + ECON.visitDays, want, give, done: 0, ...(artifact && { artifact }) };
+  return note({ ...s, quiet, visits: s.visits + 1, visitor, order: order ? null : s.order }, `${who.title} came to trade${order ? `, with the ${resName(order)} you ordered` : ''}.`);
+}
+
+const traderWits = (s: Econ) => personOn(s, 'trader')?.attributes.wits ?? 0;
+/** What a Trader can order: any material but food, and iron and silk only once visitors sell them. */
+export const ordersOf = (s: Econ): ResId[] =>
+  traderWits(s) < ECON.trader.orderAt ? [] : RES.filter((r) => r.id !== 'food' && r.kind !== 'unknown' && (!RARE.includes(r.id) || traderWits(s) >= ECON.trader.metalAt)).map((r) => r.id);
+const RARE: ResId[] = ['iron', 'silk'];
+export const canOrder = (s: Econ, r: ResId) => ordersOf(s).includes(r);
+/** Asks the next visitor to bring something, or nothing after all. */
+export const setOrder = (s: Econ, order: ResId | null): Econ => (!order || canOrder(s, order) ? { ...s, order } : s);
+/** The artifact the next visitor has to sell to a Trader who is good enough, if any. */
+function artifactFor(s: Econ): ItemId | undefined {
+  const free = traderWits(s) >= ECON.trader.artifactAt ? freeArtifacts(s) : [];
+  const rng = createRng(s.seed * 19 + s.visits * 131 + 3);
+  return rng() < ECON.artifactChance ? free[Math.floor(rng() * free.length)]?.id : undefined;
 }
 
 /** Lets turns pass. Everyone eats from the one store, wherever they are. `out`: the squad is out, and learns from it. */
@@ -950,7 +1042,6 @@ export const setGoal = (s: Econ, id: string): Econ => ({ ...s, goal: s.goal === 
 
 /** Who makes things by hand: whoever needs the least for it, and of those the one with the most Knack. */
 export const makerOf = (s: Econ): Person => s.people.reduce((a, b) => (Number(hasSkill(b, 'thrifty')) - Number(hasSkill(a, 'thrifty')) || b.attributes.knack - a.attributes.knack) > 0 ? b : a);
-const goodDef = (id: GoodId) => GOODS.find((g) => g.id === id)!;
 /** What someone needs to make one. A thrifty maker saves one of whatever it takes most of. */
 export function goodCost(id: GoodId, by: Person): Cost {
   const { cost } = goodDef(id);
@@ -958,7 +1049,7 @@ export function goodCost(id: GoodId, by: Person): Cost {
   const [most] = (Object.entries(cost) as [ResId, number][]).reduce((a, b) => (b[1] > a[1] ? b : a));
   return Object.fromEntries((Object.entries(cost) as [ResId, number][]).map(([r, n]) => [r, r === most ? n - SKILL.thrifty : n]).filter(([, n]) => n));
 }
-export const canMakeGood = (s: Econ, id: GoodId) => atCamp(s) && canPay(s, goodCost(id, makerOf(s)));
+export const canMakeGood = (s: Econ, id: GoodId) => atCamp(s) && !goodDef(id).knack && canPay(s, goodCost(id, makerOf(s)));
 /** Makes one by hand. It takes no turns. */
 export function makeGood(s: Econ, id: GoodId): Econ {
   if (!canMakeGood(s, id)) return s;
@@ -999,10 +1090,12 @@ export function buildOutpost(s: Econ): Econ {
 /** Someone has to be there to trade: the squad, or a Trader. */
 export const canDeal = (s: Econ) => !!s.visitor && (atCamp(s) || !!personOn(s, 'trader'));
 
+/** Everything the visitor sells for what they want: their own goods, and iron and silk to a Trader who is good enough. */
+export const sellsOf = (s: Econ, v: Visitor): ResId[] => [...new Set([v.give, ...(traderWits(s) >= ECON.trader.metalAt ? RARE.filter((r) => r !== v.want) : [])])];
 /** What the visitor takes and gives in one trade. A Trader with more Wits gets more. */
-export function offerOf(s: Econ, v: Visitor): { take: number; get: number } {
+export function offerOf(s: Econ, v: Visitor, give = v.give): { take: number; get: number } {
   const kind = (r: ResId) => (RES.find((x) => x.id === r)!.kind === 'everyday' ? 'day' : 'part');
-  const table = ECON.barter[`${kind(v.want)}${v.give && kind(v.give) === 'day' ? 'Day' : 'Part'}`];
+  const table = ECON.barter[`${kind(v.want)}${kind(give) === 'day' ? 'Day' : 'Part'}`];
   const [take, get] = table[Math.floor((personOn(s, 'trader')?.attributes.wits ?? 0) / 2)];
   return { take, get };
 }
@@ -1011,14 +1104,24 @@ export function tradesLeft(s: Econ): number {
   const deals = personOn(s, 'trader') ? [personOn(s, 'trader')!] : atCamp(s) ? squadOf(s) : [];
   return s.visitor ? Math.max(0, ECON.visitTrades + (deals.some((x) => hasSkill(x, 'haggler')) ? SKILL.haggler : 0) - s.visitor.done) : 0;
 }
-export const canTrade = (s: Econ) => canDeal(s) && tradesLeft(s) > 0 && s.stores[s.visitor!.want] >= offerOf(s, s.visitor!).take;
+export const canTrade = (s: Econ, give = s.visitor?.give) => canDeal(s) && !!give && sellsOf(s, s.visitor!).includes(give) && tradesLeft(s) > 0 && s.stores[s.visitor!.want] >= offerOf(s, s.visitor!, give).take;
 
-export function trade(s: Econ): Econ {
-  if (!canTrade(s)) return s;
+/** One trade, for the visitor's own goods or something else they sell. */
+export function trade(s: Econ, give = s.visitor?.give): Econ {
+  if (!give || !canTrade(s, give)) return s;
   const v = s.visitor!;
-  const { take, get } = offerOf(s, v);
+  const { take, get } = offerOf(s, v, give);
   const paid = pay(s, { [v.want]: take });
-  return note({ ...paid, stores: { ...paid.stores, [v.give]: paid.stores[v.give] + get }, visitor: { ...v, done: v.done + 1 } }, `Traded ${amountsText({ [v.want]: take })} for ${amountsText({ [v.give]: get })}.`);
+  return note({ ...paid, stores: { ...paid.stores, [give]: paid.stores[give] + get }, visitor: { ...v, done: v.done + 1 } }, `Traded ${amountsText({ [v.want]: take })} for ${amountsText({ [give]: get })}.`);
+}
+
+/** Buying the visitor's artifact takes one of their trades. */
+export const canBuyArtifact = (s: Econ) => canDeal(s) && !!s.visitor!.artifact && tradesLeft(s) > 0 && canPay(s, ECON.artifactPrice);
+export function buyArtifact(s: Econ): Econ {
+  if (!canBuyArtifact(s)) return s;
+  const { artifact, ...v } = s.visitor!;
+  const { name } = ARTIFACTS.find((a) => a.id === artifact)!;
+  return note({ ...pay(s, ECON.artifactPrice), items: [...s.items, artifact!], visitor: { ...v, done: v.done + 1 } }, `Bought the ${name} for ${amountsText(ECON.artifactPrice)}.`);
 }
 
 /** Offers the visitor a spare bed. The staying kind says yes after a trade. */

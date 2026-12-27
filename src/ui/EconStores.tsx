@@ -3,9 +3,10 @@ import { isNearlyFull, perDay, shelvesOf, type Shelf } from '../econ/advisor';
 import { ECON, RES, type Amounts, type GiantDef, type ItemId } from '../econ/data';
 import { attacksOf, weaponDef } from '../econ/gear';
 import { dayOf, inBag, isHungry, isWorn, strengthOf, wearOf, type Econ } from '../econ/economy';
+import { hone } from '../econ/inside';
 import { GOODS } from '../econ/people';
 import { GOOD_GLYPH, Glyph, WEAPON_GLYPH } from './EconIcons';
-import { AttackTable, Lines, type Line } from './Stats';
+import { AttackTable, Lines, Tag, type Line } from './Stats';
 
 // Pieces the economy sandbox's screens share: the store bar, the cost bars, the strip of stores on the map, and the
 // playtest view's box. Everything the player is not meant to see goes in a TestBox, dashed blue with a tag, and only
@@ -118,14 +119,22 @@ export function StoresStrip({ s, test, onOpen }: { s: Econ; test: boolean; onOpe
 }
 
 /** What is left in the squad's bag, and what each thing does. */
-export const Supplies = ({ s }: { s: Econ }) => (
+export const Supplies = ({ s, onChange }: { s: Econ; onChange(next: Econ): void }) => (
   <>
     <h3 className="bag-head">Brought along</h3>
-    {GOODS.map((g) => (
+    {GOODS.filter((g) => !g.knack || inBag(s)[g.id] > 0 || (g.id === 'whetstone' && s.inside?.honed)).map((g) => (
       <p key={g.id} className="cs-line">
         <Glyph id={GOOD_GLYPH[g.id]} size={18} />
         <strong>{inBag(s)[g.id]}</strong> {g.name}
         <small>{g.does}</small>
+        {g.id === 'whetstone' &&
+          (s.inside?.honed ? (
+            <Tag tone="good">In use</Tag>
+          ) : (
+            <button type="button" className="cs-go" onClick={() => onChange(hone(s))}>
+              Use
+            </button>
+          ))}
       </p>
     ))}
   </>

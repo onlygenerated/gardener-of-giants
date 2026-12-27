@@ -322,6 +322,16 @@ export const ECON = {
     haulPerGiant: { iron: 1, silk: 0.5, bone: 0.5 } as Amounts,
     haulGiants: 8,
   },
+  /** An Armorer finishes a piece in this many days, divided by their Strength: 4 days with 6. */
+  armorWork: 24,
+  /** For each point of the Ranger's Agility: how much slower infestations grow (at 8 an unguarded mine lasts 18 days in place of 10), and the food or fiber they bring a day. */
+  rangerSlow: 1 / 18,
+  rangerBrings: 0.125,
+  /** The Wits a Trader needs to order something, for visitors to sell iron and silk, and for one to sell an artifact now and then. */
+  trader: { orderAt: 4, metalAt: 8, artifactAt: 10 },
+  /** How often a visitor has an artifact for such a Trader, while there is one nobody has found, and what it costs. */
+  artifactChance: 0.35,
+  artifactPrice: { silk: 10, bone: 10 } as Amounts,
   /** Days between visitors, without and with a Trader, how long one stays, and how often one will trade. */
   visitEvery: 5,
   visitEveryTrader: 3,
@@ -337,10 +347,12 @@ export const ECON = {
     partDay: [[1, 3], [1, 4], [1, 5], [1, 5], [1, 6], [1, 6]],
     dayDay: [[4, 2], [3, 2], [2, 2], [2, 2], [2, 3], [2, 3]],
   } as Record<'partPart' | 'dayPart' | 'partDay' | 'dayDay', [number, number][]>,
-  /** Things a Crafter makes in a day, for each point of Knack, and how many of each kind they keep in stock. */
+  /** What a whetstone adds to every blow and shot. */
+  whetstone: 1,
+  /** Basic things a Crafter makes in a day, for each point of Knack, and how many of each kind they keep in stock. */
   craftPerKnack: 0.25,
   goodsKept: 3,
-  /** The most salves, bombs and torches the bag holds together. */
+  /** The most things the bag holds together. */
   bag: 4,
 } as const;
 

@@ -84,12 +84,17 @@ export function infestRate(s: Econ, p: Place, strength: number | null): number {
   return ((1 - guardShare(s, p, strength)) / ECON.mine.overrunDays) * (s.items.includes('bell') ? ECON.mine.bell : 1);
 }
 
+/** Artifacts nobody has: not camp, not a boss whose layer is found, not a visitor who has one to sell. */
+export function freeArtifacts(s: Econ) {
+  const spoken = new Set([...s.items, ...Object.values(s.mines).map((m) => m.artifact), s.visitor?.artifact]);
+  return ARTIFACTS.filter((a) => !spoken.has(a.id));
+}
+
 /** What the boss will leave: more the more giants camp has cleared. An artifact comes up once in a game. */
 export function prizeOf(s: Econ, p: Place, giants: number): Pick<Mine, 'artifact' | 'haul'> {
   const rng = createRng(s.seed * 71 + p.id * 389 + 5);
   const { artifactFirst, artifactPerGiant, artifactMost, haul, haulPerGiant, haulGiants } = ECON.mine;
-  const spoken = new Set([...s.items, ...Object.values(s.mines).map((m) => m.artifact)]);
-  const free = ARTIFACTS.filter((a) => !spoken.has(a.id));
+  const free = freeArtifacts(s);
   if (free.length && rng() < Math.min(artifactMost, artifactFirst + giants * artifactPerGiant)) return { artifact: free[Math.floor(rng() * free.length)].id };
   const more = Math.min(giants, haulGiants);
   return { haul: Object.fromEntries((Object.entries(haul) as [ResId, number][]).map(([r, n]) => [r, n + Math.floor(more * (haulPerGiant[r] ?? 0))])) };

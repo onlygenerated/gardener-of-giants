@@ -43,6 +43,7 @@ const PATHS = {
   swap: 'M4 8h14l-3-3M20 16H6l3 3',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   shield: 'M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z',
+  whetstone: 'M3 16l14-8 4 3-14 8zM3 16v3l4 3v-3M7 22l14-8v-3',
   claws: 'M7 4l2 16M12 4v16M17 4l-2 16',
   crossbow: 'M4 8c5-4 11-4 16 0M4 8l8 5 8-5M12 4v17M10 21h4',
   lantern: 'M8 9h8v9H8zM9 9l1-3h4l1 3M12 6V3M7 21h10M12 12v3',
@@ -91,4 +92,4 @@ export const WEAPON_GLYPH: Record<string, GlyphId> = {
   boneSpear: 'spear', stoneSpear: 'spear', emberSpear: 'spear', ribLance: 'spear', huntingBow: 'bow', longBow: 'bow', gnarledStaff: 'staff', boundStaff: 'staff', antlerStaff: 'staff', sporeFlail: 'flail', sling: 'sling', huntingKnife: 'knife', ironSpear: 'spear', crossbow: 'crossbow',
 };
 
-export const GOOD_GLYPH: Record<GoodId, GlyphId> = { salve: 'jar', bomb: 'burr', torch: 'flame' };
+export const GOOD_GLYPH: Record<GoodId, GlyphId> = { salve: 'jar', bomb: 'burr', torch: 'flame', strongSalve: 'jar', bigBomb: 'burr', whetstone: 'whetstone' };

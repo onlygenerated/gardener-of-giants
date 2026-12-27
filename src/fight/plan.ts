@@ -183,6 +183,16 @@ export function healTargets(s: FightState, u: Unit, type: ActionId): Unit[] {
   return s.units.filter((v) => v.alive && v.side === u.side && hexDistance(from, v.hex) <= range);
 }
 
+/**
+ * The salve to use on someone. With two kinds left (economy sandbox) it is the weaker one, unless the stronger would
+ * heal them at least 2 more. Undefined when none is left.
+ */
+export function salveFor(u: Unit, v: Unit): ActionId | undefined {
+  const left = u.kit.filter((t) => ACTIONS[t].effect === 'heal' && stockLeft(u, t) > 0).sort((a, b) => (ACTIONS[a].heal ?? 0) - (ACTIONS[b].heal ?? 0));
+  const heals = (t: ActionId) => Math.min(v.maxHp - v.hp, (ACTIONS[t].heal ?? 0) + (u.healBonus ?? 0));
+  return left.reduce<ActionId | undefined>((best, t) => (best && heals(t) < heals(best) + 2 ? best : t), undefined);
+}
+
 /** Seen foes in range that this unit has not already planned to mark. */
 function markable(s: FightState, u: Unit, type: ActionId): Unit[] {
   const range = ACTIONS[type].range ?? Infinity;

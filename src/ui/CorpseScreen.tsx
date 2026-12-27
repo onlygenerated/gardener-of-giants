@@ -874,7 +874,8 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   const shots = me ? leaderShots(me) : [];
   // The flask: the leader's own salve, else a healing find in its slots (drinking one takes no time).
   // In the economy sandbox salves come out of the squad's bag, and an empty bag leaves the button to the find.
-  const salve = me?.kit.find((t) => ACTIONS[t].effect === 'heal' && !(strip && stockLeft(me, t) <= 0));
+  const salves = me?.kit.filter((t) => ACTIONS[t].effect === 'heal' && !(strip && stockLeft(me, t) <= 0)) ?? [];
+  const salve = salves[0];
   const flaskTargets = salve ? targetsOf('flask') : null;
   const saps = slotsOf(corpse, world.leader).filter((id) => itemDef(id).heal);
   const sap = saps[0];
@@ -890,7 +891,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   // How long an action takes (step F3), for the hover text.
   const speedOf = (t: BarTargets) => ('options' in t ? ` ${capital(turnSpeed(t.options[0].choice, me))}.` : '');
   const nameList = (t: ActionId[]) => t.map((x) => ACTIONS[x].name).join(' or ');
-  const BUTTON: Record<BarKey, string> = { shot: 'Fire', reach: 'Reach', special: special ? ACTIONS[special].name : 'Special', flask: 'Flask', bomb: ACTIONS.burrBomb.name, torch: ACTIONS.torch.name };
+  const BUTTON: Record<BarKey, string> = { shot: 'Fire', reach: 'Reach', special: special ? ACTIONS[special].name : 'Special', flask: 'Flask', bomb: ACTIONS.burrBomb.name, bigBomb: ACTIONS.bigBurr.name, torch: ACTIONS.torch.name };
   /** Pressing a targeted button: the first press highlights the targets, the second uses the first one. */
   const aim = (key: BarKey, t: BarTargets) => {
     if (!canAct) return;
@@ -945,7 +946,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
           label: labelOf('flask', flaskTargets, `the ${ACTIONS[salve].name} on a hurt hero in reach`),
           shown: true,
           off: 'why' in flaskTargets,
-          badge: left(salve),
+          badge: salves.reduce<number | undefined>((n, t) => (left(t) === undefined ? n : (n ?? 0) + left(t)!), undefined),
           run: () => aim('flask', flaskTargets),
         }
       : {
@@ -973,11 +974,10 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
       run: () => aim('reach', reachTargets),
     },
     // What the squad's bag holds (economy sandbox). Each shows only while there is something to throw it at.
-    ...(['bomb', 'torch'] as const).flatMap((key): Button[] => {
-      const type: ActionId = key === 'bomb' ? 'burrBomb' : 'torch';
+    ...([['bomb', 'burrBomb', 'burr'], ['bigBomb', 'bigBurr', 'bigBurr'], ['torch', 'torch', 'torch']] as const).flatMap(([key, type, icon]): Button[] => {
       if (!me?.kit.includes(type)) return [];
       const t = targetsOf(key);
-      return [{ key, icon: key === 'bomb' ? 'burr' : 'torch', label: labelOf(key, t, ACTIONS[type].name, ACTIONS[type].note), shown: 'options' in t, off: false, badge: left(type), run: () => aim(key, t) }];
+      return [{ key, icon, label: labelOf(key, t, ACTIONS[type].name, ACTIONS[type].note), shown: 'options' in t, off: false, badge: left(type), run: () => aim(key, t) }];
     }),
   ];
   keyRef.current = { bar: bar.map((b) => () => stateOf(b).shown && b.run()), dropAim, setOrderFor, targetId, orderFor, aiming, setAiming, openBag: () => phase === 'map' && (setPackOpen((o) => !o), setPickedItem(null)), openLog: () => setLogOpen((o) => !o) };

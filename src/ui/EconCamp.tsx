@@ -213,7 +213,7 @@ function InAndOut({ x }: { x: Shelf }) {
   // Places of the same name share one entry.
   const from = [...new Set(x.sources.map((f) => f.name))].map((name) => {
     const same = x.sources.filter((f) => f.name === name);
-    return { name, glyph: same[0].place.spot ?? ('giant' as const), n: same.length, amount: same.reduce((n, f) => n + f.amount, 0) };
+    return { name, glyph: same[0].place ? (same[0].place.spot ?? ('giant' as const)) : ('person' as const), n: same.length, amount: same.reduce((n, f) => n + f.amount, 0) };
   });
   return (
     <>

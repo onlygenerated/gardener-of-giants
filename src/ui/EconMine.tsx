@@ -15,9 +15,9 @@ interface Props {
   keepers: Map<number, Keeper>;
 }
 
-const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+export const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
-const Bar = ({ glyph, name, share, tone = '', children }: { glyph: GlyphId; name: string; share: number; tone?: string; children: string }) => (
+export const Bar = ({ glyph, name, share, tone = '', children }: { glyph: GlyphId; name: string; share: number; tone?: string; children: string }) => (
   <div role="listitem" aria-label={`${name}: ${Math.floor(share * 100)}%, ${children}`}>
     <Glyph id={glyph} />
     <span className="st-name">{name}</span>

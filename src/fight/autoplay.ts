@@ -1,7 +1,7 @@
 import { hexDistance, hexKey, type Hex } from '../hex/hex';
 import { isMarked } from './ai';
 import { distanceField } from './paths';
-import { addAction, allLegalMoves, bombHexes, clearPlan, healTargets, pickTarget, posAfter, stockLeft, timeLeft, visibleFoes, whyNot, type MoveOption } from './plan';
+import { addAction, allLegalMoves, bombHexes, clearPlan, healTargets, pickTarget, posAfter, salveFor, stockLeft, timeLeft, visibleFoes, whyNot, type MoveOption } from './plan';
 import { ACTIONS, AUTO, UNIT_KINDS, type ActionId } from './rules';
 import { foesOf, living, nearest, retreatHexes, terrainAt, unitById, type FightState, type Unit } from './state';
 
@@ -77,11 +77,11 @@ function dodge(s: FightState, u: Unit): void {
 }
 
 function salveIfHurt(s: FightState, u: Unit, missing: number): void {
-  if (!u.kit.includes('salve') || stockLeft(u, 'salve') <= 0) return;
+  if (!salveFor(u, u)) return;
   const hurt = healTargets(s, u, 'salve')
     .filter((v) => v.maxHp - v.hp >= missing)
     .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
-  if (hurt) addAction(s, u, { type: 'salve', target: hurt.id });
+  if (hurt) addAction(s, u, { type: salveFor(u, hurt)!, target: hurt.id });
 }
 
 /** The move that puts the most hexes between this hero and the foes, if any is better than staying. Keeps off bad ground. */

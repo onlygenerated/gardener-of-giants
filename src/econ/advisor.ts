@@ -1,6 +1,6 @@
 import { ECON, RES, SIZES, type Amounts, type ResId } from './data';
 import {
-  canMake, capOf, overrunIn, clearedPlaces, dayOf, emptyPlaces, guessTurns, healthNow, healthOf, isCleared, isHungry, isSlowed, isWorn, keepersOf, nameOf, holdsOf, leftIn, richness,
+  canMake, capOf, overrunIn, clearedPlaces, dayOf, emptyPlaces, forage, guessTurns, healthNow, healthOf, isCleared, isHungry, isSlowed, isWorn, keepersOf, nameOf, holdsOf, leftIn, richness,
   eyeOf, sharpest, skillsFor, squadOf, strengthOf, yieldOf, type Econ, type Keeper, type YieldRow,
 } from './economy';
 import { weaponDef } from './gear';
@@ -145,8 +145,8 @@ export function payStateOf(s: Econ, p: Place, keepers: Map<number, Keeper>): { k
 
 export interface Source {
   name: string;
-  /** The cleared place it comes from. */
-  place: Place;
+  /** The cleared place it comes from. Null: the Ranger brings it. */
+  place: Place | null;
   amount: number;
   /** The sum behind the amount, for the playtest view. */
   sum: string;
@@ -181,27 +181,29 @@ function list(all: string[]): string {
 }
 const inDays = (n: number) => (n <= 1 ? 'tomorrow' : `in ${n} days`);
 const upper = (text: string) => text[0].toUpperCase() + text.slice(1);
-const lower = (p: Source) => (p.place.corpse !== undefined ? `the ${p.name}` : p.place.spot === 'garden' ? 'your garden' : `the ${p.name.toLowerCase()}`);
+const lower = (p: { name: string; place: Place }) => (p.place.corpse !== undefined ? `the ${p.name}` : p.place.spot === 'garden' ? 'your garden' : `the ${p.name.toLowerCase()}`);
 
 /** Camp's stores as shelves: how full, what tomorrow brings, and what needs attention. Giant parts never had or found are left out. */
 export function shelvesOf(s: Econ): Shelf[] {
   const keepers = keepersOf(s);
   const cleared = clearedPlaces(s).map((p) => ({ p, gives: yieldOf(s, p, keepers.get(p.id)) }));
   const mouths = s.people.length;
+  const found = forage(s);
   return RES.flatMap((r): Shelf[] => {
     const from = cleared.flatMap(({ p, gives }) => gives.filter((x) => x.id === r.id).map((x) => ({ p, x })));
     const have = s.stores[r.id];
     if (r.kind !== 'everyday' && !have && !from.length) return [];
     const cap = capOf(s, r.id);
-    const sources = from.map(({ p, x }): Source => {
+    const places = from.map(({ p, x }): Source & { place: Place } => {
       const rich = richness(s, p, r.id);
       const sum = [`${exact(x.base)} default`, x.bonus && `+ ${exact(x.bonus)} Keeper`, rich < 1 && `(x${rich.toFixed(2)} left)`, isSlowed(s, p) && `(x${ECON.wornPay} worn)`].filter(Boolean).join(' ');
       return { name: nameOf(s, p), place: p, amount: x.base + x.bonus, sum };
     });
+    const sources: Source[] = found?.id === r.id ? [...places, { name: 'Ranger', place: null, amount: found.amount, sum: `${exact(found.amount)} forage` }] : places;
     const eaten = r.id === 'food' ? mouths * ECON.eats : 0;
     const net = sources.reduce((n, x) => n + x.amount, 0) - eaten;
     const fullIn = have >= cap ? 0 : net > 0 ? Math.ceil((cap - have) / net) : null;
-    const thin = sources.filter((x) => richness(s, x.place, r.id) < 0.5);
+    const thin = places.filter((x) => richness(s, x.place, r.id) < 0.5);
     let [note, tone]: [string, Shelf['tone']] = ['', 'warn'];
     // Nothing warns that food is running low. The mark shows once it has run out.
     if (r.id === 'food' && isHungry(s)) [note, tone] = ['Hungry', 'bad'];

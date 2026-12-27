@@ -87,6 +87,9 @@ export const ARMORS: ArmorDef[] = [
   { id: 'barkPlate', name: 'Bark plate', armor: 1, hpBonus: -2, note: 'Heavy, but it takes the edge off every hit. Hits of 1 still do 1.' },
 ];
 
+/** Only the economy sandbox's Armorer makes this one. The campaign never offers it. */
+export const SANDBOX_ARMORS: ArmorDef[] = [{ id: 'boneMail', name: 'Bone mail', armor: 1, hpBonus: 0, note: 'Small plates of bone on silk. As tough as bark, and light.' }];
+
 /** Plain clothes: no armor, no bonus. Always on hand, so it is not an item in the stockpile. */
 export const FIELD_CLOTHES: ArmorDef = { id: 'fieldClothes', name: 'Field clothes', armor: 0, hpBonus: 0, note: 'Plain clothes.' };
 
@@ -137,7 +140,7 @@ export function weaponById(id: WeaponId): WeaponDef {
 
 export function armorById(id: ArmorId | null): ArmorDef {
   if (id === null) return FIELD_CLOTHES;
-  const a = ARMORS.find((x) => x.id === id);
+  const a = ARMORS.find((x) => x.id === id) ?? SANDBOX_ARMORS.find((x) => x.id === id);
   if (!a) throw new Error(`Unknown armor ${id}`);
   return a;
 }

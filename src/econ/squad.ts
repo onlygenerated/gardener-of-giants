@@ -9,8 +9,8 @@ import type { FightState, Unit } from '../fight/state';
 import { autoHeroChoice, type TurnChoice } from '../fight/turns';
 import { hexDistance, hexEquals, hexKey, type Hex } from '../hex/hex';
 import { hasLeft, isCleared, needsClearing, type Econ, type Stay } from './economy';
-import { tunnelAt } from './mines';
-import { HEART, goOn, isWon, mapOf, placeInside, see } from './inside';
+import { dangerOf, tunnelAt } from './mines';
+import { HEART, canHone, goOn, hone, isWon, mapOf, placeInside, see } from './inside';
 
 // The squad on its own (economy sandbox, a test): it goes through a place by itself, by who went, what they carry and the
 // orders it got at the entrance. It plays the leader's turns by the same rules as a tap would, so nothing in a fight, on
@@ -311,13 +311,17 @@ function thrown(v: View): TurnChoice | null {
     return o?.choice ?? null;
   };
   const crowd = (u: Unit) => v.foes.filter((f) => v.hunters.includes(f.id) && hexDistance(f.hex, u.hex) <= 1).length;
-  return pick('torch', (u) => !!UNIT_KINDS[u.kind].flammable && !u.burning && u.hp > 2) ?? pick('bomb', (u) => !u.slowed && !UNIT_KINDS[u.kind].partOf && (crowd(u) > 1 || u.hp >= SQUAD.bombHealth));
+  const wide = (u: Unit) => v.foes.filter((f) => v.hunters.includes(f.id) && hexDistance(f.hex, u.hex) <= 2).length;
+  const bombs = (near: (u: Unit) => number) => (u: Unit) => !u.slowed && !UNIT_KINDS[u.kind].partOf && (near(u) > 1 || u.hp >= SQUAD.bombHealth);
+  return pick('torch', (u) => !!UNIT_KINDS[u.kind].flammable && !u.burning && u.hp > 2) ?? pick('bigBomb', bombs(wide)) ?? pick('bomb', bombs(crowd));
 }
 
 export type Drive = { s: Econ; do: 'turn'; choice: TurnChoice } | { s: Econ; do: 'ask' | 'out' };
 
 /** What the leader does on its turn, by the squad's orders. `s` comes back with what the squad knows now. Pure. */
 export function drive(s: Econ): Drive {
+  // The easy places near camp are not worth a whetstone.
+  if (canHone(s) && dangerOf(s, placeInside(s)) > 0 && inFight(s.inside!.now.corpse)) s = hone(s);
   const map = mapOf(s, placeInside(s));
   const giant = !placeInside(s).spot;
   const stay = s.inside as Stay & { auto: Auto };

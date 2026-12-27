@@ -9,7 +9,7 @@ import {
   HUNGER_NOTE, bank, choicesFor, goodCost, healthOf, jobBlock, learnSkill, loadOf, loadsOf, makeGood, makerOf, pickStrongest, pickWeapon, setGoal, wear, nameOf, offerBed, offerOf, outpostBlock, packGood, outpostCost, payOf, practiceOf, attributeFor, repair, rest, richness, roads, route, SCOUT_STEPS, skillsFor, settle, tradesLeft, lineUp, moveBlock, movePerson, squadOf, step, strengthOf, sum, trade, yieldOf, type Econ,
 } from '../src/econ/economy';
 import { START_WEAPONS, WEAPONS, bestLoad, loadPower } from '../src/econ/gear';
-import { ATTRIBUTE_IDS, FIRST, GOODS, GUESTS, NAMES, SKILL, SKILLS, START, VISITORS, bestOf, comer, starters, visitorDef, type Job, type Person } from '../src/econ/people';
+import { ATTRIBUTE_IDS, FIRST, GOODS, GUESTS, NAMES, SKILL, SKILLS, START, VISITORS, bestOf, comer, goodsOf, starters, visitorDef, type Job, type Person } from '../src/econ/people';
 import { WORLD_SIZE, hexOf, nearOf, worldOf, type EconWorld, type Place } from '../src/econ/world';
 import { hexDistance } from '../src/hex/hex';
 import { turn, walkTo } from './econBot';
@@ -765,7 +765,7 @@ describe('camp jobs', () => {
   it('has a Crafter make things out of the stores, up to a few of each', () => {
     const s = rich({ people: [...START_PEOPLE.slice(0, 2), guest('weaver', 'crafter')], holdings: holdings([spot('garden')]), stores: full(20) });
     const made = rest(s, 10);
-    expect(made.goods).toEqual({ salve: ECON.goodsKept, bomb: ECON.goodsKept, torch: ECON.goodsKept });
+    expect(made.goods).toEqual(goodsOf({ salve: ECON.goodsKept, bomb: ECON.goodsKept, torch: ECON.goodsKept }));
     expect(made.stores.moss).toBe(20 - ECON.goodsKept * GOODS[0].cost.moss!);
     expect(rest({ ...s, stores: { ...full(0), food: 30 } }, 3).goods.salve).toBe(0);
     let bag = made;

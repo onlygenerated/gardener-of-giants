@@ -3,7 +3,7 @@ import { holdWeapon } from '../camp/camp';
 import { kitWith, meleeAction, startWeapons, weaponById, type WeaponDef } from '../camp/items';
 import { TERRAIN, type TerrainId } from '../board/terrain';
 import { autoPlanHeroes, type AutoOptions, type Stance } from '../fight/autoplay';
-import { bombHexes, cutHexes, pickTarget, stockLeft, visibleFoes } from '../fight/plan';
+import { bombHexes, cutHexes, pickTarget, salveFor, stockLeft, visibleFoes } from '../fight/plan';
 import { autoHeroChoice, foeChoice, heroChoice, actorOf, startTurns, takeTurn, turnOrder, type OrderEntry, type TurnChoice, type TurnResult } from '../fight/turns';
 import { vinesFrom } from '../fight/resolve';
 import { nextRand } from '../fight/rng';
@@ -529,7 +529,7 @@ function keepUpChoice(s: FightState, u: Unit, lead: Unit, hunting: string[], aim
       .filter((v) => isHero(v) && v.alive && v.hp * 2 <= v.maxHp && hexDistance(u.hex, v.hex) <= range)
       .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
     if (hurt) {
-      const c = heroChoice(s, { type: salve, target: hurt.id });
+      const c = heroChoice(s, { type: salveFor(u, hurt)!, target: hurt.id });
       if ('choice' in c) return c.choice;
     }
   }
@@ -1221,9 +1221,9 @@ export function turnsBeforeLeader(strip: StripEntry[]): number {
 export type BarPick = { choice: TurnChoice; label: string } | { why: string };
 
 /** The dock's targeted buttons. */
-export type BarKey = 'shot' | 'reach' | 'special' | 'flask' | 'bomb' | 'torch';
+export type BarKey = 'shot' | 'reach' | 'special' | 'flask' | 'bomb' | 'bigBomb' | 'torch';
 /** The bag's throws (economy sandbox) and their buttons. */
-const THROWS: Partial<Record<BarKey, ActionId>> = { bomb: 'burrBomb', torch: 'torch' };
+const THROWS: Partial<Record<BarKey, ActionId>> = { bomb: 'burrBomb', bigBomb: 'bigBurr', torch: 'torch' };
 
 /** One thing a targeted button can go at: the unit, or a hex of vines, what the leader would do, and a label. */
 export interface BarOption {
@@ -1279,12 +1279,13 @@ export function barTargets(inside: Inside, key: BarKey, map: Corpse = MOSSBACK_M
   const lead = s.units.find((u) => u.id === inside.world.leader && u.alive);
   if (!lead) return { why: 'Nobody leads.' };
   if (key === 'flask') {
-    const salve = lead.kit.find((t) => ACTIONS[t].effect === 'heal');
-    if (!salve) return { why: 'No salve in this kit.' };
-    if (stockLeft(lead, salve) <= 0) return { why: 'None left' };
-    const range = ACTIONS[salve].range ?? 0;
+    if (!lead.kit.some((t) => ACTIONS[t].effect === 'heal')) return { why: 'No salve in this kit.' };
+    const any = salveFor(lead, lead);
+    if (!any) return { why: 'None left' };
+    const range = ACTIONS[any].range ?? 0;
     const hurt = s.units.filter((v) => isHero(v) && v.alive && v.hp < v.maxHp && hexDistance(v.hex, lead.hex) <= range).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
     const options = hurt.flatMap((v): BarOption[] => {
+      const salve = salveFor(lead, v)!;
       const c = heroChoice(s, { type: salve, target: v.id });
       return 'choice' in c ? [{ target: v.id, choice: c.choice, label: `${ACTIONS[salve].name} on ${called(v)}${v.id === lead.id ? ' (you)' : ''}` }] : [];
     });

@@ -4,7 +4,7 @@ import { barTargets, playTurn } from '../src/corpse/dungeon';
 import { ECON } from '../src/econ/data';
 import { atBase, homeField, inBag, makeGood, newEcon, packGood, route, step, type Econ } from '../src/econ/economy';
 import { enter, goOn, mapOf } from '../src/econ/inside';
-import { GOODS, type Person } from '../src/econ/people';
+import { GOODS, goodsOf, type Person } from '../src/econ/people';
 import { nearOf, worldOf } from '../src/econ/world';
 import { vinesFrom } from '../src/fight/resolve';
 import { ACTIONS, BURN, SLOWED, SPEEDS, UNIT_KINDS, type ActionId, type KindId } from '../src/fight/rules';
@@ -80,12 +80,12 @@ describe('the bag on a trip', () => {
   const trio = START_PEOPLE.map((x): Person => ({ ...x, job: 'trip' }));
   const w = worldOf(1);
   const giant = w.places.filter((p) => p.corpse !== undefined).sort((a, b) => a.danger - b.danger)[0];
-  const home: Econ = { ...newEcon(1), people: trio, explored: new Uint8Array(w.open.length).fill(1), goods: { salve: 3, bomb: 2, torch: 2 } };
+  const home: Econ = { ...newEcon(1), people: trio, explored: new Uint8Array(w.open.length).fill(1), goods: goodsOf({ salve: 3, bomb: 2, torch: 2 }) };
 
   it('is packed from what camp has, and holds only so many', () => {
-    expect(inBag(home)).toEqual({ salve: 0, bomb: 0, torch: 0 });
+    expect(inBag(home)).toEqual(goodsOf());
     const s = packGood(packGood(home, 'salve', 9), 'bomb', 9);
-    expect(inBag(s)).toEqual({ salve: 3, bomb: 1, torch: 0 });
+    expect(inBag(s)).toEqual(goodsOf({ salve: 3, bomb: 1 }));
     expect(s.bag.salve + s.bag.bomb).toBe(ECON.bag);
     // What is made goes in while there is room.
     const stores = { ...home.stores, moss: 9 };
@@ -97,18 +97,18 @@ describe('the bag on a trip', () => {
     const s = packGood(home, 'salve', 2);
     const out = step(s, route(s, giant.at)![0]);
     expect(atBase(out)).toBe(false);
-    expect(inBag({ ...out, goods: { ...out.goods, salve: 9 }, bag: { salve: 4, bomb: 0, torch: 0 } }).salve).toBe(2);
+    expect(inBag({ ...out, goods: { ...out.goods, salve: 9 }, bag: goodsOf({ salve: 4 }) }).salve).toBe(2);
     expect(inBag({ ...out, at: w.camp, goods: { ...out.goods, salve: 1 } }).salve).toBe(1);
   });
 
   it('is for anyone in the squad, and what one of them uses is gone for all and from camp\'s count', () => {
-    const carry = { salve: 2, bomb: 1, torch: 1 };
+    const carry = goodsOf({ salve: 2, bomb: 1, torch: 1 });
     const prev = nearOf(giant.at).find((n) => n >= 0 && w.open[n] === 1 && homeField(home).dist[n] >= 0 && n !== giant.beyond)!;
     const s = enter({ ...home, at: giant.at, prev, carry, wounds: { first: 6 } });
     const map = mapOf(s, giant);
     const units = s.inside!.now.corpse.dungeon!.units.filter((u) => u.side === 'hero');
     expect(units).toHaveLength(3);
-    for (const u of units) for (const g of GOODS) expect([u.kit.includes(g.use), u.stock[g.use]]).toEqual([true, carry[g.id]]);
+    for (const u of units) for (const g of GOODS) if (g.use) expect([u.kit.includes(g.use), u.stock[g.use]]).toEqual([true, carry[g.id]]);
     const t = barTargets(s.inside!.now, 'flask', map);
     if ('why' in t) throw new Error(t.why);
     const after = goOn(s, playTurn(s.inside!.now, t.options[0].choice, map).inside);

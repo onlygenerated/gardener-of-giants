@@ -39,7 +39,15 @@ export const WEAPONS: WeaponDef[] = [
   { id: 'antlerStaff', name: 'Antler staff', hand: 'two', reach: 1, power: 3, does: 'Found in a Rootstag. It strikes hard and never splinters.' },
 ];
 
+/** What the Armorer makes, and what it takes. What each does is in src/camp/items.ts. */
+export const ARMOR: { id: string; /** The Strength the Armorer needs. */ strength: number; cost: Cost }[] = [
+  { id: 'paddedHide', strength: 4, cost: { fiber: 5 } },
+  { id: 'barkPlate', strength: 6, cost: { wood: 5, resin: 2 } },
+  { id: 'boneMail', strength: 8, cost: { bone: 4, silk: 3 } },
+];
+
 /** What the first three have when a game starts. */
+export const START_ARMOR: Record<string, number> = { paddedHide: 1, barkPlate: 1 };
 export const START_WEAPONS = ['boneSpear', 'huntingKnife', 'huntingBow', 'gnarledStaff', 'sling'];
 
 /** Its blows and shots, for the attack table. */
