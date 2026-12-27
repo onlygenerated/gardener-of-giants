@@ -7,7 +7,7 @@ import { hexEquals, hexKey } from '../hex/hex';
 import { createRng } from '../rng';
 import { ECON, FIBERS, FOODS, type Amounts, type ResId, type SpotId } from './data';
 
-// The small maps of ordinary places (economy sandbox, test-only): a clearing at the way in and one to four more behind
+// The small maps of ordinary places (the game's economy): a clearing at the way in and one to four more behind
 // it, laid out by the same generator as the campaign's garden (src/gen/generate.ts). Each kind of place has its own
 // ground, walls and creatures. Near camp there are one or two weak ones. Farther out there are more, and stronger ones.
 // Everything the place holds lies about in its clearings, to be picked up and carried out.

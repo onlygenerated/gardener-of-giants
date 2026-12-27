@@ -43,7 +43,7 @@ function insideFacts({ world, corpse }: Inside): Fact[] {
 const clockOf = (i: Inside) => `leader turn ${i.corpse.dungeon?.turns.acts[i.world.leader] ?? 0}, tick ${i.corpse.dungeon?.turns.time ?? 0}`;
 const standing = (i: Inside) => `hex ${i.corpse.at.q},${i.corpse.at.r}`;
 
-function econFacts(s: Econ, view: unknown): Fact[] {
+function econFacts(s: Econ, view: unknown, screen: string): Fact[] {
   const p = s.inside ? worldOf(s.seed).places[s.inside.place] : placeHere(s);
   const place = p && `${titleOf(s, p)} (place ${p.id}, danger ${dangerOf(s, p)})`;
   const where = s.inside ? `inside ${place}, ${standing(s.inside.now)}` : and([typeof view === 'string' ? `camp screen "${view}"` : 'map', atCamp(s) ? 'squad at camp' : place ? `squad at ${place}` : `squad on hex number ${s.at}`]);
@@ -55,7 +55,7 @@ function econFacts(s: Econ, view: unknown): Fact[] {
   const bag = Object.entries(inBag(s)).filter(([, n]) => n > 0).map(([id, n]) => `${n} ${GOODS.find((g) => g.id === id)!.name.toLowerCase()}`);
   const stores = Object.fromEntries(Object.entries(s.stores).filter(([, n]) => n > 0)) as Amounts;
   return [
-    { name: 'Where', value: `Economy sandbox, ${where}` },
+    { name: 'Where', value: `${screen === 'game' ? 'Game' : 'Economy sandbox'}, ${where}` },
     { name: 'When', value: and([`day ${dayOf(s)}, turn ${turn} of ${ECON.turnsPerDay}`, s.inside && `${s.inside.acts} turns inside`, s.inside && clockOf(s.inside.now)]) },
     { name: 'Map seed', value: String(s.seed) },
     ...(s.inside ? insideFacts(s.inside.now) : [{ name: 'Squad', value: squad.join('; ') }]),
@@ -94,8 +94,10 @@ const OTHER: Record<string, string> = { fight: 'Test arena', board: 'Test board'
 export function factsOf(scene: Scene): Fact[] {
   const screen = String(scene['app.screen'] ?? 'nothing on screen');
   const facts = (): Fact[] => {
-    if (scene['econ.s']) return econFacts(scene['econ.s'] as Econ, scene['econ.view']);
-    if (screen === 'game') return campaignFacts(scene['app.game'] as Snapshot);
+    if (scene['econ.s']) return econFacts(scene['econ.s'] as Econ, scene['econ.view'], screen);
+    if (scene['campaign.log']) return [{ name: 'Where', value: OTHER.log }];
+    // Notes from before the old campaign moved to the Lab call it the game.
+    if (screen === 'campaign' || screen === 'game') return campaignFacts(scene['app.game'] as Snapshot);
     if (screen !== 'lab') return [{ name: 'Where', value: OTHER[screen] ?? screen }];
     const inside = scene['lab.inside'] as Inside | null;
     return [

@@ -77,6 +77,6 @@ h1{font-family:Georgia,serif}li{list-style:none;margin:1rem 0;padding:1rem;borde
 ul{padding:0}a{color:#365331;font-weight:bold}
 </style>
 <h1>Gardener of Giants</h1>
-<p>Play a pull request. Progress lasts until you reload or close the preview. Playtest notes are kept in this browser. Your main game save stays separate.</p>
+<p>Play a pull request. Progress and playtest notes are kept in this browser. In older builds and in the old campaign, progress lasts until you reload or close the preview. Your main game save stays separate.</p>
 ${rows.length ? '<ul>' + rows.join('') + '</ul>' : '<p>No open previews.</p>'}
 <a href="../">Play the released game</a>`);

@@ -60,26 +60,49 @@ async function browserKeeper(): Promise<Keeper> {
 const HELLO_MS = 1500;
 const ANSWER_MS = 10_000;
 
+let asked = 0;
+/** Asks the page around the preview for something, and waits for its answer. */
+const ask = (what: string, extra: Record<string, unknown> = {}, wait = ANSWER_MS) =>
+  new Promise<unknown>((ok, no) => {
+    const ref = ++asked;
+    const stop = () => {
+      window.removeEventListener('message', hear);
+      window.clearTimeout(timer);
+    };
+    const hear = (e: MessageEvent) => {
+      if (e.source !== window.parent || e.data?.gardenerNotes !== 'answer' || e.data.ref !== ref) return;
+      stop();
+      if (e.data.error) no(new Error(String(e.data.error)));
+      else ok(e.data.value);
+    };
+    const timer = window.setTimeout(() => (stop(), no(new Error('The page around the preview did not answer.'))), wait);
+    window.addEventListener('message', hear);
+    // Only a page from the preview's own site may hear this.
+    window.parent.postMessage({ gardenerNotes: 'ask', ref, what, ...extra }, location.origin);
+  });
+
+/** In the sealed frame of a PR preview, where there is no storage. */
+export const inPreview = () => window.origin === 'null' && window.parent !== window;
+
+const SAVE_ID = 'saved-game';
+/**
+ * The saved game of a PR preview, kept by the page around it beside the preview's notes. It has no time on it, so nothing
+ * that lists notes takes it for one (readNote). Null when that page does not answer.
+ */
+export async function previewSave(): Promise<{ text: string | null; write(text: string): void; erase(): void } | null> {
+  try {
+    await ask('hello', {}, HELLO_MS);
+    const all = (await ask('all')) as { id?: unknown; text?: unknown }[];
+    const had = all.find((x) => x.id === SAVE_ID)?.text;
+    // Nothing to do when one fails: the game still plays, it just is not kept.
+    const tell = (what: string, extra: Record<string, unknown>) => void ask(what, extra).catch(() => {});
+    return { text: typeof had === 'string' ? had : null, write: (text) => tell('put', { note: { id: SAVE_ID, text } }), erase: () => tell('drop', { id: SAVE_ID }) };
+  } catch {
+    return null;
+  }
+}
+
 async function previewKeeper(): Promise<Keeper> {
-  let asked = 0;
-  const ask = (what: string, extra: Record<string, unknown> = {}, wait = ANSWER_MS) =>
-    new Promise<unknown>((ok, no) => {
-      const ref = ++asked;
-      const stop = () => {
-        window.removeEventListener('message', hear);
-        window.clearTimeout(timer);
-      };
-      const hear = (e: MessageEvent) => {
-        if (e.source !== window.parent || e.data?.gardenerNotes !== 'answer' || e.data.ref !== ref) return;
-        stop();
-        if (e.data.error) no(new Error(String(e.data.error)));
-        else ok(e.data.value);
-      };
-      const timer = window.setTimeout(() => (stop(), no(new Error('The page around the preview did not answer.'))), wait);
-      window.addEventListener('message', hear);
-      // Only a page from the preview's own site may hear this.
-      window.parent.postMessage({ gardenerNotes: 'ask', ref, what, ...extra }, location.origin);
-    });
   await ask('hello', {}, HELLO_MS);
   return {
     lasting: true,
@@ -109,7 +132,7 @@ export function memoryKeeper(): Keeper {
 
 export async function openKeeper(): Promise<Keeper> {
   try {
-    return await (window.origin === 'null' && window.parent !== window ? previewKeeper() : browserKeeper());
+    return await (inPreview() ? previewKeeper() : browserKeeper());
   } catch {
     return memoryKeeper();
   }

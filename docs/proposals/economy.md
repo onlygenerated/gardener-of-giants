@@ -1,8 +1,8 @@
 # Camp economy: days, upkeep and expansion
 
-Status: draft (Dec 26, 2026, seventeenth version)
+Status: draft (Dec 26, 2026, eighteenth version)
 
-Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). There is a sandbox in the Lab (`?lab=economy`). Every place there opens a map of its own, giants and ordinary places alike, walked and fought through with the campaign's [open dungeon fights](../mvp-prd.md#rules-from-milestone-16-open-dungeon-one-leader). The campaign does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
+Builds on "Camp economy" and "Party" in the [design doc](../mvp-prd.md#camp-economy). This is the game that opens on the page, and the Lab has a copy that saves nothing (`?lab=economy`). Every place there opens a map of its own, giants and ordinary places alike, walked and fought through with the campaign's [open dungeon fights](../mvp-prd.md#rules-from-milestone-16-open-dungeon-one-leader). The old campaign, played from the Lab, does not use any of this. All numbers are starting guesses and live in `src/econ/data.ts`.
 
 **What would change in the design doc:** cleared places pay per day, not per trip; camp costs something to run; the overland becomes one large map under fog, with no regions. People at camp have jobs the player gives them, and how well a new place is sized up depends on who found it.
 
@@ -469,7 +469,7 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 - **The Journal** lists the places near camp, those found on trips, and the cleared ones. It does not say who sized a place up.
 - **The entrance card** has a list of everything there is to carry out, less what the squad already took, and a list of the expected daily yield and the time to clear. In place of any score, the sharpest in the squad says what they make of it: the more Wits, the clearer they are. Under Heads up are health bars for the wounded, worn tools and hunger. For a corpse the unknown lines say so. The rules of going in are in How camp works, and only "Whoever falls is gone for good" is on the card.
 - **The result card** has one Harvested list of what the squad carried out, then what is still inside, any unique find, and the expected daily yield. After an early walk out of a giant what is still inside is unknown.
-- **The playtest view** is the Test button in the sandbox. It names every place on the whole map with its exact danger, adds the sums behind each card and store, and has shortcuts to clear a place, rest and fill the stores. Clearing a place that way gives everything in it, since nobody walks it. Everything it adds is dashed blue with a TEST tag. The player view is the default.
+- **The playtest view** is Test tools in the menu, off by default. It names every place on the whole map with its exact danger, adds the sums behind each card and store, and has shortcuts to clear a place, rest and fill the stores. Clearing a place that way gives everything in it, since nobody walks it. Everything it adds is dashed blue with a TEST tag. The player view is the default.
 
 ## What the squad says at an entrance
 
@@ -582,8 +582,15 @@ Those were measured before the harder places near camp, the extra creature in ev
 - **People** is where jobs are given. Hold a face and drag it onto the squad, a holding, a camp job or Free. A mouse drags at once. Or tap a spot's name to choose from a list. While someone is carried, each holding shows what they would add there, and spots they cannot take are dimmed. Each holding has one line and one bar for each thing it gives, such as "Food 2.5, max 5": the default in green and the Keeper's bonus in amber. Choosing a Keeper lists what each person would add there. Place cards and the Journal use the same bars.
 - **Set out** is the last look before leaving: who goes, the leader first, and the bag.
 - **Crafting** is the other half of Build: the weapons the forge can make, and what is made by hand.
-- **The menu** has the camera, how camp works, what happened and a new game. Switches for testing are only there in the playtest view.
+- **The menu** has the camera, how camp works, what happened and a new game. At its foot are the switches for testing: the test tools, the notes and the Note button.
 - **On the map** a slim strip shows food, wood, stone and fiber, and Hungry beside food when it has run out. A tap opens the shelves.
+
+## Saving, the story and the end
+
+- **There is one game, saved by itself** in the browser: at every change at camp and on the map, on going into a place, at each room entered or cleared, when someone falls, on coming out, and whenever the page is hidden or closed. A reload puts the player back where they were, in the middle of a fight too, so reloading undoes nothing.
+- **Three story cards,** each shown once a game and spoken by whoever is there: a new camp, warm ground at the first giant, and what lay under the hill after it is cleared. They come from the old campaign's opening, its warm ground, seed and lookout. The Journal keeps the campaign's creatures and field notes.
+- **A game ends when nobody is left.** A card says how many days it lasted and what was cleared, and starts a new game. Nothing else ends it.
+- **A new game** is a new land with new people and giants, and takes the place of the old one.
 
 ## Buildings
 

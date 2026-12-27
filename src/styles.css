@@ -1171,7 +1171,8 @@ span.item-chip.is-empty {
   letter-spacing: 0.04em;
 }
 
-.story-scene .story-line p {
+.story-scene .story-line p,
+.econ-story p {
   margin: 2px 0 0;
   font-style: italic;
 }
@@ -2191,28 +2192,6 @@ span.item-chip.is-empty {
   font-size: 13px;
 }
 
-.econ-toggle {
-  flex: none;
-  min-height: 32px;
-  padding: 0 10px;
-  border: 1.5px solid var(--c-ink);
-  border-radius: 8px;
-  background: none;
-  color: var(--c-ink);
-  font: 700 12px/1 var(--f-ui);
-}
-
-.economy-root .econ-toggle:hover {
-  background: none;
-}
-
-.economy-root .econ-toggle.is-on,
-.economy-root .econ-toggle.is-on:hover {
-  border-color: var(--c-aim);
-  background: var(--c-aim);
-  color: #fff;
-}
-
 /* An outpost's row stands alone on a place card, so it sets its text to the left itself. */
 .econ-card .econ-row {
   text-align: left;
@@ -2336,7 +2315,7 @@ span.item-chip.is-empty {
 
 /* A hover sticks after a tap on touch screens. */
 @media (hover: none) {
-  .economy-root :is(.cs, .cs-sheet) button:hover:not(:disabled, .cs-card, .econ-toggle, [aria-current], [aria-pressed='true']) {
+  .economy-root :is(.cs, .cs-sheet) button:hover:not(:disabled, .cs-card, [aria-current], [aria-pressed='true']) {
     background: none;
   }
 

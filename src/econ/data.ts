@@ -2,7 +2,7 @@ import type { SpriteId } from '../art/sprites';
 import type { KindId } from '../fight/rules';
 import type { Attribute } from './people';
 
-// The economy sandbox's numbers (test-only, opened from the Lab). Everything the mock economy uses is in this file, so
+// The game's numbers. Everything the economy uses is in this file, so
 // balance is an edit and not a search. The plan behind them is the draft in docs/proposals/economy.md.
 
 /**

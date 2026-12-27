@@ -427,8 +427,14 @@ const HOW = [
   'Pinch, or hold ctrl and scroll, to zoom.',
 ];
 
+const SAVES = {
+  yes: 'Your game saves by itself in this browser, at camp, on the way and inside places. There is one game at a time.',
+  no: 'This page cannot keep your game. It ends when the page closes.',
+  sandbox: 'This is a sandbox, so nothing is saved. It ends when the page reloads.',
+};
+
 /** The player's menu. What is only for testing comes in as children. */
-export function EconMenu({ s, onNew, children }: { s: Econ; onNew(): void; children?: ReactNode }) {
+export function EconMenu({ s, saves, onNew, children }: { s: Econ; saves: keyof typeof SAVES; onNew(): void; children?: ReactNode }) {
   const { tilted, toggle } = useMapView();
   const [sure, setSure] = useState(false);
   return (
@@ -443,7 +449,7 @@ export function EconMenu({ s, onNew, children }: { s: Econ; onNew(): void; child
           From above
         </button>
       </div>
-      <p className="cs-soft">This is a test, so nothing is saved. It ends when the page reloads.</p>
+      <p className="cs-soft">{SAVES[saves]}</p>
       <details>
         <summary>How camp works</summary>
         {HOW.map((text) => (

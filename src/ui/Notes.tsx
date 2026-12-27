@@ -16,14 +16,14 @@ const STEPS = 20;
 const NOT_KEPT = ['fight', 'board'];
 const SAID_MS = 3500;
 
-// ---- the button's switch, kept in the browser where there is storage ----
+// ---- the button's switch, off until a tester turns it on, and kept in the browser where there is storage ----
 
 const SHOWN_KEY = 'gardener-of-giants/note-button';
 function loadShown(): boolean {
   try {
-    return localStorage.getItem(SHOWN_KEY) !== 'off';
+    return localStorage.getItem(SHOWN_KEY) === 'on';
   } catch {
-    return true;
+    return false;
   }
 }
 function saveShown(on: boolean): void {
@@ -34,7 +34,7 @@ function saveShown(on: boolean): void {
   }
 }
 
-const NotesContext = createContext({ count: 0, shown: true, setShown: (_: boolean) => {}, open: () => {} });
+const NotesContext = createContext({ count: 0, shown: false, setShown: (_: boolean) => {}, open: () => {} });
 
 function ButtonSwitch() {
   const { shown, setShown } = useContext(NotesContext);
@@ -152,7 +152,7 @@ interface Replay {
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-export function Notes({ children }: { children: ReactNode }) {
+export function Notes({ onStartOver, children }: { /** Throws the saved game away, for when it is what breaks the page. */ onStartOver(): void; children: ReactNode }) {
   const [run, setRun] = useState(() => ({ id: 0, stage: new Stage() }));
   const [mode, setMode] = useState<Mode | null>(null);
   const [replay, setReplay] = useState<Replay | null>(null);
@@ -161,6 +161,7 @@ export function Notes({ children }: { children: ReactNode }) {
   const [keeper, setKeeper] = useState<Keeper | null>(null);
   const [shown, setShownNow] = useState(loadShown);
   const [said, setSaid] = useState('');
+  const [sure, setSure] = useState(false);
   const { stage } = run;
 
   const refresh = useCallback(async (from: Keeper) => {
@@ -231,9 +232,17 @@ export function Notes({ children }: { children: ReactNode }) {
           Back to my game
         </button>
       ) : (
-        <button type="button" onClick={() => location.reload()}>
-          Reload
-        </button>
+        <>
+          <button type="button" onClick={() => location.reload()}>
+            Reload
+          </button>
+          {/* A game that breaks as it opens leaves no parts behind to say which screen it was. */}
+          {(broken?.['app.screen'] ?? 'game') === 'game' && (
+            <button type="button" onClick={() => (sure ? (onStartOver(), location.reload()) : setSure(true))}>
+              {sure ? 'This game will be gone. Start over?' : 'Broken again after a reload? New game'}
+            </button>
+          )}
+        </>
       )}
     </div>
   );

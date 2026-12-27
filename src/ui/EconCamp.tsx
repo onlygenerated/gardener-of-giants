@@ -36,13 +36,12 @@ interface FrameProps {
   /** Closes the camp screens, back to the map. Shown in the header while the squad is out. */
   onMap?: () => void;
   menu: ReactNode;
-  testButton: ReactNode;
   foot?: ReactNode;
   children: ReactNode;
 }
 
 /** The frame every camp screen shares: a header, the screen, and the tabs. */
-export function CampFrame({ view, title, sub, onBack, onView, onMap, menu, testButton, foot, children }: FrameProps) {
+export function CampFrame({ view, title, sub, onBack, onView, onMap, menu, foot, children }: FrameProps) {
   const [open, setOpen] = useKept('econ.menu', false);
   return (
     <section className="cs" role="dialog" aria-label={title}>
@@ -57,7 +56,6 @@ export function CampFrame({ view, title, sub, onBack, onView, onMap, menu, testB
             <h2>{title}</h2>
             {sub && <div className="cs-sub">{sub}</div>}
           </div>
-          {testButton}
           {onMap && (
             <button type="button" className="cs-round" aria-label="Back to the map" onClick={onMap}>
               <Glyph id="close" size={20} />

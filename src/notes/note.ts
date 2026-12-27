@@ -28,11 +28,14 @@ export interface Note {
 // ---- the state as plain JSON ----
 
 const BYTES = '$bytes';
+/** JSON has no word for no end, such as a turn that never comes. */
+const ENDLESS = '$endless';
 
-/** A copy that survives JSON. Lists of bytes become text. Anything JSON would quietly change is an error. */
+/** A copy that survives JSON. Lists of bytes become text, and endless numbers their sign. Anything JSON would quietly change is an error. */
 export function pack(x: unknown): unknown {
   if (x === null || typeof x === 'string' || typeof x === 'boolean') return x;
   if (typeof x === 'number') {
+    if (Math.abs(x) === Infinity) return { [ENDLESS]: Math.sign(x) };
     if (!Number.isFinite(x)) throw new Error(`cannot keep the number ${x}`);
     return x;
   }
@@ -49,6 +52,8 @@ export function unpack(x: unknown): unknown {
   if (!x || typeof x !== 'object') return x;
   const bytes = (x as Record<string, unknown>)[BYTES];
   if (typeof bytes === 'string') return Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0));
+  const endless = (x as Record<string, unknown>)[ENDLESS];
+  if (typeof endless === 'number') return endless * Infinity;
   return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, unpack(v)]));
 }
 

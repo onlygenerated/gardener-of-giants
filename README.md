@@ -23,9 +23,16 @@ npm test               # rules and input logic, no browser needed
 npm run build          # static build in dist/
 ```
 
-### Try the camp economy
+### The game
 
-Open `/?lab=economy`, or Lab and then **Economy sandbox**. Tap a place to hear what is known of it, walk there and go in. Every place opens its own map, where you walk and fight turn by turn and every turn counts on the clock. A dead giant is yours once the creature at its heart falls, and an ordinary place once nothing in it is left alive. Cleared places pay camp every day. Pack salves, burr bombs and torches at camp to use inside. Everyone eats from one store of food, wherever they are, and running out has a price. The overland is one big map under fog, and both the land and the giants are new each game. Scouts from camp and from each outpost you build tell you roughly what lies within a day there and back. At camp, tabs lead to the stores, the people and their jobs, the buildings and weapons, and the places found so far. The **Test** button (or `&playtest`) adds the exact numbers, the hidden names and some shortcuts. Nothing is saved, and `&seed=5` replays a game. The numbers are in `src/econ/data.ts` and the plan is the [economy draft](docs/proposals/economy.md).
+The page opens the game: a camp with three people, and one big map under fog. It saves by itself in the browser, so a reload or a closed tab brings you back to where you were, inside a place too. **New game** is in the menu, and a game ends when nobody is left. Tap a place to hear what is known of it, walk there and go in. Every place opens its own map, where you walk and fight turn by turn and every turn counts on the clock. A dead giant is yours once the creature at its heart falls, and an ordinary place once nothing in it is left alive. Cleared places pay camp every day. Pack salves, burr bombs and torches at camp to use inside. Everyone eats from one store of food, wherever they are, and running out has a price. The overland is one big map under fog, and both the land and the giants are new each game. Scouts from camp and from each outpost you build tell you roughly what lies within a day there and back. At camp, tabs lead to the stores, the people and their jobs, the buildings and weapons, and the places found so far. The numbers are in `src/econ/data.ts`, the story cards in `src/econ/story.ts`, saving in `src/save/game.ts`, and the plan is the [economy draft](docs/proposals/economy.md).
+
+### Test tools
+
+In the menu, **Test tools** adds the exact numbers, the hidden names, some shortcuts and buttons to the other screens. It is off on every load, unless the address has `?playtest`. The Lab has two more ways to play:
+
+- **Sandbox** (`/?lab=economy`) is the same game with nothing saved. `&seed=5` replays a game.
+- **Old campaign** (`/?lab=campaign`) is the first version of the game, with the Hunter, the Brewer and the Mossback. It has its own save, which the game never touches. Everything under "Where it stands" below is about it.
 
 ### Compare map views
 
@@ -33,13 +40,13 @@ Open `/?lab=camera&view=3q` on the development server to try the three-quarter c
 
 ### Make playtest notes
 
-Tap **Note** on the right edge of any screen, tap the spot you mean, and write what you noticed. **All notes** (or **Notes** in a menu) lists them, with a button that copies them all as text to paste into a chat and one that saves a file with the full game state. To see a bug as the player saw it, run the build the note names, choose **Open a file** in the notes list and then **Reopen**.
+Turn on **Note button** in the menu, tap **Note** on the right edge of any screen, tap the spot you mean, and write what you noticed. **All notes** (or **Notes** in a menu) lists them, with a button that copies them all as text to paste into a chat and one that saves a file with the full game state. To see a bug as the player saw it, run the build the note names, choose **Open a file** in the notes list and then **Reopen**.
 
 In code, a screen keeps state with `useKept(name, start)` in place of `useState` when a reopened note should put it back, and `record(text)` adds a line to what happened before a note.
 
 ## Review a pull request
 
-Open the [public preview list](https://onlygenerated.github.io/gardener-of-giants/previews/) to play an open PR without signing in. Each link stays the same as the branch changes. Check the short commit ID on the list to see which build is live. Progress in a preview resets on reload, playtest notes stay, and your released game save stays separate.
+Open the [public preview list](https://onlygenerated.github.io/gardener-of-giants/previews/) to play an open PR without signing in. Each link stays the same as the branch changes. Check the short commit ID on the list to see which build is live. The game's progress in a preview is kept in this browser, and so are playtest notes. The old campaign's is not. Your released game save stays separate.
 
 After PR checks finish, the Pages workflow on main rebuilds the released game and previews for open branches in this repository, including drafts. It skips forks. Closing a PR removes its preview on the next refresh. You can also run **Publish game** on main to refresh the list.
 
