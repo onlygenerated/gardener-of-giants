@@ -150,3 +150,18 @@
 .battle .battle-aims button { flex: 1; min-width: 0; padding: 0 4px; min-height: 40px; font-size: 13px; }
 .battle .battle-aims .is-on { box-shadow: 0 0 0 2px #a8321f; background: #fff8e6; }
 @media (min-width: 860px) { .battle-builds { grid-template-columns: 1fr 1fr; } }
+.battle .battle-close { min-height: 32px; min-width: 40px; padding: 0; margin: -4px 0; }
+.battle-sheet h2 small { margin-left: auto; }
+@media (max-width: 859px) {
+  /* The panel keeps one height while you aim, so the board does not jump. */
+  .battle-panel.is-aiming .battle-squad { display: none; }
+  .battle-squad { height: 62px; }
+  .battle-sheet { height: 172px; min-height: 0; }
+  .battle-panel.is-aiming .battle-sheet { height: 241px; }
+  .battle-body canvas { display: none; }
+  .battle-parts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .battle .battle-part { min-height: 38px; }
+  .battle .battle-part .battle-bar { grid-template-columns: 1fr 40px; row-gap: 3px; }
+  .battle .battle-part .battle-bar i { grid-column: 1 / 3; grid-row: 2; height: 8px; }
+  .battle-sheet .battle-go { margin-top: auto; }
+}

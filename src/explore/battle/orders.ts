@@ -1,5 +1,5 @@
 // Approach B, the rules: three wings fight by themselves, and you only send signals. Runs in small time steps, no drawing here.
-import { DIRECTIONS, cell, colOf, createRng, facing, groundAt, hexAdd, hexDistance, hexKey, makeLand, neighbors, open, pathTo, pick, reach, rowOf, type Hex, type Land, type Rng } from './kit';
+import { DIRECTIONS, cell, colOf, createRng, facing, groundAt, hexAdd, hexDistance, hexKey, makeLand, neighbors, open, pathTo, pick, reach, rowOf, type Hex, type Land, type Rng, type Mood } from './kit';
 import { GIANTS, type Kind } from './art';
 
 export type Order = 'charge' | 'hold' | 'flank' | 'back';
@@ -137,13 +137,13 @@ export interface Veteran {
   sort: SortId;
   hp: number;
 }
-export function begin(seed: number, us: [Veteran[], Veteran[], Veteran[]], foe: Wings, plan: Plan, orders: [Order, Order, Order], maxSignals: number): War {
+export function begin(seed: number, us: [Veteran[], Veteran[], Veteran[]], foe: Wings, plan: Plan, orders: [Order, Order, Order], maxSignals: number, mood: Mood = 'marsh'): War {
   const rng = createRng(seed);
   const spots = (side: 'us' | 'foe', wing: number) => {
     const cols = [[1, 2, 0, 3], [5, 4, 6, 5], [9, 8, 10, 7]][wing];
     return [0, 1, 2].flatMap((back) => cols.slice(0, 3).map((c) => cell(c, side === 'us' ? ROWS - 3 + back : 2 - back)));
   };
-  const land = makeLand(seed, { cols: COLS, rows: ROWS, woods: 5, hills: 4, peaks: 3, water: 2, bogs: 1 }, [0, 1, 2].flatMap((w) => [...spots('us', w), ...spots('foe', w)]).filter((h) => rowOf(h) < ROWS));
+  const land = makeLand(seed, { cols: COLS, rows: ROWS, woods: 5, hills: 4, peaks: 3, water: 2, bogs: 1, mood }, [0, 1, 2].flatMap((w) => [...spots('us', w), ...spots('foe', w)]).filter((h) => rowOf(h) < ROWS));
   const men: Man[] = [];
   const add = (side: 'us' | 'foe', wing: number, list: Veteran[]) => {
     const free = spots(side, wing).filter((h) => land.cells.has(hexKey(h)));

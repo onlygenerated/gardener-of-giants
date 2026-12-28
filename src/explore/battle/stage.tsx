@@ -1,7 +1,7 @@
 // The board all three battles are drawn on: one canvas, a camera (drag, pinch, wheel), smooth walking, and battle effects.
 import { useEffect, useRef } from 'react';
 import { hexToPixel, hexRound, neighbors } from '../../hex/hex';
-import { createRng, groundAt, hexKey, rowOf, type Hex, type Land, type PartId, type Side } from './kit';
+import { createRng, groundAt, hexKey, rowOf, type Ground, type Hex, type Land, type Mood, type PartId, type Side } from './kit';
 import { drawFigure, GIANTS, heightOf, partSpot, teamColor, type Kind } from './art';
 
 export interface Actor {
@@ -26,6 +26,9 @@ export interface Actor {
   pace?: number;
   size?: number;
   mirror?: boolean;
+  /** Body parts that can be aimed at, drawn as rings on the figure. */
+  rings?: PartId[];
+  aim?: PartId | null;
 }
 export interface Tint {
   at: Hex;
@@ -220,6 +223,34 @@ function hexPath(c: CanvasRenderingContext2D, x: number, y: number, s: number) {
   c.closePath();
 }
 
+interface Paint {
+  ground: Record<Ground, readonly [number, number, number]>;
+  tree: [string, string, string];
+  grass: string;
+  hill: string;
+  rock: [string, string];
+  shore: string;
+  skirt: string;
+}
+const MOODS: Record<Mood, Paint> = {
+  meadow: {
+    ground: { plain: [84, 108, 58], wood: [58, 88, 52], hill: [112, 116, 66], peak: [96, 96, 84], water: [44, 96, 104], bog: [78, 88, 66] },
+    tree: ['#3f6d3c', '#4d7b3b', 'rgba(190,214,110,.55)'], grass: 'rgba(182,200,104,.65)', hill: '#8f9450', rock: ['#7c776a', '#b8b09a'], shore: '#c9b67a', skirt: '#1c2a22',
+  },
+  dusk: {
+    ground: { plain: [46, 92, 98], wood: [34, 72, 86], hill: [86, 104, 112], peak: [70, 78, 98], water: [40, 52, 108], bog: [58, 80, 84] },
+    tree: ['#2c6a72', '#3f8a78', 'rgba(255,170,190,.5)'], grass: 'rgba(130,226,200,.55)', hill: '#5d8a8c', rock: ['#59607c', '#a9a6c4'], shore: '#e0b7a0', skirt: '#141f2c',
+  },
+  ember: {
+    ground: { plain: [142, 52, 54], wood: [104, 38, 60], hill: [176, 86, 52], peak: [104, 60, 64], water: [24, 104, 112], bog: [104, 62, 50] },
+    tree: ['#1f8076', '#d9782f', 'rgba(255,214,110,.6)'], grass: 'rgba(255,178,84,.55)', hill: '#c9773a', rock: ['#74474a', '#e0a878'], shore: '#ffd27a', skirt: '#2c1118',
+  },
+  marsh: {
+    ground: { plain: [104, 104, 62], wood: [74, 84, 50], hill: [134, 118, 72], peak: [98, 90, 76], water: [62, 92, 84], bog: [74, 82, 58] },
+    tree: ['#6d7a35', '#a8892f', 'rgba(255,226,130,.5)'], grass: 'rgba(226,206,120,.6)', hill: '#a8955a', rock: ['#7a6f5c', '#c6b48c'], shore: '#d9c58a', skirt: '#23231a',
+  },
+};
+
 /** The land is drawn once, at a fixed size, and then only moved and scaled. */
 function paintLand(land: Land): { img: HTMLCanvasElement; s: number; ox: number; oy: number } {
   const s = 56;
@@ -234,18 +265,19 @@ function paintLand(land: Land): { img: HTMLCanvasElement; s: number; ox: number;
   const oy = (Math.sqrt(3) / 2 + pad) * s;
   c.translate(ox, oy);
   const rng = createRng(land.seed + 77);
+  const look = MOODS[land.mood];
   const at = (q: Hex) => {
     const p = hexToPixel(q, s);
     return [p.x, p.y] as const;
   };
   // A soft dark skirt, so the land sits in the page and not on it.
-  c.fillStyle = '#1c2a22';
+  c.fillStyle = look.skirt;
   for (const q of land.list) {
     const [x, y] = at(q);
     hexPath(c, x, y + s * 0.16, s * 1.1);
     c.fill();
   }
-  const base = { plain: [84, 108, 58], wood: [58, 88, 52], hill: [112, 116, 66], peak: [96, 96, 84], water: [44, 96, 104], bog: [78, 88, 66] } as const;
+  const base = look.ground;
   for (const q of land.list) {
     const [x, y] = at(q);
     const g = groundAt(land, q);
@@ -278,7 +310,7 @@ function paintLand(land: Land): { img: HTMLCanvasElement; s: number; ox: number;
       const [ax, ay] = HEX[d];
       const [bx, by] = HEX[(d + 1) % 6];
       c.lineCap = 'round';
-      c.strokeStyle = '#c9b67a';
+      c.strokeStyle = look.shore;
       c.lineWidth = s * 0.16;
       c.beginPath();
       c.moveTo(x + ax * s, y + ay * s);
@@ -323,21 +355,21 @@ function paintLand(land: Land): { img: HTMLCanvasElement; s: number; ox: number;
         c.beginPath();
         c.ellipse(tx, ty, r, r * 0.4, 0, 0, 7);
         c.fill();
-        c.fillStyle = rng() > 0.5 ? '#3f6d3c' : '#4d7b3b';
+        c.fillStyle = rng() > 0.4 ? look.tree[0] : look.tree[1];
         c.strokeStyle = ink;
         c.lineWidth = 2;
         c.beginPath();
         c.ellipse(tx, ty - r * 0.9, r * 0.85, r, 0, 0, 7);
         c.fill();
         c.stroke();
-        c.fillStyle = 'rgba(190,214,110,.55)';
+        c.fillStyle = look.tree[2];
         c.beginPath();
         c.ellipse(tx - r * 0.22, ty - r * 1.3, r * 0.42, r * 0.34, 0, 0, 7);
         c.fill();
       }
     } else if (g === 'hill') {
       for (const [dx, dy, w] of [[-0.25, 0.05, 0.5], [0.28, 0.32, 0.45]]) {
-        c.fillStyle = '#8f9450';
+        c.fillStyle = look.hill;
         c.strokeStyle = ink;
         c.lineWidth = 2;
         c.beginPath();
@@ -353,7 +385,7 @@ function paintLand(land: Land): { img: HTMLCanvasElement; s: number; ox: number;
       }
     } else if (g === 'peak') {
       for (const [dx, dy, w, h] of [[-0.3, 0.15, 0.42, 0.9], [0.3, 0.25, 0.4, 0.75], [0, 0.5, 0.45, 0.85]]) {
-        c.fillStyle = '#7c776a';
+        c.fillStyle = look.rock[0];
         c.strokeStyle = ink;
         c.lineWidth = 2.4;
         c.beginPath();
@@ -363,7 +395,7 @@ function paintLand(land: Land): { img: HTMLCanvasElement; s: number; ox: number;
         c.closePath();
         c.fill();
         c.stroke();
-        c.fillStyle = '#b8b09a';
+        c.fillStyle = look.rock[1];
         c.beginPath();
         c.moveTo(x + (dx - w * 0.6) * s, y + (dy - h * 0.35) * s);
         c.lineTo(x + dx * s, y + (dy - h * 0.95) * s);
@@ -392,7 +424,7 @@ function paintLand(land: Land): { img: HTMLCanvasElement; s: number; ox: number;
         if (rng() > 0.55) continue;
         const px = x + (rng() - 0.5) * s * 1.2;
         const py = y + (rng() - 0.5) * s * 1.1;
-        c.strokeStyle = 'rgba(182,200,104,.65)';
+        c.strokeStyle = look.grass;
         c.lineWidth = 2;
         for (const k of [-0.06, 0, 0.06]) {
           c.beginPath();
@@ -471,7 +503,7 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
         if (tint.sign === 'danger') {
           c.save();
           c.clip();
-          c.strokeStyle = `rgba(255,120,70,${0.45 + Math.sin(t * 4) * 0.15})`;
+          c.strokeStyle = `rgba(255,128,64,${0.6 + Math.sin(t * 4) * 0.15})`;
           c.lineWidth = s * 0.12;
           for (let i = -3; i < 4; i++) {
             const o = i * s * 0.42 + ((t * 0.25) % 1) * s * 0.42;
@@ -585,6 +617,18 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
           steered: !!u.steered,
           built: u.built,
         });
+        if (u.rings && !v.gone)
+          for (const part of u.rings) {
+            const [px, py] = partSpot[u.kind][part];
+            const on = part === u.aim;
+            for (const [w, col] of [[on ? 0.17 : 0.1, '#1b1512'], [on ? 0.09 : 0.05, on ? '#ff5a3c' : '#ffe08a']] as const) {
+              c.beginPath();
+              c.arc(px, py, on ? 0.25 + Math.sin(t * 6) * 0.03 : 0.15, 0, 7);
+              c.lineWidth = w;
+              c.strokeStyle = col;
+              c.stroke();
+            }
+          }
         c.restore();
         if (!v.gone) {
           const top = y - heightOf(u.kind) * big - s * 0.12;
@@ -698,14 +742,17 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
       e.preventDefault();
       zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0014));
     };
-    cv.addEventListener('pointerdown', onDown);
-    cv.addEventListener('pointermove', onMove);
-    cv.addEventListener('pointerup', onUp);
-    cv.addEventListener('pointercancel', onUp);
-    cv.addEventListener('wheel', onWheel, { passive: false });
+    const off = new AbortController();
+    const on = { signal: off.signal };
+    cv.addEventListener('pointerdown', onDown, on);
+    cv.addEventListener('pointermove', onMove, on);
+    cv.addEventListener('pointerup', onUp, on);
+    cv.addEventListener('pointercancel', onUp, on);
+    cv.addEventListener('wheel', onWheel, { passive: false, signal: off.signal });
     return () => {
       cancelAnimationFrame(raf);
       watch.disconnect();
+      off.abort();
     };
   }, []);
 

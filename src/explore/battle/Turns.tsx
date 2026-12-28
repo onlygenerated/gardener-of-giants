@@ -4,7 +4,7 @@ import { DIRECTIONS, PART_NAME, brokenParts, facing, hexAdd, hexDistance, hexKey
 import { Fx, Portrait, Stage, type Actor, type Scene, type Tint, type Trail } from './stage';
 import {
   BROKE, SETUPS, area, broken, chargeSpot, damageTo, endTurn, isGiant, maxHp, openParts, planArea, rangeOf, reachable, speedOf, specOf, start, strike, targets, unitAt, usable, walk,
-  type Battle, type Beat, type Setup, type Unit,
+  isAlly, type Ally, type Battle, type Beat, type Setup, type Unit,
 } from './turns';
 
 const same = (a: Hex, b: Hex) => a.q === b.q && a.r === b.r;
@@ -13,6 +13,7 @@ const ALL: PartId[] = ['head', 'arms', 'legs', 'back', 'harness'];
 
 export function Turns({ seed, onRestart }: { seed: number; onRestart(): void }) {
   const [setup, setSetup] = useState<Setup | null>(null);
+  const [allies, setAllies] = useState<Ally[]>([]);
   if (!setup)
     return (
       <section className="battle-pick">
@@ -32,11 +33,25 @@ export function Turns({ seed, onRestart }: { seed: number; onRestart(): void }) 
         ))}
       </section>
     );
-  return <Fight seed={seed} setup={setup} onRestart={onRestart} />;
+  const next = SETUPS[SETUPS.indexOf(setup) + 1];
+  return (
+    <Fight
+      key={setup.id}
+      seed={seed + SETUPS.indexOf(setup) * 101}
+      setup={setup}
+      allies={allies}
+      next={next}
+      onNext={(freed) => {
+        setAllies(freed);
+        setSetup(next);
+      }}
+      onRestart={onRestart}
+    />
+  );
 }
 
-function Fight({ seed, setup, onRestart }: { seed: number; setup: Setup; onRestart(): void }) {
-  const [b, setB] = useState<Battle>(() => start(seed, setup));
+function Fight({ seed, setup, allies, next, onNext, onRestart }: { seed: number; setup: Setup; allies: Ally[]; next?: Setup; onNext(freed: Ally[]): void; onRestart(): void }) {
+  const [b, setB] = useState<Battle>(() => start(seed, setup, allies));
   const [shown, setShown] = useState<{ units: Unit[]; places: Battle['places'] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [pickId, setPick] = useState<string | null>('us1');
@@ -51,6 +66,9 @@ function Fight({ seed, setup, onRestart }: { seed: number; setup: Setup; onResta
     return () => void (alive.current = false);
   }, []);
 
+  // For checking by script while developing.
+  if (import.meta.env.DEV) (window as unknown as { battleA: Battle }).battleA = b;
+
   const view = shown ?? b;
   const u = b.units.find((x) => x.id === pickId) ?? null;
   const mine = u?.side === 'us' && !u.acted ? u : null;
@@ -60,7 +78,7 @@ function Fight({ seed, setup, onRestart }: { seed: number; setup: Setup; onResta
   const steps = useMemo(() => (mine && !mine.moved && !busy ? reachable(b, mine) : null), [b, mine, busy]);
   const from = mine && mv && aim && mv.charge ? chargeSpot(b, mine, aim.at) : null;
   const parts = mine && mv && aim ? openParts(aim, from?.at ?? mine.at, mv) : [];
-  const chosen = part && parts.includes(part) ? part : parts[0] ?? null;
+  const chosen = part && parts.includes(part) ? part : bestPart(aim, parts);
 
   async function play(next: { b: Battle; beats: Beat[] }) {
     setBusy(true);
@@ -177,7 +195,7 @@ function Fight({ seed, setup, onRestart }: { seed: number; setup: Setup; onResta
     if (steps && mine) for (const s of steps.values()) if (!same(s.at, mine.at)) tints.push({ at: s.at, fill: 'rgba(96,214,190,.26)', sign: 'dot', tap: true });
     const danger = new Map<string, Hex>();
     for (const f of view.units) if (f.side === 'foe') for (const h of planArea(now, f)) danger.set(hexKey(h), h);
-    for (const h of danger.values()) tints.push({ at: h, fill: 'rgba(196,44,24,.24)', line: 'rgba(255,110,70,.8)', sign: 'danger' });
+    for (const h of danger.values()) tints.push({ at: h, fill: 'rgba(40,8,6,.5)', line: '#ff8a4a', sign: 'danger' });
     if (aim?.side === 'foe' && aim.plan && !busy) {
       for (const h of planArea(now, aim)) tints.push({ at: h, line: '#fff3d6' });
       trails.push({ path: [aim.at, hexAdd(aim.at, specOf(aim).moves[aim.plan.move].shape === 'line' || specOf(aim).moves[aim.plan.move].shape === 'front3' ? DIRECTIONS[aim.plan.dir] : aim.plan.off)], color: '#fff3d6', dash: true });
@@ -192,12 +210,13 @@ function Fight({ seed, setup, onRestart }: { seed: number; setup: Setup; onResta
       ...view.units.map((x): Actor => ({
         id: x.id, kind: specOf(x).kind, side: x.side, at: x.at, face: x.face, broken: broken(x), steered: x.side === 'foe' && isGiant(x),
         hp: x.parts ? undefined : x.hp / maxHp(x), done: x.side === 'us' && x.acted && !busy, picked: x.id === pickId || x.id === aimId,
-        tag: x.pinned ? 'Pinned' : x.dazed ? 'Dazed' : undefined,
+        tag: x.pinned ? 'Pinned' : x.dazed ? 'Dazed' : undefined, rings: x.id === aimId && x.parts && !busy ? parts : undefined, aim: chosen,
       })),
     ];
     return { land: b.land, actors, tints, trails };
-  }, [b, view, steps, mine, mv, foes, aim, busy, pickId, aimId]);
+  }, [b, view, steps, mine, mv, foes, aim, busy, pickId, aimId, parts.join(), chosen]);
 
+  const comes = b.units.filter((x) => x.side === 'free' || (x.side === 'us' && isAlly(x.spec))).map((x) => x.spec as Ally);
   const left = b.units.filter((x) => x.side === 'us' && !x.acted).length;
   return (
     <div className="battle-field">
@@ -213,7 +232,7 @@ function Fight({ seed, setup, onRestart }: { seed: number; setup: Setup; onResta
         </div>
         {busy && !mine && <div className="battle-banner">Their blows land</div>}
       </div>
-      <div className="battle-panel">
+      <div className={`battle-panel ${aim ? 'is-aiming' : ''}`}>
         <div className="battle-squad">
           {b.units.filter((x) => x.side === 'us').map((x) => (
             <button key={x.id} type="button" className={`battle-unit ${x.id === pickId ? 'is-on' : ''} ${x.acted ? 'is-done' : ''}`} onClick={() => !busy && choose(x.id)}>
@@ -223,7 +242,7 @@ function Fight({ seed, setup, onRestart }: { seed: number; setup: Setup; onResta
           ))}
         </div>
         {aim ? (
-          <Target b={b} aim={aim} by={mine} mv={mine && foes.includes(aim) ? mv : null} parts={mine && foes.includes(aim) ? parts : []} chosen={chosen} ran={from?.ran ?? 0} onPart={setPart} onHit={hit} busy={busy} />
+          <Target b={b} aim={aim} by={mine} mv={mine && foes.includes(aim) ? mv : null} parts={mine && foes.includes(aim) ? parts : []} chosen={chosen} ran={from?.ran ?? 0} onClose={() => setAim(null)} onPart={setPart} onHit={hit} busy={busy} />
         ) : u ? (
           <div className="battle-sheet">
             <h2>
@@ -277,9 +296,13 @@ function Fight({ seed, setup, onRestart }: { seed: number; setup: Setup; onResta
               <li><span>Turns</span><b>{b.round}</b></li>
               <li><span>Places standing</span><b>{b.places.filter((p) => p.hp > 0).length} of 3</b></li>
               <li><span>Giants set free</span><b>{b.units.filter((x) => x.side === 'free').length}</b></li>
-              <li><span>Your units left</span><b>{b.units.filter((x) => x.side === 'us').length} of 5</b></li>
+              <li><span>Your units left</span><b>{b.units.filter((x) => x.side === 'us').length} </b></li>
             </ul>
-            <button type="button" className="battle-go" onClick={onRestart}>Another battle</button>
+            {b.over.won && next && (
+              <button type="button" className="battle-go" onClick={() => onNext(comes)}>Next: {next.name}</button>
+            )}
+            {b.over.won && next && comes.length > 0 && <p className="battle-hint">{comes.map((s) => specOf({ spec: s } as Unit).name).join(' and ')} will fight for you there.</p>}
+            <button type="button" className={b.over.won && next ? '' : 'battle-go'} onClick={onRestart}>Another battle</button>
           </div>
         </div>
       )}
@@ -287,6 +310,13 @@ function Fight({ seed, setup, onRestart }: { seed: number; setup: Setup; onResta
   );
 }
 
+/** What to aim at unless told otherwise: the harness, then whatever makes its next blow, then what is closest to breaking. */
+function bestPart(aim: Unit | null, parts: PartId[]): PartId | null {
+  if (!aim?.parts || !parts.length) return null;
+  const needs = aim.plan ? specOf(aim).moves[aim.plan.move].uses : undefined;
+  const worth = (p: PartId) => (p === 'harness' ? 2 : 0) + (p === needs ? 0.4 : 0) - aim.parts![p].hp / aim.parts![p].max;
+  return parts.reduce((a, p) => (worth(p) > worth(a) ? p : a));
+}
 function Status({ parts }: { parts: Parts }) {
   return (
     <div className="battle-bars is-two">
@@ -317,7 +347,7 @@ const DOES: Record<PartId, string> = {
   harness: 'Cut it: the giant is free',
 };
 
-function Target({ b, aim, by, mv, parts, chosen, ran, onPart, onHit, busy }: { b: Battle; aim: Unit; by: Unit | null; mv: ReturnType<typeof specOf>['moves'][number] | null; parts: PartId[]; chosen: PartId | null; ran: number; onPart(p: PartId): void; onHit(): void; busy: boolean }) {
+function Target({ b, aim, by, mv, parts, chosen, ran, onPart, onHit, onClose, busy }: { b: Battle; aim: Unit; by: Unit | null; mv: ReturnType<typeof specOf>['moves'][number] | null; parts: PartId[]; chosen: PartId | null; ran: number; onPart(p: PartId): void; onHit(): void; onClose(): void; busy: boolean }) {
   const spec = specOf(aim);
   const plan = aim.plan ? spec.moves[aim.plan.move] : null;
   const deal = (p: PartId | null) => (by && mv ? damageTo(b, by, mv, aim, p, ran) : 0);
@@ -328,6 +358,7 @@ function Target({ b, aim, by, mv, parts, chosen, ran, onPart, onHit, busy }: { b
       <h2>
         {spec.name}
         <small>{aim.side === 'free' ? 'Free' : plan ? (usable(aim, plan) ? `Will: ${plan.name}, ${aim.dazed ? 'half of ' : ''}${plan.dmg}` : `${plan.name}: spoiled`) : 'No blow ready'}</small>
+        <button type="button" className="battle-close" aria-label="Back to your units" onClick={onClose}>✕</button>
       </h2>
       {aim.parts ? (
         <div className="battle-body">

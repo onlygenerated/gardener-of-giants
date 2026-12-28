@@ -2,7 +2,7 @@
 // Pure functions on plain data. Every change is reported as an event with a copy of the units after it, so the screen can play it back.
 import {
   DIRECTIONS, brokenParts, cell, clone, createRng, facing, fallen, groundAt, hexAdd, hexDistance, inLand, makeLand, makeParts, neighbors, open, pathTo, reach,
-  type Hex, type Land, type PartId, type Parts, type Rng, type Side,
+  type Hex, type Land, type PartId, type Parts, type Rng, type Side, type Mood,
 } from './kit';
 import { GIANTS, type Kind } from './art';
 
@@ -169,23 +169,31 @@ export interface Setup {
   name: string;
   note: string;
   foes: SpecId[];
+  mood: Mood;
 }
 export const SETUPS: Setup[] = [
-  { id: 'one', name: 'One Titan', note: 'A Titan and two war beetles', foes: ['titan', 'beetle', 'beetle'] },
-  { id: 'two', name: 'Two giants', note: 'Titan, Burrowback, bolt wagon, beetle', foes: ['titan', 'burrow', 'wagon', 'beetle'] },
-  { id: 'three', name: 'The herd', note: 'Three giants and a mortar', foes: ['titan', 'burrow', 'stag', 'mortar'] },
+  { id: 'one', name: 'One Titan', note: 'A Titan and two war beetles', foes: ['titan', 'beetle', 'beetle'], mood: 'meadow' },
+  { id: 'two', name: 'Two giants', note: 'Titan, Burrowback, bolt wagon, beetle', foes: ['titan', 'burrow', 'wagon', 'beetle'], mood: 'dusk' },
+  { id: 'three', name: 'The herd', note: 'Three giants and a mortar', foes: ['titan', 'burrow', 'stag', 'mortar'], mood: 'ember' },
 ];
 
-export function start(seed: number, setup: Setup): Battle {
+/** Giants you freed come along to the next battle, on your side. */
+export type Ally = 'titan' | 'burrow' | 'stag';
+export const isAlly = (s: SpecId): s is Ally => s === 'titan' || s === 'burrow' || s === 'stag';
+
+export function start(seed: number, setup: Setup, allies: Ally[] = []): Battle {
   const cols = 11;
   const rows = 11;
   const us: [SpecId, Hex][] = [['tallow', cell(5, 7)], ['boar', cell(3, 7)], ['moth', cell(7, 7)], ['kettle', cell(8, 9)], ['tom', cell(3, 9)]];
+  allies.slice(0, 3).forEach((a, i) => us.push([a, [cell(6, 8), cell(2, 8), cell(4, 8)][i]]));
   const spots = [cell(5, 1), cell(2, 1), cell(8, 1), cell(4, 0)];
   const homes: [Place['kind'], string, Hex][] = [['orchard', 'Orchard', cell(1, 6)], ['quarry', 'Quarry', cell(9, 6)], ['outpost', 'Outpost', cell(5, 10)]];
-  const land = makeLand(seed, { cols, rows, woods: 5, hills: 3, peaks: 3, water: 2, bogs: 1 }, [...us.map((u) => u[1]), ...spots, ...homes.map((h) => h[2])]);
+  const land = makeLand(seed, { cols, rows, woods: 5, hills: 3, peaks: 3, water: 2, bogs: 1, mood: setup.mood }, [...us.map((u) => u[1]), ...spots, ...homes.map((h) => h[2])]);
   const make = (spec: SpecId, side: Side, at: Hex, i: number): Unit => {
     const s: Spec = SPECS[spec];
-    return { id: `${side}${i}`, spec, side, at, face: side === 'us' ? 4 : 1, hp: s.hp, parts: s.parts && clone(s.parts), moved: false, acted: false, pinned: false, dazed: false, plan: null };
+    const parts = s.parts && clone(s.parts);
+    if (parts && side === 'us') parts.harness = { hp: 0, max: 0 };
+    return { id: `${side}${i}`, spec, side, at, face: side === 'us' ? 4 : 1, hp: s.hp, parts, moved: false, acted: false, pinned: false, dazed: false, plan: null };
   };
   const b: Battle = {
     land, seed, round: 1, over: null, rolls: 0,
@@ -254,6 +262,7 @@ export function targets(b: Battle, u: Unit, mv: Move): Unit[] {
     const d = hexDistance(t.at, u.at);
     if (d < mv.min || d > rangeOf(u, mv)) return false;
     if (mv.charge) return !!chargeSpot(b, u, t.at);
+    if (mv.shape === 'line' && !area(b, u.at, mv, facing(u.at, t.at), t.at, u).some((h) => same(h, t.at))) return false;
     return !t.parts || openParts(t, u.at, mv).length > 0;
   });
 }

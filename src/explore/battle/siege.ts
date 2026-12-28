@@ -144,7 +144,7 @@ export function openSiege(seed: number): Siege {
   ).map(([kind, name, at, hp, gives], i) => ({ id: `t${i}`, kind, name, at, hp, max: hp, gives }));
   const gates = [cell(5, 0), cell(x(1), 0), cell(x(9), 0)];
   return {
-    land: makeLand(seed, { cols: COLS, rows: ROWS, woods: 6, hills: 4, peaks: 5, water: 2, bogs: 2 }, [...towns.map((t) => t.at), ...gates]),
+    land: makeLand(seed, { cols: COLS, rows: ROWS, woods: 6, hills: 4, peaks: 5, water: 2, bogs: 2, mood: pick(rng, ['meadow', 'dusk', 'ember', 'marsh'] as const) }, [...towns.map((t) => t.at), ...gates]),
     stuff: { wood: 20, stone: 12, iron: 8 }, towns, built: [], beasts: [], raiders: [],
     crews: [0, 1, 2].map((i) => ({ id: `c${i}`, at: neighbors(i === 2 ? towns[3].at : towns[4].at)[i === 1 ? 5 : 3 + (i % 2)], stepIn: 0, away: 0 })),
     wave: 0, calm: WAVES[0].calm, gates, time: 0, count: 0, over: null, felled: 0, freed: 0, rng,

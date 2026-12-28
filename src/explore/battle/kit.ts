@@ -5,7 +5,10 @@ import { createRng, type Rng } from '../../rng';
 export type Ground = 'plain' | 'wood' | 'hill' | 'peak' | 'water' | 'bog';
 export type Side = 'us' | 'foe' | 'free';
 
+/** What the land looks like. It changes colors only, not the rules. */
+export type Mood = 'meadow' | 'dusk' | 'ember' | 'marsh';
 export interface Land {
+  mood: Mood;
   cols: number;
   rows: number;
   seed: number;
@@ -37,6 +40,7 @@ export interface LandPlan {
   peaks: number;
   water: number;
   bogs: number;
+  mood?: Mood;
 }
 
 /** A random land. `clear` hexes and everything next to them stay plain, and the land always stays in one piece. */
@@ -67,7 +71,7 @@ export function makeLand(seed: number, plan: LandPlan, clear: Hex[]): Land {
     patch('hill', plan.hills, 3);
     patch('bog', plan.bogs, 3);
     patch('wood', plan.woods, 5);
-    const land: Land = { cols: plan.cols, rows: plan.rows, seed, cells, list };
+    const land: Land = { mood: plan.mood ?? 'meadow', cols: plan.cols, rows: plan.rows, seed, cells, list };
     const dry = list.filter((h) => open(land, h, false));
     const seen = flood(dry[0], (h) => open(land, h, false));
     if (seen.size > dry.length * 0.97 && clear.every((h) => seen.has(hexKey(h)))) return land;

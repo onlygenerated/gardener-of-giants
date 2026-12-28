@@ -29,7 +29,7 @@ export function Orders({ seed, onRestart }: { seed: number; onRestart(): void })
     return (
       <Fight
         key={round}
-        make={() => begin(seed + round * 31, army, foes, plan, orders, signals)}
+        make={() => begin(seed + round * 31, army, foes, plan, orders, signals, (['marsh', 'dusk', 'ember'] as const)[round])}
         round={round}
         onRestart={onRestart}
         onWon={(men) => {
