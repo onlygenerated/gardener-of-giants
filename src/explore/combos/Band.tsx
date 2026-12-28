@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { face } from './art';
-import { BAND, FIELD, act, actsOf, apart, canStep, costOf, friends, join, mates, movesFor, newBand, reachOf, readyBand, settle, step, stomped, toSecond, up, whoDef, worth, type BandRun, type Beat, type WhoId } from './band';
-import { Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
+import { BAND, FIELD, act, actsOf, apart, canStep, costOf, friends, join, mates, movesFor, newBand, reachOf, readyBand, lateBand, settle, step, stomped, toSecond, up, whoDef, worth, type BandRun, type Beat, type WhoId } from './band';
+import { heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
 
 const S = 50;
 const place = (cell: string) => {
@@ -12,10 +12,12 @@ const times = (n: number) => `${n >= 100 ? big(Math.round(n)) : Number(n.toFixed
 const Face = ({ id, size = 44 }: { id: WhoId; size?: number }) => <img src={face(id)} width={size} height={size} alt="" />;
 
 export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void }) {
-  const [run, setRun] = useState<BandRun>(() => (jump.ready ? readyBand(jump.seed, jump.ready === 'wild') : newBand(jump.seed)));
+  const [run, setRun] = useState<BandRun>(() => (jump.ready === 'late' ? lateBand(jump.seed) : jump.ready ? readyBand(jump.seed, jump.ready === 'wild') : newBand(jump.seed)));
   const [undo, setUndo] = useState<BandRun[]>([]);
   const [held, setHeld] = useState<WhoId | null>(null);
   const [crossing, setCrossing] = useState(false);
+  /** Chapter two as it began, to try it again. */
+  const [begun, setBegun] = useState<BandRun | null>(() => (run.chapter === 2 ? run : null));
   const play = usePlay<Beat>();
   const { beat } = play;
   const second = run.chapter === 2;
@@ -53,7 +55,9 @@ export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
         ]}
         action="Start chapter two"
         onGo={() => {
-          setRun(toSecond(run));
+          const next = toSecond(run);
+          setRun(next);
+          setBegun(next);
           setHeld(null);
           setCrossing(false);
         }}
@@ -69,7 +73,7 @@ export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
     <div className="combos-game">
       <div className="combos-main">
         <Ladder label={play.playing ? 'This turn' : 'If you act now'} value={beat ? beat.total : run.offer || run.over ? 0 : plan.total} goal={Math.max(1, health)} goalLabel="Their health" best={run.best} bestLabel="Best turn" />
-        <div className="combos-board is-field">
+        <div className={`combos-board is-field${heat(beat?.total ?? 0, health)}`}>
           <svg viewBox="-2 -2 404 568" role="group" aria-label="The field">
             {FIELD.map((cell) => {
               const { x, y } = place(cell);
@@ -143,7 +147,7 @@ export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
       </div>
       <div className="combos-side">
         <div className="combos-status">
-          <b>{`Fight ${run.fight} of ${second ? BAND.giants.length : BAND.fights}`}</b>
+          <b>{`${second ? 'Chapter two, fight' : 'Fight'} ${run.fight} of ${second ? BAND.giants.length : BAND.fights}`}</b>
           <span>Turn {run.turn}{second ? ` of ${BAND.clock}` : ''}</span>
           {idle && <span>Moves left: {run.moves} of {movesFor(run)}</span>}
         </div>
@@ -156,6 +160,11 @@ export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
             {!second && (
               <button type="button" className="combos-go" onClick={() => setCrossing(true)}>
                 On to chapter two
+              </button>
+            )}
+            {begun && (
+              <button type="button" className="combos-go" onClick={() => { setRun(begun); setHeld(null); }}>
+                Try chapter two again
               </button>
             )}
             <button type="button" onClick={onRestart}>

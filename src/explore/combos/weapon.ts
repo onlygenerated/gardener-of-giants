@@ -315,3 +315,9 @@ export function readyArms(seed: number, wild: boolean): ArmsRun {
   const run = newArms(seed);
   return toSecond({ ...run, bonus: wild ? 14 : 0, slots: wild ? ['cord', 'spore', 'rot', 'echoShell', 'loose', 'loose', 'spring', 'hook'] : ['point', 'ember', 'amber', 'quill', 'echoShell', 'drum'], bag: wild ? ['puffShell', 'split'] : ['echoShell', 'amber'] });
 }
+
+/** The last fight of chapter one with a weapon that has already broken the game. */
+export function lateArms(seed: number): ArmsRun {
+  const run: ArmsRun = { ...newArms(seed), fight: 7, slots: ['amber', 'echoShell', 'amber', 'echoShell', 'spring', 'drum', 'quill', null], bag: ['spore', 'hook'], picks: 1 };
+  return { ...run, foes: foesFor(run), offer: offerFor(run) };
+}

@@ -41,6 +41,10 @@ export default function Combos() {
             Start over
             <small>Chapter one, with new finds and foes</small>
           </button>
+          <button type="button" onClick={() => start('late')}>
+            Chapter one, end, wild build
+            <small>See how high the numbers go</small>
+          </button>
           <button type="button" onClick={() => start('wild')}>
             Chapter two, wild build
             <small>What made chapter one easy</small>

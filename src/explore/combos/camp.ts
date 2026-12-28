@@ -287,3 +287,11 @@ export function readyCamp(seed: number, wild: boolean): CampRun {
   const run = newCamp(seed);
   return toSecond({ ...run, next: 50, cells: Object.fromEntries(list.map(([k, id, y], i) => [k, { uid: i + 1, id, y }])) });
 }
+
+/** Day 9 of chapter one with a camp that has already broken the game. */
+export function lateCamp(seed: number): CampRun {
+  const run: CampRun = { ...newCamp(seed), day: 9, next: 50, news: 'Two days left. Pick a find, move things about and see how high it goes.' };
+  const list: [string, FindId, number][] = [['2,0', 'pot', 0], ['0,1', 'root', 12], ['2,-2', 'gland', 0], ['0,-1', 'grubs', 60], ['1,-2', 'spool', 8], ['-1,0', 'moth', 9], ['2,-1', 'larva', 64], ['1,1', 'larva', 32], ['1,0', 'puff', 1], ['1,-1', 'puff', 1]];
+  const next = { ...run, cells: Object.fromEntries(list.map(([k, id, y], i) => [k, { uid: i + 1, id, y }])) };
+  return { ...next, offer: offerFor(next) };
+}

@@ -1,22 +1,27 @@
 import { useState } from 'react';
 import { Art, ArtLayers } from './art';
-import { CAMP, CELLS, FIRE, dawn, drop, findDef, goalOf, lookAgain, newCamp, pick, place, readyCamp, settle, shakenBy, swap, toSecond, type CampRun, type Dawn, type FindId, type Pulse } from './camp';
-import { Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
+import { CAMP, CELLS, FIRE, dawn, drop, findDef, goalOf, lookAgain, newCamp, pick, place, readyCamp, lateCamp, settle, shakenBy, swap, toSecond, type CampRun, type Dawn, type FindId, type Pulse } from './camp';
+import { heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
 
 const S = 50;
 const PASSIVE: FindId[] = ['echo', 'gland', 'pot', 'comb'];
 
 export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void }) {
-  const [run, setRun] = useState<CampRun>(() => (jump.ready ? readyCamp(jump.seed, jump.ready === 'wild') : newCamp(jump.seed)));
+  const [run, setRun] = useState<CampRun>(() => (jump.ready === 'late' ? lateCamp(jump.seed) : jump.ready ? readyCamp(jump.seed, jump.ready === 'wild') : newCamp(jump.seed)));
   const [held, setHeld] = useState<string | null>(null);
   const [crossing, setCrossing] = useState(false);
+  /** Chapter two as it began, to try it again. */
+  const [begun, setBegun] = useState<CampRun | null>(() => (run.chapter === 2 ? run : null));
   const [last, setLast] = useState<Dawn | null>(null);
   const play = usePlay<Pulse>();
   const second = run.chapter === 2;
   const { day: testDay, goal } = goalOf(run);
   const giant = CAMP.giants[run.giant]!;
   const beat = play.beat;
-  const total = beat ? beat.total : (last?.total ?? 0);
+  // While you arrange things, the ladder shows what this camp would add up to.
+  const arranging = !play.playing && !run.offer && !run.hand && !run.over;
+  const guess = arranging ? dawn(run.cells, second) : null;
+  const total = beat ? beat.total : (guess?.total ?? last?.total ?? 0);
 
   function light() {
     const d = dawn(run.cells, second);
@@ -45,7 +50,9 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
         rows={ids.map((id) => ({ icon: <Art id={id} />, name: findDef(id).name, text: findDef(id).does, later: findDef(id).later, laterText: findDef(id).laterText }))}
         action="Start chapter two"
         onGo={() => {
-          setRun(toSecond(run));
+          const next = toSecond(run);
+          setRun(next);
+          setBegun(next);
           setLast(null);
           setCrossing(false);
         }}
@@ -59,14 +66,14 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
     <div className="combos-game">
       <div className="combos-main">
         <Ladder
-          label={second ? 'Volley' : 'Today'}
+          label={arranging ? 'As it stands' : second ? 'Volley' : 'Today'}
           value={total}
           goal={second ? Math.max(1, run.giantHp) : goal}
           goalLabel={second ? `${giant.name}, health` : `Day ${testDay}, ${testDay === CAMP.days ? 'living giant' : 'overrun'}`}
           best={run.best}
           bestLabel={second ? 'Best volley' : 'Best day'}
         />
-        <div className="combos-board">
+        <div className={`combos-board${heat(beat?.total ?? 0, second ? run.giantHp : goal)}`}>
           <svg viewBox="-204 -222 408 444" role="group" aria-label="Your camp">
             {CELLS.map((cell) => {
               const { x, y } = spot(cell, S);
@@ -110,7 +117,7 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
       </div>
       <div className="combos-side">
         <div className="combos-status">
-          <b>{second ? `Volley ${run.day} of ${CAMP.volleys}` : `Day ${run.day} of ${CAMP.days}`}</b>
+          <b>{second ? `Chapter two, volley ${run.day} of ${CAMP.volleys}` : `Day ${run.day} of ${CAMP.days}`}</b>
           {second && <span>Giant {run.giant + 1} of {CAMP.giants.length}</span>}
           {second && <span className={shakenBy(run.cells) > 1 ? 'is-bad' : ''}>Shaken loose: {shakenBy(run.cells)}</span>}
         </div>
@@ -123,6 +130,11 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
             {!second && (
               <button type="button" className="combos-go" onClick={() => setCrossing(true)}>
                 On to chapter two
+              </button>
+            )}
+            {begun && (
+              <button type="button" className="combos-go" onClick={() => { setRun(begun); setLast(null); }}>
+                Try chapter two again
               </button>
             )}
             <button type="button" onClick={onRestart}>
@@ -160,7 +172,7 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
             ) : (
               <>
                 <button type="button" className="combos-go" onClick={light}>
-                  {second ? 'Fire the volley' : 'Light the fire'}
+                  {second ? 'Fire the volley' : 'Light the fire'}: {big(total)}
                 </button>
                 {info && held ? (
                   <>

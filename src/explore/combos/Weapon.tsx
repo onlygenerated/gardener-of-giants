@@ -1,20 +1,24 @@
 import { useState } from 'react';
 import { Art, face } from './art';
 import { CELLS } from './camp';
-import { Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
-import { ARMS, costOf, incoming, move, newArms, partDef, readyArms, settle, strike, take, toSecond, type ArmsRun, type Beat } from './weapon';
+import { heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
+import { ARMS, costOf, incoming, move, newArms, partDef, readyArms, lateArms, settle, strike, take, toSecond, type ArmsRun, type Beat } from './weapon';
 
 const S = 50;
 
 export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void }) {
-  const [run, setRun] = useState<ArmsRun>(() => (jump.ready ? readyArms(jump.seed, jump.ready === 'wild') : newArms(jump.seed)));
+  const [run, setRun] = useState<ArmsRun>(() => (jump.ready === 'late' ? lateArms(jump.seed) : jump.ready ? readyArms(jump.seed, jump.ready === 'wild') : newArms(jump.seed)));
   const [held, setHeld] = useState<number | null>(null);
   const [crossing, setCrossing] = useState(false);
+  /** Chapter two as it began, to try it again. */
+  const [begun, setBegun] = useState<ArmsRun | null>(() => (run.chapter === 2 ? run : null));
   const [last, setLast] = useState(0);
   const play = usePlay<Beat>();
   const { beat } = play;
   const second = run.chapter === 2;
   const idle = !play.playing && !run.over && !run.offer;
+  // Between strikes the ladder shows the most this weapon could do to anyone here.
+  const most = idle ? Math.max(...run.foes.map((f) => strike(run, f.uid).total)) : last;
   const left = run.foes.reduce((n, f) => n + f.hp, 0);
 
   function hit(uid: number) {
@@ -41,7 +45,9 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
         rows={ids.map((id) => ({ icon: <Art id={id} />, name: partDef(id).name, text: partDef(id).does, later: partDef(id).later, laterText: partDef(id).laterText }))}
         action="Start chapter two"
         onGo={() => {
-          setRun(toSecond(run));
+          const next = toSecond(run);
+          setRun(next);
+          setBegun(next);
           setLast(0);
           setCrossing(false);
         }}
@@ -54,6 +60,7 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
     const id = bag ? run.bag[i - run.slots.length] : run.slots[i];
     return (
       <button key={i} type="button" className={`combos-slot${held === i ? ' is-held' : ''}${beat?.slot === i ? ' is-lit' : ''}`} onClick={() => tapSlot(i)} aria-label={id ? partDef(id).name : 'Empty'}>
+        {!bag && <small>{i + 1}</small>}
         {id ? <Art id={id} size={34} /> : null}
         <span>{id ? partDef(id).name : held !== null ? 'Move here' : 'Empty'}</span>
       </button>
@@ -63,8 +70,8 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
   return (
     <div className="combos-game">
       <div className="combos-main">
-        <Ladder label="This strike" value={beat ? beat.total : last} goal={Math.max(1, second || run.fight === ARMS.fights ? left : left || ARMS.waves[run.fight - 1]!.hp * ARMS.waves[run.fight - 1]!.n)} goalLabel="Health left here" best={run.best} bestLabel="Best strike" />
-        <div className="combos-board is-fight">
+        <Ladder label={idle ? 'Best now' : 'This strike'} value={beat ? beat.total : most} goal={Math.max(1, second || run.fight === ARMS.fights ? left : left || ARMS.waves[run.fight - 1]!.hp * ARMS.waves[run.fight - 1]!.n)} goalLabel="Their health" best={run.best} bestLabel="Best strike" />
+        <div className={`combos-board is-fight${heat(beat?.total ?? 0, left)}`}>
           <svg viewBox="-204 -222 408 444" role="group" aria-label="The fight">
             {CELLS.map((cell) => {
               const { x, y } = spot(cell, S);
@@ -109,7 +116,7 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
       </div>
       <div className="combos-side">
         <div className="combos-status">
-          <b>{second ? `Giant ${run.fight} of ${ARMS.giants.length}` : `Fight ${run.fight} of ${ARMS.fights}`}</b>
+          <b>{second ? `Chapter two, giant ${run.fight} of ${ARMS.giants.length}` : `Fight ${run.fight} of ${ARMS.fights}`}</b>
           <span className="combos-health" aria-label={`Health ${run.health} of ${run.most}`}>
             <i>
               <s style={{ width: `${(run.health / run.most) * 100}%` }} />
@@ -132,6 +139,11 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
             {!second && (
               <button type="button" className="combos-go" onClick={() => setCrossing(true)}>
                 On to chapter two
+              </button>
+            )}
+            {begun && (
+              <button type="button" className="combos-go" onClick={() => { setRun(begun); setLast(0); }}>
+                Try chapter two again
               </button>
             )}
             <button type="button" onClick={onRestart}>

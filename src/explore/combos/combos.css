@@ -141,3 +141,11 @@
 .combos-person td:last-child { text-align: right; font-weight: 600; }
 .combos-person .is-sum td { border-top: 1.5px solid var(--c-ink); }
 @media (min-width: 900px) { .combos-board.is-field > svg, .combos-board > svg { height: 100%; } }
+.combos-board::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s; background: radial-gradient(circle at 50% 50%, #ffb84700 35%, #f08a3cbb 100%); }
+.combos-board.is-hot::before { opacity: 0.55; }
+.combos-board.is-wild::before { opacity: 1; }
+.combos-board.is-wild > svg { animation: combos-quake 0.18s linear infinite; }
+@keyframes combos-quake { 25% { transform: translate(1.5px, -1.5px); } 50% { transform: translate(-1.5px, 1px); } 75% { transform: translate(1px, 1.5px); } }
+.combos button.combos-slot { position: relative; }
+.combos-slot > small { position: absolute; top: 4px; left: 6px; font-size: 11px; font-weight: 500; color: var(--c-inkSoft); }
+.combos-best { min-height: 17px; }

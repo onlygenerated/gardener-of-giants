@@ -336,3 +336,11 @@ export function readyBand(seed: number, wild: boolean): BandRun {
   if (wild) for (const a of ids) for (const b of ids) if (a < b) time[pair(a, b)] = 5;
   return toSecond({ ...run, time, people: ids.map((id) => person(id, wild ? (id === 'potter' ? 8 : 0) : 4)) });
 }
+
+/** The last fight of chapter one with friends who have already broken the game. */
+export function lateBand(seed: number): BandRun {
+  const ids: WhoId[] = ['hunter', 'mason', 'spotter', 'brewer', 'weaver', 'piper', 'potter', 'fisher', 'mapmaker'];
+  const time: Record<string, number> = {};
+  for (const a of ids) for (const b of ids) if (a < b && a !== 'mapmaker' && b !== 'mapmaker') time[pair(a, b)] = 5;
+  return begin({ ...newBand(seed), fight: BAND.fights, time, people: ids.map((id) => person(id, id === 'potter' ? 8 : 0)), news: 'Old friends, scattered. Bring them together and watch the numbers.' });
+}

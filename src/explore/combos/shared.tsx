@@ -16,6 +16,9 @@ export function brief(n: number): string {
   return x >= 1e4 ? x.toExponential(0) : `${x >= 100 ? Math.round(x) : x.toFixed(1).replace('.0', '')}${letter}`;
 }
 
+/** The board glows once the total is past what was needed, and shakes at 10 times that. */
+export const heat = (total: number, goal: number) => (goal <= 0 || total < goal ? '' : total < goal * 10 ? ' is-hot' : ' is-wild');
+
 /** Flat-top hex, centered on 0,0. */
 export const hexPoints = (s: number) => [0, 1, 2, 3, 4, 5].map((i) => `${(s * Math.cos((i * Math.PI) / 3)).toFixed(2)},${(s * Math.sin((i * Math.PI) / 3)).toFixed(2)}`).join(' ');
 export const spot = (cell: string, s: number) => {
@@ -73,9 +76,13 @@ export function Ladder({ label, value, goal, goalLabel, best, bestLabel }: { lab
         ))}
         <em style={{ left: at(goal) }} />
       </div>
-      {best !== undefined && best > 0 && (
+      {best !== undefined && (
         <div className="combos-best">
-          {bestLabel} <b>{big(best)}</b>
+          {best > 0 && (
+            <>
+              {bestLabel} <b>{big(best)}</b>
+            </>
+          )}
         </div>
       )}
     </div>
@@ -159,7 +166,7 @@ export function Ending({ won, title, text, children }: { won: boolean; title: st
 }
 
 export interface Jump {
-  /** Bumped by the menu: start over, or jump to chapter two with a ready-made build. */
+  /** Bumped by the menu: start over, or jump ahead with a ready-made build. */
   seed: number;
-  ready: 'wild' | 'careful' | null;
+  ready: 'late' | 'wild' | 'careful' | null;
 }
