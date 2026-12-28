@@ -3,7 +3,7 @@ import { alpha, mix, ramp, shade } from './color';
 // The nine kinds of place: names, words and colors. Every color has three stops: muted, rich, wild.
 
 export type PlaceId = 'orchard' | 'stream' | 'thicket' | 'reeds' | 'quarry' | 'ruins' | 'springs' | 'silk' | 'hive';
-export type Style = 'guide' | 'paper';
+export type Style = 'guide' | 'paper' | 'stage';
 
 type Stops = readonly [string, string, string];
 
@@ -315,7 +315,7 @@ export function palette(id: PlaceId, w: number, style: Style): Pal {
     line: ramp(['#fbf4e2', '#fff3c8', '#fff2b8'], step),
     shadow: ramp(['#4a4230', '#143028', '#1a0428'], step),
   };
-  if (style === 'paper') {
+  if (style !== 'guide') {
     // Paper cut: pale bark paper by day, then colored sheets, then black paper with blazing cutouts.
     const day = mix('#efe5cf', c.ground[0], id === 'silk' ? 0.62 : 0.28);
     const dusk = mix(c.ground[1], '#1d3a4a', 0.42);

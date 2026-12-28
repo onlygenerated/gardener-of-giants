@@ -2,8 +2,8 @@ import { alpha, shade } from './color';
 import { TAU, dot, fret, groundShadow, leaf, line, lit, poly, soft, steps, type Ctx, type P2 } from './kit';
 import type { Pal, PlaceId, Style } from './places';
 
-// The walker and one animal for each kind of place. Feet at 0, 0. Both styles use the same figures:
-// style A shades them, style B cuts them from flat sheets with a pale edge.
+// The walker and one animal for each kind of place. Feet at 0, 0. Every style uses the same figures:
+// A shades them, B lays them on round tokens, C stands them up as cards.
 
 function piece(g: Ctx, style: Style, pts: readonly P2[], color: string, round = false): void {
   if (round) soft(g, pts);
@@ -16,7 +16,7 @@ function piece(g: Ctx, style: Style, pts: readonly P2[], color: string, round = 
 }
 
 /** Everything drawn by `body` gets a pale rim, so it stands out on any ground. */
-export function rimmed(g: Ctx, rim: string, width: number, body: (g: Ctx) => void): void {
+export function rimmed(g: Ctx, rim: string, width: number, body: (g: Ctx) => void, card?: string): void {
   const k = g.getTransform();
   const c = document.createElement('canvas');
   c.width = g.canvas.width;
@@ -30,11 +30,17 @@ export function rimmed(g: Ctx, rim: string, width: number, body: (g: Ctx) => voi
   const f = flat.getContext('2d')!;
   f.drawImage(c, 0, 0);
   f.globalCompositeOperation = 'source-in';
-  f.fillStyle = rim;
-  f.fillRect(0, 0, c.width, c.height);
   g.save();
   g.setTransform(1, 0, 0, 1, 0, 0);
   const d = width * k.a;
+  if (card) {
+    // The thickness of the card, seen from its left.
+    f.fillStyle = card;
+    f.fillRect(0, 0, c.width, c.height);
+    for (let i = 0; i < 16; i++) g.drawImage(flat, Math.cos((i / 16) * TAU) * d + d * 1.5, Math.sin((i / 16) * TAU) * d + d * 0.5);
+  }
+  f.fillStyle = rim;
+  f.fillRect(0, 0, c.width, c.height);
   for (let i = 0; i < 16; i++) g.drawImage(flat, Math.cos((i / 16) * TAU) * d, Math.sin((i / 16) * TAU) * d);
   g.drawImage(c, 0, 0);
   g.restore();
@@ -63,8 +69,17 @@ export function token(g: Ctx, p: Pal, rim: string, face: string): void {
   for (let i = 0; i < 16; i++) dot(g, Math.cos((i / 16) * TAU) * 0.62, Math.sin((i / 16) * TAU) * 0.62, 0.025, rim);
 }
 
+/** The round foot a standing card is slotted into. */
+function stand(g: Ctx, p: Pal, rim: string): void {
+  groundShadow(g, 0.14, 0.1, 0.72, 0.36, p.shadow, 0.6);
+  dot(g, 0, 0.07, 0.54, shade(rim, -0.16), 0.52);
+  dot(g, 0, 0, 0.54, rim, 0.52);
+  dot(g, 0, 0, 0.42, p.w > 0.5 ? p.ink : p.line, 0.52);
+}
+
 export function heroBase(g: Ctx, style: Style, p: Pal): void {
   if (style === 'paper') return token(g, p, p.accent, p.w > 0.5 ? p.ink : p.line);
+  if (style === 'stage') return stand(g, p, p.accent);
   const sq = 0.5;
   groundShadow(g, 0.05, 0.06, 0.62, 0.32, p.shadow, 0.6);
   dot(g, 0, 0, 0.5, p.accent, sq);
@@ -99,7 +114,7 @@ export function hero(g: Ctx, style: Style, p: Pal, step: number): void {
     piece(h, style, [[0.0, -1.34], [0.14, -1.35], [0.19, -1.24], [0.16, -1.1], [0.05, -1.04], [-0.02, -1.14]], '#b9805a', true);
     dot(h, 0.12, -1.23, 0.018, '#241a16');
     line(h, [[-0.08, -1.36], [0.14, -1.32]], '#c8452e', 0.045);
-  });
+  }, style === 'stage' ? '#a5835a' : undefined);
 }
 
 type Beast = 'boar' | 'otter' | 'lynx' | 'heron' | 'goat' | 'lizard' | 'crab' | 'moth' | 'beetle';
@@ -137,7 +152,8 @@ export function beast(out: Ctx, id: PlaceId, style: Style, p: Pal, beat: number)
     token(g, p, p.leaf, p.w > 0.5 ? shade(p.ink, 0.1) : p.bone);
     g.translate(0, 0.42);
     g.scale(0.78, 0.78);
-  } else if (kind !== 'moth') groundShadow(g, 0, 0.04, 0.75, 0.24, p.shadow, 0.5);
+  } else if (style === 'stage' && kind !== 'moth') stand(g, p, p.leaf);
+  else if (kind !== 'moth') groundShadow(g, 0, 0.04, 0.75, 0.24, p.shadow, 0.5);
   else groundShadow(g, 0, 0.1, 0.6, 0.2, p.shadow, 0.3);
   const legs = (xs: readonly number[], h: number, wide = 0.1, color = shade(hide, -0.06)) => xs.forEach((x) => piece(g, style, [[x - wide * 0.7, -h], [x + wide * 0.7, -h], [x + wide * 0.45, 0.02], [x - wide * 0.45, 0.02]], color));
   rimmed(g, p.line, 0.026, (h) => {
@@ -256,5 +272,5 @@ export function beast(out: Ctx, id: PlaceId, style: Style, p: Pal, beat: number)
         mask(g, style, p, -0.42, -0.46, 0.65);
         break;
     }
-  });
+  }, style === 'stage' ? shade(p.leaf, -0.18) : undefined);
 }

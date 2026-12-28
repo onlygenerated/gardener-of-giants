@@ -6,6 +6,7 @@ import { cx, cy, paintGround, tiltOf, type GroundArt } from './ground';
 import * as guide from './guide';
 import { TAU, leaf, type Ctx } from './kit';
 import * as paper from './paper';
+import * as stage from './stage';
 import { BEAST_NAMES, beast, flies, hero, heroBase } from './people';
 import { PLACES, palette, placeById, type Pal, type PlaceId, type Style } from './places';
 
@@ -22,6 +23,7 @@ export interface View {
 
 const HEX = 36;
 const STEP_MS = 165;
+const KITS = { guide, paper, stage };
 type Kind = 'wall' | 'decor' | 'float' | 'stones' | 'find' | 'down' | 'up' | 'heart' | 'camp' | 'hero' | 'base' | 'beast';
 interface Sprite {
   canvas: HTMLCanvasElement;
@@ -304,6 +306,15 @@ export class Scene {
       if (flat ? Math.hypot(x, y) < 1.4 : Math.abs(x) < 0.85 && y > -2.1 && y < 0.7) return h;
       if (b.kind === 'map' && Math.abs(px - at.x) < 50 && Math.abs(py - at.y - this.scale() * (flat ? 1.28 : 0.72)) < 15) return h;
     }
+    if (this.style === 'stage') {
+      // A standing medallion counts too, not only the ground under it.
+      for (const key of b.finds) {
+        const h = b.cells.get(key)!.hex;
+        if (this.found.get(b.id)?.has(key)) continue;
+        const at = this.toScreen(cx(h), cy(h));
+        if (Math.abs(px - at.x) < 0.55 * k && py - at.y > -1.1 * k && py - at.y < 0.3 * k) return h;
+      }
+    }
     return null;
   }
 
@@ -433,7 +444,7 @@ export class Scene {
     canvas.height = Math.ceil((box.u + box.d) * res);
     const g = canvas.getContext('2d')!;
     g.setTransform(res, 0, 0, res, box.l * res, box.u * res);
-    const kit = flat ? paper : guide;
+    const kit = KITS[this.style];
     if (kind === 'wall') kit.wall(g, place, p, v, outer);
     else if (kind === 'decor') kit.decor(g, place, p, v);
     else if (kind === 'float') kit.float(g, place, p, v);
@@ -494,6 +505,7 @@ export class Scene {
     const got = this.found.get(b.id);
     const walker = this.walkerPos();
     const items: Item[] = [];
+    const keep = this.style === 'stage' ? [...[...b.finds].filter((k) => !got?.has(k)).map((k) => b.cells.get(k)!.hex), ...(b.exit ? [b.exit] : [])].map((h) => ({ x: cx(h), y: cy(h) })) : [];
     const small = b.kind === 'map' ? 0.82 : flat ? 0.97 : 0.9;
     const sites = new Map(b.sites.map((x) => [hexKey(x.hex), x.place]));
     const margin = 3 * s;
@@ -526,7 +538,8 @@ export class Scene {
       if (c.ground === 'wall') {
         const outer = c.rim || c.hex.q === 0 || c.hex.q === 12 || b.kind === 'map' ? c.roll < 0.62 || b.kind === 'inside' : this.isEdge(c);
         // In the field guide a tall thing in front of the walker goes see-through.
-        const hides = !flat && Math.abs(x - walker.x) < 1.6 && y > walker.y + 0.2 && y - walker.y < 2.4;
+        // On the paper stage the same goes for whatever hides a find or the way on.
+        const hides = !flat && ((Math.abs(x - walker.x) < 1.6 && y > walker.y + 0.2 && y - walker.y < 2.4) || keep.some((k) => Math.abs(x - k.x) < 1 && y > k.y + 0.2 && y - k.y < 2));
         const stiff = c.place === 'quarry' || c.place === 'ruins' || c.place === 'springs' || c.place === 'hive' || c.place === 'stream';
         items.push({
           y,
@@ -534,7 +547,7 @@ export class Scene {
         });
       } else if (c.ground === 'water') {
         items.push({ y: -98.5, draw: () => this.glint(p.x, p.y, t, c, mood) });
-        if (v < 2 || (v < 4 && c.place === 'springs')) items.push({ y: -98, draw: () => this.put(this.sprite('float', c.place, c.w, v), x, y + (flat ? 0 : 0.18) + breeze * 0.025, 0.9, { turn: flat ? breeze * 0.06 : 0 }) });
+        if (v < 2 || (v < 4 && c.place === 'springs')) items.push({ y: -98, draw: () => this.put(this.sprite('float', c.place, c.w, v), x, y + (this.style === 'guide' ? 0.18 : 0) + breeze * 0.025, 0.9, { turn: flat ? breeze * 0.06 : 0 }) });
       } else if (c.ground === 'stones') {
         items.push({ y: -97, draw: () => this.put(this.sprite('stones', c.place, c.w, v % 3), x, y) });
       } else if (b.finds.has(c.key)) {
@@ -581,7 +594,7 @@ export class Scene {
     this.burst(mood);
     this.popups();
     this.light(mood);
-    if (!flat && b.kind === 'inside' && here.w > 0.3) this.lamps(t, mood);
+    if (this.style === 'guide' && b.kind === 'inside' && here.w > 0.3) this.lamps(t, mood);
     if (b.kind === 'map') this.labels();
     this.corners(here.place, here.w);
     this.curtain(mood);
@@ -621,12 +634,12 @@ export class Scene {
     const run = c.place === 'stream' ? 0.35 : 0.12;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.lineCap = 'round';
-    g.lineWidth = Math.max(1, s * (this.style === 'paper' ? 0.05 : 0.04));
+    g.lineWidth = Math.max(1, s * (this.style === 'guide' ? 0.04 : 0.05));
     for (let i = 0; i < 2; i++) {
       const k = (t * run + c.roll * 5 + i * 0.5) % 1;
       const gx = x + (k - 0.5) * s * 0.9;
       const gy = y + ((i ? 0.32 : -0.22) + Math.sin(k * 6 + c.roll * 9) * 0.05) * s;
-      g.strokeStyle = alpha(this.style === 'paper' ? p.line : '#ffffff', Math.sin(k * Math.PI) * 0.5);
+      g.strokeStyle = alpha(this.style === 'guide' ? '#ffffff' : p.line, Math.sin(k * Math.PI) * 0.5);
       g.beginPath();
       g.moveTo(gx - s * 0.18, gy);
       g.quadraticCurveTo(gx, gy - s * 0.06, gx + s * 0.18, gy);
@@ -745,7 +758,7 @@ export class Scene {
   /** What drifts in the air tells the places apart even before you look at the ground. */
   private air(t: number, here: Cell, p: Pal): void {
     const g = this.g;
-    const flat = this.style === 'paper';
+    const flat = this.style !== 'guide';
     const rng = createRng(PLACES.findIndex((x) => x.id === here.place) + 5);
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (here.place === 'springs' || (this.board.kind === 'map' && here.place === 'stream')) {
@@ -993,13 +1006,19 @@ export class Scene {
       const size = Math.min(150, Math.max(84, Math.min(this.w, this.h) * 0.22));
       if (this.style === 'paper') this.border(g, p);
       const low = this.h - this.inset.bottom;
-      if (this.style === 'guide') for (const [x, y, a] of [[-6, this.inset.top - 6, 0.35], [this.w + 6, this.inset.top - 6, Math.PI - 0.35], [-6, low + 6, -0.5], [this.w + 6, low + 6, Math.PI + 0.5]] as const) {
+      if (this.style !== 'paper') for (const [x, y, a] of [[-6, this.inset.top - 6, 0.35], [this.w + 6, this.inset.top - 6, Math.PI - 0.35], [-6, low + 6, -0.5], [this.w + 6, low + 6, Math.PI + 0.5]] as const) {
         for (let i = 0; i < 5; i++) {
           const turn = a + (i - 2) * 0.33;
           const len = size * (1 - Math.abs(i - 2) * 0.13);
           const color = step > 0.55 ? [p.accent2, p.leaf, p.accent, p.leaf, p.accent2][i]! : shade(p.leaf, (i % 2 ? -0.06 : 0) - 0.02);
           g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-          leaf(g, x, y, turn, len, len * 0.13, alpha(shade(color, -0.05), 0.92));
+          if (this.style === 'stage') {
+            g.shadowColor = alpha(p.shadow, 0.6);
+            g.shadowBlur = 7 * this.dpr;
+            g.shadowOffsetY = 4 * this.dpr;
+          }
+          leaf(g, x, y, turn, len, len * 0.13, this.style === 'stage' ? color : alpha(shade(color, -0.05), 0.92));
+          g.shadowColor = 'transparent';
           for (let k = 1; k < 8; k++) {
             const d = (len * k) / 8.5;
             const wide = len * 0.1 * Math.sin((k / 8.5) * Math.PI);
@@ -1103,7 +1122,7 @@ function plaque(g: Ctx, x: number, y: number, w: number, h: number): void {
 export function thumbnail(canvas: HTMLCanvasElement, place: PlaceId, style: Style, w: number): void {
   const g = canvas.getContext('2d')!;
   const p = palette(place, w, style);
-  const kit = style === 'paper' ? paper : guide;
+  const kit = KITS[style];
   const s = canvas.height / (style === 'paper' ? 3.9 : 3.7);
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = p.ground;

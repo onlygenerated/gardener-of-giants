@@ -7,7 +7,7 @@ import type { Pal, PlaceId } from './places';
 // Every drawing is centered on 0, 0.
 
 /** Fills the current path as one sheet: shadow below, thin lit edge on top. */
-function sheet(g: Ctx, p: Pal, fill: string, lift = 0.06, edge = 0.3): void {
+export function sheet(g: Ctx, p: Pal, fill: string, lift = 0.06, edge = 0.3): void {
   const k = g.getTransform().a;
   g.save();
   g.shadowColor = alpha(p.shadow, p.w > 0.6 ? 0.9 : 0.5);
@@ -25,7 +25,7 @@ function sheet(g: Ctx, p: Pal, fill: string, lift = 0.06, edge = 0.3): void {
 }
 
 /** A round sheet with a cut edge: n petals, pointed or scalloped. */
-function rosette(g: Ctx, p: Pal, x: number, y: number, r: number, n: number, fill: string, cut = 0.25, turn = 0, pointed = false, lift = 0.06): void {
+export function rosette(g: Ctx, p: Pal, x: number, y: number, r: number, n: number, fill: string, cut = 0.25, turn = 0, pointed = false, lift = 0.06): void {
   g.beginPath();
   for (let i = 0; i < n; i++) {
     const a0 = (i / n) * TAU + turn;
@@ -48,7 +48,7 @@ function rosette(g: Ctx, p: Pal, x: number, y: number, r: number, n: number, fil
 }
 
 /** Slits cut out from the middle, showing the sheet below. */
-function slits(g: Ctx, x: number, y: number, r0: number, r1: number, n: number, color: string, turn = 0, wide = 0.028): void {
+export function slits(g: Ctx, x: number, y: number, r0: number, r1: number, n: number, color: string, turn = 0, wide = 0.028): void {
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU + turn;
     leafPath(g, x + Math.cos(a) * r0, y + Math.sin(a) * r0, a, r1 - r0, wide);
@@ -57,19 +57,19 @@ function slits(g: Ctx, x: number, y: number, r0: number, r1: number, n: number, 
   }
 }
 
-function disc(g: Ctx, p: Pal, x: number, y: number, r: number, fill: string, lift = 0.035): void {
+export function disc(g: Ctx, p: Pal, x: number, y: number, r: number, fill: string, lift = 0.035): void {
   g.beginPath();
   g.arc(x, y, r, 0, TAU);
   sheet(g, p, fill, lift);
 }
 
-function plate(g: Ctx, p: Pal, pts: readonly P2[], fill: string, lift = 0.06, round = false): void {
+export function plate(g: Ctx, p: Pal, pts: readonly P2[], fill: string, lift = 0.06, round = false): void {
   if (round) soft(g, pts);
   else poly(g, pts);
   sheet(g, p, fill, lift);
 }
 
-const hexPts = (r: number, x = 0, y = 0, turn = 0) => ringPoints(6, () => r, x, y, 1, turn);
+export const hexPts = (r: number, x = 0, y = 0, turn = 0) => ringPoints(6, () => r, x, y, 1, turn);
 
 /** A square with stepped corners, like the plan of a small pyramid. */
 function stepped(r: number, n = 2): P2[] {
@@ -88,7 +88,7 @@ function stepped(r: number, n = 2): P2[] {
   return out;
 }
 
-function leafPair(g: Ctx, p: Pal, x: number, y: number, a: number, len: number, wide: number, fill: string, vein: string): void {
+export function leafPair(g: Ctx, p: Pal, x: number, y: number, a: number, len: number, wide: number, fill: string, vein: string): void {
   leafPath(g, x, y, a, len, wide);
   sheet(g, p, fill, 0.04);
   line(g, [[x + Math.cos(a) * len * 0.15, y + Math.sin(a) * len * 0.15], [x + Math.cos(a) * len * 0.82, y + Math.sin(a) * len * 0.82]], vein, 0.018);
@@ -101,7 +101,7 @@ function leafPair(g: Ctx, p: Pal, x: number, y: number, a: number, len: number, 
   }
 }
 
-function tree(g: Ctx, p: Pal, rng: Rng): void {
+export function tree(g: Ctx, p: Pal, rng: Rng): void {
   const t = rng();
   rosette(g, p, 0, 0, 0.98, 11, shade(p.leaf, -0.1), 0.2, t, false, 0.1);
   slits(g, 0, 0, 0.62, 0.9, 11, alpha(p.line, 0.35), t + TAU / 22);
@@ -133,7 +133,7 @@ function hedge(g: Ctx, p: Pal, rng: Rng): void {
   bloom(g, p, 0, 0, 0.17, p.accent2);
 }
 
-function bloom(g: Ctx, p: Pal, x: number, y: number, r: number, color: string, n = 6): void {
+export function bloom(g: Ctx, p: Pal, x: number, y: number, r: number, color: string, n = 6): void {
   rosette(g, p, x, y, r, n, color, 0.4, 0.3, false, 0.035);
   dot(g, x, y, r * 0.32, p.accent);
 }
@@ -152,7 +152,7 @@ function boulder(g: Ctx, p: Pal, rng: Rng, s = 1): void {
   else spiral(g, -0.06 * s, -0.08 * s, 0.3 * s, p.w > 0.2 ? p.accent : alpha(p.ink, 0.45));
 }
 
-function spiral(g: Ctx, x: number, y: number, r: number, color: string, turns = 2.2): void {
+export function spiral(g: Ctx, x: number, y: number, r: number, color: string, turns = 2.2): void {
   const pts: P2[] = [];
   for (let i = 0; i <= 40; i++) {
     const t = i / 40;
@@ -244,7 +244,7 @@ function basin(g: Ctx, p: Pal, rng: Rng): void {
   if (p.w > 0.5) spiral(g, 0.12, 0.09, 0.16, p.accent);
 }
 
-function webTree(g: Ctx, p: Pal, rng: Rng): void {
+export function webTree(g: Ctx, p: Pal, rng: Rng): void {
   const t = rng();
   const n = 8;
   rosette(g, p, 0, 0, 0.98, n, shade(p.face, -0.04), 0.62, t, true, 0.08);
@@ -276,7 +276,7 @@ function webTree(g: Ctx, p: Pal, rng: Rng): void {
   disc(g, p, 0, 0, 0.09, p.accent);
 }
 
-function comb(g: Ctx, p: Pal, rng: Rng): void {
+export function comb(g: Ctx, p: Pal, rng: Rng): void {
   plate(g, p, hexPts(1.0), shade(p.face, -0.02), 0.09);
   plate(g, p, hexPts(0.93), p.wall, 0.04);
   const spots: P2[] = [[0, 0], ...ringPoints(6, () => 0.555, 0, 0, 1, TAU / 12)];

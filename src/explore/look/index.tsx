@@ -7,6 +7,7 @@ import './look.css';
 const STYLES: { id: Style; name: string }[] = [
   { id: 'guide', name: 'A: Field guide' },
   { id: 'paper', name: 'B: Paper cut' },
+  { id: 'stage', name: 'C: Paper stage' },
 ];
 
 function Thumb({ place, style, w }: { place: PlaceId; style: Style; w: number }) {
@@ -75,7 +76,7 @@ export default function Look() {
           <p className="look-plate look-text" aria-live="polite">
             {view?.text}
           </p>
-          <div className="look-row" role="group" aria-label="Style">
+          <div className="look-row look-styles" role="group" aria-label="Style">
             {STYLES.map((s) => (
               <button key={s.id} type="button" aria-pressed={style === s.id} onClick={() => pickStyle(s.id)}>
                 {s.name}

@@ -9,7 +9,7 @@ import { palette, type Pal, type PlaceId, type Style } from './places';
 // Paints everything that lies flat (ground, water, roads, hex lines) once into one picture per board and style.
 
 const SQ3 = Math.sqrt(3);
-export const tiltOf = (style: Style) => (style === 'guide' ? TILT : 1);
+export const tiltOf = (style: Style) => (style === 'paper' ? 1 : TILT);
 /** Center of a hex, in units of one hex size, before the tilt. */
 export const cx = (c: { q: number }) => 1.5 * c.q;
 export const cy = (c: { q: number; r: number }) => SQ3 * (c.r + c.q / 2);
