@@ -7,7 +7,7 @@
 .corpses .is-bad { color: #a8432a; }
 .corpses .is-good { color: #3f6e33; font-weight: 600; }
 .corpses-soft { color: #6a604f; }
-.corpses-nav { display: flex; gap: 4px; padding: 4px 6px; background: #27231c; }
+.corpses-nav { position: relative; z-index: 6; display: flex; gap: 4px; padding: 4px 6px; background: #27231c; }
 .corpses-nav span { flex: 1; }
 .corpses .corpses-nav button { min-width: 0; padding: 0 9px; background: transparent; color: #efe6d2; border-color: #6d6350; font-size: 13px; }
 .corpses .corpses-nav button[aria-pressed='true'] { background: #efe6d2; color: #2b2620; border-color: #efe6d2; }
@@ -40,7 +40,7 @@
 .corpses-crew { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 4px; }
 .corpses .corpses-crew button { min-width: 0; padding: 2px 1px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1.1; background: #f8f2e3; }
 .corpses-crew b { font-size: 12px; }
-.corpses-crew small { font-size: 11px; font-weight: 500; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.corpses-crew small { color: inherit; opacity: 0.85; font-size: 11px; font-weight: 500; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .corpses .corpses-crew button.is-on { background: #2b2620; color: #fff3d8; }
 .corpses-part { position: absolute; left: 6px; right: 6px; bottom: 6px; max-width: 420px; padding: 6px 10px; background: rgba(246, 240, 226, 0.96); border: 2px solid #2b2620; max-height: 60%; overflow: auto; }
 .corpses-part.is-high { bottom: auto; top: 6px; }
@@ -72,3 +72,10 @@
   .corpses-dock { grid-column: 2; border-top: 0; border-left: 2px solid #2b2620; box-shadow: none; max-height: none; padding: 14px; }
   .corpses-nav button { cursor: pointer; }
 }
+.corpses-race > div { display: grid; grid-template-columns: 8.2em 1fr 2.2em; align-items: center; gap: 8px; font-size: 13px; }
+.corpses-race > div span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.corpses-race i { position: relative; height: 10px; border: 1px solid #6a604f; background: #ddcfae; }
+.corpses-race u { position: absolute; left: 0; top: 0; bottom: 0; transition: width 0.5s; }
+.corpses-race div > b { text-align: right; font-variant-numeric: tabular-nums; }
+.corpses-deal { flex-wrap: wrap; }
+.corpses-deal > b { width: 100%; }

@@ -305,7 +305,7 @@ export function Rot({ seed, onRestart }: { seed: number; onRestart(): void }) {
         </Card>
       )}
       {game.over && report && (
-        <Card title={score.total >= 130 ? 'A giant well used' : score.total >= 90 ? 'A good haul' : score.total >= 55 ? 'Some of it was saved' : 'The rot won'} onClose={onRestart} action="Play a new kill">
+        <Card title={score.total >= 200 ? 'A giant well used' : score.total >= 155 ? 'A good haul' : score.total >= 100 ? 'Some of it was saved' : 'The rot won'} onClose={onRestart} action="Play a new kill">
           <h3>Orders built</h3>
           <ul className="corpses-goods">
             {game.orders.map((o) => (

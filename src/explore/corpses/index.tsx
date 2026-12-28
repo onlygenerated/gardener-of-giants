@@ -1,5 +1,6 @@
 import { useState, type ComponentType } from 'react';
 import { newSeed } from './lib';
+import { Rivals } from './Rivals';
 import { Rot } from './Rot';
 import { Card } from './Shell';
 import './corpses.css';
@@ -13,6 +14,16 @@ const APPROACHES: { id: string; tab: string; title: string; play: Play; how: str
       'Each day, give your five people jobs: cut a body part, pack it in moss to stop its rot, drive the cart, or keep watch.',
       'Hearts and eyes go bad first. Bone never does, and it comes loose once the meat has rotted.',
       'Only what the cart takes home counts. Fill the three orders at the top.',
+    ],
+  },
+  {
+    id: 'b', tab: 'B. Rivals', title: 'Three crews, one kill', play: Rivals,
+    how: [
+      'The same kill, but two other crews got here too. After 14 turns it is dark, and only what is on your cart counts.',
+      'Pick one of your three people, then tap goods to walk there and cut, or tap a rival to shove them. A shoved person drops everything and is dazed for a turn.',
+      'Nobody can be shoved while a mate stands beside them, except by an Ox or a brute.',
+      'The heart is worth 15, but three ribs cover it and its carrier is slow. Dotted lines show what rivals mean to do.',
+      'The swollen belly can be burst from 2 hexes away. Everyone next to it drops their load.',
     ],
   },
 ];
