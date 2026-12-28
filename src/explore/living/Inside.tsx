@@ -210,7 +210,11 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
     const lead = s.units.find((u) => u.id === picked && !u.out && u.health > 0) ?? heroes(s).find((u) => !u.out && u.health > 0);
     const over = Math.max(0, 19.1 * size - h);
     let y = (h - 19.1 * size) / 2;
-    if (over > 0) y = Math.max(-over, Math.min(0, h * 0.5 - (lead ? Math.sqrt(3) * (lead.r + (lead.c & 1) / 2) + 1.75 : 9) * size + pan.current.y));
+    if (over > 0) {
+      const base = Math.max(-over, Math.min(0, h * 0.5 - (lead ? Math.sqrt(3) * (lead.r + (lead.c & 1) / 2) + 1.75 : 9) * size));
+      pan.current.y = Math.max(-over - base, Math.min(-base, pan.current.y));
+      y = base + pan.current.y;
+    }
     const top = y + size * 1.75;
     view.current = { size, x: (w - 14 * size) / 2 + size, y: V.size === 0 || pan.current.held ? top : V.y + (top - V.y) * k };
     drawBoard(g, w, h, dt, time, s, L, view.current, {
