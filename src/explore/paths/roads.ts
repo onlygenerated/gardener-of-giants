@@ -417,13 +417,15 @@ export function step(old: Game, a: Act): Game {
       break;
     case 'test':
       // A shortcut for trying a finale: a kit about as good as an ordinary game brings.
-      if (!g.people.length) g.people = a.road === 'fight' ? ['climber', 'brawler', 'lookout'] : a.road === 'trade' ? ['runaway', 'peddler', 'lookout'] : ['carpenter', 'gunner', 'lookout'];
+      for (const p of a.road === 'fight' ? ['climber', 'brawler'] : a.road === 'trade' ? ['runaway', 'peddler'] : ['carpenter', 'gunner']) if (g.people.length < 6 && !has(g, p as PersonId)) g.people.push(p as PersonId);
+      if (g.people.length < 5 && !has(g, 'lookout')) g.people.push('lookout');
       g.offer = null;
-      g.weapons = Math.max(g.weapons, 2);
-      g.lessons = Math.max(g.lessons, 1);
-      if (a.road === 'trade') { g.rein = true; g.trust = Math.max(g.trust, TRUST_NEEDED); }
       g.meeting = null;
-      if (a.road === 'siege' && g.engines.length < 3) g.engines = ['ballista', 'ballista', 'thrower', 'snare'];
+      g.weapons = Math.max(g.weapons, 4);
+      g.lessons = Math.max(g.lessons, 3);
+      if (a.road === 'fight') g.weakSpot = true;
+      if (a.road === 'trade') { g.rein = true; g.trust = Math.max(g.trust, TRUST_NEEDED + 2); }
+      if (a.road === 'siege') { g.ledge = true; if (g.engines.length < 5) g.engines = ['ballista', 'ballista', 'ballista', 'thrower', 'snare']; }
       g.final = a.road;
       break;
   }
