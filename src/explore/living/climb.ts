@@ -36,6 +36,7 @@ export interface Foe {
 export const CLIMB = {
   cycle: 4.6,
   reach: 104,
+  legReach: 88,
   heartReach: 150,
   jump: 0.3,
   grip: 100,
@@ -154,7 +155,7 @@ export function holdPos(s: Climb, h: Hold): { x: number; y: number } {
 
 export const usable = (s: Climb, h: Hold) => h.gone <= 0 && h.scene === s.scene && !(h.kind === 'gill' && !gillOpen(s, h)) && !s.foes.some((f) => f.health > 0 && f.hold === h.id && (f.kind === 'guard' || f.kind === 'driver'));
 export const gillOpen = (s: Climb, h: Hold) => (s.time / 3.4 + h.phase) % 1 < 0.66;
-const reachOf = (s: Climb) => (s.scene === 'heart' ? CLIMB.heartReach : CLIMB.reach);
+const reachOf = (s: Climb) => (s.scene === 'heart' ? CLIMB.heartReach : s.scene === 'leg' ? CLIMB.legReach : CLIMB.reach);
 
 export function me(s: Climb): { x: number; y: number } {
   if (s.fall) {
@@ -219,7 +220,7 @@ export function startClimb(seed: number): Climb {
   foe('mite', 'leg', 4, 1);
   foe('mite', 'leg', legHolds - 5, 1);
   // The nerve behind the knee: off the way, and worth it.
-  foe('nerve', 'leg', -1, 2, -92, 330);
+  foe('nerve', 'leg', -1, 2, -96, 262);
   // The flank: gills that open and close.
   const rows = 6;
   for (let i = 0; i < rows; i++) {

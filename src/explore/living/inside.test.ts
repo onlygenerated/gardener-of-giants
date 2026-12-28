@@ -33,3 +33,16 @@ describe('inside the living giant', () => {
     expect(runs.some((s) => s.phase === 'won')).toBe(true);
   }, 60000);
 });
+
+describe('the driver', () => {
+  it('cannot lean the giant toward a rein that is cut', () => {
+    for (let seed = 1; seed < 20; seed++) {
+      const s = start(seed, ['warden', 'hunter'], 3);
+      s.grid[1] = '.'; // the left rein
+      s.leans = [0, 0];
+      let at = s;
+      for (let i = 0; i < 6 && at.phase === 'play'; i++) at = last(at, { do: 'end' });
+      for (const d of at.leans) expect([2, 3]).not.toContain(d);
+    }
+  });
+});

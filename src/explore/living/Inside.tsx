@@ -227,14 +227,14 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
     }
     if (hero && marks.some((m) => m.c === c && m.r === r)) return order({ do: 'hit', id: hero.id, c, r });
     if (hero && spots?.get(`${c},${r}`)?.n) return order({ do: 'move', id: hero.id, c, r });
-    if (u) return setInfo(`${STATS[u.kind].name}${u.kind === 'stone' ? '' : `, health ${u.health} of ${u.max}`}. ${strapped(state, u) ? 'Shielded until the reins are cut.' : STATS[u.kind].about}`);
+    if (u) return setInfo(`${STATS[u.kind].name}${u.kind === 'stone' ? '' : `, health ${u.health} of ${u.max}`}. ${strapped(state, u) ? 'Shielded until all three reins are cut.' : STATS[u.kind].about}`);
     const about: Record<string, string> = {
       '#': 'Solid flesh. Stand against it and a step cannot throw you that way.',
       o: 'A rib to hold. Whoever stands here stays put.',
       '~': `Bile. ${TUNE.bile} damage when thrown through it, 1 when you wade in.`,
       O: `A drop. Creatures are gone for good. Your people climb out with ${TUNE.fall} damage.`,
       N: `A nerve. Hit it and the next step comes ${TUNE.stumble} turns later.`,
-      R: 'A silk rein. Hit it to cut it.',
+      R: `A silk rein. Cut it and the driver can no longer lean the giant ${c < 4 ? 'left' : c > 4 ? 'right' : 'straight up or down'}.`,
       '+': `Moss. Gives ${TUNE.moss} health back.`,
       X: 'The way on. Both of your people have to get here.',
     };

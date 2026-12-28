@@ -142,7 +142,7 @@ export const ROOMS: Room[] = [
   {
     depth: 3,
     name: 'The reins',
-    line: 'Cut the three silk reins. Then nothing ties the driver down.',
+    line: 'The driver leans it wherever hurts you most. Each rein you cut takes away one way to lean.',
     grid: [
       '#R..D..R#',
       '.........',

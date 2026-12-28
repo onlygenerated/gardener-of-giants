@@ -16,6 +16,8 @@ export const TUNE = {
   shove: 2,
   stumble: 2,
   moss: 2,
+  /** Health everyone gets back between rooms. */
+  rest: 1,
 };
 
 export const STATS: Record<Kind, { name: string; health: number; move: number; damage: number; range: number; about: string }> = {
@@ -150,7 +152,26 @@ class Tape {
 
 const KINDS: Record<string, Kind> = { m: 'mite', c: 'clinger', h: 'hog', g: 'guard', b: 'stone', D: 'driver' };
 
+/** Which rein pulls the giant which way: the left one left, the right one right, the middle one straight up or down. */
+const pulls = (c: number) => (c < 4 ? [2, 3] : c > 4 ? [0, 5] : [1, 4]);
+
+/** With reins in hand the driver leans the giant the way that would hurt your people most from where they stand. */
+function drive(s: State): number {
+  const can = s.grid.flatMap((t, i) => (t === 'R' ? pulls(i % COLS) : []));
+  let best = can[0]!;
+  let score = -1;
+  for (const d of can) {
+    const t = new Tape(clone({ ...s, leans: [d, d] }));
+    throwAll(t, d);
+    let v = rand(s) * 0.9;
+    for (const h of heroes(t.s)) v += (s.units.find((u) => u.id === h.id)?.health ?? 0) - h.health;
+    if (v > score) [score, best] = [v, d];
+  }
+  return best;
+}
+
 function pickLean(s: State, left: boolean): number {
+  if (s.room === 3 && reins(s) > 0) return drive(s);
   const list = ROOMS[s.plan]!.leans[left ? 0 : 1];
   // The first direction in each list is the plain left or right lean, and the most common.
   const d = rand(s) < 0.6 ? list[0]! : list[Math.floor(rand(s) * list.length)]!;
@@ -188,7 +209,7 @@ function enter(s: State, room: number) {
   });
   crew.forEach((h, i) => {
     const [c, r] = starts[i]!;
-    s.units.push({ ...h, c, r, out: false, moved: false, acted: false, braced: false, health: Math.max(h.health, 2) });
+    s.units.push({ ...h, c, r, out: false, moved: false, acted: false, braced: false, health: room ? Math.min(h.max, Math.max(h.health + TUNE.rest, 2)) : h.max });
   });
   const left = rand(s) < 0.5;
   s.leans = [pickLean(s, left), pickLean(s, !left)];
@@ -306,23 +327,37 @@ const along = (c: number, r: number, dir: number) => {
   return c * 1.5 * Math.cos(a) + (r + (c & 1) / 2) * Math.sqrt(3) * Math.sin(a);
 };
 
-/** One step of the giant: the muscle columns slide, the bile slops, and everything loose is thrown to the low side. */
-function giantStep(t: Tape) {
-  const s = t.s;
-  const lean = s.leans.shift()!;
+function shiftAll(s: State, lean: number) {
   const by = s.off === 0 ? 2 : -2;
   s.off += by;
   for (const u of s.units) if (s.strips.some((x) => x.c === u.c) && !u.out && u.health > 0) u.r += by;
   slosh(s, lean);
-  s.leans.push(pickLean(s, [1, 2, 3].includes(s.leans[0]!) ? false : true));
-  s.toStep = s.room === 3 && reins(s) === 0 ? TUNE.turnsPerStepLoose : TUNE.turnsPerStep;
-  s.steps++;
-  t.add({ type: 'step', ms: 420, lean });
+}
+
+function tossAll(t: Tape, lean: number) {
+  const s = t.s;
   const loose = s.units.filter((u) => !u.out && u.health > 0 && !held(s, u));
   loose.sort((a, b) => along(b.c, b.r, lean) - along(a.c, a.r, lean));
   const wet = s.units.filter((u) => !u.out && u.health > 0 && held(s, u) && tile(s, u.c, u.r) === '~' && u.kind !== 'clinger');
   for (const u of loose) if (u.health > 0) slide(t, u, lean, TUNE.slide);
   for (const u of wet) hurt(t, u, TUNE.bile, 120);
+}
+
+function throwAll(t: Tape, lean: number) {
+  shiftAll(t.s, lean);
+  tossAll(t, lean);
+}
+
+/** One step of the giant: the muscle columns slide, the bile slops, and everything loose is thrown to the low side. */
+function giantStep(t: Tape) {
+  const s = t.s;
+  const lean = s.leans.shift()!;
+  shiftAll(s, lean);
+  s.leans.push(pickLean(s, [1, 2, 3].includes(s.leans[0]!) ? false : true));
+  s.toStep = s.room === 3 && reins(s) === 0 ? TUNE.turnsPerStepLoose : TUNE.turnsPerStep;
+  s.steps++;
+  t.add({ type: 'step', ms: 420, lean });
+  tossAll(t, lean);
   for (const place of PLACES)
     if (place.step === s.steps && !s.lost.includes(place.name)) {
       s.lost.push(place.name);
@@ -459,8 +494,12 @@ function hit(t: Tape, u: Unit, c: number, r: number) {
   if (at === 'R') {
     setTile(s, c, r, '.');
     const left = reins(s);
+    // A lean it can no longer be pulled into is changed at once.
+    const lost = pulls(c);
+    s.leans = s.leans.map((d) => (left && lost.includes(d) ? drive(s) : d));
+    const way = c < 4 ? 'left' : c > 4 ? 'right' : 'straight up or down';
     if (left === 0) s.toStep = Math.min(s.toStep, TUNE.turnsPerStepLoose);
-    t.add({ type: 'say', ms: 900, text: left ? `A rein snaps. ${left} left.` : 'The last rein snaps. The driver is loose, and the giant bolts: a step every turn.' });
+    t.add({ type: 'say', ms: 900, text: left ? `A rein snaps. The driver can no longer lean the giant ${way}.` : 'The last rein snaps. The driver is loose, and the giant bolts: a step every turn.' });
     return;
   }
   const o = unitAt(s, c, r);
