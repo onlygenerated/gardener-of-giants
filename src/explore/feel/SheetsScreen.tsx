@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { hexDistance, hexEquals, hexToPixel } from '../../hex/hex';
 import { Icon } from './bits';
 import { FightHud, fightHealth, fightInsets } from './Fight';
+import { JobList } from './Jobs';
 import { Badge, BuildCard, Flow, Guards, Haul, KeeperPick, StoreStrip, YieldBar, wayThere } from './parts';
 import { Sheet, type Snap } from './Sheet';
 import { BOARD, FightView, Stage } from './stage';
@@ -266,6 +267,13 @@ export function SheetsScreen({ seed }: { seed: number }) {
         )}
         {!place && (
           <>
+            <h3>Do next</h3>
+            {/* Rest is already the button at the top of this sheet. */}
+            <JobList game={game} rest={false} go={(p) => {
+              setBack(false);
+              setOpen(p.id);
+              setOut(p);
+            }} />
             <h3>People</h3>
             <div className="feel-folk">
               {w.people.map((p) => (

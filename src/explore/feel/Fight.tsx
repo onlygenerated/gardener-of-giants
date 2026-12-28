@@ -15,7 +15,7 @@ export function FightHud({ stage, view, onEnd, onLeave }: { stage: Stage; view: 
   const [armed, setArmed] = useState(0);
   const [banner, setBanner] = useState<{ text: string; id: number } | null>(null);
   const [card, setCard] = useState<FoeKind | null>(null);
-  const [hint, setHint] = useState("Tap a creature's picture to see how to beat it.");
+  const [hint, setHint] = useState(f.waiting.length ? `${f.waiting.length} more will come as these fall.` : "Tap a creature's picture to see how to beat it.");
   const [fast, setFast] = useState(view.speed > 1);
   const ended = useRef(false);
   const finishRef = useRef<() => void>(() => {});
@@ -170,6 +170,7 @@ export function FightHud({ stage, view, onEnd, onLeave }: { stage: Stage; view: 
             <span>{view.figures.get(u.id)?.hp ?? u.hp}</span>
           </button>
         ))}
+        {f.waiting.length > 0 && <small className="feel-more" title="Still to come">+{f.waiting.length}</small>}
         </div>
         <button type="button" className="feel-speed" aria-pressed={soundOn()} onClick={() => {
           setSound(!soundOn());

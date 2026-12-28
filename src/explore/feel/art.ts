@@ -67,6 +67,12 @@ function glyph(c: C, d: string, color: string, t: number, width = 4) {
 
 function eye(c: C, x: number, y: number, color: string, r = 2.2, t = 0) {
   const shut = t % 4.3 > 4.18 ? 0.15 : 1;
+  if (color[0] === '#' && r < 2.7 && color !== INK) {
+    c.fillStyle = `${color}44`;
+    c.beginPath();
+    c.arc(x, y, r * 2.3, 0, 7);
+    c.fill();
+  }
   c.fillStyle = color;
   c.beginPath();
   c.ellipse(x, y, r, r * shut, 0, 0, 7);
@@ -289,4 +295,14 @@ export function drawMound(c: C, t: number, side: string) {
   const w = Math.sin(t * 9) * 1.5;
   shape(c, `M-26 0 C-20 -14 -8 ${(-20 + w).toFixed(1)} 2 -16 C14 ${(-20 - w).toFixed(1)} 22 -10 28 0 Z`, side);
   shape(c, 'M-10 -8 l5 -3 M4 -9 l6 2 M-2 -4 l4 0', null, 2.4);
+}
+
+/** A fallen creature's mask, cracked, with its marks gone dim. */
+export function drawMask(c: C, mark: string) {
+  shape(c, 'M-18 -14 L0 -22 L18 -14 L14 6 L0 22 L-14 6 Z', MASK);
+  shape(c, 'M0 -22 L18 -14 L14 6 L0 22 Z', MASK_DARK, 0);
+  shape(c, 'M-14 -12 L-2 -17 L-2 -8 L-12 -5 Z', MASK_LIGHT, 0);
+  shape(c, 'M-12 -3 L-3 1 L-9 5 Z M12 -3 L3 1 L9 5 Z', INK, 0);
+  shape(c, 'M6 -18 L2 -8 L7 -2 L3 8 L6 13', null, 1.8);
+  shape(c, 'M-6 10 H6', null, 2.4, mark);
 }

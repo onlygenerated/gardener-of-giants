@@ -1,5 +1,5 @@
 import { hexKey, hexToPixel, parseHexKey, pixelToHex, type Hex, type Point } from '../../hex/hex';
-import { drawFigure, drawMound } from './art';
+import { drawFigure, drawMask, drawMound } from './art';
 import { AREAS, FOES, HEROES, type FoeKind, type HeroKind } from './data';
 import { hear } from './sound';
 import type { Ev, Fight, Tile, Unit } from './rules';
@@ -63,7 +63,7 @@ interface Particle {
   size: number;
   grow: number;
   color: string;
-  form: 'dot' | 'blob' | 'shard' | 'ring' | 'arc';
+  form: 'dot' | 'blob' | 'shard' | 'ring' | 'arc' | 'star';
   spin: number;
 }
 
@@ -133,12 +133,18 @@ export interface Marks {
   spot?: Hex | null;
 }
 
+const body = document.createElement('canvas');
+const rim = document.createElement('canvas');
+
 export class FightView {
   figures = new Map<string, Figure>();
   tiles: Map<string, Tile>;
   ground = new Map<string, { fire: number; gas: number; fireK: number; gasK: number }>();
   particles: Particle[] = [];
   floaters: Floater[] = [];
+  masks: { x: number; y: number; turn: number; size: number; glyph: string }[] = [];
+  /** Red at the edges of the board when one of yours is hurt. */
+  alarm = 0;
   shots: Shot[] = [];
   tweens: Tween[] = [];
   marks: Marks = {};
@@ -161,19 +167,21 @@ export class FightView {
     this.fight = fight;
     this.tiles = new Map(fight.tiles);
     this.hexes = [...this.tiles.keys()].map(parseHexKey).sort((a, b) => px(a).y - px(b).y);
-    let i = 0;
-    for (const u of fight.units) {
-      const p = px(u.at);
-      this.figures.set(u.id, {
+    fight.units.forEach((u, i) => this.enter(u, 200 + i * 70));
+  }
+
+  /** Puts someone on the board, rising out of the ground. */
+  private enter(u: Unit, delay: number) {
+    const p = px(u.at);
+    this.figures.set(u.id, {
         u, x: p.x, y: p.y, hp: u.hp, shown: u.hp, poison: u.poison, burn: u.burn, facing: u.facing, look: u.side === 'hero' ? -1 : 1,
-        flash: 0, squash: 0, go: 0, hit: 0, lean: { x: 0, y: 0 }, alpha: 0, under: u.under ? 1 : 0, dazed: false, swell: 0, holds: null, tell: [], dead: u.hp <= 0, seed: i * 1.37,
-      });
-      const f = this.figures.get(u.id)!;
-      this.tween(420, (k) => {
-        f.alpha = k;
-        f.squash = Math.sin(k * Math.PI) * 0.18;
-      }, undefined, 200 + i++ * 70);
-    }
+        flash: 0, squash: 0, go: 0, hit: 0, lean: { x: 0, y: 0 }, alpha: 0, under: u.under ? 1 : 0, dazed: false, swell: 0, holds: null, tell: [], dead: u.hp <= 0, seed: this.figures.size * 1.37,
+    });
+    const f = this.figures.get(u.id)!;
+    this.tween(420, (k) => {
+      f.alpha = k;
+      f.squash = Math.sin(k * Math.PI) * 0.18;
+    }, undefined, delay);
   }
 
   tween(ms: number, step: (k: number) => void, end?: () => void, delay = 0) {
@@ -195,6 +203,7 @@ export class FightView {
     dt *= this.speed;
     this.time += dt;
     this.shake = Math.max(0, this.shake - dt * 2.6);
+    this.alarm = Math.max(0, this.alarm - dt * 2.4);
     const now = this.time;
     for (const w of [...this.tweens]) {
       if (now < w.at) continue;
@@ -417,7 +426,25 @@ export class FightView {
       case 'hold':
         f!.holds = e.target;
         return 60;
+      case 'arrive': {
+        this.enter(e.unit, 0);
+        const p = px(e.unit.at);
+        const color = FOES[e.unit.kind as FoeKind].glyph;
+        this.ring(p.x, p.y, color, 2, 0.6);
+        this.spit(p.x, p.y, 18, color, { up: 3, wide: 1, g: 4, life: 0.8, size: 0.1, form: 'shard' });
+        this.say(p.x, p.y - 1.6, e.unit.name, '#f6ecd2', 0.8);
+        this.shake = Math.max(this.shake, 0.4);
+        return 420;
+      }
+      case 'heal': {
+        f!.hp = e.hp;
+        this.onChange();
+        this.say(f!.x, f!.y - 1.2, `+${e.n}`, '#c8f0a0', 0.85);
+        this.spit(f!.x, f!.y, 8, '#c8f0a0', { up: 1.6, wide: 0.6, life: 0.8, size: 0.07 });
+        return 70;
+      }
       case 'dead': {
+        if (f!.u.side === 'foe') this.drop(f!);
         f!.dead = true;
         this.stop = Math.max(this.stop, 0.09);
         this.shake = Math.max(this.shake, 0.6);
@@ -432,6 +459,21 @@ export class FightView {
         return 330;
       }
     }
+  }
+
+  /** A beaten creature's mask spins off and stays where it lands. */
+  private drop(f: Figure) {
+    const m = { x: f.x, y: f.y - 1, turn: 0, size: 1, glyph: FOES[f.u.kind as FoeKind].glyph };
+    this.masks.push(m);
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const x = f.x + side * 0.3;
+    const y = f.y + 0.05;
+    this.tween(620, (k) => {
+      m.x = lerp(f.x, x, k);
+      m.y = lerp(f.y - 1, y, k) - Math.sin(Math.min(1, k * 1.25) * Math.PI) * 1.5 * (1 - k * 0.3);
+      m.turn = side * (0.45 + (1 - k) * 9);
+      m.size = 1.35 - k * 0.45;
+    }, () => this.spit(m.x, m.y, 6, '#b9a47c', { out: 1.2, life: 0.35, size: 0.08 }));
   }
 
   private look(f: Figure, dx: number) {
@@ -484,6 +526,8 @@ export class FightView {
       this.shake = Math.max(this.shake, hero ? 0.75 : big ? 0.6 : 0.25);
       this.spit(f.x, f.y - 0.7, big ? 14 : 8, hero ? '#c2452d' : '#ffe9b0', { out: 4, life: 0.3, size: 0.08, form: 'shard' });
       this.ring(f.x, f.y - 0.7, '#fff6dc', big ? 1.1 : 0.7, 0.22);
+      this.particles.push({ x: f.x, y: f.y - 0.7, vx: 0, vy: 0, g: 0, drag: 0, age: 0, life: big ? 0.26 : 0.18, size: 0.55 + Math.min(e.n, 8) * 0.1, grow: 0, color: hero ? '#ff5a36' : '#ffd45c', form: 'star', spin: Math.random() * 3 });
+      if (hero) this.alarm = Math.min(1, 0.35 + e.n * 0.12);
       this.tween(280, (k) => (f.squash = Math.sin(k * Math.PI * 2) * -0.2 * (1 - k)));
     }
   }
@@ -532,6 +576,14 @@ export class FightView {
       c.fill();
     }
     for (const h of this.hexes) this.ground1(c, h, look, t);
+    for (const m of this.masks) {
+      c.save();
+      c.translate(m.x, m.y);
+      c.rotate(m.turn);
+      c.scale(m.size * 0.018, m.size * 0.018);
+      drawMask(c, m.glyph);
+      c.restore();
+    }
     this.drawMarks(c, t);
     for (const [k, g] of this.ground) if (g.fireK > 0.02) {
       const p = px(parseHexKey(k));
@@ -557,6 +609,16 @@ export class FightView {
     for (const f of this.figures.values()) if (!f.dead && f.alpha > 0.5) this.bar(c, f, t);
     this.drawTargets(c, t);
     this.drawFloaters(c);
+    if (this.alarm > 0.02) {
+      c.lineWidth = 0.32;
+      c.strokeStyle = `rgba(200,50,24,${this.alarm * 0.75})`;
+      for (const h of this.hexes) {
+        const p = px(h);
+        if (Math.max(Math.abs(h.q), Math.abs(h.r), Math.abs(h.q + h.r)) < 4) continue;
+        hexPath(c, p.x, p.y, 0.84);
+        c.stroke();
+      }
+    }
     if (this.tint > 0.02) {
       c.globalCompositeOperation = 'soft-light';
       blob(c, FIRE, 0, 0, 10, this.tint * 0.6);
@@ -696,10 +758,11 @@ export class FightView {
     c.ellipse(f.x, f.y + 0.32, 0.62 - flying * 0.3, 0.24 - flying * 0.1, 0, 0, TAU);
     c.fill();
     if (u.kind === 'beetle' && !f.dead) this.shell(c, f);
-    const size = 0.0162 * (u.side === 'hero' ? 0.98 : 1.06);
+    const size = u.side === 'hero' ? 0.0168 : 0.0185;
+    // Aiming, swelling and grabbing creatures strain and tremble.
+    const tense = f.tell.length && !this.busy ? Math.sin(t * 38 + f.seed) * 0.025 : 0;
     c.save();
-    c.globalAlpha = f.alpha;
-    c.translate(f.x + f.lean.x, f.y + 0.34 + f.lean.y);
+    c.translate(f.x + f.lean.x + tense, f.y + 0.34 + f.lean.y);
     if (f.lean.x && !f.hit) c.rotate(f.lean.x * 0.5);
     if (f.under > 0) {
       c.beginPath();
@@ -709,11 +772,7 @@ export class FightView {
     }
     const turn = Math.abs(f.look) < 0.15 ? 0.15 * Math.sign(f.look || 1) : f.look;
     c.scale(size * turn * (1 + f.squash), size * (1 - f.squash));
-    if (f.flash > 0.02) c.filter = f.flash > 0.5 ? 'brightness(2.6) saturate(.3)' : 'brightness(1.4)';
-    else if (f.dazed) c.filter = 'saturate(.55)';
-    const hero = u.side === 'hero' ? HEROES[u.kind as HeroKind] : null;
-    const glyph = u.side === 'foe' ? FOES[u.kind as FoeKind].glyph : '';
-    drawFigure(c, u.kind, { t: t + f.seed, go: f.go, hit: f.hit, extra: u.kind === 'toad' ? f.swell : f.holds ? 1 : 0, glyph }, hero?.coat, hero?.mark);
+    this.sprite(c, f, t);
     c.restore();
     if (f.dazed) {
       c.fillStyle = '#ffe08a';
@@ -738,6 +797,44 @@ export class FightView {
         c.stroke();
       }
     }
+  }
+
+  /** Paints a figure off to the side first, so it can have a light rim all around and flash white, on any phone. */
+  private sprite(c: C, f: Figure, t: number) {
+    const u = f.u;
+    const hero = u.side === 'hero' ? HEROES[u.kind as HeroKind] : null;
+    const glyph = u.side === 'foe' ? FOES[u.kind as FoeKind].glyph : '';
+    const m = c.getTransform();
+    const s = Math.min(4, Math.max(0.2, Math.hypot(m.c, m.d)));
+    const w = Math.ceil(190 * s);
+    const h = Math.ceil(170 * s);
+    for (const el of [body, rim]) if (el.width < w || el.height < h) {
+      el.width = Math.max(el.width, w);
+      el.height = Math.max(el.height, h);
+    }
+    const b = body.getContext('2d')!;
+    b.setTransform(1, 0, 0, 1, 0, 0);
+    b.clearRect(0, 0, w, h);
+    b.setTransform(s, 0, 0, s, 95 * s, 148 * s);
+    drawFigure(b, u.kind, { t: t + f.seed, go: f.go, hit: f.hit, extra: u.kind === 'toad' ? f.swell : f.holds ? 1 : 0, glyph }, hero?.coat, hero?.mark);
+    const r = rim.getContext('2d')!;
+    r.setTransform(1, 0, 0, 1, 0, 0);
+    r.globalCompositeOperation = 'source-over';
+    r.clearRect(0, 0, w, h);
+    r.drawImage(body, 0, 0, w, h, 0, 0, w, h);
+    r.globalCompositeOperation = 'source-in';
+    r.fillStyle = f.tell.length ? '#ff8a66' : '#fff3d2';
+    r.fillRect(0, 0, w, h);
+    c.globalAlpha = f.alpha * 0.9;
+    const o = 2.6;
+    for (const [x, y] of [[o, 0], [-o, 0], [0, o], [0, -o], [o * 0.7, o * 0.7], [-o * 0.7, o * 0.7], [o * 0.7, -o * 0.7], [-o * 0.7, -o * 0.7]]) c.drawImage(rim, 0, 0, w, h, -95 + x, -148 + y, w / s, h / s);
+    c.globalAlpha = f.alpha * (f.dazed ? 0.75 : 1);
+    c.drawImage(body, 0, 0, w, h, -95, -148, w / s, h / s);
+    if (f.flash > 0.02) {
+      c.globalAlpha = f.alpha * Math.min(1, f.flash * 1.3);
+      c.drawImage(rim, 0, 0, w, h, -95, -148, w / s, h / s);
+    }
+    c.globalAlpha = 1;
   }
 
   /** The guarded side of a Latchhorn, as an arc on the ground. */
@@ -978,6 +1075,20 @@ export class FightView {
         c.beginPath();
         c.ellipse(p.x, p.y, p.size * easeOut(k), p.size * easeOut(k) * 0.8, 0, 0, TAU);
         c.stroke();
+      } else if (p.form === 'star') {
+        // A jagged burst: ink, color, then a white heart.
+        c.globalAlpha = 1 - k ** 3;
+        for (const [q, fill] of [[1.18, '#2a231c'], [1, p.color], [0.55, '#fffbe8']] as [number, string][]) {
+          c.fillStyle = fill;
+          c.beginPath();
+          for (let i = 0; i < 18; i++) {
+            const a = p.spin + (i / 18) * TAU;
+            const r = p.size * q * (0.55 + 0.7 * easeOut(k)) * (i % 2 ? 0.52 : 1 + ((i * 7) % 5) * 0.12);
+            c.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * 0.9);
+          }
+          c.closePath();
+          c.fill();
+        }
       } else if (p.form === 'arc') {
         // The front runs ahead and the tail catches up, so it reads as a swing.
         const front = p.vx + p.vy * easeOut(clamp(k * 1.7));

@@ -228,3 +228,5 @@
 /* Clip, not hidden: nothing here may be scrolled sideways by a focus or an animation. */
 .feel, .feel-body, .feel-fight, .feel-hud, .feel-a, .feel-b, .feel-pages { overflow: clip; }
 @media (max-width: 899px) { .feel .feel-foe { flex: none; } }
+
+.feel-foes .feel-more { align-self: center; flex: none; padding: 5px 8px; border-radius: 12px; background: var(--c-ink); color: var(--c-panel); font: 700 12px var(--f-ui); }

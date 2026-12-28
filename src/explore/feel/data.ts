@@ -6,6 +6,10 @@ export type AreaKind = 'orchard' | 'reeds' | 'quarry' | 'stream' | 'thicket' | '
 
 export const FIGHT = {
   radius: 4,
+  /** Creatures on the board at once. The rest wait and come in one at a time as others fall. */
+  atOnce: 3,
+  /** Health each person gets back when a waiting creature comes in: a breath between waves. */
+  breath: 3,
   heroMove: 3,
   heroHealth: 12,
   /** Damage each round from poison and from burning, and how long burning lasts. */

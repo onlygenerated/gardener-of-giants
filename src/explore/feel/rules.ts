@@ -42,6 +42,8 @@ export interface Fight {
   tiles: Map<string, Tile>;
   ground: Map<string, Ground>;
   units: Unit[];
+  /** Creatures still to come in. */
+  waiting: FoeKind[];
   bonus: number;
   over: 'win' | 'lose' | null;
   rng: () => number;
@@ -62,6 +64,8 @@ export type Ev =
   | { t: 'swell'; id: string; n: number }
   | { t: 'hold'; id: string; target: string | null }
   | { t: 'dead'; id: string }
+  | { t: 'arrive'; id: string; unit: Unit }
+  | { t: 'heal'; id: string; n: number; hp: number }
   | { t: 'turn'; who: 'you' | 'them'; round: number };
 
 export function seeded(seed: number): () => number {
@@ -76,6 +80,9 @@ export function seeded(seed: number): () => number {
 }
 
 const ORIGIN: Hex = { q: 0, r: 0 };
+
+const blank = { poison: 0, burn: 0, moved: 0, acted: false, rest: 0, holds: null, tell: [], under: false, dazed: false, swell: 0, echo: null };
+const foe = (kind: FoeKind, i: number, at: Hex): Unit => ({ ...blank, id: `${kind}${i}`, side: 'foe', kind, name: FOES[kind].name, at, hp: FOES[kind].health, max: FOES[kind].health, facing: 1, under: kind === 'mole' });
 
 export function newFight(o: { seed: number; area: AreaKind; foes: FoeKind[]; health?: Partial<Record<HeroKind, number>>; maxHealth?: number; bonus?: number }): Fight {
   const rng = seeded(o.seed);
@@ -107,12 +114,9 @@ export function newFight(o: { seed: number; area: AreaKind; foes: FoeKind[]; hea
     if ([...tiles].every(([k, v]) => v === 'rock' || seen.has(k))) break;
   }
   const max = o.maxHealth ?? FIGHT.heroHealth;
-  const blank = { poison: 0, burn: 0, moved: 0, acted: false, rest: 0, holds: null, tell: [], under: false, dazed: false, swell: 0, echo: null };
   const units: Unit[] = HERO_KINDS.map((kind, i) => ({ ...blank, id: kind, side: 'hero' as const, kind, name: HEROES[kind].name, at: heroStart[i], hp: o.health?.[kind] ?? max, max, facing: 4 }));
-  o.foes.slice(0, foeStart.length).forEach((kind, i) => {
-    units.push({ ...blank, id: `${kind}${i}`, side: 'foe', kind, name: FOES[kind].name, at: foeStart[i], hp: FOES[kind].health, max: FOES[kind].health, facing: 1, under: kind === 'mole' });
-  });
-  return { area: o.area, round: 1, tiles, ground: new Map(), units, bonus: o.bonus ?? 0, over: null, rng };
+  o.foes.slice(0, FIGHT.atOnce).forEach((kind, i) => units.push(foe(kind, i, foeStart[i])));
+  return { area: o.area, round: 1, tiles, ground: new Map(), units, waiting: o.foes.slice(FIGHT.atOnce), bonus: o.bonus ?? 0, over: null, rng };
 }
 
 export const alive = (f: Fight, side?: Unit['side']) => f.units.filter((u) => u.hp > 0 && (!side || u.side === side));
@@ -203,7 +207,7 @@ function hurt(f: Fight, ev: Ev[], u: Unit, n: number, how: DamageKind, from?: He
     ev.push({ t: 'tell', id: u.id, hexes: [] }, { t: 'dead', id: u.id });
     const holder = heldBy(f, u.id);
     if (holder) letGo(ev, holder);
-    if (!f.over && !alive(f, 'foe').length) f.over = 'win';
+    if (!f.over && !alive(f, 'foe').length && !f.waiting.length) f.over = 'win';
     if (!f.over && !alive(f, 'hero').length) f.over = 'lose';
   } else if (u.kind === 'toad' && (how === 'hit' || how === 'shot' || how === 'blast')) {
     u.swell = Math.min(3, u.swell + 1);
@@ -647,6 +651,23 @@ export function endTurn(f: Fight): Ev[] {
       } else setGround(f, ev, h, 0, g.gas - 1);
     }
     light(f, ev, catches);
+  }
+  if (!f.over) {
+    while (f.waiting.length && alive(f, 'foe').length < FIGHT.atOnce) {
+      const gap = (h: Hex) => Math.min(...alive(f, 'hero').map((u) => hexDistance(u.at, h)));
+      const edge = hexesInRange(ORIGIN, FIGHT.radius).filter((h) => hexDistance(h, ORIGIN) === FIGHT.radius && free(f, h) && f.tiles.get(hexKey(h)) !== 'water' && groundAt(f, h).fire <= 0 && groundAt(f, h).gas <= 0);
+      const spot = edge.sort((a, b) => gap(b) - gap(a))[0];
+      if (!spot) break;
+      const u = foe(f.waiting.shift()!, f.units.length, spot);
+      f.units.push(u);
+      ev.push({ t: 'arrive', id: u.id, unit: u });
+      for (const h of alive(f, 'hero')) {
+        const n = Math.min(FIGHT.breath, h.max - h.hp);
+        if (n <= 0) continue;
+        h.hp += n;
+        ev.push({ t: 'heal', id: h.id, n, hp: h.hp });
+      }
+    }
   }
   f.round++;
   for (const u of alive(f, 'hero')) {
