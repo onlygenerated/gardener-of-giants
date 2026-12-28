@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { climbNext } from './bots';
-import { CLIMB, jumpTo, startClimb, strike, tick, type Climb } from './climb';
+import { CLIMB, jumpTo, startClimb, strike, takeGear, tick, type Climb } from './climb';
 
 /** `slow` is the pause between jumps, in seconds. */
 function climb(seed: number, slow: number): Climb {
@@ -8,6 +8,7 @@ function climb(seed: number, slow: number): Climb {
   let pause = 0;
   const trail: number[] = [];
   while (s.phase === 'play' && s.time < 400) {
+    if (s.offer.length) takeGear(s, s.offer[seed % 3]!);
     tick(s, 1 / 60);
     s.fx = [];
     pause -= 1 / 60;

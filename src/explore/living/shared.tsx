@@ -101,3 +101,20 @@ export function useCanvas(draw: (g: CanvasRenderingContext2D, w: number, h: numb
   }, []);
   return ref;
 }
+
+/** Pick one of a few finds. */
+export function Pick<T extends string>({ title, options, take }: { title: string; options: { id: T; name: string; about: string }[]; take(id: T): void }) {
+  return (
+    <Card title={title} actions={null}>
+      <p>Take one with you.</p>
+      <div className="living-finds">
+        {options.map((o) => (
+          <button key={o.id} type="button" onClick={() => take(o.id)}>
+            <b>{o.name}</b>
+            <small>{o.about}</small>
+          </button>
+        ))}
+      </div>
+    </Card>
+  );
+}

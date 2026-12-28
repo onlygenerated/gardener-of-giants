@@ -3,11 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { hexToPixel } from '../../hex/hex';
 import { PALETTES, blob, figure, fret, hexPath, line, poly } from './art';
 import {
-  PLACES, STATS, TUNE, foresee, heroes, held, play, reach, start, strapped, targets, tile, toHex, unitAt,
+  FINDS, PLACES, STATS, TUNE, foresee, heroes, held, play, reach, start, strapped, targets, tile, toHex, unitAt,
   type HeroKind, type Order, type Shown, type State, type Unit,
 } from './inside';
 import { COLS, ROOMS, ROWS } from './rooms';
-import { CALM, Card, March, Pips, useCanvas } from './shared';
+import { CALM, Card, March, Pick, Pips, useCanvas } from './shared';
 
 const LEANS = ['down and right', 'straight down', 'down and left', 'up and left', 'straight up', 'up and right'];
 const angleOf = (dir: number) => 30 + dir * 60;
@@ -100,7 +100,7 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
   }, [title]);
 
   const hero = state.units.find((u) => u.id === picked && u.hero && !u.out && u.health > 0) ?? heroes(state).find((h) => !h.out && h.health > 0);
-  const live = state.phase === 'play' && !busy;
+  const live = state.phase === 'play' && !busy && !state.offer.length;
   const spots = useMemo(() => (live && hero && !hero.moved ? reach(state, hero) : null), [state, hero, live]);
   const marks = useMemo(() => (live && hero ? targets(state, hero) : []), [state, hero, live]);
   // Nothing in a turn is rolled, so the price of ending it now can be told in advance.
@@ -117,7 +117,7 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
     if (!tape.length) return;
     setInfo(null);
     const to = tape[tape.length - 1]!.state;
-    setPast(o.do === 'end' || to.room !== state.room || to.phase !== 'play' ? [] : [...past, state]);
+    setPast(o.do === 'end' || o.do === 'take' || to.room !== state.room || to.phase !== 'play' ? [] : [...past, state]);
     goal.current = to;
     queue.current = tape;
     wait.current = 0;
@@ -287,6 +287,7 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
       </div>
       <div className="living-dock">
         <p className="living-note">{info ?? note}</p>
+        {state.finds.length > 0 && <p className="living-owned">Carrying: {state.finds.map((f) => FINDS[f].name.toLowerCase()).join(', ')}</p>}
         <div className="living-heroes">
           {heroes(state).map((u) => (
             <button key={u.id} type="button" className="living-hero" aria-pressed={hero?.id === u.id} disabled={u.out || u.health <= 0} onClick={() => setPicked(u.id)}>
@@ -305,6 +306,9 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
           <button type="button" className={done ? 'living-go' : ''} disabled={!live} onClick={() => order({ do: 'end' })}>End turn</button>
         </div>
       </div>
+      {state.offer.length > 0 && !busy && (
+        <Pick title={`Into ${ROOMS[state.plan]!.name.toLowerCase()}`} options={state.offer.map((id) => ({ id, ...FINDS[id] }))} take={(find) => order({ do: 'take', find })} />
+      )}
       {state.phase === 'over' && !busy && (
         <Card title="The giant walks on" actions={<p className="living-hint">Restart is at the top.</p>}>
           <p>{state.why}</p>

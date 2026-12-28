@@ -39,6 +39,15 @@ export const PLACES = [
   { name: 'Outpost', step: 14 },
 ];
 
+export type Find = 'hooks' | 'ram' | 'arms' | 'boots' | 'heart';
+export const FINDS: Record<Find, { name: string; about: string }> = {
+  hooks: { name: 'Rib hooks', about: 'A step throws your people 1 hex, not 3.' },
+  ram: { name: 'Bone spurs', about: 'Creatures thrown into something take 2 more damage.' },
+  arms: { name: 'Long hafts', about: 'Your people hit 1 hex farther.' },
+  boots: { name: 'Sticky soles', about: 'Your people walk 1 hex farther.' },
+  heart: { name: 'Heart moss', about: 'Your people get 2 more health, now and at most.' },
+};
+
 export interface Unit {
   id: number;
   kind: Kind;
@@ -91,6 +100,9 @@ export interface State {
   lost: string[];
   phase: 'play' | 'won' | 'over';
   why: string;
+  finds: Find[];
+  /** Finds to pick one of, on the way into a new room. */
+  offer: Find[];
 }
 
 
@@ -137,6 +149,8 @@ export const clone = (s: State): State => ({
   units: s.units.map((u) => ({ ...u })),
   leans: [...s.leans],
   lost: [...s.lost],
+  finds: [...s.finds],
+  offer: [...s.offer],
 });
 
 class Tape {
@@ -219,7 +233,7 @@ function enter(s: State, room: number) {
 export function start(seed: number, crew: HeroKind[] = ['warden', 'hunter'], room = 0): State {
   const s: State = {
     seed, room: 0, plan: 0, mirror: false, grid: [], strips: [], off: 0, units: [], nextId: 1, turn: 1, toStep: 3, steps: 0,
-    leans: [], lost: [], phase: 'play', why: '',
+    leans: [], lost: [], phase: 'play', why: '', finds: [], offer: [],
   };
   for (const kind of crew) addUnit(s, kind, 0, 0);
   enter(s, room);
@@ -264,6 +278,7 @@ function drop(t: Tape, u: Unit) {
 /** Slides or shoves one unit. Being thrown into something hurts both. Already standing against it does not. */
 function slide(t: Tape, u: Unit, dir: number, far: number) {
   const s = t.s;
+  const spurs = !u.hero && s.finds.includes('ram') ? 2 : 0;
   let went = 0;
   let burned = false;
   let bumped: Unit | null = null;
@@ -291,10 +306,9 @@ function slide(t: Tape, u: Unit, dir: number, far: number) {
   if (tile(s, u.c, u.r) === 'O') return drop(t, u);
   if (burned) hurt(t, u, TUNE.bile, 120);
   if (went && bumped) {
-    const heavy = u.kind === 'stone' ? TUNE.stone : TUNE.bump;
-    hurt(t, bumped, heavy, 120);
-    hurt(t, u, bumped.kind === 'stone' ? TUNE.stone : TUNE.bump, 120);
-  } else if (went && wall) hurt(t, u, TUNE.bump, 120);
+    hurt(t, bumped, u.kind === 'stone' ? TUNE.stone : TUNE.bump, 120);
+    hurt(t, u, (bumped.kind === 'stone' ? TUNE.stone : TUNE.bump) + spurs, 120);
+  } else if (went && wall) hurt(t, u, TUNE.bump + spurs, 120);
   arrive(t, u);
 }
 
@@ -339,7 +353,7 @@ function tossAll(t: Tape, lean: number) {
   const loose = s.units.filter((u) => !u.out && u.health > 0 && !held(s, u));
   loose.sort((a, b) => along(b.c, b.r, lean) - along(a.c, a.r, lean));
   const wet = s.units.filter((u) => !u.out && u.health > 0 && held(s, u) && tile(s, u.c, u.r) === '~' && u.kind !== 'clinger');
-  for (const u of loose) if (u.health > 0) slide(t, u, lean, TUNE.slide);
+  for (const u of loose) if (u.health > 0) slide(t, u, lean, u.hero && s.finds.includes('hooks') ? 1 : TUNE.slide);
   for (const u of wet) hurt(t, u, TUNE.bile, 120);
 }
 
@@ -369,8 +383,11 @@ function giantStep(t: Tape) {
   }
 }
 
+const moveOf = (s: State, u: Unit) => STATS[u.kind].move + (u.hero && s.finds.includes('boots') ? 1 : 0);
+export const rangeOf = (s: State, u: Unit) => STATS[u.kind].range + (u.hero && s.finds.includes('arms') ? 1 : 0);
+
 /** Hexes a unit can walk to, with the number of steps. */
-export function reach(s: State, u: Unit, move = STATS[u.kind].move, wary = false): Map<string, { c: number; r: number; n: number; from: string | null }> {
+export function reach(s: State, u: Unit, move = moveOf(s, u), wary = false): Map<string, { c: number; r: number; n: number; from: string | null }> {
   const out = new Map([[`${u.c},${u.r}`, { c: u.c, r: u.r, n: 0, from: null as string | null }]]);
   const queue = [{ c: u.c, r: u.r, n: 0 }];
   for (let at = queue.shift(); at; at = queue.shift()) {
@@ -407,7 +424,7 @@ export function sees(s: State, a: { c: number; r: number }, b: { c: number; r: n
 export function targets(s: State, u: Unit): { c: number; r: number; what: Kind | 'nerve' | 'rein' }[] {
   if (u.acted || u.out || u.health <= 0) return [];
   const out: { c: number; r: number; what: Kind | 'nerve' | 'rein' }[] = [];
-  const { range } = STATS[u.kind];
+  const range = rangeOf(s, u);
   const can = (c: number, r: number) => dist(u, { c, r }) <= range && sees(s, u, { c, r });
   for (const o of s.units)
     if (!o.hero && o.health > 0 && can(o.c, o.r) && !(o.kind === 'stone' && u.kind === 'hunter') && !strapped(s, o)) out.push({ c: o.c, r: o.r, what: o.kind });
@@ -437,6 +454,7 @@ export type Order =
   | { do: 'move'; id: number; c: number; r: number }
   | { do: 'hit'; id: number; c: number; r: number }
   | { do: 'brace'; id: number }
+  | { do: 'take'; find: Find }
   | { do: 'end' };
 
 /** Plays one order on a copy, and returns what happened piece by piece. An order that is not allowed returns nothing. */
@@ -444,7 +462,13 @@ export function play(from: State, order: Order): Shown[] {
   if (from.phase !== 'play') return [];
   const s = clone(from);
   const t = new Tape(s);
-  if (order.do === 'end') endTurn(t);
+  if (order.do === 'take') {
+    if (!s.offer.includes(order.find)) return [];
+    s.finds.push(order.find);
+    s.offer = [];
+    if (order.find === 'heart') for (const h of heroes(s)) [h.max, h.health] = [h.max + 2, h.health + 2];
+  } else if (s.offer.length) return [];
+  else if (order.do === 'end') endTurn(t);
   else {
     const u = s.units.find((x) => x.id === order.id);
     if (!u || !u.hero || u.out || u.health <= 0) return [];
@@ -540,6 +564,9 @@ function settle(t: Tape) {
   // Everyone still standing is through: a fallen partner is carried along.
   if (crew.every((h) => h.out || h.health <= 0)) {
     enter(s, s.room + 1);
+    const left = (Object.keys(FINDS) as Find[]).filter((f) => !s.finds.includes(f));
+    while (left.length > 3) left.splice(Math.floor(rand(s) * left.length), 1);
+    s.offer = left;
     t.add({ type: 'room', ms: 500 });
   }
 }

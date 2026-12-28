@@ -38,6 +38,7 @@ function worth(s: State): number {
 
 /** The best next order: tries each hero's moves and hits, and scores the board after the turn ends. */
 export function bestOrders(s: State): Order[] {
+  if (s.offer.length) return [{ do: 'take', find: s.offer[s.turn % s.offer.length]! }];
   for (const h of heroes(s)) {
     if (h.out || h.health <= 0 || h.moved || h.acted) continue;
     let best: Order[] = [];

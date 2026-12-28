@@ -1,9 +1,9 @@
 // Approach B on screen: the giant from the side, walking, and one climber on it.
 import { useEffect, useRef, useState } from 'react';
 import { PALETTES, blob, curve, figure, fret, line, mask, poly } from './art';
-import { CLIMB, backLine, bob, foePos, gillOpen, holdPos, inRange, jumpTo, legAt, me, nextJolt, options, skipTo, startClimb, strike, tick, type Climb as Sim, type Fx, type Hold } from './climb';
+import { CLIMB, GEAR, backLine, bob, foePos, gillOpen, holdPos, inRange, jumpTo, legAt, me, nextJolt, options, skipTo, startClimb, strike, takeGear, tick, type Climb as Sim, type Fx, type Hold } from './climb';
 import { Ending } from './Inside';
-import { CALM, Card, March, Pips, useCanvas } from './shared';
+import { CALM, Card, March, Pick, Pips, useCanvas } from './shared';
 
 type G = CanvasRenderingContext2D;
 const SPEED = 190 / (0.6 * CLIMB.cycle);
@@ -81,7 +81,7 @@ export function Climb() {
   };
 
   const act = (x: number, y: number) => {
-    if (!on || s.phase !== 'play' || holding.current) return;
+    if (!on || s.phase !== 'play' || s.offer.length || holding.current) return;
     const z = view.current.zoom;
     // A creature under the finger comes first, then the hold nearest to the tap.
     const foe = inRange(s)
@@ -174,6 +174,7 @@ export function Climb() {
       </div>
       <div className="living-dock">
         <p className="living-note">{note}</p>
+        {s.gear.length > 0 && <p className="living-owned">Carrying: {s.gear.map((x) => GEAR[x].name.toLowerCase()).join(', ')}</p>}
         <div className="living-climb-dock">
           <div className="living-meters">
             <span>Health</span>
@@ -212,6 +213,9 @@ export function Climb() {
           </ul>
           <p className="living-hint">On a keyboard: arrows to jump, space to brace, F to throw.</p>
         </Card>
+      )}
+      {on && s.offer.length > 0 && (
+        <Pick title={s.scene === 'back' ? 'Up on the back' : 'Down to the heart'} options={s.offer.map((id) => ({ id, ...GEAR[id] }))} take={(g) => takeGear(s, g)} />
       )}
       {s.phase === 'over' && (
         <Card title={s.health <= 0 ? 'You fall' : 'The giant walks on'} actions={<p className="living-hint">Restart is at the top.</p>}>

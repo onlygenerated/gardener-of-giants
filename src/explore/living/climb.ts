@@ -63,6 +63,15 @@ export const CLIMB = {
   ],
 };
 
+export type Gear = 'claws' | 'rope' | 'wrap' | 'barbs' | 'feet';
+export const GEAR: Record<Gear, { name: string; about: string }> = {
+  claws: { name: 'Bark claws', about: 'Bark never breaks under you.' },
+  rope: { name: 'Swing rope', about: 'You jump 1.4x as far.' },
+  wrap: { name: 'Moss wraps', about: 'Grip comes back while you brace.' },
+  barbs: { name: 'Barbed spear', about: 'Every hit counts twice.' },
+  feet: { name: 'Light feet', about: 'Jumping costs no grip.' },
+};
+
 export interface Fx {
   type: 'stomp' | 'hit' | 'miss' | 'hurt' | 'fall' | 'spear' | 'lash' | 'break' | 'place' | 'scene' | 'say' | 'beat' | 'shake' | 'cut';
   x: number;
@@ -97,6 +106,9 @@ export interface Climb {
   /** The enemy throw on its way: which hold, and how long until it lands. */
   aims: { foe: number; hold: number; left: number }[];
   fx: Fx[];
+  gear: Gear[];
+  /** Gear to pick one of. The giant waits for the choice. */
+  offer: Gear[];
   seed: number;
 }
 
@@ -155,7 +167,7 @@ export function holdPos(s: Climb, h: Hold): { x: number; y: number } {
 
 export const usable = (s: Climb, h: Hold) => h.gone <= 0 && h.scene === s.scene && !(h.kind === 'gill' && !gillOpen(s, h)) && !s.foes.some((f) => f.health > 0 && f.hold === h.id && (f.kind === 'guard' || f.kind === 'driver'));
 export const gillOpen = (s: Climb, h: Hold) => (s.time / 3.4 + h.phase) % 1 < 0.66;
-const reachOf = (s: Climb) => (s.scene === 'heart' ? CLIMB.heartReach : s.scene === 'leg' ? CLIMB.legReach : CLIMB.reach);
+const reachOf = (s: Climb) => (s.gear.includes('rope') ? 1.4 : 1) * (s.scene === 'heart' ? CLIMB.heartReach : s.scene === 'leg' ? CLIMB.legReach : CLIMB.reach);
 
 export function me(s: Climb): { x: number; y: number } {
   if (s.fall) {
@@ -193,7 +205,7 @@ export function nextJolt(s: Climb): { left: number; size: number } {
 export function startClimb(seed: number): Climb {
   const s: Climb = {
     time: 0, walked: CLIMB.cycle * 0.05, numb: 0, scene: 'leg', holds: [], foes: [], at: 0, jump: null, fall: null, rest: 0, grip: 100, health: CLIMB.health,
-    brace: false, spear: 0, shake: 0, beat: 0, falls: 0, lost: [], phase: 'play', why: '', aims: [], fx: [], seed,
+    brace: false, spear: 0, shake: 0, beat: 0, falls: 0, lost: [], phase: 'play', why: '', aims: [], fx: [], gear: [], offer: [], seed,
   };
   const add = (part: Part, scene: Scene, x: number, y: number, kind: HoldKind = 'hold') => {
     s.holds.push({ id: s.holds.length, part, scene, x, y, kind, crack: 0, gone: 0, phase: rand(s) });
@@ -285,7 +297,7 @@ export function inRange(s: Climb): Foe[] {
 export function jumpTo(s: Climb, id: number): boolean {
   if (s.brace || !options(s).some((h) => h.id === id)) return false;
   s.jump = { from: s.at, to: id, f: 0 };
-  s.grip -= s.holds[s.at]!.kind === 'ledge' ? 0 : CLIMB.jumpCost;
+  s.grip -= s.holds[s.at]!.kind === 'ledge' || s.gear.includes('feet') ? 0 : CLIMB.jumpCost;
   return true;
 }
 
@@ -296,7 +308,7 @@ export function strike(s: Climb, id: number): boolean {
   const a = me(s);
   const b = foePos(s, f);
   s.fx.push({ type: 'spear', x: a.x, y: a.y, x2: b.x, y2: b.y });
-  f.health--;
+  f.health = Math.max(0, f.health - (s.gear.includes('barbs') ? 2 : 1));
   f.flash = 1;
   s.fx.push({ type: 'hit', x: b.x, y: b.y });
   if (f.health > 0) return true;
@@ -370,11 +382,20 @@ function goTo(s: Climb, scene: Scene, hold: number) {
   s.shake = scene === 'back' ? 9 : 0;
   s.beat = 0;
   for (const f of s.foes) if (f.scene === scene) f.wind = Math.max(f.wind, 2) + (f.id % 3) * 0.5;
+  const left = (Object.keys(GEAR) as Gear[]).filter((x) => !s.gear.includes(x));
+  while (left.length > 3) left.splice(Math.floor(rand(s) * left.length), 1);
+  s.offer = left;
   s.fx.push({ type: 'scene', x: 0, y: 0, text: scene === 'back' ? 'The back' : 'The heart' });
 }
 
+export function takeGear(s: Climb, g: Gear) {
+  if (!s.offer.includes(g)) return;
+  s.gear.push(g);
+  s.offer = [];
+}
+
 export function tick(s: Climb, dt: number) {
-  if (s.phase !== 'play') return;
+  if (s.phase !== 'play' || s.offer.length) return;
   s.time += dt;
   s.spear = Math.max(0, s.spear - dt);
   const before = s.walked;
@@ -449,7 +470,7 @@ export function tick(s: Climb, dt: number) {
       s.at = to.id;
       if (!usable(s, to)) slip(s);
       else {
-        if (to.kind === 'bark' && to.crack <= 0) to.crack = 1.5;
+        if (to.kind === 'bark' && to.crack <= 0 && !s.gear.includes('claws')) to.crack = 1.5;
         if (to.kind === 'ledge') s.rest = to.id;
         if (to.phase === -1 && s.scene === 'leg') goTo(s, 'back', to.id);
         if (to.phase === -2) goTo(s, 'heart', s.holds.find((h) => h.scene === 'heart')!.id);
@@ -460,7 +481,7 @@ export function tick(s: Climb, dt: number) {
     if (h.kind === 'ledge') s.grip = Math.min(CLIMB.grip, s.grip + CLIMB.rest * dt);
     else {
       const swinging = h.part !== 'body' && h.part !== 'heart' && s.numb <= 0 && foot(s.walked, 0).swing;
-      s.grip -= (s.brace ? CLIMB.braced : CLIMB.hang + (swinging ? CLIMB.swing : 0)) * dt;
+      s.grip -= (s.brace ? (s.gear.includes('wrap') ? -14 : CLIMB.braced) : CLIMB.hang + (swinging ? CLIMB.swing : 0)) * dt;
     }
     if (h.kind === 'gill' && !gillOpen(s, h)) {
       s.fx.push({ type: 'miss', x: me(s).x, y: me(s).y, text: 'The gill shuts' });
@@ -468,7 +489,7 @@ export function tick(s: Climb, dt: number) {
     }
   }
   if (s.grip <= 0 && !s.fall) slip(s);
-  s.grip = Math.max(0, s.grip);
+  s.grip = Math.min(CLIMB.grip, Math.max(0, s.grip));
 
   creatures(s, dt);
 }

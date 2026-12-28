@@ -273,6 +273,29 @@
   width: 60px;
   height: 66px;
 }
+.living-finds {
+  display: grid;
+  gap: 8px;
+}
+.living .living-finds button {
+  padding: 10px 14px;
+  text-align: left;
+}
+.living-finds :is(b, small) {
+  display: block;
+  font: 700 16px/1.3 var(--f-ui);
+}
+.living-finds small {
+  font: 14px/1.35 var(--f-ui);
+}
+.living-owned {
+  margin: 0;
+  font: 12px/1.3 var(--f-ui);
+  text-align: center;
+}
+.living-card-actions:empty {
+  display: none;
+}
 .living-card-actions {
   display: flex;
   flex-wrap: wrap;
@@ -405,4 +428,13 @@
   .living-veil {
     place-items: start center;
   }
+}
+/* The card can open under a finger that is still tapping holds, so it takes no taps at first. */
+.living-finds {
+  animation: living-finds 0.5s both;
+}
+@keyframes living-finds {
+  0% { pointer-events: none; opacity: 0.3; }
+  99% { pointer-events: none; }
+  100% { pointer-events: auto; opacity: 1; }
 }
