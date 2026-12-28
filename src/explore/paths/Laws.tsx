@@ -8,6 +8,8 @@ import {
   type Ammo, type Do, type Group, type LawId, type Site, type Way, type World,
 } from './laws';
 import type { PersonId } from './roads';
+import { Tries } from './Nearby';
+import { useValley } from './valleys';
 import { Valley, type Mark } from './Valley';
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -18,8 +20,9 @@ const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
 export function Laws({ seed }: { seed: number }) {
   const [w, act] = useReducer(turn, seed, newWorld);
-  const [tab, setTab] = useState<Tab>('laws');
+  const [tab, setTab] = useState<Tab>('place');
   const [picked, setPicked] = useState<number | null>(null);
+  const look = useValley();
   const [heard, setHeard] = useState(false);
   const busy = !!w.trip || w.wait > 0;
   useEffect(() => {
@@ -44,24 +47,25 @@ export function Laws({ seed }: { seed: number }) {
         {WARES.map((k) => <span key={k}><Icon of={k} /><b>{num(w.stock[k])}</b><small>{k === 'food' ? `-${num(w.crew * 0.5)}` : cap(k)}</small></span>)}
         <span className={left(w) <= 4 ? 'is-low' : ''}><Icon of="giant" /><b>{left(w)}</b><small>{left(w) === 1 ? 'day' : 'days'}</small></span>
       </div>
-      <div className="paths-field">
+      <div className="paths-field" style={{ background: look.fog[1] }}>
         <Valley land={w.land} seen={(h) => w.seen[h]} marks={marks} squad={w.squad} crew={w.crew} giant={w.giant} picked={picked} onPick={pick}
           route={w.trip ? w.trip.route : picked !== null && picked !== w.squad && !busy ? walk(w.squad, picked) : []} pops={w.pops} ring={(h) => w.seen[h] && nearBones(w, h) && open(w, 'land').includes('blood')} />
+        <p className="paths-where">{look.name}</p>
       </div>
       <p key={w.log.length} className={`paths-toast${last.tone ? ` is-${last.tone}` : ''}`}><b>Day {last.day}</b> {last.text}</p>
       <div className="paths-panel">
         <nav className="paths-tabs">
-          {(['place', 'laws', 'camp', 'volley'] as Tab[]).map((t) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>{cap(t)}{t === 'laws' ? ` ${solved}/4` : ''}</button>)}
+          {(['place', 'laws', 'camp', 'volley'] as Tab[]).map((t) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => { setTab(t); if (t === 'place') setPicked(null); }}>{cap(t)}{t === 'laws' ? ` ${solved}/4` : ''}</button>)}
         </nav>
         <div className="paths-sheet">
-          {tab === 'place' && (picked === null ? <p className="paths-hint">Tap a hex on the map to see it or walk there.</p> : <SiteSheet w={w} hex={picked} site={site} busy={busy} act={act} />)}
+          {tab === 'place' && (picked === null ? <Tries w={w} pick={pick} show={setTab} /> : <SiteSheet w={w} hex={picked} site={site} busy={busy} act={act} />)}
           {tab === 'laws' && <LawSheet w={w} busy={busy} act={act} />}
           {tab === 'camp' && <CampSheet w={w} busy={busy} act={act} walkHome={() => act({ t: 'go', hex: w.land.camp, site: -1 })} />}
           {tab === 'volley' && <Forecast w={w} busy={busy} act={act} />}
         </div>
       </div>
       {!heard && (
-        <Card title="Chapter one, in a strange land" wide>
+        <Card title={`${look.name}, gone strange`} wide>
           <div className="paths-opening"><Scene dusk><g transform="translate(90 26)"><Giant /></g></Scene></div>
           <p>The giant reaches camp in {left(w)} days, and nothing you own would scratch it. But this land breaks the rules you know. Four strange laws hold here, and nobody will tell you which.</p>
           <p>Try things and see what they do. Name a law while you are still unsure and it pays more. Carve the ones you know into standing stones and they grow. Then stack them all into three great throws.</p>

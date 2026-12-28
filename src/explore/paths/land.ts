@@ -1,3 +1,4 @@
+import { VALLEYS, valleyOf } from './valleys';
 import { createRng, type Rng } from '../../rng';
 
 // The small overland both approaches play on: 9 by 10 flat-top hexes, a camp near the bottom, and a living giant that
@@ -65,8 +66,8 @@ export function walk(a: number, b: number): number[] {
   return out;
 }
 
-/** Two hexes a day. Anything next door still takes the day. */
-export const daysTo = (a: number, b: number) => Math.max(1, Math.ceil(dist(a, b) / 2));
+/** Two hexes a day, unless the land is kinder. Anything next door still takes the day. */
+export const daysTo = (a: number, b: number, speed = 2) => Math.max(1, Math.ceil(dist(a, b) / speed));
 
 export const pick = <T>(rng: Rng, list: readonly T[]): T => list[Math.floor(rng() * list.length)];
 export function shuffled<T>(rng: Rng, list: readonly T[]): T[] {
@@ -82,7 +83,7 @@ export function makeLand(seed: number): Land {
   const rng = createRng(seed * 7919 + 13);
   const camp = at(3 + Math.floor(rng() * 3), 8);
   // Ground grows in patches from a few seeds of each kind.
-  const kinds: Ground[] = ['meadow', 'meadow', 'wood', 'wood', 'reeds', 'rock', 'moor', 'water', 'meadow', 'wood', 'rock', 'moor'];
+  const kinds: Ground[] = VALLEYS[valleyOf(seed)].ground;
   const cores = kinds.map((kind) => ({ kind, h: Math.floor(rng() * ALL.length), pull: 0.7 + rng() * 0.6 }));
   const ground = ALL.map((h) => {
     const best = cores.reduce((a, b) => (dist(h, a.h) * a.pull <= dist(h, b.h) * b.pull ? a : b));

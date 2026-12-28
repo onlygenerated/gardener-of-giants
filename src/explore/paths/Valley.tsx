@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { CampArt, GROUND, Giant, Growth, PlaceArt, SquadToken, type SpotKind } from './art';
+import { useValley } from './valleys';
 import { ALL, HEIGHT, SIZE, WIDTH, spot, type Land } from './land';
 
 export interface Mark {
@@ -39,6 +40,7 @@ interface Props {
 }
 
 export function Valley({ land, seen, marks, squad, crew, giant, picked, onPick, route, pops, ring }: Props) {
+  const look = useValley();
   const taken = new Set(marks.map((m) => m.hex).concat(land.camp));
   const seenKey = ALL.map((h) => (seen(h) ? 1 : 0)).join('');
   const ground = useMemo(
@@ -48,11 +50,11 @@ export function Valley({ land, seen, marks, squad, crew, giant, picked, onPick, 
           const p = spot(h);
           const known = seenKey[h] === '1';
           const g = land.ground[h];
-          const [a, b] = GROUND[g];
+          const [a, b] = look.tint[g] ?? GROUND[g];
           return (
             <g key={h} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`} onClick={() => onPick(h)}>
-              <polygon points={corners} fill={known ? ((h * 7) % 3 ? a : b) : ['#cdbf9f', '#c8b997', '#d1c4a6'][(h * 5) % 3]} stroke={known ? '#6a604f66' : '#b7a886'} strokeWidth="1" />
-              {known ? <Growth ground={g} n={h} quiet={taken.has(h)} /> : (h * 5) % 4 === 0 && <path d="M-9 2 q4 -5 8 -1 q5 -4 9 1" stroke="#b09f7a" strokeWidth="1.3" fill="none" />}
+              <polygon points={corners} fill={known ? ((h * 7) % 3 ? a : b) : look.fog[(h * 5) % 3]} stroke={known ? '#6a604f66' : '#6a604f2e'} strokeWidth="1" />
+              {known ? <Growth ground={g} n={h} quiet={taken.has(h)} /> : (h * 5) % 4 === 0 && <path d="M-9 2 q4 -5 8 -1 q5 -4 9 1" stroke="#6a604f55" strokeWidth="1.3" fill="none" />}
             </g>
           );
         })}
@@ -60,7 +62,7 @@ export function Valley({ land, seen, marks, squad, crew, giant, picked, onPick, 
     ),
     // The rest follows from these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [land, seenKey, onPick],
+    [land, seenKey, onPick, look],
   );
   const trail = land.path.slice(0, giant + 1);
   const ahead = land.path.slice(giant, giant + 5);
@@ -88,6 +90,7 @@ export function Valley({ land, seen, marks, squad, crew, giant, picked, onPick, 
           </g>
         );
       })}
+      <Air kind={look.air} />
       {picked !== null && <polygon points={corners} transform={`translate(${spot(picked).x} ${spot(picked).y})`} fill="none" stroke="#b5642f" strokeWidth="4" pointerEvents="none" />}
       <g className="paths-token" style={{ transform: move(squad) }} pointerEvents="none"><g transform="translate(0 -3)"><SquadToken n={crew} /></g></g>
       <g className="paths-token paths-token-giant" style={{ transform: move(land.path[giant]) }} pointerEvents="none"><g transform="translate(-39 -48) scale(.3)"><Giant /></g></g>
@@ -100,5 +103,24 @@ export function Valley({ land, seen, marks, squad, crew, giant, picked, onPick, 
         return <text key={p.id} className={`paths-pop${p.bad ? ' is-bad' : ''}`} style={{ animationDelay: `${(nth % 3) * 0.45}s` }} x={Math.max(64, Math.min(WIDTH - 64, x))} y={y - 10 - (nth % 3) * 15}>{p.text}</text>;
       })}
     </svg>
+  );
+}
+
+/** What drifts over the whole valley. */
+function Air({ kind }: { kind: 'mist' | 'rain' | 'dust' | 'wind' | 'silk' }) {
+  const n = { mist: 6, rain: 34, dust: 26, wind: 7, silk: 12 }[kind];
+  return (
+    <g className={`paths-air is-${kind}`} pointerEvents="none">
+      {Array.from({ length: n }, (_, i) => {
+        const x = (i * 137) % WIDTH;
+        const y = (i * 211) % HEIGHT;
+        const style = { animationDelay: `${-(i * 0.73) % 9}s` };
+        if (kind === 'mist') return <ellipse key={i} style={style} cx={x} cy={y} rx="120" ry="26" fill="#f2f6ec" opacity=".3" />;
+        if (kind === 'rain') return <path key={i} style={style} d={`M${x} ${y} l-5 17`} stroke="#eaf4f6" strokeWidth="1.3" opacity=".6" />;
+        if (kind === 'dust') return <circle key={i} style={style} cx={x} cy={y} r={1 + (i % 3) * 0.7} fill="#8c3f2a" opacity=".5" />;
+        if (kind === 'wind') return <path key={i} style={style} d={`M${x} ${y} q30 -9 56 0 q14 6 6 13 q-8 3 -8 -5`} stroke="#fff" strokeWidth="1.7" fill="none" opacity=".6" strokeLinecap="round" />;
+        return <path key={i} style={style} d={`M${x} ${y} q12 -10 24 0 q12 9 26 -2`} stroke="#fffdf4" strokeWidth="1.5" fill="none" opacity=".9" strokeLinecap="round" />;
+      })}
+    </g>
   );
 }

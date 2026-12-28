@@ -5,9 +5,11 @@ import { ClimbFinale, ReinFinale, Scene, SiegeFinale } from './Finales';
 import { daysTo, walk } from './land';
 import {
   DEAL, GOODS, PEOPLE, PLACES, ROADS, RUN_FROM, TRUST_NEEDED, WORKS, affords, blocked, canFace, chapterTwo, costOf, daily, dailyOf, daysLeft, eaten, isHurt, lends, needs, newGame, nowOf, odds, rumors,
-  speaks, step, strength, type Game, type Good, type PersonId, type Road, type Stock, type Work,
+  speaks, speed, step, strength, type Game, type Good, type PersonId, type Road, type Stock, type Work,
 } from './roads';
 import { meetingOf, nameOf, whoCan } from './meetings';
+import { Nearby } from './Nearby';
+import { useValley } from './valleys';
 import { BeastArt } from './Beasts';
 import { NATURE, NATURES, canWatch, possible, prizeNow, type Nature } from './natures';
 import { BEASTS, MOODS, ROUNDS, TRICKS, canTrick, hitFor, safeWith, type Blow } from './skirmish';
@@ -52,8 +54,9 @@ function PersonLine({ g, who }: { g: Game; who: PersonId }) {
 
 export function Roads({ seed }: { seed: number }) {
   const [g, act] = useReducer(step, seed, newGame);
-  const [tab, setTab] = useState<Tab>('roads');
+  const [tab, setTab] = useState<Tab>('place');
   const [picked, setPicked] = useState<number | null>(null);
+  const look = useValley();
   const [heard, setHeard] = useState(false);
   const [chosen, setChosen] = useState<PersonId[]>([]);
   const busy = !!g.trip || !!g.skirmish;
@@ -80,7 +83,7 @@ export function Roads({ seed }: { seed: number }) {
     return <F game={g} done={(won) => act({ t: 'end', won })} />;
   }
 
-  const days = picked !== null ? daysTo(g.squad, picked) : 0;
+  const days = picked !== null ? daysTo(g.squad, picked, speed(g)) : 0;
   const goText = (verb: string) => `${verb}, ${days} ${days === 1 ? 'day' : 'days'}`;
 
   return (
@@ -89,21 +92,22 @@ export function Roads({ seed }: { seed: number }) {
         {GOODS.map((k) => <span key={k} className={k === 'food' && g.stock.food + d.food * 3 < 0 ? 'is-low' : ''}><Icon of={k} /><b>{num(g.stock[k])}</b><small>{d[k] ? `${d[k] > 0 ? '+' : ''}${num(d[k])}` : cap(k)}</small></span>)}
         <span className={left <= 5 ? 'is-low' : ''}><Icon of="giant" /><b>{left}</b><small>{left === 1 ? 'day' : 'days'}</small></span>
       </div>
-      <div className="paths-field">
+      <div className="paths-field" style={{ background: look.fog[1] }}>
         <Valley land={g.land} seen={(h) => g.seen[h]} marks={marks} squad={g.squad} crew={g.people.length} giant={Math.min(g.giant, g.land.path.length - 1)} picked={picked} onPick={pick}
           route={g.trip ? g.trip.route : picked !== null && picked !== g.squad && !busy ? walk(g.squad, picked) : []} pops={g.pops} />
+        <p className="paths-where">{look.name}</p>
       </div>
 {last ? <p key={g.log.length} className={`paths-toast${last.tone ? ` is-${last.tone}` : ''}`}><b>Day {last.day}</b> {last.text}</p> : <p />}
       <div className="paths-panel">
         <nav className="paths-tabs">
-          {(['place', 'roads', 'camp', 'people'] as Tab[]).map((t) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>{cap(t)}</button>)}
+          {(['place', 'roads', 'camp', 'people'] as Tab[]).map((t) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => { setTab(t); if (t === 'place') setPicked(null); }}>{cap(t)}</button>)}
         </nav>
         <div className="paths-sheet">
-          {tab === 'place' && (picked === null ? <p className="paths-hint">Tap a hex on the map to see it or walk there.</p>
-            : picked === g.land.camp ? <><h2>Camp</h2><p className="paths-hint">Work goes on here while you are out.</p>{g.squad !== picked && <button type="button" disabled={busy} onClick={() => act({ t: 'walk', hex: picked })}>{goText('Walk home')}</button>}<button type="button" disabled={busy} onClick={() => act({ t: 'rest' })}>Wait a day</button></>
+          {tab === 'place' && (picked === null ? <Nearby g={g} pick={pick} />
+            : picked === g.land.camp ? <><h2>Camp</h2><p className="paths-hint">Work goes on here while you are out.</p>{g.squad === picked && <Nearby g={g} pick={pick} />}{g.squad !== picked && <button type="button" disabled={busy} onClick={() => act({ t: 'walk', hex: picked })}>{goText('Walk home')}</button>}<button type="button" disabled={busy} onClick={() => act({ t: 'rest' })}>Wait a day</button></>
             : !place || !known ? <><h2>{known ? cap({ meadow: 'open meadow', wood: 'woods', reeds: 'reeds', rock: 'broken rock', water: 'shallows', moor: 'moor' }[g.land.ground[picked]]) : 'Unknown ground'}</h2>
               {picked === g.squad ? <button type="button" disabled={busy} onClick={() => act({ t: 'rest' })}>Wait a day</button> : <button type="button" disabled={busy} onClick={() => act({ t: 'walk', hex: picked })}>{goText(known ? 'Walk there' : 'Scout there')}</button>}</>
-            : <PlaceSheet key={place.id} g={g} id={place.id} busy={busy} go={goText} act={act} />)}
+            : <PlaceSheet key={place.id} g={g} id={place.id} busy={busy} go={goText} act={act} pick={pick} />)}
           {tab === 'roads' && <RoadsSheet g={g} busy={busy} act={act} />}
           {tab === 'camp' && <CampSheet g={g} act={act} />}
           {tab === 'people' && <><Line icon="strength" name="Squad strength" value={strength(g)} /><Line icon="food" name="Eaten each day" value={num(eaten(g))} />{g.people.map((p) => <PersonLine key={p} g={g} who={p} />)}</>}
@@ -111,10 +115,11 @@ export function Roads({ seed }: { seed: number }) {
       </div>
 
       {!heard && (
-        <Card title="Chapter one" wide>
+        <Card title={look.name} wide>
           <div className="paths-opening"><Scene><g transform="translate(150 60) scale(.8)"><Giant /></g></Scene></div>
-          <p>A living giant is coming down the valley, and pale silk runs from its horns to a rider. It will reach your camp in {left} days.</p>
-          <p>There are three ways to end this: fight it, trade with the people who steer it, or build something big enough to stop it. This land and the people in it make one of them easier than the others.</p>
+          <p>{look.line} A living giant is coming down through it, steered by a rider with reins of pale silk. It reaches your camp in {left} days.</p>
+          <div className="paths-rule"><small>Only in this valley</small><b>{look.rule}</b></div>
+          <p>Fight it, trade with the people who steer it, or build something big enough to stop it. One of the three is easier here. Look around before you choose.</p>
           <button type="button" onClick={() => setHeard(true)}>Make camp</button>
         </Card>
       )}
@@ -152,7 +157,7 @@ export function Roads({ seed }: { seed: number }) {
 
 type Send = (a: Parameters<typeof step>[1]) => void;
 
-function PlaceSheet({ g, id, busy, go, act }: { g: Game; id: number; busy: boolean; go(v: string): string; act: Send }) {
+function PlaceSheet({ g, id, busy, go, act, pick }: { pick(h: number): void; g: Game; id: number; busy: boolean; go(v: string): string; act: Send }) {
   const p = g.places[id];
   const k = PLACES[p.kind];
   const here = g.squad === p.hex;
@@ -189,7 +194,7 @@ function PlaceSheet({ g, id, busy, go, act }: { g: Game; id: number; busy: boole
           <button type="button" disabled={busy} onClick={() => act({ t: 'go', place: id, act: 'raid' })}>{here ? 'Raid, 1 day' : go('Raid')}</button>
         </>
       ) : p.done ? (
-        <>{k.daily ? <Goods title="Every day" of={dailyOf(g, p)} /> : <p className="paths-hint">Nothing more here.</p>}{!here && <button type="button" disabled={busy} onClick={() => act({ t: 'walk', hex: p.hex })}>{go('Walk there')}</button>}</>
+        <>{here && <Nearby g={g} pick={pick} />}{k.daily ? <Goods title="Every day" of={dailyOf(g, p)} /> : <p className="paths-hint">Nothing more here.</p>}{!here && <button type="button" disabled={busy} onClick={() => act({ t: 'walk', hex: p.hex })}>{go('Walk there')}</button>}</>
       ) : (
         <>
           {p.danger > 0 && fight}
@@ -212,7 +217,6 @@ function RoadsSheet({ g, busy, act }: { g: Game; busy: boolean; act: Send }) {
   const heard = rumors(g);
   return (
     <div className="paths-roads">
-      <NatureSheet g={g} busy={busy} act={act} />
       {ROADS.map((r) => {
         const ready = canFace(g, r);
         return (
@@ -226,6 +230,7 @@ function RoadsSheet({ g, busy, act }: { g: Game; busy: boolean; act: Send }) {
         );
       })}
       <p className="paths-hint">Work on one road can help another. Meeting it early gives you more turns, and saves the places in its way. This ends the chapter.</p>
+      <NatureSheet g={g} busy={busy} act={act} />
       <h3>Testing: skip to an ending with a fair kit</h3>
       <div className="paths-acts">{ROADS.map((r) => <button key={r} type="button" onClick={() => act({ t: 'test', road: r })}>{cap(r)}</button>)}</div>
     </div>

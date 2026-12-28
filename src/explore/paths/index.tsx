@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Laws } from './Laws';
 import './paths.css';
+import { ValleyContext, valleyOf } from './valleys';
 import { Roads } from './Roads';
 
 type Way = 'roads' | 'laws';
@@ -21,7 +22,9 @@ export default function Paths() {
         <button type="button" onClick={() => setRun(run + 1)}>Restart</button>
         <button type="button" onClick={() => setSeed(seed + 1)}>New world</button>
       </header>
-      <World key={`${way}-${seed}-${run}`} seed={seed} />
+      <ValleyContext.Provider value={valleyOf(way === 'roads' ? seed : seed + 2)}>
+        <World key={`${way}-${seed}-${run}`} seed={seed} />
+      </ValleyContext.Provider>
     </main>
   );
 }

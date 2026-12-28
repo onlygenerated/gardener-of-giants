@@ -91,7 +91,7 @@ export const CROWD = 8;
 
 export function newWorld(seed: number): World {
   const rng = createRng(seed * 65537 + 11);
-  const land = makeLand(seed + 500);
+  const land = makeLand(seed + 2);
   const sites: Site[] = [];
   const add = (kind: SiteKind, from: number, to: number) => {
     const hex = findSpot(rng, land, [land.camp, ...sites.map((s) => s.hex)], from, to);

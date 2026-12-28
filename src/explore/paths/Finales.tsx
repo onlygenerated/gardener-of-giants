@@ -4,24 +4,27 @@ import { Hearts, Meter } from './bits';
 import {
   LIMIT, MOVES, RIDER, STAGES, blow, climbStep, climbTo, danger, reinStep, reinSwap, siegeStep, startClimb, startRein, startSiege, volley, type Aim, type Climb,
 } from './finals';
+import { useValley } from './valleys';
 import type { Game } from './roads';
 
 type Done = (won: boolean) => void;
 
 export function Scene({ children, dusk }: { children: ReactNode; dusk?: boolean }) {
+  const v = useValley();
+  const id = `paths-sky-${v.air}${dusk ? '-dusk' : ''}`;
   return (
     <svg className="paths-scene" viewBox="22 0 356 230" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <defs>
-        <linearGradient id="paths-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={dusk ? '#8f7a95' : '#b9d0c9'} /><stop offset=".65" stopColor={dusk ? '#e9b98a' : '#efe3bf'} /><stop offset="1" stopColor="#f3dfae" />
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={v.sky[0]} /><stop offset=".65" stopColor={dusk ? '#e9b98a' : v.sky[1]} /><stop offset="1" stopColor={v.sky[1]} />
         </linearGradient>
       </defs>
-      <rect x="-900" y="-900" width="2200" height="1130" fill="url(#paths-sky)" />
+      <rect x="-900" y="-900" width="2200" height="1130" fill={`url(#${id})`} />
       <circle cx="352" cy="28" r="20" fill="#fff3cd" opacity=".9" />
       <g className="paths-clouds" fill="#fffaf0" opacity=".55"><path d="M40 -30 q8 -16 26 -10 q14 -14 28 2 q16 -2 16 8Z" /><path d="M230 -95 q10 -18 30 -10 q16 -14 32 4 q18 -2 16 6Z" /><path d="M120 -175 q8 -14 24 -8 q12 -12 24 2 q14 0 12 6Z" /></g>
-      <path d="M-900 150 L-400 150 Q-200 100 -60 132 T160 122 T330 128 T560 118 T800 140 H1300 V230 H-900Z" fill="#a9bd9a" />
-      <path d="M-900 172 L-400 172 Q-150 140 40 164 T300 154 T800 166 H1300 V230 H-900Z" fill="#8fa77a" />
-      <path d="M-900 196 L-400 196 Q-100 184 200 194 T800 190 H1300 V232 H-900Z" fill="#c7bd82" stroke="#2b2620" strokeWidth="1.2" />
+      <path d="M-900 150 L-400 150 Q-200 100 -60 132 T160 122 T330 128 T560 118 T800 140 H1300 V230 H-900Z" fill={v.hills[0]} />
+      <path d="M-900 172 L-400 172 Q-150 140 40 164 T300 154 T800 166 H1300 V230 H-900Z" fill={v.hills[1]} />
+      <path d="M-900 196 L-400 196 Q-100 184 200 194 T800 190 H1300 V232 H-900Z" fill={v.hills[2]} stroke="#2b2620" strokeWidth="1.2" />
       <path d="M20 214 q5 -8 2 -13 M26 214 q0 -7 5 -10 M352 220 q4 -9 1 -14 M358 220 q1 -7 6 -9 M196 224 q4 -7 1 -11" stroke="#6b7a43" strokeWidth="2" fill="none" strokeLinecap="round" />
       {children}
     </svg>

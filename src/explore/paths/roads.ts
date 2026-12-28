@@ -1,5 +1,6 @@
 import { createRng, type Rng } from '../../rng';
 import { meetingOf, MEETINGS, whoCan } from './meetings';
+import { valleyOf } from './valleys';
 import { clue, possible, prizeNow, canWatch, NATURES, type Nature } from './natures';
 import { exchange, startSkirmish, type Blow, type Skirmish } from './skirmish';
 import { compass, daysTo, dist, findSpot, makeLand, pick, shuffled, walk, type Land } from './land';
@@ -181,6 +182,16 @@ export function newGame(seed: number): Game {
   if (s < 2) add('quarry', 3, 6, 6);
   add('ledge', s === 0 ? 2 : 4, s === 0 ? 4 : 7, 6);
 
+  // Each kind of valley has a few places of its own.
+  const own: Record<string, () => void> = {
+    forest: () => { add('thicket', 2, 4, 4); add('den', 3, 5, 7); },
+    drowned: () => { add('orchard', 2, 4, 3); add('ruins', 2, 4, 5); },
+    moor: () => { add('vein', 1, 3, 4); add('den', 2, 4, 6); },
+    steps: () => { add('quarry', 2, 4, 3); add('ledge', 2, 4, 4); },
+    bones: () => { add('corpse', 3, 4, 9); add('ruins', 3, 6, 5); },
+  };
+  own[valleyOf(seed)]();
+
   const g: Game = {
     seed, land, places, day: 1, giant: 0, squad: land.camp, seen: land.ground.map(() => false),
     stock: { food: 8, wood: 4, stone: 2, iron: 0, silk: 0 },
@@ -195,7 +206,7 @@ export function newGame(seed: number): Game {
 }
 
 function look(g: Game) {
-  const far = has(g, 'lookout') ? 3 : 2;
+  const far = (has(g, 'lookout') ? 3 : 2) - (valleyOf(g.seed) === 'forest' ? 1 : 0);
   g.seen = g.seen.map((s, h) => s || dist(h, g.squad) <= far || dist(h, g.land.camp) <= 2);
 }
 
@@ -214,10 +225,12 @@ export function daily(g: Game): Record<Good, number> {
 }
 export function dailyOf(g: Game, p: Place): Stock {
   const d = PLACES[p.kind].daily ?? {};
+  if (d.wood && valleyOf(g.seed) === 'forest') return { wood: d.wood * 2 };
   return d.food && has(g, 'gardener') ? { food: d.food * 2 } : d;
 }
 export function nowOf(g: Game, p: Place): Stock {
   const n = { ...(PLACES[p.kind].now ?? {}) };
+  if (p.kind === 'thicket' && valleyOf(g.seed) === 'forest') n.wood! *= 2;
   if (n.food && p.kind === 'orchard' && has(g, 'gardener')) n.food *= 2;
   if (n.silk && has(g, 'picker')) n.silk += 1;
   return n;
@@ -230,6 +243,7 @@ export type Odds = 'clean' | 'hurt' | 'no';
 export const odds = (g: Game, danger: number): Odds =>
   danger === 0 || strength(g) >= danger ? 'clean' : strength(g) >= danger * HURT_FROM ? 'hurt' : 'no';
 
+export const speed = (g: Game) => (valleyOf(g.seed) === 'steps' ? 3 : 2);
 export const speaks = (g: Game) => has(g, 'picker') || has(g, 'runaway');
 export const TRUST_NEEDED = 7;
 export const DEAL = 3;
@@ -277,6 +291,7 @@ export const daysLeft = (g: Game) => g.land.path.length - 1 - g.giant;
 
 function dayPasses(g: Game) {
   g.day++;
+  if (valleyOf(g.seed) === 'bones' && g.day % 2 === 0) gain(g, { silk: 1 }, g.land.camp);
   const d = daily(g);
   for (const k of GOODS) g.stock[k] = Math.max(0, g.stock[k] + d[k]);
   if (g.stock.food === 0) say(g, 'No food. Everyone is at half strength.', 'bad');
@@ -332,6 +347,7 @@ function reach(g: Game, p: Place, act: 'go' | 'raid', care = false) {
   if (p.danger) {
     g.pops = [...g.pops, { id: g.popId++, hex: p.hex, text: '', burst: true }];
     say(g, `What lived at the ${name.toLowerCase()} ran from you.`, 'good');
+    if (valleyOf(g.seed) === 'moor') gain(g, { iron: 2 }, p.hex);
   }
   award(g, p);
 }
@@ -400,8 +416,9 @@ export function step(old: Game, a: Act): Game {
     case 'tick': {
       if (!g.trip) return old;
       const trip = g.trip;
-      for (let i = 0; i < 2 && trip.route.length; i++) {
+      for (let i = 0; i < speed(g) && trip.route.length; i++) {
         g.squad = trip.route.shift()!;
+        if (valleyOf(g.seed) === 'drowned' && g.land.ground[g.squad] === 'water') gain(g, { food: 1 }, g.squad);
         look(g);
       }
       dayPasses(g);
@@ -444,6 +461,7 @@ export function step(old: Game, a: Act): Game {
       const p = g.places[f.place];
       if (f.over === 'won') {
         say(g, `Won the fight at the ${PLACES[p.kind].name.toLowerCase()}.`, 'good');
+        if (valleyOf(g.seed) === 'moor') gain(g, { iron: 2 }, p.hex);
         award(g, p);
       } else say(g, `Pulled back from the ${PLACES[p.kind].name.toLowerCase()}.`, 'bad');
       break;
@@ -577,7 +595,7 @@ export function rumors(g: Game): Record<Road, string> {
     siege: wreck ? `${way('wreck')}: a ruined bolt thrower.` : ledge ? `${way('ledge')}: a high ledge. Nobody has seen an engine here.` : 'Nobody has seen an engine here.',
   };
 }
-export const tripDays = (g: Game, p: Place) => daysTo(g.squad, p.hex);
+export const tripDays = (g: Game, p: Place) => daysTo(g.squad, p.hex, speed(g));
 
 // ---------------------------------------------------------------- What the end changes for chapter two
 
