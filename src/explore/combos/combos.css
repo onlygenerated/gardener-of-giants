@@ -170,3 +170,4 @@
 @media (max-width: 420px) { .combos-top { gap: 5px; } .combos-top nav button { padding: 0 9px; font-size: 14px; } .combos-top > button { padding: 0 9px; font-size: 14px; } }
 @media (max-width: 359px) { .combos-sound { display: none; } }
 @media (min-width: 900px) { .combos-shout b, .combos-shout.is-end b { font-size: 76px; } .combos-shout span { font-size: 22px; } .combos-sound { margin-left: auto; } }
+@media (max-width: 370px) { .combos-carrier img { display: none; } }

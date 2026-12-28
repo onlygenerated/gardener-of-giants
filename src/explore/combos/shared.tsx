@@ -33,6 +33,8 @@ export function usePlay<T extends { total: number }>() {
   const done = useRef<() => void>(() => {});
   const start = useCallback((beats: T[], need: number, then: () => void) => {
     done.current = then;
+    // Bring the board and the total back into view.
+    document.querySelector('.combos-way:not([hidden]) .combos-game')?.scrollTo({ top: 0, behavior: 'smooth' });
     set({ beats, at: 0, need });
   }, []);
   const finish = useCallback(() => {
