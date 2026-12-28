@@ -40,8 +40,32 @@ export function rimmed(g: Ctx, rim: string, width: number, body: (g: Ctx) => voi
   g.restore();
 }
 
+/** In paper cut, figures lie flat on a round sheet, like a piece in a board game. */
+export function token(g: Ctx, p: Pal, rim: string, face: string): void {
+  const k = g.getTransform().a;
+  const ring = (r: number, n: number, fill: string, lift: number) => {
+    g.save();
+    g.shadowColor = alpha(p.shadow, 0.75);
+    g.shadowBlur = lift * k * 1.3;
+    g.shadowOffsetY = lift * k;
+    g.fillStyle = fill;
+    g.beginPath();
+    for (let i = 0; i <= n * 2; i++) {
+      const a = (i / (n * 2)) * TAU;
+      const d = i % 2 ? r * 0.93 : r;
+      g.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+    }
+    g.fill();
+    g.restore();
+  };
+  ring(0.84, 24, rim, 0.09);
+  ring(0.7, 40, face, 0.02);
+  for (let i = 0; i < 16; i++) dot(g, Math.cos((i / 16) * TAU) * 0.62, Math.sin((i / 16) * TAU) * 0.62, 0.025, rim);
+}
+
 export function heroBase(g: Ctx, style: Style, p: Pal): void {
-  const sq = style === 'guide' ? 0.5 : 0.62;
+  if (style === 'paper') return token(g, p, p.accent, p.w > 0.5 ? p.ink : p.line);
+  const sq = 0.5;
   groundShadow(g, 0.05, 0.06, 0.62, 0.32, p.shadow, 0.6);
   dot(g, 0, 0, 0.5, p.accent, sq);
   dot(g, 0, 0, 0.42, shade(p.ground, -0.12), sq);
@@ -109,7 +133,11 @@ export function beast(out: Ctx, id: PlaceId, style: Style, p: Pal, beat: number)
   const kind = BEASTS[id];
   const hide = shade(p.w > 0.5 ? p.face : '#5c4a3c', p.w > 0.5 ? -0.08 : 0);
   const glyph = p.w > 0.3 ? p.glyph : p.accent;
-  if (kind !== 'moth') groundShadow(g, 0, 0.04, 0.75, 0.24, p.shadow, 0.5);
+  if (style === 'paper') {
+    token(g, p, p.leaf, p.w > 0.5 ? shade(p.ink, 0.1) : p.bone);
+    g.translate(0, 0.42);
+    g.scale(0.78, 0.78);
+  } else if (kind !== 'moth') groundShadow(g, 0, 0.04, 0.75, 0.24, p.shadow, 0.5);
   else groundShadow(g, 0, 0.1, 0.6, 0.2, p.shadow, 0.3);
   const legs = (xs: readonly number[], h: number, wide = 0.1, color = shade(hide, -0.06)) => xs.forEach((x) => piece(g, style, [[x - wide * 0.7, -h], [x + wide * 0.7, -h], [x + wide * 0.45, 0.02], [x - wide * 0.45, 0.02]], color));
   rimmed(g, p.line, 0.026, (h) => {

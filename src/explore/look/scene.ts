@@ -551,7 +551,7 @@ export class Scene {
       const fly = flies(b.place);
       const beat = fly ? Math.round(Math.abs(Math.sin(t * 5)) * 4) / 4 : 0;
       const place = b.place;
-      items.push({ y: y + 0.02, draw: () => this.put(this.sprite('beast', place, here.w, beat), x, y + 0.2, 1 + Math.sin(t * 2) * 0.012, { flip: cx(this.beastAt!) > cx(this.beastFrom!), lift: fly ? 0.3 + Math.sin(t * 2) * 0.1 : Math.sin(e * Math.PI) * 0.12 }) });
+      items.push({ y: y + 0.02, draw: () => this.put(this.sprite('beast', place, here.w, beat), x, y + (flat ? 0 : 0.2), 1 + Math.sin(t * 2) * 0.012, { flip: cx(this.beastAt!) > cx(this.beastFrom!), lift: flat ? 0 : fly ? 0.3 + Math.sin(t * 2) * 0.1 : Math.sin(e * Math.PI) * 0.12 }) });
     }
     {
       const step = this.path.length ? Math.round(this.stepped * 4) / 4 : 0;
@@ -561,19 +561,28 @@ export class Scene {
         y: walker.y + 0.05,
         draw: () => {
           this.put(this.sprite('base', here.place, here.w), walker.x, walker.y);
-          this.put(this.sprite('hero', here.place, here.w, step), walker.x, walker.y, (flat ? 0.92 : 1) * breathe, { flip: this.facing < 0, lift: bob });
+          this.put(this.sprite('hero', here.place, here.w, step), walker.x, walker.y + (flat ? 0.5 : 0), (flat ? 0.74 : 1) * breathe, { flip: this.facing < 0, lift: bob });
         },
       });
     }
     items.sort((a, c) => a.y - c.y);
-    for (const i of items) i.draw();
+    let pulsed = false;
+    for (const i of items) {
+      if (!pulsed && i.y > -90) {
+        pulsed = true;
+        this.pulse(t, mood);
+      }
+      i.draw();
+    }
 
+    if (b.kind === 'inside' && here.w > 0.6) this.eyes(t, mood);
     if (this.path.length) this.trail(mood);
     this.air(t, here, mood);
-    if (b.kind === 'map') this.labels();
     this.burst(mood);
     this.popups();
     this.light(mood);
+    if (!flat && b.kind === 'inside' && here.w > 0.3) this.lamps(t, mood);
+    if (b.kind === 'map') this.labels();
     this.corners(here.place, here.w);
     this.curtain(mood);
   }
@@ -623,6 +632,98 @@ export class Scene {
       g.quadraticCurveTo(gx, gy - s * 0.06, gx + s * 0.18, gy);
       g.stroke();
     }
+  }
+
+  /** On the last levels something watches from the walls, and blinks. */
+  private eyes(t: number, p: Pal): void {
+    const g = this.g;
+    const s = this.scale();
+    const w = this.walkerPos();
+    for (const c of this.board.cells.values()) {
+      if (c.ground !== 'wall' || c.roll > (p.w > 0.9 ? 0.2 : 0.08)) continue;
+      const x = cx(c.hex);
+      const y = cy(c.hex);
+      const at = this.toScreen(x, y);
+      if (at.x < -30 || at.x > this.w + 30 || at.y < -30 || at.y > this.h + 30) continue;
+      const k = Math.sin(t * 0.7 + c.roll * 400);
+      const open = Math.min(1, Math.max(0, (k + 0.35) * 5)) * (Math.sin(t * 2.3 + c.roll * 900) > 0.985 ? 0.1 : 1);
+      if (open < 0.05) continue;
+      const a = Math.atan2(w.y - y, w.x - x);
+      const top = this.style === 'paper' ? 0 : 0.62;
+      const look = Math.cos(a) * 0.07;
+      for (const d of [-1, 1]) {
+        // Narrow and slanted, with a slit that follows the walker.
+        g.setTransform(s * this.dpr, 0, 0, s * this.dpr, (at.x + d * s * 0.21) * this.dpr, (at.y - top * s) * this.dpr);
+        g.rotate(d * -0.32);
+        const almond = (r: number, h: number, fill: string) => {
+          g.fillStyle = fill;
+          g.beginPath();
+          g.moveTo(-r, 0);
+          g.quadraticCurveTo(0, -h * open, r, 0);
+          g.quadraticCurveTo(0, h * open, -r, 0);
+          g.fill();
+        };
+        almond(0.27, 0.36, p.ink);
+        almond(0.2, 0.23, p.w > 0.9 ? p.accent : p.line);
+        g.fillStyle = p.ink;
+        g.beginPath();
+        g.ellipse(look, 0, 0.032, 0.1 * open, 0, 0, TAU);
+        g.fill();
+      }
+    }
+  }
+
+  /** The heart of a place beats: rings run out over the ground from it. */
+  private pulse(t: number, p: Pal): void {
+    const b = this.board;
+    if (b.kind !== 'inside' || b.level < LEVELS || !b.exit) return;
+    const g = this.g;
+    const at = this.toScreen(cx(b.exit), cy(b.exit));
+    const s = this.scale() * this.dpr;
+    for (let i = 0; i < 4; i++) {
+      const k = (t * 0.11 + i / 4) % 1;
+      const r = 1.5 + k * 13;
+      const a = Math.sin(k * Math.PI) * 0.6;
+      const color = i % 2 ? p.accent : p.accent2;
+      g.setTransform(s, 0, 0, s * this.tilt, at.x * this.dpr, at.y * this.dpr);
+      if (this.style === 'guide') {
+        g.strokeStyle = alpha(color, a * 0.3);
+        g.lineWidth = 0.7;
+        g.beginPath();
+        g.arc(0, 0, r, 0, TAU);
+        g.stroke();
+        g.strokeStyle = alpha(p.line, a * 0.7);
+        g.lineWidth = 0.05;
+        g.stroke();
+      } else {
+        const n = Math.round(r * 5);
+        g.fillStyle = alpha(color, a * 1.4);
+        for (let j = 0; j < n; j++) {
+          const u = (j / n) * TAU + (i % 2 ? t : -t) * 0.06;
+          const c = Math.cos(u);
+          const d = Math.sin(u);
+          const h = j % 2 ? 0.34 : 0.2;
+          g.beginPath();
+          g.moveTo(c * r - d * 0.14, d * r + c * 0.14);
+          g.lineTo(c * (r + h), d * (r + h));
+          g.lineTo(c * r + d * 0.14, d * r - c * 0.14);
+          g.fill();
+        }
+      }
+    }
+  }
+
+  /** In the dark, the finds, the way on and the heart give off their own light. */
+  private lamps(t: number, p: Pal): void {
+    const b = this.board;
+    const got = this.found.get(b.id);
+    this.g.globalCompositeOperation = 'screen';
+    for (const k of b.finds) {
+      const c = b.cells.get(k)!;
+      if (!got?.has(k)) this.halo(cx(c.hex), cy(c.hex) - 0.2, 1.7 + Math.sin(t * 2 + c.roll * 9) * 0.15, p.accent, 0.4 * p.w);
+    }
+    if (b.exit) this.halo(cx(b.exit), cy(b.exit) - (b.level === LEVELS ? 1 : 0), (b.level === LEVELS ? 4.6 : 2.4) + Math.sin(t * 1.4) * 0.3, p.accent2, 0.42 * p.w);
+    this.g.globalCompositeOperation = 'source-over';
   }
 
   private trail(p: Pal): void {
@@ -849,9 +950,15 @@ export class Scene {
       g.fillStyle = sun;
       g.fillRect(0, 0, W, H);
       const r = Math.hypot(W, H) / 2;
-      const v = g.createRadialGradient(W / 2, H / 2, r * 0.5, W / 2, H / 2, r);
-      v.addColorStop(0, alpha(p.shadow, 0));
-      v.addColorStop(1, alpha(p.shadow, 0.42));
+      // Deeper is darker: a warm lamp round the walker, and the dark closing in past it.
+      const w = this.walkerPos();
+      const at = this.toScreen(w.x, w.y);
+      const dark = 0.34 + p.w * 0.24;
+      const reach = this.board.kind === 'map' ? r : this.scale() * (10 - p.w * 1.6);
+      const v = g.createRadialGradient(at.x, at.y - this.scale() * 0.5, reach * 0.25, at.x, at.y, Math.min(r * 1.4, reach * 1.35));
+      v.addColorStop(0, alpha(mix('#ffe2a0', p.accent2, p.w * 0.4), 0.05 + p.w * 0.14));
+      v.addColorStop(0.35, alpha(p.shadow, 0));
+      v.addColorStop(1, alpha(p.shadow, dark));
       g.fillStyle = v;
       g.fillRect(0, 0, W, H);
       return;
@@ -884,20 +991,15 @@ export class Scene {
       const g = canvas.getContext('2d')!;
       const p = palette(place, step, this.style);
       const size = Math.min(150, Math.max(84, Math.min(this.w, this.h) * 0.22));
+      if (this.style === 'paper') this.border(g, p);
       const low = this.h - this.inset.bottom;
-      for (const [x, y, a] of [[-6, this.inset.top - 6, 0.35], [this.w + 6, this.inset.top - 6, Math.PI - 0.35], [-6, low + 6, -0.5], [this.w + 6, low + 6, Math.PI + 0.5]] as const) {
+      if (this.style === 'guide') for (const [x, y, a] of [[-6, this.inset.top - 6, 0.35], [this.w + 6, this.inset.top - 6, Math.PI - 0.35], [-6, low + 6, -0.5], [this.w + 6, low + 6, Math.PI + 0.5]] as const) {
         for (let i = 0; i < 5; i++) {
           const turn = a + (i - 2) * 0.33;
           const len = size * (1 - Math.abs(i - 2) * 0.13);
           const color = step > 0.55 ? [p.accent2, p.leaf, p.accent, p.leaf, p.accent2][i]! : shade(p.leaf, (i % 2 ? -0.06 : 0) - 0.02);
           g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-          if (this.style === 'paper') {
-            g.shadowColor = alpha(p.shadow, 0.6);
-            g.shadowBlur = 7 * this.dpr;
-            g.shadowOffsetY = 4 * this.dpr;
-          }
-          leaf(g, x, y, turn, len, len * 0.13, this.style === 'paper' ? color : alpha(shade(color, -0.05), 0.92));
-          g.shadowColor = 'transparent';
+          leaf(g, x, y, turn, len, len * 0.13, alpha(shade(color, -0.05), 0.92));
           for (let k = 1; k < 8; k++) {
             const d = (len * k) / 8.5;
             const wide = len * 0.1 * Math.sin((k / 8.5) * Math.PI);
@@ -909,6 +1011,33 @@ export class Scene {
     }
     this.g.setTransform(1, 0, 0, 1, 0, 0);
     this.g.drawImage(this.frame.canvas, 0, 0);
+  }
+
+  /** A cut-paper frame: stepped teeth down both sides, with a band of frets behind them. */
+  private border(g: Ctx, p: Pal): void {
+    const u = Math.max(9, Math.min(15, this.w / 42));
+    const side = (flip: boolean, depth: number, fill: string, shift: number) => {
+      g.setTransform(flip ? -this.dpr : this.dpr, 0, 0, this.dpr, flip ? this.w * this.dpr : 0, 0);
+      g.beginPath();
+      g.moveTo(-20, -20);
+      for (let y = -u * 6 + shift; y < this.h + u * 6; y += u * 6) {
+        for (const [a, b] of [[0, 0], [0, 1], [1, 1], [1, 2], [2, 2], [2, 4], [1, 4], [1, 5], [0, 5], [0, 6]] as const) g.lineTo((depth + a * 0.6) * u, y + b * u);
+      }
+      g.lineTo(-20, this.h + 20);
+      g.closePath();
+      g.shadowColor = alpha(p.shadow, 0.65);
+      g.shadowBlur = 6 * this.dpr;
+      g.shadowOffsetX = (flip ? -2 : 2) * this.dpr;
+      g.shadowOffsetY = 2 * this.dpr;
+      g.fillStyle = fill;
+      g.fill();
+      g.shadowColor = 'transparent';
+    };
+    for (const flip of [false, true]) {
+      side(flip, 0.55, p.w > 0.4 ? p.accent2 : p.face, u * 3);
+      side(flip, 0.2, p.w > 0.4 ? p.accent : p.leaf, 0);
+      side(flip, -0.5, p.w > 0.4 ? p.ink : p.line, 0);
+    }
   }
 
   private curtain(p: Pal): void {

@@ -237,45 +237,46 @@ function stoneSteps(g: Ctx, p: Pal, rng: Rng, tall: number): void {
   if (rng() < 0.4) tuft(g, p, rng, 0.38, ty + 0.12, 0.3);
 }
 
-function masonry(g: Ctx, p: Pal, rng: Rng, tall: number, bush = true): void {
-  const f = prism(g, { h: tall, top: mix(p.wall, p.leaf, 0.25), side: p.face });
-  const r = 0.985;
-  const rowH = 0.24;
-  const rows = Math.max(1, Math.round(tall / rowH));
-  const edge = (u: number): P2 => (u < 1 ? [-r + (u * r) / 2, u * r * TILT * 0.866] : u < 2 ? [-r / 2 + (u - 1) * r, r * TILT * 0.866] : [r / 2 + ((u - 2) * r) / 2, (3 - u) * r * TILT * 0.866]);
-  for (let i = 0; i < rows; i++) {
-    const y = -(i * tall) / rows;
-    line(g, [edge(0), edge(1), edge(2), edge(2.999)].map(([a, b]) => [a, b + y] as const), alpha(p.shadow, 0.3), 0.025);
-    for (let k = 0; k < 7; k++) {
-      const [a, b] = edge(((k + (i % 2 ? 0.5 : 0.15)) * 3) / 7);
-      line(g, [[a, b + y], [a, b + y - tall / rows]], alpha(p.shadow, 0.28), 0.022);
+/** A square-cut block of wall: the only straight right angles in the game, so a ruin reads as built. */
+function masonry(g: Ctx, p: Pal, rng: Rng, tall: number, tiers = 1, bush = true): void {
+  groundShadow(g, 0.08, 0.12, 1.2, 0.72, p.shadow, 0.4);
+  const tier = (hw: number, front: number, back: number, y0: number, h: number, painted: boolean) => {
+    g.fillStyle = lit(g, 0, y0 + front - h, 0, y0 + front, p.face, 0.03, 0.1);
+    g.fillRect(-hw, y0 + front - h, hw * 2, h);
+    const rows = Math.max(1, Math.round(h / 0.2));
+    for (let i = 0; i < rows; i++) {
+      const y = y0 + front - (h * i) / rows;
+      line(g, [[-hw, y], [hw, y]], alpha(p.shadow, 0.3), 0.022);
+      for (let k = 0; k < 5; k++) {
+        const x = -hw + ((k + (i % 2 ? 0.55 : 0.1)) * hw * 2) / 5;
+        line(g, [[x, y], [x, y - h / rows]], alpha(p.shadow, 0.26), 0.02);
+      }
+    }
+    g.fillStyle = lit(g, -hw, y0 + back - h, hw, y0 + front - h, p.wall, 0.07, 0.05);
+    g.fillRect(-hw, y0 + back - h, hw * 2, front - back);
+    line(g, [[-hw, y0 + back - h], [-hw, y0 + front - h], [hw, y0 + front - h]], shade(p.wall, 0.13), 0.035);
+    if (painted && p.w > 0.12) {
+      g.fillStyle = p.w > 0.4 ? p.accent : p.bone;
+      g.fillRect(-hw, y0 + front - h + 0.03, hw * 2, 0.2);
+      const n = Math.round(hw * 5);
+      for (let i = 0; i < n; i++) fret(g, -hw + ((i + 0.5) * hw * 2) / n, y0 + front - h + 0.13, 0.15, p.w > 0.4 ? p.face : p.accent, i % 2 === 1);
+    }
+  };
+  tier(0.95, 0.56, -0.6, 0, tall, true);
+  for (let i = 1; i < tiers; i++) tier(0.95 - i * 0.26, 0.42 - i * 0.12, -0.5 + i * 0.14, -tall - (i - 1) * 0.26, 0.26, false);
+  if (tiers > 1 && p.w > 0.55) face(g, 0, 0.5 - tall * 0.42, Math.min(0.26, tall * 0.4), p.accent, p.ink);
+  if (tiers === 1) {
+    // Worn top: a missing corner and old paving.
+    for (const [x, y] of [[-0.5, -0.3], [0.1, -0.12], [0.55, 0.2], [-0.35, 0.22]] as const) {
+      g.fillStyle = shade(p.wall, x > 0.3 ? -0.13 : 0.035);
+      g.fillRect(x - 0.18, y - tall - 0.09, 0.36, 0.18);
     }
   }
-  // A carved band along the top course.
-  if (p.w > 0.2) {
-    g.fillStyle = p.accent;
-    g.fillRect(f.x + 0.02, f.y + 0.03, f.w - 0.04, 0.24);
-    if (p.w > 0.6) {
-      fret(g, -0.3, f.y + 0.15, 0.19, p.glyph);
-      fret(g, 0, f.y + 0.15, 0.19, p.accent2);
-      fret(g, 0.3, f.y + 0.15, 0.19, p.glyph);
-      if (f.h > 0.65) face(g, 0, f.y + 0.52, 0.24, p.glyph, p.ink);
-    } else for (let i = 0; i < 3; i++) fret(g, -0.3 + i * 0.3, f.y + 0.15, 0.18, p.bone);
+  for (let i = 0; i < 4; i++) {
+    const x = span(rng, -0.88, 0.88);
+    for (let j = 0; j < 3; j++) leaf(g, x + span(rng, -0.05, 0.05), 0.54 - tall + j * 0.1, Math.PI / 2 + span(rng, -0.8, 0.8), 0.18, 0.055, shade(p.leaf, span(rng, -0.04, 0.09)));
   }
-  // Creepers over the edge.
-  for (let i = 0; i < 5; i++) {
-    const x = span(rng, -0.8, 0.8);
-    const y = -tall + (1 - Math.abs(x)) * r * TILT * 0.8;
-    const n = 2 + Math.floor(rng() * 3);
-    for (let j = 0; j < n; j++) leaf(g, x + span(rng, -0.05, 0.05), Math.min(y, -tall + r * TILT * 0.84) + j * 0.1, Math.PI / 2 + span(rng, -0.8, 0.8), 0.17, 0.055, shade(p.leaf, span(rng, -0.04, 0.09)));
-  }
-  if (bush) return clump(g, p, rng, span(rng, -0.4, 0.4), -tall - 0.05, 0.24, p.leaf);
-  // Broken paving, with one stone missing.
-  for (const [x, y] of [[-0.42, -0.12], [0.02, -0.22], [0.4, 0.05], [-0.1, 0.2]] as const) {
-    poly(g, ringPoints(4, () => 0.24, x, y - tall, TILT, 0.4));
-    g.fillStyle = shade(p.wall, x > 0.3 ? -0.14 : 0.04);
-    g.fill();
-  }
+  if (bush) clump(g, p, rng, 0.62, -tall - 0.18, 0.24, p.leaf);
 }
 
 function terrace(g: Ctx, p: Pal, rng: Rng, tall: number): void {
@@ -452,10 +453,10 @@ export function wall(g: Ctx, id: PlaceId, p: Pal, v: number, outer: boolean): vo
     case 'quarry':
       return stoneSteps(g, p, rng, tall + 0.1);
     case 'ruins':
-      masonry(g, p, rng, v % 3 === 0 ? 0.3 : tall + 0.12, v % 2 === 0);
+      masonry(g, p, rng, v % 3 === 0 ? 0.34 : tall + 0.05, v % 3 === 2 ? 3 : 1, v % 2 === 0);
       if (v % 3 === 0) {
         g.save();
-        g.translate(v > 2 ? 0.3 : -0.25, -0.32);
+        g.translate(v > 2 ? 0.35 : -0.35, -0.36);
         pillar(g, p, rng, v > 2 ? 0.95 : 0.6, 1.15);
         g.restore();
       }
