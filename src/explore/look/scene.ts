@@ -68,6 +68,7 @@ export class Scene {
   private beastFrom: Hex | null = null;
   private beastT = 1;
   private pops: { x: number; y: number; t: number; text: string }[] = [];
+  private bursts: { x: number; y: number; t: number; big: boolean }[] = [];
   private pointers = new Map<number, { x: number; y: number }>();
   private drag = { moved: 0, pinch: 0 };
   private off: () => void;
@@ -140,6 +141,8 @@ export class Scene {
     this.board = board;
     this.at = at ?? board.start;
     this.path = [];
+    this.pops = [];
+    this.bursts = [];
     this.stepped = 0;
     this.text = text;
     this.beastAt = this.beastFrom = board.walker[0] ?? null;
@@ -295,7 +298,6 @@ export class Scene {
     const flat = this.style === 'paper';
     const k = this.scale() * (b.kind === 'map' ? 0.8 : 1);
     for (const h of [...b.sites.map((s) => s.hex), ...deep]) {
-      if (hexKey(h) === hexKey(this.at)) continue;
       const at = this.toScreen(cx(h), cy(h));
       const x = (px - at.x) / k;
       const y = (py - at.y) / k;
@@ -333,6 +335,7 @@ export class Scene {
         this.found.set(b.id, got);
         const p = placeById(b.place!);
         this.pops.push({ x: cx(this.at), y: cy(this.at), t: 0, text: `+1 ${p.find}` });
+        this.bursts.push({ x: cx(this.at), y: cy(this.at), t: 0, big: false });
         this.say(got.size === b.finds.size ? `${p.find}. That was the last of it here.` : `${p.find}.`);
       }
     }
@@ -345,7 +348,10 @@ export class Scene {
     }
     if (b.exit && hexKey(b.exit) === k) {
       if (b.level < LEVELS) this.enter(b.place!, b.level + 1);
-      else this.say(placeById(b.place!).heart);
+      else {
+        this.bursts.push({ x: cx(this.at), y: cy(this.at), t: 0, big: true });
+        this.say(placeById(b.place!).heart);
+      }
     } else if (hexKey(b.start) === k) {
       if (b.level > 1) this.enter(b.place!, b.level - 1);
       else this.toMap();
@@ -386,6 +392,8 @@ export class Scene {
     this.moveBeast(dt, now);
     for (const p of this.pops) p.t += dt / 1300;
     this.pops = this.pops.filter((p) => p.t < 1);
+    for (const p of this.bursts) p.t += dt / (p.big ? 1700 : 700);
+    this.bursts = this.bursts.filter((p) => p.t < 1);
     this.draw(now / 1000);
   };
 
@@ -498,7 +506,7 @@ export class Scene {
       const breeze = (0.8 + c.w * 0.9) * (Math.sin(t * 1.3 + x * 0.7 + y * 0.4) * 0.5 + Math.sin(t * 0.6 + x) * 0.5);
       const site = sites.get(c.key);
       if (site) {
-        items.push({ y: y + 0.1, draw: () => this.put(this.sprite('heart', site, c.w), x, y, flat ? 0.72 : 0.8, flat ? { turn: breeze * 0.012 } : {}) });
+        items.push({ y: y - 0.02, draw: () => this.put(this.sprite('heart', site, c.w), x, y, flat ? 0.72 : 0.8, flat ? { turn: breeze * 0.012 } : {}) });
         continue;
       }
       if (b.camp && hexKey(b.camp) === c.key) {
@@ -563,6 +571,7 @@ export class Scene {
     if (this.path.length) this.trail(mood);
     this.air(t, here, mood);
     if (b.kind === 'map') this.labels();
+    this.burst(mood);
     this.popups();
     this.light(mood);
     this.corners(here.place, here.w);
@@ -787,6 +796,25 @@ export class Scene {
       plaque(g, at.x - w / 2, y - 11, w, 22);
       g.fillStyle = '#2b2620';
       g.fillText(name, at.x, y + 0.5);
+    }
+  }
+
+  /** Leaves thrown up by a find, and many more on reaching the bottom of a place. */
+  private burst(p: Pal): void {
+    const g = this.g;
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    for (const b of this.bursts) {
+      const at = this.toScreen(b.x, b.y);
+      const s = this.scale();
+      const n = b.big ? 48 : 12;
+      const out = 1 - (1 - b.t) ** 3;
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.4;
+        const d = s * (b.big ? 1 + (i % 7) * 0.6 : 0.7 + (i % 3) * 0.3) * out;
+        const fall = b.t * b.t * s * (b.big ? 1.6 : 0.6);
+        const c = [p.accent, p.accent2, p.leaf, p.line][i % 4]!;
+        leaf(g, at.x + Math.cos(a) * d, at.y - s * 0.6 + Math.sin(a) * d * this.tilt + fall, a + b.t * 4, s * (b.big ? 0.34 : 0.24), s * 0.08, alpha(c, Math.min(1, (1 - b.t) * 2)));
+      }
     }
   }
 
