@@ -44,6 +44,17 @@ export const GEAR: { id: GearId; name: string; does: string; wood: number; part:
   { id: 'plates', name: 'Shell plates', does: 'Every hit on you is 2 less', wood: 18, part: 'shell', parts: 6 },
 ];
 
+/** What a den past home ground leaves: one for guarding against one for going out, and you keep one. */
+export type FindId = 'seeds' | 'drum' | 'kites' | 'tea' | 'banner' | 'frames';
+export const FINDS: { id: FindId; name: string; does: string; helps: 'guard' | 'out' }[] = [
+  { id: 'seeds', name: 'Thorn seeds', does: 'Every wall counts 2x.', helps: 'guard' },
+  { id: 'drum', name: 'War drum', does: 'Every guard counts 1.5x.', helps: 'guard' },
+  { id: 'kites', name: 'Warning kites', does: 'Raiders walk at 0.67x their speed.', helps: 'guard' },
+  { id: 'tea', name: 'Bitter tea', does: 'The squad gets 3 health back each morning, wherever it is, and poison wears off.', helps: 'out' },
+  { id: 'banner', name: 'Red banner', does: 'The squad does 1.25x damage.', helps: 'out' },
+  { id: 'frames', name: 'Pack frames', does: 'A fifth person fits in the squad.', helps: 'out' },
+];
+
 export const RULES = {
   cols: 11, rows: 16, stepsADay: 4,
   /** The last step from camp that belongs to each stretch. */
@@ -70,13 +81,13 @@ export const RULES = {
 
 export interface Person { id: string; name: string; might: number; hp: number; max: number; poison: boolean; wins: number; /** 'squad', 'camp' or the number of the place they guard. */ at: 'squad' | 'camp' | number; /** The day they get there. */ from: number }
 export type PlaceKind = 'orchard' | 'thicket' | 'ruin' | 'den' | 'giant';
-export interface Spot { id: number; hex: Hex; kind: PlaceKind; land: number; pack: Foe[]; state: 'wild' | 'held' | 'done'; walls: number; /** A den: awake, and the day of its next raid. */ awake: boolean; next: number; seen: boolean }
+export interface Spot { id: number; hex: Hex; kind: PlaceKind; land: number; pack: Foe[]; state: 'wild' | 'held' | 'done'; walls: number; /** A den: awake, and the day of its next raid. */ awake: boolean; next: number; seen: boolean; /** A den raiders made in a place they took. */ nest?: boolean }
 export interface Raid { id: number; hex: Hex; foe: Foe; pack: Foe[]; strength: number; to: number; path: Hex[]; wait: number }
 export interface Foeman { foe: Foe; hp: number; max: number; turn: number }
 export interface Fight { where: { spot: number } | { raid: number }; foes: Foeman[]; round: number; line: string[]; log: string[]; hits: { who: string; n: number }[]; over: null | 'won' }
 export interface News { id: number; text: string; tone: 'good' | 'bad' | 'plain'; hex?: Hex; /** Shown on the map as a raid, so it needs no message there. */ raid?: boolean }
 export interface Country {
-  seed: number; day: number; step: number; food: number; wood: number; parts: Record<Part, number>; gear: GearId[];
+  seed: number; day: number; step: number; food: number; wood: number; parts: Record<Part, number>; gear: GearId[]; finds: FindId[]; /** Finds to choose between now. */ offer: FindId[];
   people: Person[]; squad: Hex; facing: number; spots: Spot[]; raids: Raid[]; seen: string[]; deepest: number;
   fight: Fight | null; news: News[]; nextId: number; over: null | 'won' | 'lost'; lost: number;
   blocked: string[]; roll: number;
@@ -147,7 +158,7 @@ export function newCountry(seed: number): Country {
     const people = names.slice(0, 5).map((name, i): Person => ({ id: name, name, might: [4, 3, 3, 3, 2][i]!, hp: 0, max: [14, 13, 12, 11, 10][i]!, poison: false, wins: 0, at: i < 3 ? 'squad' : 'camp', from: 1 }));
     people.forEach((p) => (p.hp = p.max));
     const s: Country = {
-      seed, day: 1, step: 0, food: 12, wood: 5, parts: { tusk: 0, hide: 0, venom: 0, shell: 0 }, gear: [], people, squad: CAMP, facing: 1, spots, raids: [], seen: [], deepest: 0,
+      seed, day: 1, step: 0, food: 12, wood: 5, parts: { tusk: 0, hide: 0, venom: 0, shell: 0 }, gear: [], finds: [], offer: [], people, squad: CAMP, facing: 1, spots, raids: [], seen: [], deepest: 0,
       fight: null, news: [], nextId: 1, over: null, lost: 0, blocked, roll: seed,
     };
     look(s, CAMP, RULES.bandEnds[0]! + 1);
@@ -175,11 +186,14 @@ export const squadOf = (s: Country) => s.people.filter((p) => p.at === 'squad');
 export const guardsOf = (s: Country, id: number | 'camp') => s.people.filter((p) => p.at === id && p.from <= s.day);
 export const comingTo = (s: Country, id: number | 'camp') => s.people.filter((p) => p.at === id && p.from > s.day);
 export const might = (s: Country, p: Person) => p.might + (s.gear.includes('spears') ? 1 : 0) + (s.gear.includes('blades') ? 1 : 0);
+export const squadMost = (s: Country) => RULES.squadMost + (s.finds.includes('frames') ? 1 : 0);
+/** Steps of time a raider needs for one hex. */
+const pace = (s: Country) => (s.finds.includes('kites') ? 3 : 2);
 export const softer = (s: Country) => (s.gear.includes('cloaks') ? 1 : 0) + (s.gear.includes('plates') ? 2 : 0);
 /** What stands against a raid here with the squad away: everyone's damage, and 3 a wall. */
 export function holds(s: Country, id: number | 'camp'): number {
-  const people = guardsOf(s, id).reduce((n, p) => n + might(s, p), 0);
-  return people + (id === 'camp' ? 4 : s.spots[id]!.walls * RULES.wallStrength);
+  const people = Math.floor(guardsOf(s, id).reduce((n, p) => n + might(s, p), 0) * (s.finds.includes('drum') ? 1.5 : 1));
+  return people + (id === 'camp' ? 4 : s.spots[id]!.walls * RULES.wallStrength * (s.finds.includes('seeds') ? 2 : 1));
 }
 export function pays(p: Spot): { food: number; wood: number } {
   if (p.kind === 'orchard') return { food: [3, 4, 6, 8][p.land]!, wood: 0 };
@@ -193,7 +207,7 @@ export function income(s: Country) {
 export const atCamp = (s: Country) => steps(s.squad) === 0;
 export const spotAt = (s: Country, h: Hex) => s.spots.find((p) => hexKey(p.hex) === hexKey(h));
 export const daysTo = (h: Hex) => Math.max(1, Math.ceil(steps(h) / RULES.stepsADay));
-export const raidDays = (r: Raid) => Math.max(1, Math.ceil(((r.path.length - 1) * 2 - r.wait) / RULES.stepsADay));
+export const raidDays = (s: Country, r: Raid) => Math.max(1, Math.ceil(((r.path.length - 1) * pace(s) - r.wait) / RULES.stepsADay));
 
 const copy = (s: Country) => structuredClone(s);
 
@@ -264,7 +278,7 @@ function raidLands(s: Country, r: Raid) {
   guards.forEach((g) => { g.at = 'camp'; g.from = s.day + daysTo(place.hex); g.hp = Math.max(1, g.hp - 6); });
   comingTo(s, place.id).forEach((g) => { g.at = 'camp'; });
   // It becomes a den of theirs, close to home.
-  Object.assign(place, { kind: 'den', state: 'wild', walls: 0, pack: r.pack, awake: true, next: s.day + 5 });
+  Object.assign(place, { kind: 'den', nest: true, state: 'wild', walls: 0, pack: r.pack, awake: true, next: s.day + 5 });
   for (const other of s.raids) if (other.to === place.id) other.to = -2;
   say(s, `${name[0]!.toUpperCase()}${name.slice(1)} is overrun, and ${FOES[r.foe].many.toLowerCase()} are nesting in it.`, 'bad', place.hex);
 }
@@ -280,7 +294,7 @@ function dawn(s: Country) {
     for (const p of [...s.people]) if (p.hp > 2) p.hp -= 2;
   }
   const rest = spotAt(s, s.squad)?.state === 'held' || atCamp(s);
-  for (const p of s.people) if (p.at !== 'squad' || rest) { p.poison = false; p.hp = Math.min(p.max, p.hp + RULES.heal); }
+  for (const p of s.people) if (p.at !== 'squad' || rest || s.finds.includes('tea')) { p.poison = false; p.hp = Math.min(p.max, p.hp + RULES.heal); }
   const giant = s.spots.find((p) => p.kind === 'giant')!;
   if (s.day === RULES.giantWakes - 5) say(s, 'The ground shakes. The living giant gets up in 5 days.', 'bad', giant.hex);
   if (s.day >= RULES.giantWakes && giant.state === 'wild') {
@@ -316,7 +330,7 @@ function pass(s: Country) {
       const found = aims.map((a) => ({ to: a.to, path: wayTo(r.hex, a.hex, shut)! })).filter((a) => a.path).sort((a, b) => a.path.length - b.path.length)[0];
       if (found) Object.assign(r, found);
     }
-    if (r.path.length > 1 && ++r.wait >= 2) { r.wait = 0; r.path = r.path.slice(1); r.hex = r.path[0]!; if (r.foe === 'giant') trample(s, r.hex); }
+    if (r.path.length > 1 && ++r.wait >= pace(s)) { r.wait = 0; r.path = r.path.slice(1); r.hex = r.path[0]!; if (r.foe === 'giant') trample(s, r.hex); }
     if (hexKey(r.hex) === hexKey(s.squad) && squadOf(s).length) { meet(s, { raid: r.id }, r.pack); return; }
     if (r.path.length <= 1) raidLands(s, r);
   }
@@ -354,7 +368,7 @@ export function send(s0: Country, who: string, to: Person['at']): Country {
   if (!p || p.at === to) return s0;
   const fromHex = p.at === 'camp' ? CAMP : p.at === 'squad' ? s.squad : s.spots[p.at]!.hex;
   const toHex = to === 'camp' ? CAMP : to === 'squad' ? s.squad : s.spots[to]!.hex;
-  if (to === 'squad' && (hexKey(fromHex) !== hexKey(toHex) || p.from > s.day || squadOf(s).length >= RULES.squadMost)) return s0;
+  if (to === 'squad' && (hexKey(fromHex) !== hexKey(toHex) || p.from > s.day || squadOf(s).length >= squadMost(s))) return s0;
   if (p.at === 'squad' && squadOf(s).length === 1 && hexKey(s.squad) !== hexKey(CAMP) && to === 'camp') return s0;
   const d = Math.ceil(hexDistance(fromHex, toHex) / RULES.stepsADay);
   p.at = to;
@@ -368,6 +382,10 @@ export function build(s0: Country, id: number): Country {
   s.wood -= RULES.wallCost;
   s.spots[id]!.walls++;
   return s;
+}
+export function keep(s0: Country, id: FindId): Country {
+  if (!s0.offer.includes(id)) return s0;
+  return { ...structuredClone(s0), offer: [], finds: [...s0.finds, id] };
 }
 export const canMake = (s: Country, g: (typeof GEAR)[number]) => !s.gear.includes(g.id) && s.wood >= g.wood && s.parts[g.part] >= g.parts;
 export function make(s0: Country, id: GearId): Country {
@@ -423,6 +441,7 @@ export function forecast(s: Country, act: Act, target: number) {
   const f = s.fight!;
   const line = f.line.map((id) => s.people.find((p) => p.id === id)!);
   let left = line.reduce((n, p) => n + might(s, p), 0);
+  if (s.finds.includes('banner')) left = Math.floor(left * 1.25);
   if (act === 'guard') left = Math.floor(left / 2);
   const order = [target, ...f.foes.map((_, i) => i).filter((i) => i !== target)].filter((i) => f.foes[i] && f.foes[i]!.hp > 0);
   const dealt = f.foes.map(() => 0);
@@ -551,7 +570,14 @@ export function finish(s0: Country): Country {
     if (p.kind === 'orchard' || p.kind === 'thicket') { p.state = 'held'; look(s, p.hex, 3); say(s, `The ${nameOf(p).toLowerCase()} is yours. It pays every morning.`, 'good'); }
     else {
       p.state = 'done';
-      if (p.kind === 'den') say(s, `The ${nameOf(p).toLowerCase()} is empty now. No more raids from here.`, 'good');
+      if (p.kind === 'den') {
+        say(s, `The ${nameOf(p).toLowerCase()} is empty now. No more raids from here.`, 'good');
+        // Only the first dens have something in them, not the places raiders took later.
+        if (p.land > 0 && !p.nest) for (const helps of ['guard', 'out']) {
+          const left = FINDS.filter((x) => x.helps === helps && !s.finds.includes(x.id));
+          if (left.length) s.offer.push(left[Math.floor(dice(s) * left.length)]!.id);
+        }
+      }
       else { const who = join(s); say(s, who ? `${who.name} was hiding in the ruins, and has gone to live at camp.` : 'The ruins are searched.', 'good'); }
     }
   }

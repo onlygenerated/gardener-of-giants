@@ -57,7 +57,7 @@
 .frontier-bar .is-gold { background: #e79c2b; }
 .frontier-bar em { font: 700 13px var(--f-ui); min-width: 22px; text-align: right; font-variant-numeric: tabular-nums; }
 .frontier-pay { display: flex; gap: 12px; align-items: center; }
-.frontier-squad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; border-top: 1.5px solid #b9aa85; padding-top: 5px; }
+.frontier-squad { display: grid; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); gap: 6px; border-top: 1.5px solid #b9aa85; padding-top: 5px; }
 .frontier-squad > div { text-align: center; font-size: 12px; }
 .frontier-squad .frontier-face { width: 28px; height: 28px; }
 .frontier-squad span { display: block; }

@@ -44,7 +44,7 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
     if (!going) return;
     const raid = s.raids.find((r) => r.id === hunt);
     const to = raid ? raid.hex : going;
-    if (s.fight || s.over || hexEquals(s.squad, to) || (hunt !== null && !raid)) { setGoing(null); setHunt(null); return; }
+    if (s.fight || s.over || s.offer.length || hexEquals(s.squad, to) || (hunt !== null && !raid)) { setGoing(null); setHunt(null); return; }
     const t = setTimeout(() => {
       const way = C.wayTo(s.squad, to, blocked);
       if (!way || way.length < 2) { setGoing(null); return; }
@@ -133,7 +133,7 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
     c.ellipse(at.x, at.y + 20, 31, 13, 0, 0, 7);
     c.strokeStyle = INK; c.lineWidth = 7; c.stroke();
     c.strokeStyle = GOLD; c.lineWidth = 4; c.stroke();
-    squad.slice(0, 4).map((p, i) => ({ p, x: [0, -17, 17, 0][i]!, y: [30, 22, 22, 13][i]! })).sort((a, b) => a.y - b.y)
+    squad.map((p, i) => ({ p, x: [0, -17, 17, -9, 9][i]!, y: [30, 22, 22, 12, 12][i]! })).sort((a, b) => a.y - b.y)
       .forEach((o, i) => creature(c, personKind(o.p.name), { x: at.x + o.x, y: at.y + o.y - (moving ? Math.abs(Math.sin(now / 90 + i)) * 5 : 0) }, 42, s.facing < 0));
   };
 
@@ -165,13 +165,13 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
       <div className="frontier-stage">
         <MapView bounds={BOUNDS} paint={paint} onTap={tap} label="The land around camp" focus={{ ...hexToPixel(eye.hex, SIZE), key: eye.key }} />
         <div className="frontier-raids">
-          {[...s.raids].sort((a, b) => Number(isSafe(s, a)) - Number(isSafe(s, b)) || C.raidDays(a) - C.raidDays(b)).slice(0, 4).map((r) => {
+          {[...s.raids].sort((a, b) => Number(isSafe(s, a)) - Number(isSafe(s, b)) || C.raidDays(s, a) - C.raidDays(s, b)).slice(0, 4).map((r) => {
             const stands = r.to === -1 ? C.holds(s, 'camp') : r.to >= 0 ? C.holds(s, r.to) : 0;
             const safe = isSafe(s, r);
             return (
               <button key={r.id} type="button" className={safe ? 'is-safe' : 'is-bad'} onClick={() => { look(r.hex); setPicked(r.to >= 0 ? s.spots[r.to]!.hex : C.CAMP); setTab('map'); }}>
                 {r.foe === 'giant' ? <GiantFace /> : <Face kind={FOES[r.foe].kind} />}
-                <span><b>{r.to === -1 ? 'Camp' : r.to >= 0 ? C.nameOf(s.spots[r.to]!) : 'Turning'}, {C.raidDays(r)} {C.raidDays(r) === 1 ? 'day' : 'days'}</b><small>{r.foe === 'giant' ? 'Stop it' : safe ? `Holds: ${stands} against ${r.strength}` : `Falls: ${stands} against ${r.strength}`}</small></span>
+                <span><b>{r.to === -1 ? 'Camp' : r.to >= 0 ? C.nameOf(s.spots[r.to]!) : 'Turning'}, {C.raidDays(s, r)} {C.raidDays(s, r) === 1 ? 'day' : 'days'}</b><small>{r.foe === 'giant' ? 'Stop it' : safe ? `Holds: ${stands} against ${r.strength}` : `Falls: ${stands} against ${r.strength}`}</small></span>
               </button>
             );
           })}
@@ -205,6 +205,13 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
           )}
         </div>
       </div>
+      {s.offer.length > 0 && (
+        <div className="frontier-over"><div>
+          <h2>Something in the den</h2>
+          <p>The squad can carry one of these home.</p>
+          {s.offer.map((id) => { const f = C.FINDS.find((x) => x.id === id)!; return <button key={id} type="button" onClick={() => setS(C.keep(s, id))}>{f.name}<br /><small>For {f.helps === 'guard' ? 'guarding' : 'going out'}: {f.does}</small></button>; })}
+        </div></div>
+      )}
       {s.fight && <FightCard s={s} setS={setS} />}
       {s.over && (
         <Over title={s.over === 'won' ? 'The living giant is beaten' : 'The land has won'} onAgain={onNew} onSame={onSame}>
@@ -322,7 +329,7 @@ function People({ s, setS }: Do) {
   const where = (p: C.Person) => (p.at === 'squad' ? 'Squad' : p.at === 'camp' ? (p.from > s.day ? `Walking home, ${p.from - s.day} days` : 'Camp') : `${p.from > s.day ? 'On the way to' : 'Guards'} ${C.nameOf(s.spots[p.at]!).toLowerCase()}`);
   return (
     <section className="frontier-card">
-      <h2>People <small>Squad {squad.length}/{RULES.squadMost}</small></h2>
+      <h2>People <small>Squad {squad.length}/{C.squadMost(s)}</small></h2>
       {!home && <p>The squad can change at camp. A guard can join it where they stand.</p>}
       <ul className="frontier-people">
         {s.people.map((p) => {
@@ -366,6 +373,7 @@ function Make({ s, setS }: Do) {
             </li>
           );
         })}
+        {s.finds.map((id) => { const f = C.FINDS.find((x) => x.id === id)!; return <li key={id} className="is-done"><div><b>{f.name}</b><p>{f.does}</p></div><em>Found</em></li>; })}
       </ul>
     </section>
   );
