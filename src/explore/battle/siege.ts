@@ -319,7 +319,7 @@ export function siegeTick(s: Siege, dt: number): Pop[] {
       }
     } else if (beast) {
       const can = reachParts(beast, b.at, !!sort.high);
-      const part = can.includes(b.aim) ? b.aim : can.reduce((a, c) => (beast.parts[c].hp / beast.parts[c].max < beast.parts[a].hp / beast.parts[a].max ? c : a));
+      const part = can.includes(b.aim) ? b.aim : b.aim === 'harness' && can.includes('legs') ? 'legs' : can.reduce((a, c) => (beast.parts[c].hp / beast.parts[c].max < beast.parts[a].hp / beast.parts[a].max ? c : a));
       const d = (facing(beast.at, b.at) - beast.face + 6) % 6;
       const shell = beast.kind === 'burrowback' && !sort.high && (d === 0 || d === 1 || d === 5) ? 0.5 : 1;
       out.push({ t: 'shot', from: b.at, to: beast.at, id: b.id, kind: b.sort === 'winch' ? 'harpoon' : sort.high ? 'rock' : 'bolt', n: n * shell, part });

@@ -14,13 +14,15 @@ const DOES: Record<PartId, string> = {
   arms: 'Broken: ignores weapons, hits for a third',
   head: 'Broken: strays, throws no rocks',
   back: 'Broken: closer to falling',
-  harness: 'Cut: the giant is free, and fights for you',
+  harness: 'Hits legs until the silk is open. Cut: it fights for you',
 };
 
 export function Siege({ seed, onRestart }: { seed: number; onRestart(): void }) {
   const game = useRef<State>(null as unknown as State);
   game.current ??= openSiege(seed);
   const s = game.current;
+  // For checking by script while developing.
+  if (import.meta.env.DEV) Object.assign(window, { battleC: s });
   const fx = useRef(new Fx()).current;
   const [, draw] = useState(0);
   const [speed, setSpeed] = useState(0);
@@ -76,7 +78,7 @@ export function Siege({ seed, onRestart }: { seed: number; onRestart(): void }) 
           else if (e.t === 'pit') fx.dust(e.at, 1.6), fx.quake(1), fx.text(e.at, 'Into the pit', '#ffe08a', 0, 2.2);
           else if (e.t === 'built') fx.ring(e.at, 0.8, '#8bffe0');
           else if (e.t === 'gain') fx.text(e.at, e.words, '#ffe08a', 500, 1.2);
-          else if (e.t === 'wave') setPick(null), setLook(null), setNews(`Wave ${e.n}: ${WAVES[e.n - 1].giants.map((g) => BEASTS[g].name).join(' and ')}`);
+          else if (e.t === 'wave') setPick(null), setLook(null), setNews(`Wave ${e.n}: ${WAVES[e.n - 1].giants.map((g) => BEASTS[g].name).join(', ')}`);
           else if (e.t === 'word') fx.text(e.at, e.words, '#fff3d6', 0, 1.8);
         }
       }
