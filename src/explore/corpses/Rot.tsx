@@ -72,6 +72,14 @@ export function Rot({ seed, onRestart }: { seed: number; onRestart(): void }) {
     setPart(id);
   };
 
+  /** The last person sent to the shown part switches between cutting it and packing it in moss. */
+  const swapMoss = () => {
+            const h = [...game.hands].reverse().find((x) => x.job && 'part' in x.job && x.job.part === part);
+            if (!h || !part) return;
+            const job: Hand['job'] = { kind: h.job!.kind === 'moss' ? 'cut' : 'moss', part };
+            setGame({ ...game, hands: game.hands.map((x) => (x.id === h.id ? { ...x, job } : x)) });
+          };
+
   const finishDay = () => {
     const next = endDay(game);
     const now = performance.now();
@@ -255,12 +263,7 @@ export function Rot({ seed, onRestart }: { seed: number; onRestart(): void }) {
       stage={<Stage draw={draw} box={BOX} onTap={tap} label="A fresh giant with body parts to harvest" />}
       float={
         <>
-          {part && details && !night && <PartCard game={game} id={part} onMoss={() => {
-            const h = [...game.hands].reverse().find((x) => x.job && 'part' in x.job && x.job.part === part);
-            if (!h) return;
-            const kind = h.job!.kind === 'moss' ? 'cut' : 'moss';
-            setGame({ ...game, hands: game.hands.map((x) => (x.id === h.id ? { ...x, job: { kind, part } } : x)) });
-          }} onClose={() => setDetails(false)} />}
+          {part && details && !night && <PartCard game={game} id={part} onMoss={swapMoss} onClose={() => setDetails(false)} />}
         </>
       }
       dock={
@@ -268,10 +271,13 @@ export function Rot({ seed, onRestart }: { seed: number; onRestart(): void }) {
           {part && !night && (
             <div className="corpses-row corpses-strip">
               <p>
-                <b>{PART[part].name}</b> {cutPlan(game, part).length ? `Today: ${cutPlan(game, part).map((c) => `${c.got} ${GOODS[c.good].name.toLowerCase()}`).join(', ')}` : 'Nobody cutting'}
+                <b>{PART[part].name}</b> {cutPlan(game, part).length ? `Today: ${cutPlan(game, part).map((c) => `${c.got} ${GOODS[c.good].name.toLowerCase()}`).join(', ')}` : game.hands.some((h) => h.job?.kind === 'moss' && h.job.part === part) ? 'Packed in moss' : 'Nobody cutting'}
                 <br />
                 Rot {game.parts[part].rot}, tomorrow {Math.min(100, game.parts[part].rot + rotTonight(game, part))}
               </p>
+              {game.hands.some((h) => h.job && 'part' in h.job && h.job.part === part) && (
+                <button type="button" onClick={swapMoss}>{game.hands.some((h) => h.job?.kind === 'moss' && h.job.part === part) ? 'Cut' : 'Moss'}</button>
+              )}
               <button type="button" aria-pressed={details} onClick={() => setDetails(!details)}>Details</button>
             </div>
           )}
