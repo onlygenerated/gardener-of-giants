@@ -28,7 +28,7 @@ export const STATS: Record<Kind, { name: string; health: number; move: number; d
   clinger: { name: 'Clinger', health: 2, move: 1, damage: 1, range: 3, about: 'Spits from 3 hexes. Never slides.' },
   hog: { name: 'Gall hog', health: 5, move: 2, damage: 2, range: 1, about: 'Tough. Let the giant throw it.' },
   guard: { name: 'Colonizer', health: 3, move: 2, damage: 1, range: 2, about: 'A guard with a long spear. Reaches 2 hexes.' },
-  driver: { name: 'The driver', health: 6, move: 2, damage: 2, range: 1, about: 'Steers the giant with stolen silk.' },
+  driver: { name: 'The driver', health: 8, move: 2, damage: 2, range: 1, about: 'Steers the giant with stolen silk.' },
   stone: { name: 'Gallstone', health: 99, move: 0, damage: 2, range: 0, about: 'Rolls when the giant leans and does 2 damage.' },
 };
 
@@ -101,8 +101,10 @@ export interface State {
   phase: 'play' | 'won' | 'over';
   why: string;
   finds: Find[];
-  /** Finds to pick one of, on the way into a new room. */
-  offer: Find[];
+  /** The ways on, once everyone is out of a room. Each leads to a room and has a find lying in it. */
+  offer: { plan: number; find: Find }[];
+  /** Spindlings cut out of their cocoons. Each one costs the driver 1 health. */
+  freed: number;
 }
 
 
@@ -130,7 +132,7 @@ export function tile(s: State, c: number, r: number, off = s.off): string {
 function setTile(s: State, c: number, r: number, t: string) {
   if (!s.strips.some((x) => x.c === c)) s.grid[r * COLS + c] = t;
 }
-const solid = (t: string) => t === '#' || t === 'N' || t === 'R';
+const solid = (t: string) => t === '#' || t === 'N' || t === 'R' || t === 'C';
 export const unitAt = (s: State, c: number, r: number) => s.units.find((u) => !u.out && u.health > 0 && u.c === c && u.r === r);
 export const heroes = (s: State) => s.units.filter((u) => u.hero);
 const reins = (s: State) => s.grid.filter((t) => t === 'R').length;
@@ -200,9 +202,9 @@ function addUnit(s: State, kind: Kind, c: number, r: number, health?: number): U
   return u;
 }
 
-function enter(s: State, room: number) {
+function enter(s: State, room: number, plan?: number) {
   const plans = ROOMS.map((_, i) => i).filter((i) => ROOMS[i]!.depth === room);
-  s.plan = plans[Math.floor(rand(s) * plans.length)]!;
+  s.plan = plan ?? plans[Math.floor(rand(s) * plans.length)]!;
   const def = ROOMS[s.plan]!;
   const crew = heroes(s);
   s.room = room;
@@ -225,6 +227,8 @@ function enter(s: State, room: number) {
     const [c, r] = starts[i]!;
     s.units.push({ ...h, c, r, out: false, moved: false, acted: false, braced: false, health: room ? Math.min(h.max, Math.max(h.health + TUNE.rest, 2)) : h.max });
   });
+  const driver = s.units.find((u) => u.kind === 'driver');
+  if (driver) driver.health = driver.max = STATS.driver.health - s.freed;
   const left = rand(s) < 0.5;
   s.leans = [pickLean(s, left), pickLean(s, !left)];
   s.toStep = TUNE.turnsPerStep;
@@ -233,7 +237,7 @@ function enter(s: State, room: number) {
 export function start(seed: number, crew: HeroKind[] = ['warden', 'hunter'], room = 0): State {
   const s: State = {
     seed, room: 0, plan: 0, mirror: false, grid: [], strips: [], off: 0, units: [], nextId: 1, turn: 1, toStep: 3, steps: 0,
-    leans: [], lost: [], phase: 'play', why: '', finds: [], offer: [],
+    leans: [], lost: [], phase: 'play', why: '', finds: [], offer: [], freed: 0,
   };
   for (const kind of crew) addUnit(s, kind, 0, 0);
   enter(s, room);
@@ -421,9 +425,9 @@ export function sees(s: State, a: { c: number; r: number }, b: { c: number; r: n
 }
 
 /** What a hero can hit from where it stands: creatures, stones, nerves and reins. */
-export function targets(s: State, u: Unit): { c: number; r: number; what: Kind | 'nerve' | 'rein' }[] {
+export function targets(s: State, u: Unit): { c: number; r: number; what: Kind | 'nerve' | 'rein' | 'cocoon' }[] {
   if (u.acted || u.out || u.health <= 0) return [];
-  const out: { c: number; r: number; what: Kind | 'nerve' | 'rein' }[] = [];
+  const out: { c: number; r: number; what: Kind | 'nerve' | 'rein' | 'cocoon' }[] = [];
   const range = rangeOf(s, u);
   const can = (c: number, r: number) => dist(u, { c, r }) <= range && sees(s, u, { c, r });
   for (const o of s.units)
@@ -431,7 +435,7 @@ export function targets(s: State, u: Unit): { c: number; r: number; what: Kind |
   for (let r = 0; r < ROWS; r++)
     for (let c = 0; c < COLS; c++) {
       const t = tile(s, c, r);
-      if ((t === 'N' || t === 'R') && can(c, r)) out.push({ c, r, what: t === 'N' ? 'nerve' : 'rein' });
+      if ((t === 'N' || t === 'R' || t === 'C') && can(c, r)) out.push({ c, r, what: t === 'N' ? 'nerve' : t === 'R' ? 'rein' : 'cocoon' });
     }
   return out;
 }
@@ -454,7 +458,7 @@ export type Order =
   | { do: 'move'; id: number; c: number; r: number }
   | { do: 'hit'; id: number; c: number; r: number }
   | { do: 'brace'; id: number }
-  | { do: 'take'; find: Find }
+  | { do: 'take'; way: number }
   | { do: 'end' };
 
 /** Plays one order on a copy, and returns what happened piece by piece. An order that is not allowed returns nothing. */
@@ -463,10 +467,13 @@ export function play(from: State, order: Order): Shown[] {
   const s = clone(from);
   const t = new Tape(s);
   if (order.do === 'take') {
-    if (!s.offer.includes(order.find)) return [];
-    s.finds.push(order.find);
+    const way = s.offer[order.way];
+    if (!way) return [];
+    s.finds.push(way.find);
     s.offer = [];
-    if (order.find === 'heart') for (const h of heroes(s)) [h.max, h.health] = [h.max + 2, h.health + 2];
+    if (way.find === 'heart') for (const h of heroes(s)) [h.max, h.health] = [h.max + 2, h.health + 2];
+    enter(s, s.room + 1, way.plan);
+    t.add({ type: 'room', ms: 500 });
   } else if (s.offer.length) return [];
   else if (order.do === 'end') endTurn(t);
   else {
@@ -513,6 +520,12 @@ function hit(t: Tape, u: Unit, c: number, r: number) {
     setTile(s, c, r, '.');
     s.toStep += TUNE.stumble;
     t.add({ type: 'say', ms: 700, text: `The leg goes numb. The next step comes ${TUNE.stumble} turns later.` });
+    return;
+  }
+  if (at === 'C') {
+    setTile(s, c, r, '.');
+    s.freed++;
+    t.add({ type: 'say', ms: 700, text: `A Spindling is free. It chews at the driver's silk, so the driver has ${STATS.driver.health - s.freed} health.` });
     return;
   }
   if (at === 'R') {
@@ -563,24 +576,25 @@ function settle(t: Tape) {
   }
   // Everyone still standing is through: a fallen partner is carried along.
   if (crew.every((h) => h.out || h.health <= 0)) {
-    enter(s, s.room + 1);
-    const left = (Object.keys(FINDS) as Find[]).filter((f) => !s.finds.includes(f));
-    while (left.length > 3) left.splice(Math.floor(rand(s) * left.length), 1);
-    s.offer = left;
-    t.add({ type: 'room', ms: 500 });
+    const pickSome = <T,>(from: T[]) => {
+      while (from.length > 2) from.splice(Math.floor(rand(s) * from.length), 1);
+      return from;
+    };
+    const finds = pickSome((Object.keys(FINDS) as Find[]).filter((f) => !s.finds.includes(f)));
+    const plans = pickSome(ROOMS.map((_, i) => i).filter((i) => ROOMS[i]!.depth === s.room + 1));
+    s.offer = finds.map((find, i) => ({ find, plan: plans[i % plans.length]! }));
   }
 }
 
 function endTurn(t: Tape) {
   const s = t.s;
-  const room = s.room;
   s.toStep--;
   if (s.toStep <= 0) giantStep(t);
   settle(t);
-  if (s.phase !== 'play' || s.room !== room) return;
+  if (s.phase !== 'play' || s.offer.length) return;
   foes(t);
   settle(t);
-  if (s.phase !== 'play') return;
+  if (s.phase !== 'play' || s.offer.length) return;
   s.turn++;
   for (const h of heroes(s)) h.moved = h.acted = h.braced = false;
 }

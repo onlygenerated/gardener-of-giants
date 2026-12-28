@@ -1,6 +1,6 @@
 // The rooms inside the walking giant. A run goes through one of each depth. Rows are read top to bottom, odd columns sit half a hex lower.
 // . floor   # wall   o rib to hold   ~ bile   O drop   N nerve   R rein   + moss   X way on   S start   | sliding column
-// m mite   c clinger   h gall hog   g guard   b gallstone   D the driver   ? a creature picked from the room's pool
+// m mite   c clinger   h gall hog   g guard   b gallstone   C a Spindling in a cocoon   D the driver   ? a creature picked from the room's pool
 
 export const COLS = 9;
 export const ROWS = 10;
@@ -33,7 +33,7 @@ export const ROOMS: Room[] = [
       '....|.##.',
       '##..|....',
       'S.o.|~~.+',
-      'SS..|~~.o',
+      'SS..|~~Co',
     ],
     strips: { 4: '###..###.###' },
     pool: 'mmc',
@@ -46,7 +46,7 @@ export const ROOMS: Room[] = [
     grid: [
       'XX#..|..+',
       '..#..|.#.',
-      '.....|.#.',
+      '.....|.#C',
       '.o##.|...',
       '..#?.|.~.',
       '..#..|.~~',
@@ -73,7 +73,7 @@ export const ROOMS: Room[] = [
       '#.......N',
       '..~~#~~..',
       'b.~~.~~.S',
-      'o....o.SS',
+      'oC...o.SS',
     ],
     strips: {},
     pool: 'mch',
@@ -85,7 +85,7 @@ export const ROOMS: Room[] = [
     line: 'The floor falls away in the middle. Let the giant do the pushing.',
     grid: [
       '..o.X.o..',
-      '.m..X...h',
+      'Cm..X...h',
       '.##...##.',
       '...OOO...',
       'b..#O#..b',
@@ -98,6 +98,46 @@ export const ROOMS: Room[] = [
     strips: {},
     pool: 'mc',
     leans: [[2, 3], [0, 5]],
+  },
+  {
+    depth: 1,
+    name: 'The lung',
+    line: 'It breathes with each step, and throws you up and down instead of sideways.',
+    grid: [
+      'X.o.#....',
+      'X...#.m.o',
+      '.##...##.',
+      '..~..o..C',
+      'o.~.#..?.',
+      '....#....',
+      '.#?...#.~',
+      '.#o.~.#.~',
+      '.....b..S',
+      'o.#+..oSS',
+    ],
+    strips: {},
+    pool: 'mmch',
+    leans: [[1, 2], [4, 5]],
+  },
+  {
+    depth: 2,
+    name: 'The marrow',
+    line: 'A narrow way up through bone. The side chamber behind the wall has moss and a captive.',
+    grid: [
+      '#XX.|..o.',
+      '.g..|.##.',
+      '.##.|.#C.',
+      'o#..|....',
+      '...b|.?.o',
+      '.?..|.##.',
+      '##.o|..#.',
+      '....|N.b.',
+      'oS..|~~.+',
+      'SS#.|~~.o',
+    ],
+    strips: { 4: '###..#..####' },
+    pool: 'mhg',
+    leans: [[2, 1], [0, 4]],
   },
   {
     depth: 2,
@@ -113,7 +153,7 @@ export const ROOMS: Room[] = [
       '.#|.N.|#.',
       '..|...|..',
       'S.|b.o|..',
-      'SS|..?|.o',
+      'SS|..?|Co',
     ],
     strips: { 2: '###..###.###', 6: '##.####..###' },
     pool: 'mcg',
@@ -124,7 +164,7 @@ export const ROOMS: Room[] = [
     name: 'The windpipe',
     line: 'The colonizers have a camp in here. The walls still move.',
     grid: [
-      '#.o|XXX|.',
+      '#.o|XXX|C',
       'b..|...|.',
       '..?|...|g',
       '#..|.#.|.',

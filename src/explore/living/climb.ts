@@ -2,8 +2,8 @@
 // The giant's own frame: x runs toward its head, y is up as a negative number, and the ground is y 0.
 
 export type HoldKind = 'hold' | 'ledge' | 'bark' | 'gill';
-export type Part = 'shin' | 'thigh' | 'body' | 'heart';
-export type Scene = 'leg' | 'back' | 'heart';
+export type Part = 'shin' | 'thigh' | 'body' | 'chest' | 'heart';
+export type Scene = 'leg' | 'back' | 'chest' | 'heart';
 
 export interface Hold {
   id: number;
@@ -19,7 +19,9 @@ export interface Hold {
 }
 export interface Foe {
   id: number;
-  kind: 'mite' | 'guard' | 'knot' | 'nerve' | 'driver';
+  kind: 'mite' | 'guard' | 'knot' | 'nerve' | 'driver' | 'cocoon';
+  /** What a cocoon or nerve sits on. The rest sit on holds. */
+  part?: Part;
   scene: Scene;
   hold: number;
   /** Mites crawl from one hold to the next. */
@@ -36,7 +38,7 @@ export interface Foe {
 export const CLIMB = {
   cycle: 4.6,
   reach: 104,
-  legReach: 88,
+  legReach: 98,
   heartReach: 150,
   jump: 0.3,
   grip: 100,
@@ -52,14 +54,19 @@ export const CLIMB = {
   shake: 48,
   beat: 2.7,
   beatJolt: 26,
+  /** The chest: one breath in and out, and the bile that runs down it. */
+  breath: 5,
+  bile: 4.2,
+  bileCost: 34,
+  bileWide: 62,
   spear: 250,
   spearWait: 0.75,
   wind: 1.35,
   numb: 9,
   places: [
-    { name: 'Orchard', at: 65 },
-    { name: 'Quarry', at: 115 },
-    { name: 'Outpost', at: 165 },
+    { name: 'Orchard', at: 75 },
+    { name: 'Quarry', at: 130 },
+    { name: 'Outpost', at: 185 },
   ],
 };
 
@@ -109,6 +116,8 @@ export interface Climb {
   gear: Gear[];
   /** Gear to pick one of. The giant waits for the choice. */
   offer: Gear[];
+  /** Spindlings cut free. Each one leaves the knots at the heart weaker. */
+  freed: number;
   seed: number;
 }
 
@@ -151,7 +160,18 @@ export function legAt(walked: number, phase: number, hx: number, hy: number) {
 /** The top line of the back. */
 export const backLine = (x: number) => -985 - 95 * Math.exp(-(((x + 60) / 260) ** 2)) + (x > 240 ? (x - 240) * 0.5 : 0) + (x < -380 ? (-380 - x) * 0.7 : 0);
 
+/** How far apart the walls of the chest stand, from 0.48 (breathed out) to 1. */
+export const chestWide = (s: { time: number }) => 0.74 + 0.26 * Math.sin((s.time / CLIMB.breath) * Math.PI * 2);
+
+/** The three runs of bile down the chest, one after another. `left` counts down to the next one, and it runs for the first part of its turn. */
+export function bileAt(s: { time: number }): { lane: number; left: number; running: boolean } {
+  const turn = Math.floor(s.time / CLIMB.bile);
+  const left = CLIMB.bile - (s.time % CLIMB.bile);
+  return { lane: [-1, 1, 0, 1, -1, 0][turn % 6]!, left, running: left < 0.5 };
+}
+
 export function holdPos(s: Climb, h: Hold): { x: number; y: number } {
+  if (h.part === 'chest') return { x: h.x * chestWide(s), y: h.y };
   if (h.part === 'heart') {
     const k = 1 + 0.03 * Math.max(0, 1 - s.beat * 3);
     return { x: h.x * k, y: h.y * k };
@@ -194,6 +214,11 @@ export function options(s: Climb): Hold[] {
 /** Seconds until the next shock that brace helps against, and how hard it is. */
 export function nextJolt(s: Climb): { left: number; size: number } {
   if (s.scene === 'heart') return { left: CLIMB.beat - s.beat, size: CLIMB.beatJolt };
+  if (s.scene === 'chest') {
+    const b = bileAt(s);
+    const mine = Math.abs(me(s).x - b.lane * 170 * chestWide(s)) < CLIMB.bileWide;
+    return { left: mine && b.left > 0.5 ? b.left - 0.5 : 99, size: CLIMB.bileCost };
+  }
   if (s.shake > 0 && s.shake <= 1.6) return { left: s.shake, size: CLIMB.shake };
   if (s.numb > 0) return { left: 99, size: 0 };
   const p = (s.walked / CLIMB.cycle) % 1;
@@ -205,7 +230,7 @@ export function nextJolt(s: Climb): { left: number; size: number } {
 export function startClimb(seed: number): Climb {
   const s: Climb = {
     time: 0, walked: CLIMB.cycle * 0.05, numb: 0, scene: 'leg', holds: [], foes: [], at: 0, jump: null, fall: null, rest: 0, grip: 100, health: CLIMB.health,
-    brace: false, spear: 0, shake: 0, beat: 0, falls: 0, lost: [], phase: 'play', why: '', aims: [], fx: [], gear: [], offer: [], seed,
+    brace: false, spear: 0, shake: 0, beat: 0, falls: 0, lost: [], phase: 'play', why: '', aims: [], fx: [], gear: [], offer: [], freed: 0, seed,
   };
   const add = (part: Part, scene: Scene, x: number, y: number, kind: HoldKind = 'hold') => {
     s.holds.push({ id: s.holds.length, part, scene, x, y, kind, crack: 0, gone: 0, phase: rand(s) });
@@ -233,6 +258,11 @@ export function startClimb(seed: number): Climb {
   foe('mite', 'leg', legHolds - 5, 1);
   // The nerve behind the knee: off the way, and worth it.
   foe('nerve', 'leg', -1, 2, -60, 262);
+  s.foes.at(-1)!.part = 'shin';
+  const cocoon = (scene: Scene, part: Part, x: number, y: number) => {
+    foe('cocoon', scene, -1, 2, x, y);
+    s.foes.at(-1)!.part = part;
+  };
   // The flank: gills that open and close.
   const rows = 6;
   for (let i = 0; i < rows; i++) {
@@ -242,6 +272,10 @@ export function startClimb(seed: number): Climb {
       add('body', 'leg', x + j(22) + (i % 2 ? 18 : -18), y + j(12), kind);
     }
   }
+  // Off to the side of the flank: a captive.
+  add('body', 'leg', 82, -812, 'hold');
+  add('body', 'leg', 30, -868, 'bark');
+  cocoon('leg', 'body', -18, -800);
   const top = add('body', 'leg', 235, backLine(235) + 6, 'ledge');
   foe('mite', 'leg', top - 6, 1);
   // The back.
@@ -258,6 +292,20 @@ export function startClimb(seed: number): Climb {
     if (i === 5) foe('mite', 'back', last, 1);
   }
   s.holds[last]!.phase = -2; // the wound
+  add('body', 'back', -150, backLine(-150) + 112, 'hold');
+  cocoon('back', 'body', -205, backLine(-209) + 178);
+  // The chest: down between walls that breathe. Neither wall goes all the way, so you cross when it breathes out.
+  add('chest', 'chest', -170, 0, 'ledge');
+  for (let i = 1; i <= 13; i++) {
+    const y = i * 72;
+    if (i <= 6 || i >= 10) add('chest', 'chest', -170 + j(14), y + j(12), i === 11 ? 'ledge' : i % 3 === 2 ? 'bark' : 'hold');
+    if (i >= 3 && i <= 11) add('chest', 'chest', 170 + j(14), y + j(12), i === 6 ? 'ledge' : i % 4 === 0 ? 'bark' : 'hold');
+    if (i === 4 || i === 5 || i === 9 || i === 10) add('chest', 'chest', j(16), y + 20 + j(12), 'hold');
+  }
+  cocoon('chest', 'chest', -160, 6 * 72 + 92);
+  foe('mite', 'chest', s.holds.length - 8, 1);
+  s.holds[add('chest', 'chest', 0, 14 * 72 + 8, 'ledge')]!.phase = -3;
+  for (const x of [-95, 95]) add('chest', 'chest', x, 13 * 72 + 44, 'hold');
   // The heart: two rings of holds around it.
   const ring = (n: number, r: number, turn: number, ledges: number[]) => {
     for (let i = 0; i < n; i++) {
@@ -274,7 +322,7 @@ export function startClimb(seed: number): Climb {
 
 /** Where a creature is right now. */
 export function foePos(s: Climb, f: Foe): { x: number; y: number } {
-  if (f.kind === 'nerve') return holdPos(s, { part: 'shin', x: f.x, y: f.y } as Hold);
+  if (f.part) return holdPos(s, { part: f.part, x: f.x, y: f.y } as Hold);
   if (f.hold < 0) return { x: f.x, y: f.y };
   const a = holdPos(s, s.holds[f.hold]!);
   if (f.to === f.hold) return a;
@@ -290,7 +338,7 @@ export function inRange(s: Climb): Foe[] {
   return s.foes.filter((f) => {
     if (f.scene !== s.scene || f.health <= 0 || (f.kind === 'driver' && knots)) return false;
     const q = foePos(s, f);
-    return Math.hypot(q.x - p.x, q.y - p.y) <= (f.kind === 'knot' || f.kind === 'nerve' ? 145 : CLIMB.spear);
+    return Math.hypot(q.x - p.x, q.y - p.y) <= (f.kind === 'cocoon' ? 115 : f.kind === 'knot' || f.kind === 'nerve' ? 145 : CLIMB.spear);
   });
 }
 
@@ -316,6 +364,11 @@ export function strike(s: Climb, id: number): boolean {
   if (f.kind === 'nerve') {
     s.numb = CLIMB.numb;
     s.fx.push({ type: 'say', x: b.x, y: b.y, text: `The knee goes numb. The giant stands still for ${CLIMB.numb} seconds.` });
+  }
+  if (f.kind === 'cocoon') {
+    s.freed++;
+    s.fx.push({ type: 'cut', x: b.x, y: b.y });
+    s.fx.push({ type: 'say', x: b.x, y: b.y, text: `A Spindling is free. Each knot at the heart now takes ${4 - s.freed} hits.` });
   }
   if (f.kind === 'knot') {
     const left = s.foes.filter((x) => x.kind === 'knot' && x.health > 0).length;
@@ -369,8 +422,8 @@ function jolt(s: Climb, size: number, ledgeToo = false) {
 }
 
 /** Skips ahead, for testing one part. */
-export function skipTo(s: Climb, scene: 'back' | 'heart') {
-  goTo(s, scene, s.holds.find((h) => (scene === 'back' ? h.phase === -1 : h.scene === 'heart'))!.id);
+export function skipTo(s: Climb, scene: 'back' | 'chest' | 'heart') {
+  goTo(s, scene, s.holds.find((h) => (scene === 'back' ? h.phase === -1 : h.scene === scene))!.id);
 }
 
 function goTo(s: Climb, scene: Scene, hold: number) {
@@ -385,7 +438,8 @@ function goTo(s: Climb, scene: Scene, hold: number) {
   const left = (Object.keys(GEAR) as Gear[]).filter((x) => !s.gear.includes(x));
   while (left.length > 3) left.splice(Math.floor(rand(s) * left.length), 1);
   s.offer = left;
-  s.fx.push({ type: 'scene', x: 0, y: 0, text: scene === 'back' ? 'The back' : 'The heart' });
+  s.fx.push({ type: 'scene', x: 0, y: 0, text: { leg: 'The leg', back: 'The back', chest: 'The chest', heart: 'The heart' }[scene] });
+  if (scene === 'heart') for (const f of s.foes) if (f.kind === 'knot') f.health = f.max = 4 - s.freed;
 }
 
 export function takeGear(s: Climb, g: Gear) {
@@ -406,7 +460,7 @@ export function tick(s: Climb, dt: number) {
   const half = CLIMB.cycle / 2;
   if (Math.floor(before / half) !== Math.floor(s.walked / half)) {
     const ours = Math.floor(s.walked / half) % 2 === 0;
-    if (s.scene !== 'heart') {
+    if (s.scene === 'leg' || s.scene === 'back') {
       const f = legAt(s.walked, 0, HIP.x, HIP.y).foot;
       s.fx.push({ type: 'stomp', x: ours ? f.x : -260, y: 0 });
       jolt(s, s.holds[s.at]!.part === 'body' ? CLIMB.bodyJolt : ours ? CLIMB.legJolt : 0);
@@ -429,6 +483,14 @@ export function tick(s: Climb, dt: number) {
       s.shake = 10 + rand(s) * 3;
       s.fx.push({ type: 'shake', x: 0, y: 0 });
       jolt(s, CLIMB.shake, true);
+    }
+  }
+  if (s.scene === 'chest') {
+    const was = bileAt({ time: s.time - dt });
+    const b = bileAt(s);
+    if (!was.running && b.running) {
+      s.fx.push({ type: 'shake', x: b.lane * 170 * chestWide(s), y: 0, text: 'bile' });
+      if (Math.abs(me(s).x - b.lane * 170 * chestWide(s)) < CLIMB.bileWide) jolt(s, CLIMB.bileCost, true);
     }
   }
   if (s.scene === 'heart') {
@@ -473,14 +535,15 @@ export function tick(s: Climb, dt: number) {
         if (to.kind === 'bark' && to.crack <= 0 && !s.gear.includes('claws')) to.crack = 1.5;
         if (to.kind === 'ledge') s.rest = to.id;
         if (to.phase === -1 && s.scene === 'leg') goTo(s, 'back', to.id);
-        if (to.phase === -2) goTo(s, 'heart', s.holds.find((h) => h.scene === 'heart')!.id);
+        if (to.phase === -2) goTo(s, 'chest', s.holds.find((h) => h.scene === 'chest')!.id);
+        if (to.phase === -3) goTo(s, 'heart', s.holds.find((h) => h.scene === 'heart')!.id);
       }
     }
   } else {
     const h = s.holds[s.at]!;
     if (h.kind === 'ledge') s.grip = Math.min(CLIMB.grip, s.grip + CLIMB.rest * dt);
     else {
-      const swinging = h.part !== 'body' && h.part !== 'heart' && s.numb <= 0 && foot(s.walked, 0).swing;
+      const swinging = (h.part === 'shin' || h.part === 'thigh') && s.numb <= 0 && foot(s.walked, 0).swing;
       s.grip -= (s.brace ? (s.gear.includes('wrap') ? -14 : CLIMB.braced) : CLIMB.hang + (swinging ? CLIMB.swing : 0)) * dt;
     }
     if (h.kind === 'gill' && !gillOpen(s, h)) {

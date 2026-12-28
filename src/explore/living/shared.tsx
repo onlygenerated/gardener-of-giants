@@ -102,15 +102,17 @@ export function useCanvas(draw: (g: CanvasRenderingContext2D, w: number, h: numb
   return ref;
 }
 
-/** Pick one of a few finds. */
-export function Pick<T extends string>({ title, options, take }: { title: string; options: { id: T; name: string; about: string }[]; take(id: T): void }) {
+/** Pick one of a few finds. A find can lie on a way of its own. */
+export function Pick<T extends string | number>({ title, lead, options, take }: { title: string; lead: string; options: { id: T; name: string; about: string; way?: string; line?: string }[]; take(id: T): void }) {
   return (
     <Card title={title} actions={null}>
-      <p>Take one with you.</p>
+      <p>{lead}</p>
       <div className="living-finds">
         {options.map((o) => (
           <button key={o.id} type="button" onClick={() => take(o.id)}>
-            <b>{o.name}</b>
+            {o.way && <b className="living-way">{o.way}</b>}
+            {o.line && <small>{o.line}</small>}
+            <b>{o.way ? `Find: ${o.name.toLowerCase()}` : o.name}</b>
             <small>{o.about}</small>
           </button>
         ))}

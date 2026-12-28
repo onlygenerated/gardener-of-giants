@@ -17,7 +17,7 @@ function far(s: State): Map<string, number> {
     for (let c = 0; c < 9; c++)
       for (let r = 0; r < 10; r++) {
         if (out.has(`${c},${r}`) || dist({ c, r }, at) !== 1) continue;
-        const open = [tile(s, c, r, 0), tile(s, c, r, 2)].some((t) => !['#', 'O', 'N'].includes(t));
+        const open = [tile(s, c, r, 0), tile(s, c, r, 2)].some((t) => !['#', 'O', 'N', 'C'].includes(t));
         if (!open) continue;
         out.set(`${c},${r}`, at.n + 1);
         q.push({ c, r, n: at.n + 1 });
@@ -28,7 +28,7 @@ function far(s: State): Map<string, number> {
 function worth(s: State): number {
   if (s.phase === 'won') return 1e6;
   if (s.phase === 'over') return -1e6;
-  let v = s.room * 1000 - s.steps * 12 + s.toStep * 4;
+  let v = (s.room + (s.offer.length ? 1 : 0)) * 1000 + s.freed * 30 - s.steps * 12 + s.toStep * 4;
   const f = far(s);
   for (const h of heroes(s)) v += h.health <= 0 ? -150 : h.health * 12 + (h.out ? 60 : -(f.get(`${h.c},${h.r}`) ?? 20) * 9);
   for (const u of s.units) if (!u.hero && u.kind !== 'stone') v -= Math.max(0, u.health) * (u.kind === 'driver' ? 40 : 4);
@@ -38,7 +38,7 @@ function worth(s: State): number {
 
 /** The best next order: tries each hero's moves and hits, and scores the board after the turn ends. */
 export function bestOrders(s: State): Order[] {
-  if (s.offer.length) return [{ do: 'take', find: s.offer[s.turn % s.offer.length]! }];
+  if (s.offer.length) return [{ do: 'take', way: s.turn % s.offer.length }];
   for (const h of heroes(s)) {
     if (h.out || h.health <= 0 || h.moved || h.acted) continue;
     let best: Order[] = [];
@@ -48,13 +48,13 @@ export function bestOrders(s: State): Order[] {
       const at = go.length ? last(s, go[0]!) : s;
       const me = at.units.find((u) => u.id === h.id);
       const plans: Order[][] = [go];
-      if (me && at.room === s.room && at.phase === 'play') {
+      if (me && !at.offer.length && at.phase === 'play') {
         plans.push([...go, { do: 'brace', id: h.id }]);
         for (const x of targets(at, me)) plans.push([...go, { do: 'hit', id: h.id, c: x.c, r: x.r }]);
       }
       for (const plan of plans) {
         const o = plan.length > go.length ? last(at, plan.at(-1)!) : at;
-        const v = o.phase === 'play' && o.room === s.room ? worth(last(o, { do: 'end' })) : worth(o);
+        const v = o.phase === 'play' && !o.offer.length ? worth(last(o, { do: 'end' })) : worth(o);
         if (v > score) [score, best] = [v, plan];
       }
     }
@@ -79,6 +79,14 @@ export function climbNext(s: Climb, trail: number[]): { do: 'brace' | 'wait' } |
   if (foe && !aimed && s.spear <= 0) return { do: 'strike', id: foe.id };
   if (foe && !aimed && here.kind !== 'bark') return { do: 'wait' };
   const p = me(s);
+  if (s.scene === 'chest') {
+    // The shortest way down, crossing when the walls are close.
+    const all = s.holds.filter((h) => h.scene === 'chest');
+    const far = new Map([[all.find((h) => h.phase === -3)!.id, 0]]);
+    for (const [id, n] of far) for (const h of all) if (!far.has(h.id) && Math.hypot((h.x - s.holds[id]!.x) * 0.53, h.y - s.holds[id]!.y) < 100) far.set(h.id, n + 1);
+    const next = options(s).filter((h) => (far.get(h.id) ?? 99) < (far.get(s.at) ?? 99)).sort((a, b) => far.get(a.id)! - far.get(b.id)!)[0];
+    return next ? { do: 'jump', id: next.id } : { do: 'wait' };
+  }
   const knot = s.foes.find((f) => f.scene === 'heart' && f.health > 0 && f.kind === 'knot') ?? s.foes.find((f) => f.kind === 'driver')!;
   const worth = (h: Hold) => {
     const q = holdPos(s, h);

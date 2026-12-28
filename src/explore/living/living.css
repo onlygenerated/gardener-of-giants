@@ -438,3 +438,70 @@
   99% { pointer-events: none; }
   100% { pointer-events: auto; opacity: 1; }
 }
+
+.living .living-acts button {
+  padding: 0 6px;
+}
+.living-finds .living-way {
+  font-size: 18px;
+}
+.living-finds small + b {
+  margin-top: 6px;
+  font-size: 14px;
+}
+/* Short phones: less around the board. */
+@media (max-height: 640px) and (orientation: portrait) {
+  .living-top {
+    padding: 4px 8px 0;
+  }
+  .living-road {
+    height: 52px;
+  }
+  .living-march {
+    padding-bottom: 0;
+  }
+  .living-dock {
+    padding-top: 2px;
+    gap: 4px;
+  }
+  .living-note {
+    min-height: 30px;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .living .living-hero {
+    padding-block: 0;
+  }
+  .living-hero .living-portrait {
+    height: 42px;
+  }
+}
+@media (max-height: 640px) and (orientation: portrait) {
+  .living-place {
+    top: 26px;
+  }
+  .living-road::before {
+    top: 34px;
+  }
+  .living-road canvas {
+    bottom: 17px;
+  }
+}
+@media (max-width: 380px) {
+  .living-next {
+    min-width: 0;
+    gap: 3px;
+    padding-right: 5px;
+  }
+  .living-next b,
+  .living-next small {
+    font-size: 11px;
+  }
+  .living-road {
+    margin: 0 14px 0 8px;
+  }
+  .living-place {
+    font-size: 9px;
+    letter-spacing: -0.2px;
+  }
+}

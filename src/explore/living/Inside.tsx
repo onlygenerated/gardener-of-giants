@@ -92,7 +92,11 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
   const shown = useRef(state);
   const goal = useRef(state);
   const look = useRef<Look>({ pos: new Map(), pops: [], shots: [], dust: [], tilt: 0, tiltTo: 0, shake: 0, off: 0 });
-  const view = useRef({ size: 27, x: 0, y: 0 });
+  const view = useRef({ size: 0, x: 0, y: 0 });
+  /** Close up: the board is taller than the screen, follows the picked person, and can be dragged. */
+  const [close, setClose] = useState<boolean | null>(null);
+  const [tight, setTight] = useState(false);
+  const pan = useRef({ y: 0, held: null as null | { x: number; y: number; from: number; moved: boolean } });
 
   useEffect(() => {
     const timer = setTimeout(() => setTitle(null), 1700);
@@ -107,7 +111,7 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
   const price = useMemo(() => {
     if (!live) return null;
     const ends = play(state, { do: 'end' }).at(-1)!.state;
-    return new Map(heroes(state).map((h) => [h.id, ends.room === state.room ? h.health - (heroes(ends).find((x) => x.id === h.id)?.health ?? 0) : 0]));
+    return new Map(heroes(state).map((h) => [h.id, !ends.offer.length ? h.health - (heroes(ends).find((x) => x.id === h.id)?.health ?? 0) : 0]));
   }, [state, live]);
   const omen = useMemo(() => (live && state.toStep === 1 ? foresee(state) : null), [state, live]);
 
@@ -193,8 +197,22 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
     }
     const s = busy ? shown.current : state;
     const L = look.current;
-    const size = Math.min(w / 14.1, h / 19.1, 58);
-    view.current = { size, x: (w - 14 * size) / 2 + size, y: (h - 19.1 * size) / 2 + size * 1.75 };
+    const fit = Math.min(w / 14.1, h / 19.1, 58);
+    const big = Math.min(w / 14.1, 26);
+    const small = fit < 22 && big > fit * 1.12;
+    if (tight !== small) setTight(small);
+    // Zoomed in while choosing, zoomed out while the giant steps, so nobody is thrown out of sight.
+    const near = small && close !== false;
+    const want = near && !(busy && queue.current.some((x) => x.ev.type === 'slide' || x.ev.type === 'step')) ? big : fit;
+    const V = view.current;
+    const k = V.size === 0 ? 1 : 1 - Math.exp(-dt * 9);
+    const size = V.size + (want - V.size) * k;
+    const lead = s.units.find((u) => u.id === picked && !u.out && u.health > 0) ?? heroes(s).find((u) => !u.out && u.health > 0);
+    const over = Math.max(0, 19.1 * size - h);
+    let y = (h - 19.1 * size) / 2;
+    if (over > 0) y = Math.max(-over, Math.min(0, h * 0.5 - (lead ? Math.sqrt(3) * (lead.r + (lead.c & 1) / 2) + 1.75 : 9) * size + pan.current.y));
+    const top = y + size * 1.75;
+    view.current = { size, x: (w - 14 * size) / 2 + size, y: V.size === 0 || pan.current.held ? top : V.y + (top - V.y) * k };
     drawBoard(g, w, h, dt, time, s, L, view.current, {
       spots: busy ? null : spots,
       marks: busy ? [] : marks,
@@ -204,8 +222,16 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
     });
   });
 
+  const drag = (e: React.PointerEvent) => {
+    const from = pan.current.held;
+    if (!from) return;
+    if (Math.abs(e.clientY - from.y) > 9) from.moved = true;
+    if (from.moved && tight) pan.current.y = from.from + e.clientY - from.y;
+  };
   const tap = (e: React.PointerEvent) => {
-    if (!live) return;
+    const from = pan.current.held;
+    pan.current.held = null;
+    if (!live || !from || from.moved) return;
     const box = e.currentTarget.getBoundingClientRect();
     const px = e.clientX - box.left;
     const py = e.clientY - box.top;
@@ -236,10 +262,15 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
       N: `A nerve. Hit it and the next step comes ${TUNE.stumble} turns later.`,
       R: `A silk rein. Cut it and the driver can no longer lean the giant ${c < 4 ? 'left' : c > 4 ? 'right' : 'straight up or down'}.`,
       '+': `Moss. Gives ${TUNE.moss} health back.`,
+      C: 'A Spindling in a cocoon. Cut it free and the driver has 1 less health.',
       X: 'The way on. Both of your people have to get here.',
     };
     setInfo(about[tile(state, c, r)] ?? null);
   };
+
+  useEffect(() => {
+    pan.current.y = 0;
+  }, [picked, state.turn, state.room]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -282,7 +313,16 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
         </div>
       </March>
       <div className="living-stage">
-        <canvas ref={canvas} onPointerDown={tap} />
+        <canvas
+          ref={canvas}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            pan.current.held = { x: e.clientX, y: e.clientY, from: pan.current.y, moved: false };
+          }}
+          onPointerMove={drag}
+          onPointerUp={tap}
+          onPointerCancel={() => (pan.current.held = null)}
+        />
         {title && <div className="living-title" key={title}>{title}</div>}
       </div>
       <div className="living-dock">
@@ -301,13 +341,19 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
           ))}
         </div>
         <div className="living-acts">
+          {tight && <button type="button" onClick={() => setClose(close === false)}>{close === false ? 'Closer' : 'Wider'}</button>}
           <button type="button" disabled={!live || !past.length} onClick={undo}>Undo</button>
           <button type="button" disabled={!live || !hero || hero.acted} onClick={() => hero && order({ do: 'brace', id: hero.id })}>Brace</button>
           <button type="button" className={done ? 'living-go' : ''} disabled={!live} onClick={() => order({ do: 'end' })}>End turn</button>
         </div>
       </div>
       {state.offer.length > 0 && !busy && (
-        <Pick title={`Into ${ROOMS[state.plan]!.name.toLowerCase()}`} options={state.offer.map((id) => ({ id, ...FINDS[id] }))} take={(find) => order({ do: 'take', find })} />
+        <Pick
+          title={state.room === 2 ? 'The last door' : 'Two ways on'}
+          lead={state.room === 2 ? 'The driver is behind it. Take one find with you.' : 'Each has something worth taking.'}
+          options={state.offer.map((o, id) => ({ id, ...FINDS[o.find], ...(state.room === 2 ? {} : { way: ROOMS[o.plan]!.name, line: ROOMS[o.plan]!.line }) }))}
+          take={(way) => order({ do: 'take', way })}
+        />
       )}
       {state.phase === 'over' && !busy && (
         <Card title="The giant walks on" actions={<p className="living-hint">Restart is at the top.</p>}>
@@ -316,7 +362,7 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
         </Card>
       )}
       {state.phase === 'won' && !busy && (
-        <Ending saved={saved} total={PLACES.length} lost={state.lost} facts={[['Turns', state.turn], ['Steps it took', state.steps]]} end={end} setEnd={setEnd} />
+        <Ending saved={saved} total={PLACES.length} lost={state.lost} facts={[['Turns', state.turn], ['Steps it took', state.steps], ['Spindlings freed', state.freed]]} end={end} setEnd={setEnd} />
       )}
     </div>
   );
@@ -466,6 +512,7 @@ function drawBoard(g: CanvasRenderingContext2D, w: number, h: number, dt: number
   for (const k of cells) {
     if (k.t === '#') stand.push({ y: k.y, draw: () => wallHex(g, k.x, k.y, k.edge ? 0.14 : 0.42, pal, (k.c * 31 + Math.round(k.r - (strip(k.c) ? L.off : 0)) * 17 + 99) % 5 === 0, strip(k.c)) });
     if (k.t === 'N') stand.push({ y: k.y + 0.1, draw: () => nerve(g, k.x, k.y, time) });
+    if (k.t === 'C') stand.push({ y: k.y + 0.1, draw: () => cocoon(g, k.x, k.y, time) });
     if (k.t === 'R') stand.push({ y: k.y + 0.1, draw: () => rein(g, k.x, k.y, time, s) });
   }
   for (const u of s.units) {
@@ -683,6 +730,17 @@ function nerve(g: CanvasRenderingContext2D, x: number, y: number, time: number) 
   }
   blob(g, x, y + 0.1, 0.36, 0.42, '#1b7fb0');
   blob(g, x, y + 0.05, 0.2 + p * 0.07, 0.24 + p * 0.07, '#c7f4ff');
+}
+
+function cocoon(g: CanvasRenderingContext2D, x: number, y: number, time: number) {
+  const w = Math.sin(time * 6) * Math.max(0, Math.sin(time * 1.3)) * 0.05;
+  blob(g, x, y + 0.45, 0.5, 0.2, 'rgba(0,0,0,.3)');
+  for (const [dx, dy] of [[-0.8, -0.5], [0.8, -0.4], [-0.7, 0.4], [0.75, 0.45]] as const) line(g, [x, y - 0.1, x + dx, y + dy], 'rgba(246,240,255,.7)', 0.05);
+  blob(g, x + w, y - 0.12, 0.4, 0.56, '#f3edff');
+  for (let i = 0; i < 4; i++) line(g, [x - 0.33 + w, y - 0.42 + i * 0.2, x + 0.33 + w, y - 0.5 + i * 0.2], '#b9a4e0', 0.05);
+  blob(g, x - 0.1 + w, y - 0.16, 0.07, 0.09, '#3b2352');
+  blob(g, x + 0.14 + w, y - 0.18, 0.07, 0.09, '#3b2352');
+  blob(g, x + 0.02 + w, y + 0.06, 0.12, 0.05, '#ff9fd0');
 }
 
 function rein(g: CanvasRenderingContext2D, x: number, y: number, time: number, s: State) {

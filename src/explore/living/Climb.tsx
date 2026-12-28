@@ -1,7 +1,7 @@
 // Approach B on screen: the giant from the side, walking, and one climber on it.
 import { useEffect, useRef, useState } from 'react';
 import { PALETTES, blob, curve, figure, fret, line, mask, poly } from './art';
-import { CLIMB, GEAR, backLine, bob, foePos, gillOpen, holdPos, inRange, jumpTo, legAt, me, nextJolt, options, skipTo, startClimb, strike, takeGear, tick, type Climb as Sim, type Fx, type Hold } from './climb';
+import { CLIMB, GEAR, backLine, bileAt, bob, chestWide, foePos, gillOpen, holdPos, inRange, jumpTo, legAt, me, nextJolt, options, skipTo, startClimb, strike, takeGear, tick, type Climb as Sim, type Fx, type Hold } from './climb';
 import { Ending } from './Inside';
 import { CALM, Card, March, Pick, Pips, useCanvas } from './shared';
 
@@ -14,6 +14,7 @@ interface View { x: number; y: number; zoom: number; w: number; h: number; shake
 const NOTES: Record<Sim['scene'], string> = {
   leg: 'Tap a ringed hold to jump to it. Hold Brace when the foot comes down. Ledges give your grip back.',
   back: 'Tap a colonizer to throw your spear. A red ring means a spear is coming to that hold, so leave it.',
+  chest: 'Climb down. Cross to the other wall when the chest breathes out, and brace when bile runs down on you.',
   heart: 'Get next to the three silk knots and tap them. Brace for each heartbeat.',
 };
 
@@ -23,7 +24,7 @@ export function Climb() {
     sim.current = startClimb(Math.floor(Math.random() * 1e9));
     // ?from=back or ?from=heart starts further on, for testing one part.
     const from = new URLSearchParams(window.location.search).get('from');
-    if (from === 'back' || from === 'heart') skipTo(sim.current, from);
+    if (from === 'back' || from === 'chest' || from === 'heart') skipTo(sim.current, from);
   }
   const [on, setOn] = useState(false);
   const [, redraw] = useState(0);
@@ -50,7 +51,7 @@ export function Climb() {
     for (const fx of s.fx) {
       V.sparks.push({ fx, age: 0 });
       if (fx.type === 'stomp') V.shake = Math.max(V.shake, 0.7);
-      if (fx.type === 'shake' || fx.type === 'place') V.shake = 1.3;
+      if ((fx.type === 'shake' && !fx.text) || fx.type === 'place') V.shake = 1.3;
       if (fx.type === 'hurt' || fx.type === 'beat') V.shake = Math.max(V.shake, 0.5);
       if (fx.type === 'say') setNote(fx.text!);
       if (fx.type === 'place') {
@@ -61,7 +62,7 @@ export function Climb() {
         setTitle(fx.text!);
         setNote(NOTES[s.scene]);
         const p = me(s);
-        if (s.scene === 'heart') [V.x, V.y] = [p.x, p.y];
+        if (s.scene === 'heart' || s.scene === 'chest') [V.x, V.y] = [p.x, p.y];
       }
       const burst = { stomp: 16, hit: 9, break: 9, cut: 24, beat: 0, hurt: 10 }[fx.type as 'hit'] ?? 0;
       for (let i = 0; i < burst; i++) V.bits.push({ x: fx.x + (Math.random() - 0.5) * 60, y: fx.y, vx: (Math.random() - 0.5) * 260, vy: -Math.random() * 220, age: 0, color: fx.type === 'cut' ? '#f4ecff' : fx.type === 'stomp' ? '#c9b98e' : fx.type === 'break' ? '#8a5a34' : '#ffe9a8' });
@@ -157,7 +158,7 @@ export function Climb() {
         <div className="living-next">
           <span>
             <b>{left ? `${CLIMB.places.find((p) => !s.lost.includes(p.name))!.name} in ${Math.max(0, Math.ceil(CLIMB.places.find((p) => !s.lost.includes(p.name))!.at - s.walked))} seconds` : 'Too late'}</b>
-            <small>{s.numb > 0 ? 'Standing still' : s.scene === 'leg' ? 'You are on the leg' : s.scene === 'back' ? 'You are on the back' : 'You are at the heart'}</small>
+            <small>{s.numb > 0 ? 'Standing still' : s.scene === 'leg' ? 'You are on the leg' : s.scene === 'back' ? 'You are on the back' : s.scene === 'chest' ? 'You are in the chest' : 'You are at the heart'}</small>
           </span>
         </div>
       </March>
@@ -179,6 +180,8 @@ export function Climb() {
           <div className="living-meters">
             <span>Health</span>
             <Pips now={s.health} max={CLIMB.health} name="Health" />
+            <span>Freed</span>
+            <Pips now={s.freed} max={3} name="Spindlings freed" />
             <span>Grip</span>
             <span className="living-bar"><i className={grip < 0.35 ? 'is-low' : ''} style={{ transform: `scaleX(${grip})` }} /></span>
             {s.scene === 'heart' && (enemy ? <><span>Knots</span><Pips now={enemy} max={3} name="Knots" /></> : <><span>Driver</span><Pips now={driver.health} max={driver.max} name="Driver" /></>)}
@@ -209,13 +212,14 @@ export function Climb() {
             <li>Tap a ringed hold to jump to it. Hanging uses up grip, and ledges give it back.</li>
             <li>Hold Brace when the foot lands. The ring closing on you shows when.</li>
             <li>Bark breaks under you. Gills open and shut.</li>
+            <li>Three captive Spindlings hang off the way. Each one you free makes the end easier.</li>
             <li>Tap creatures to throw your spear. The nerve behind the knee stops the giant for a while.</li>
           </ul>
           <p className="living-hint">On a keyboard: arrows to jump, space to brace, F to throw.</p>
         </Card>
       )}
       {on && s.offer.length > 0 && (
-        <Pick title={s.scene === 'back' ? 'Up on the back' : 'Down to the heart'} options={s.offer.map((id) => ({ id, ...GEAR[id] }))} take={(g) => takeGear(s, g)} />
+        <Pick title={s.scene === 'back' ? 'Up on the back' : s.scene === 'chest' ? 'Into the chest' : 'Down to the heart'} lead="Take one with you." options={s.offer.map((id) => ({ id, ...GEAR[id] }))} take={(g) => takeGear(s, g)} />
       )}
       {s.phase === 'over' && (
         <Card title={s.health <= 0 ? 'You fall' : 'The giant walks on'} actions={<p className="living-hint">Restart is at the top.</p>}>
@@ -223,7 +227,7 @@ export function Climb() {
           <p>You got as far as the {s.scene}.</p>
         </Card>
       )}
-      {s.phase === 'won' && <Ending saved={left} total={CLIMB.places.length} lost={s.lost} facts={[['Seconds', Math.round(s.time)], ['Falls', s.falls]]} end={end} setEnd={setEnd} />}
+      {s.phase === 'won' && <Ending saved={left} total={CLIMB.places.length} lost={s.lost} facts={[['Seconds', Math.round(s.time)], ['Falls', s.falls], ['Spindlings freed', `${s.freed} of 3`]]} end={end} setEnd={setEnd} />}
     </div>
   );
 }
@@ -231,20 +235,21 @@ export function Climb() {
 function draw(g: G, w: number, h: number, dt: number, time: number, s: Sim, V: View, on: boolean) {
   const p = me(s);
   const heart = s.scene === 'heart';
-  const want = heart ? Math.min(h / 640, w / 560) : Math.min(h / 600, w / 420) * (s.scene === 'back' ? 0.95 : 1);
+  const chest = s.scene === 'chest';
+  const want = heart ? Math.min(h / 640, w / 560) : chest ? Math.min(h / 560, w / 470) : Math.min(h / 600, w / 420) * (s.scene === 'back' ? 0.95 : 1);
   const k = 1 - Math.exp(-dt * 5);
   V.zoom += (Math.min(1.35, want) - V.zoom) * (V.w === 1 ? 1 : k);
   V.w = w;
   V.h = h;
-  const tx = heart ? p.x * 0.45 : s.scene === 'back' ? p.x - 50 : 215 + (p.x - 215) * 0.6;
-  const ty = heart ? p.y * 0.45 : p.y - (s.scene === 'back' ? 20 : 95);
+  const tx = chest ? p.x * 0.15 : heart ? p.x * 0.45 : s.scene === 'back' ? p.x - 50 : 215 + (p.x - 215) * 0.6;
+  const ty = chest ? p.y + 90 : heart ? p.y * 0.45 : p.y - (s.scene === 'back' ? 20 : 95);
   V.x += (tx - V.x) * k;
-  V.y += (Math.min(ty, heart ? 9999 : 70 - h / 2 / V.zoom) - V.y) * k;
+  V.y += (Math.min(ty, heart || chest ? 9999 : 70 - h / 2 / V.zoom) - V.y) * k;
   V.shake = Math.max(0, V.shake - dt * 2.2);
   const jolt = CALM ? 0 : V.shake * V.shake * 9;
 
   g.save();
-  if (heart) {
+  if (heart || chest) {
     const grad = g.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, Math.max(w, h) * 0.75);
     grad.addColorStop(0, '#a8174a');
     grad.addColorStop(1, '#2a0634');
@@ -261,9 +266,10 @@ function draw(g: G, w: number, h: number, dt: number, time: number, s: Sim, V: V
   g.scale(V.zoom, V.zoom);
   if (heart) g.rotate(Math.sin(time * 1.3) * 0.015);
   g.save();
-  if (!heart) land(g, s, V);
+  if (!heart && !chest) land(g, s, V);
   g.translate(-V.x, -V.y);
   if (heart) chamber(g, s, time);
+  else if (chest) shaft(g, s, time);
   else giant(g, s, time);
 
   const opts = new Set(on ? options(s).map((o) => o.id) : []);
@@ -293,6 +299,14 @@ function draw(g: G, w: number, h: number, dt: number, time: number, s: Sim, V: V
       for (let i = 0; i < 5; i++) curve(g, [-28, -14 + i * 7, 0, -20 + i * 9, 28, -12 + i * 6], '#b9a4e0', 3);
       blob(g, 7, 0, 7, 5, '#ff9fd0');
       blob(g, -8, 6, 6, 4, '#ff9fd0');
+    } else if (f.kind === 'cocoon') {
+      const wig = Math.sin(time * 6) * Math.max(0, Math.sin(time * 1.3 + f.id)) * 3;
+      for (const [dx, dy] of [[-40, -30], [36, -34], [-32, 32], [38, 26]] as const) line(g, [0, 0, dx, dy], 'rgba(246,240,255,.8)', 3);
+      blob(g, wig, 0, 20, 27, '#f3edff');
+      for (let i = 0; i < 5; i++) line(g, [wig - 16, -17 + i * 9, wig + 16, -21 + i * 9], '#b9a4e0', 2.5);
+      blob(g, wig - 5, -3, 3.5, 4.5, '#3b2352');
+      blob(g, wig + 7, -4, 3.5, 4.5, '#3b2352');
+      blob(g, wig + 1, 7, 6, 2.5, '#ff9fd0');
     } else if (f.kind === 'driver') {
       const loom = f.hold < 0;
       g.translate(0, 26);
@@ -547,6 +561,46 @@ function giant(g: G, s: Sim, time: number) {
   g.restore();
   limb(g, legAt(s.walked, 0.5, -230, -640), 92, skin, dark, glyph);
   limb(g, legAt(s.walked, 0, 210, -640), 106, skin, dark, glyph);
+}
+
+/** Down inside: two ribbed walls that breathe, and bile that runs down one lane at a time. */
+function shaft(g: G, s: Sim, time: number) {
+  const k = chestWide(s);
+  const bottom = 1100;
+  for (let i = -3; i < 15; i++) curve(g, [-150 * k, i * 80 + 60, 0, i * 80 + 130, 150 * k, i * 80 + 60], 'rgba(255,170,110,.12)', 16);
+  for (const side of [-1, 1]) {
+    const x = side * 170 * k;
+    g.beginPath();
+    g.moveTo(side * 900, -700);
+    g.lineTo(x + side * 6, -700);
+    for (let y = -700; y <= bottom; y += 20) g.lineTo(x + side * (8 + Math.sin(y / 40) * 9), y);
+    g.lineTo(side * 900, bottom);
+    g.fillStyle = '#7d1747';
+    g.fill();
+    for (let i = -6; i < 14; i++) {
+      curve(g, [x + side * 24, i * 80 + 20, x + side * 130, i * 80 - 40, x + side * 420, i * 80 + 30], '#f0d9a4', 22);
+      curve(g, [x + side * 24, i * 80 + 24, x + side * 130, i * 80 - 34, x + side * 420, i * 80 + 38], '#c99d58', 7);
+      if (i % 3 === 0) fret(g, x + side * 78, i * 80 + 48, 15, '#1fd6bd');
+    }
+  }
+  // Silk running down to the loom.
+  for (const d of [-26, 0, 26]) curve(g, [d, -700, d + Math.sin(time + d) * 14, 300, d * 0.6, bottom], 'rgba(246,240,255,.55)', 3);
+  blob(g, 0, bottom + 60, 330, 110, '#ff5a4d');
+  blob(g, 0, bottom + 60, 270 + Math.sin(time * 4) * 10, 80, '#ff8a5e');
+  const b = bileAt(s);
+  const x = b.lane * 170 * k;
+  if (b.running) {
+    g.fillStyle = '#e2c500';
+    g.fillRect(x - 44, -700, 88, bottom + 760);
+    g.fillStyle = '#fff06a';
+    for (let i = 0; i < 3; i++) g.fillRect(x - 32 + i * 24, -700, 9, bottom + 760);
+  } else if (b.left < 1.7) {
+    const f = (1.7 - b.left) / 1.2;
+    g.fillStyle = `rgba(226,197,0,${0.12 + f * 0.2})`;
+    g.fillRect(x - 44, -700, 88, bottom + 760);
+    const y = me(s).y - 260;
+    for (let i = 0; i < 9; i++) blob(g, x - 36 + ((i * 29) % 74), y + ((i * 67 + time * 420) % 560), 5, 11, '#fff06a');
+  }
 }
 
 function chamber(g: G, s: Sim, time: number) {
