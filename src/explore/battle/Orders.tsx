@@ -13,7 +13,7 @@ const KEYS: Order[] = ['charge', 'flank', 'hold', 'back'];
 const cost = (s: SortId) => sortOf(s).cost;
 type Army = [Veteran[], Veteran[], Veteran[]];
 const fresh = (s: SortId): Veteran => ({ sort: s, hp: sortOf(s).hp });
-const total = (a: Army) => a.flat().reduce((n, v) => n + cost(v.sort), 0);
+const total = (a: Army) => a.flat().reduce((n, v) => n + (v.freed ? 0 : cost(v.sort)), 0);
 
 export function Orders({ seed, onRestart }: { seed: number; onRestart(): void }) {
   const [round, setRound] = useState(0);
@@ -45,7 +45,7 @@ export function Orders({ seed, onRestart }: { seed: number; onRestart(): void })
         <p>Survivors get back a third of their health. Choose one more thing before battle {round + 2}.</p>
         {[
           { name: 'Reinforce', note: `Army size ${limit} to ${limit + 6}`, go: () => setLimit(limit + 6) },
-          { name: 'Rest and mend', note: `Everyone back to full health, army size ${limit} to ${limit + 3}`, go: () => (setLimit(limit + 3), setArmy(army.map((w) => w.map((v) => fresh(v.sort))) as Army)) },
+          { name: 'Rest and mend', note: `Everyone back to full health, army size ${limit} to ${limit + 3}`, go: () => (setLimit(limit + 3), setArmy(army.map((w) => w.map((v) => ({ ...fresh(v.sort), freed: v.freed }))) as Army)) },
           { name: 'Signal birds', note: `Signals ${signals} to ${signals + 2}, army size ${limit} to ${limit + 3}`, go: () => (setSignals(signals + 2), setLimit(limit + 3)) },
         ].map((p) => (
           <button key={p.name} type="button" className="battle-card is-plain" onClick={() => { p.go(); setRound(round + 1); setStage('muster'); }}>
@@ -155,6 +155,12 @@ function Fight({ make, round, onWon, onRestart }: { make(): War; round: number; 
               fx.text(e.at, `${e.name} down`, '#fff3d6', 0, 2);
               setNews(`${e.side === 'foe' ? 'Their' : 'Your'} ${e.name} is down.`);
             }
+          } else if (e.t === 'free') {
+            fx.silk(e.at);
+            fx.ring(e.at, 2.6, '#fff3d6');
+            fx.text(e.at, 'Free!', '#fff3d6', 0, 2.2);
+            fx.quake(0.6);
+            setNews(`The silk is cut. The ${e.name} fights for you now.`);
           } else if (e.t === 'order') setNews(`Their ${WING[e.wing].toLowerCase()} wing: ${ORDER[e.order].name.toLowerCase()}`);
           else if (e.t === 'step') fx.dust(e.at, 0.5);
         }
@@ -183,7 +189,7 @@ function Fight({ make, round, onWon, onRestart }: { make(): War; round: number; 
     ],
     trails: [] as Trail[],
   };
-  const share = (side: 'us' | 'foe') => Math.max(0, strength(w.men, side) / w.start[side]);
+  const share = (side: 'us' | 'foe') => Math.min(1,  strength(w.men, side) / w.start[side]);
   const give = (o: Order) => {
     if (!signal(w, wing, o)) return;
     const c = inWing[0];
@@ -273,7 +279,7 @@ function Fight({ make, round, onWon, onRestart }: { make(): War; round: number; 
               <li><span>Their strength left</span><b>{Math.round(share('foe') * 100)}%</b></li>
             </ul>
             {won && round < FOES.length - 1 ? (
-              <button type="button" className="battle-go" onClick={() => onWon([0, 1, 2].map((i) => mine.filter((m) => m.wing === i).map((m) => ({ sort: m.sort, hp: Math.min(m.max, m.hp + m.max / 3) }))) as Army)}>
+              <button type="button" className="battle-go" onClick={() => onWon([0, 1, 2].map((i) => mine.filter((m) => m.wing === i).map((m) => ({ sort: m.sort, freed: m.freed, hp: Math.min(m.max, m.hp + m.max / 3) }))) as Army)}>
                 On to battle {round + 2}
               </button>
             ) : (

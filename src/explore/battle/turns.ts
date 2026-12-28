@@ -198,7 +198,7 @@ export function start(seed: number, setup: Setup, allies: Ally[] = []): Battle {
   const b: Battle = {
     land, seed, round: 1, over: null, rolls: 0,
     units: [...us.map(([s, at], i) => make(s, 'us', at, i)), ...setup.foes.map((s, i) => make(s, 'foe', spots[i], i))],
-    places: homes.map(([kind, name, at], i) => ({ id: `p${i}`, kind, name, at, hp: 6, max: 6 })),
+    places: homes.map(([kind, name, at], i) => ({ id: `p${i}`, kind, name, at, hp: setup.id === 'three' ? 9 : 6, max: setup.id === 'three' ? 9 : 6 })),
     log: ['Red stripes show where each blow will land.'],
   };
   foePlans(b, []);
@@ -545,6 +545,31 @@ export function endTurn(b0: Battle): { b: Battle; beats: Beat[] } {
     return { b, beats };
   }
   return { b, beats: tape.beats };
+}
+
+/** What the blows lined up right now would do if you ended the turn here: health lost by each unit and place, by id. */
+export function forecast(b: Battle): Map<string, { n: number; falls: boolean }> {
+  const out = new Map<string, { n: number; falls: boolean }>();
+  const { beats } = endTurn(b);
+  const note = (id: string, n: number, falls: boolean) => {
+    const old = out.get(id);
+    out.set(id, { n: (old?.n ?? 0) + n, falls: falls || !!old?.falls });
+  };
+  let before: { units: Unit[]; places: Place[] } = b;
+  for (const { ev, after } of beats) {
+    if (ev.t === 'hurt') {
+      const u = before.units.find((x) => same(x.at, ev.at));
+      const p = before.places.find((x) => same(x.at, ev.at) && x.hp > 0);
+      if (u) note(u.id, ev.n, false);
+      else if (p) note(p.id, ev.n, p.hp <= ev.n);
+    } else if (ev.t === 'fall') {
+      const u = before.units.find((x) => same(x.at, ev.at));
+      if (u) note(u.id, 0, true);
+    }
+    // A unit that falls is already gone from the copy after its last blow, so keep the older one until it is noted.
+    if (ev.t !== 'attack') before = { units: [...after.units, ...before.units.filter((x) => !after.units.some((y) => y.id === x.id))], places: after.places };
+  }
+  return out;
 }
 
 /** A plain player for checking that the fights can be won, and how long they run. */

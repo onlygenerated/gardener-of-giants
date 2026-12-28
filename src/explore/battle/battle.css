@@ -156,7 +156,7 @@
   /* The panel keeps one height while you aim, so the board does not jump. */
   .battle-panel.is-aiming .battle-squad { display: none; }
   .battle-squad { height: 62px; }
-  .battle-sheet { height: 172px; min-height: 0; overflow: hidden; }
+  .battle-sheet { height: 172px; min-height: 0; overflow: hidden; margin: 0 -3px; padding: 0 3px 2px; }
   .battle-panel.is-aiming .battle-sheet { height: 241px; overflow: visible; }
   .battle-body canvas { display: none; }
   .battle-parts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
@@ -169,3 +169,4 @@
 .battle .battle-horn.is-on { background: #e6a52a; color: #1b1512; border-color: #1b1512; }
 @media (min-width: 860px) { .battle-info { height: auto; min-height: 150px; } }
 .battle-orders .is-now:disabled, .battle-orders .is-now:disabled * { color: #fff8e6 !important; }
+.battle-chip em { font-style: normal; color: #ff9d6b; }

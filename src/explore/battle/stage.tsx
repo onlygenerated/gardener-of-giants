@@ -20,6 +20,8 @@ export interface Actor {
   picked?: boolean;
   /** A small word over its head. */
   tag?: string;
+  /** What it is about to lose, shown in warning colors under its feet. */
+  threat?: string;
   /** Stands on the ground under other figures: places, pits, walls. */
   flat?: boolean;
   /** Seconds to cross one hex. */
@@ -643,6 +645,19 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
             c.fillRect(x - w / 2, top, w, h);
             c.fillStyle = teamColor(u.side);
             c.fillRect(x - w / 2, top, w * Math.max(0, u.hp), h);
+          }
+          if (u.threat) {
+            const fs = Math.max(11, s * 0.36);
+            c.font = `800 ${fs}px system-ui, sans-serif`;
+            c.textAlign = 'center';
+            const tw = c.measureText(u.threat).width + fs * 0.6;
+            const ty = y + s * 0.5;
+            c.fillStyle = '#1b1512';
+            c.fillRect(x - tw / 2 - 1, ty - fs * 0.92 - 1, tw + 2, fs * 1.15 + 2);
+            c.fillStyle = u.side === 'foe' ? '#2f8f83' : '#e0482a';
+            c.fillRect(x - tw / 2, ty - fs * 0.92, tw, fs * 1.15);
+            c.fillStyle = '#fff8e6';
+            c.fillText(u.threat, x, ty);
           }
           if (u.tag) {
             const fs = Math.max(10, s * 0.3);

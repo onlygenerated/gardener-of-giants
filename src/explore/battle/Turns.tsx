@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DIRECTIONS, PART_NAME, brokenParts, facing, hexAdd, hexDistance, hexKey, type Hex, type PartId, type Parts } from './kit';
 import { Fx, Portrait, Stage, type Actor, type Scene, type Tint, type Trail } from './stage';
 import {
-  BROKE, SETUPS, area, broken, chargeSpot, damageTo, endTurn, isGiant, maxHp, openParts, planArea, rangeOf, reachable, speedOf, specOf, start, strike, targets, unitAt, usable, walk,
+  BROKE, SETUPS, area, broken, chargeSpot, damageTo, endTurn, forecast, isGiant, maxHp, openParts, planArea, rangeOf, reachable, speedOf, specOf, start, strike, targets, unitAt, usable, walk,
   isAlly, type Ally, type Battle, type Beat, type Setup, type Unit,
 } from './turns';
 
@@ -18,7 +18,7 @@ export function Turns({ seed, onRestart }: { seed: number; onRestart(): void }) 
     return (
       <section className="battle-pick">
         <h1>Turn by turn</h1>
-        <p>Red stripes show where each blow will land. Walk out of them, shove giants so they hit each other, or break the part that makes the blow.</p>
+        <p>Red stripes show where each blow will land, and red numbers what it will cost you. Walk out of them, shove giants so they hit each other, or break the part that makes the blow.</p>
         <p>Free a giant by cutting its silk harness, from behind or once it is on its knees. Or break three parts, and it falls.</p>
         {SETUPS.map((s) => (
           <button key={s.id} type="button" className="battle-card" onClick={() => setSetup(s)}>
@@ -79,6 +79,8 @@ function Fight({ seed, setup, allies, next, onNext, onRestart }: { seed: number;
   const from = mine && mv && aim && mv.charge ? chargeSpot(b, mine, aim.at) : null;
   const parts = mine && mv && aim ? openParts(aim, from?.at ?? mine.at, mv) : [];
   const chosen = part && parts.includes(part) ? part : bestPart(aim, parts);
+
+  const coming = useMemo(() => (busy || b.over ? null : forecast(b)), [b, busy]);
 
   async function play(next: { b: Battle; beats: Beat[] }) {
     setBusy(true);
@@ -205,16 +207,28 @@ function Fight({ seed, setup, allies, next, onNext, onRestart }: { seed: number;
       for (const t of foes) tints.push({ at: t.at, line: '#ffe08a', fill: 'rgba(255,224,138,.2)', tap: true });
       if (aim && foes.includes(aim)) trails.push({ path: [mine.at, aim.at], color: '#ffe08a', dash: true });
     }
+    const threat = (id: string) => {
+      const c = coming?.get(id);
+      return c ? (c.falls ? 'Falls' : `-${c.n}`) : undefined;
+    };
+    // A thin line ties each foe to the hexes it is about to strike.
+    if (!aim)
+      for (const f of view.units) {
+        if (f.side !== 'foe' || !f.plan || busy) continue;
+        const mv2 = specOf(f).moves[f.plan.move];
+        if (!usable(f, mv2) || mv2.shape === 'front3' || mv2.shape === 'line') continue;
+        trails.push({ path: [f.at, hexAdd(f.at, f.plan.off)], color: 'rgba(255,150,96,.75)', dash: true });
+      }
     const actors: Actor[] = [
-      ...view.places.map((p): Actor => ({ id: p.id, kind: p.hp > 0 ? p.kind : 'ruin', side: 'us', at: p.at, flat: true, hp: p.hp > 0 ? p.hp / p.max : undefined, size: 1 })),
+      ...view.places.map((p): Actor => ({ id: p.id, kind: p.hp > 0 ? p.kind : 'ruin', side: 'us', at: p.at, flat: true, hp: p.hp > 0 ? p.hp / p.max : undefined, size: 1, threat: threat(p.id) })),
       ...view.units.map((x): Actor => ({
         id: x.id, kind: specOf(x).kind, side: x.side, at: x.at, face: x.face, broken: broken(x), steered: x.side === 'foe' && isGiant(x),
         hp: x.parts ? undefined : x.hp / maxHp(x), done: x.side === 'us' && x.acted && !busy, picked: x.id === pickId || x.id === aimId,
-        tag: x.pinned ? 'Pinned' : x.dazed ? 'Dazed' : undefined, rings: x.id === aimId && x.parts && !busy ? parts : undefined, aim: chosen,
+        tag: x.pinned ? 'Pinned' : x.dazed ? 'Dazed' : undefined, threat: threat(x.id), rings: x.id === aimId && x.parts && !busy ? parts : undefined, aim: chosen,
       })),
     ];
     return { land: b.land, actors, tints, trails };
-  }, [b, view, steps, mine, mv, foes, aim, busy, pickId, aimId, parts.join(), chosen]);
+  }, [b, view, steps, mine, mv, foes, aim, busy, pickId, aimId, parts.join(), chosen, coming]);
 
   const comes = b.units.filter((x) => x.side === 'free' || (x.side === 'us' && isAlly(x.spec))).map((x) => x.spec as Ally);
   const left = b.units.filter((x) => x.side === 'us' && !x.acted).length;
@@ -227,6 +241,7 @@ function Fight({ seed, setup, allies, next, onNext, onRestart }: { seed: number;
           {b.places.map((p) => (
             <span key={p.id} className={`battle-chip ${p.hp <= 0 ? 'is-lost' : ''}`}>
               {p.name} {Math.max(0, view.places.find((x) => x.id === p.id)?.hp ?? 0)}
+              {coming?.has(p.id) && <em> -{coming.get(p.id)!.n}</em>}
             </span>
           ))}
         </div>

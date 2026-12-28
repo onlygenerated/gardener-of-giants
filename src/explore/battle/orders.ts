@@ -39,7 +39,7 @@ export const SORTS = {
   boar: { name: 'Great boar', kind: 'boar', cost: 2, hp: 27, dmg: 4, range: 1, every: 0.9, step: 0.42, vs: [0.75, 1, 2], charges: true, fx: 'none', note: '3x on a running first hit' },
   beetle: { name: 'War beetle', kind: 'beetle', cost: 1, hp: 20, dmg: 2.5, range: 1, every: 1, step: 0.6, vs: [0.75, 1, 1], fx: 'none', note: 'Cheap, and stands in the way' },
   lynx: { name: 'Hollow lynx', kind: 'lynx', cost: 2, hp: 20, dmg: 4, range: 1, every: 0.7, step: 0.34, vs: [0.5, 1, 2.5], fx: 'none', note: '2.5x to wheels and siege' },
-  moth: { name: 'Great moth', kind: 'moth', cost: 2, hp: 17, dmg: 3.5, range: 1, every: 0.8, step: 0.45, vs: [2.25, 1, 0.75], flies: true, fx: 'silk', note: '2.25x to giants, flies' },
+  moth: { name: 'Great moth', kind: 'moth', cost: 2, hp: 17, dmg: 3.5, range: 1, every: 0.8, step: 0.45, vs: [2.25, 1, 0.75], flies: true, fx: 'silk', note: '2.25x to giants. Frees one that drops beside it' },
   crawler: { name: 'Steam crawler', kind: 'crawler', cost: 3, hp: 34, dmg: 4, range: 2, every: 1.3, step: 0.6, vs: [1.25, 1, 1], slows: true, fx: 'harpoon', note: 'Harpoons slow giants to half' },
   ballista: { name: 'Ballista', kind: 'ballista', cost: 3, hp: 12, dmg: 8, range: 5, min: 2, every: 2.4, step: 1.1, vs: [1.75, 1, 1], fx: 'bolt', note: '1.75x to giants, long range' },
   mortar: { name: 'Mortar', kind: 'mortar', cost: 3, hp: 12, dmg: 5, range: 6, min: 3, every: 3, step: 1.2, vs: [1, 1.25, 1], splash: true, fx: 'fire', note: 'Splashes a whole crowd' },
@@ -68,6 +68,8 @@ export interface Man {
   /** Going round: still on the way to the edge, or already behind them. */
   round: 'way' | 'behind' | null;
   target: string | null;
+  /** Was theirs until a moth cut its silk. */
+  freed: boolean;
 }
 export interface Plan {
   name: string;
@@ -100,7 +102,8 @@ export type Tick =
   | { t: 'hit'; from: Hex; to: Hex; id: string; n: number; fx: Sort['fx']; giant: boolean; big: boolean }
   | { t: 'dead'; at: Hex; giant: boolean; side: 'us' | 'foe'; name: string }
   | { t: 'order'; side: 'us' | 'foe'; wing: number; order: Order }
-  | { t: 'step'; at: Hex };
+  | { t: 'step'; at: Hex }
+  | { t: 'free'; at: Hex; name: string };
 
 export const SIGNAL_EVERY = 8;
 /** How hard every blow lands. Lower makes for longer battles and more time to give orders. */
@@ -140,6 +143,8 @@ export function foeArmy(seed: number, points: number): Wings {
 export interface Veteran {
   sort: SortId;
   hp: number;
+  /** A freed giant follows you for nothing. */
+  freed?: boolean;
 }
 export function begin(seed: number, us: [Veteran[], Veteran[], Veteran[]], foe: Wings, plan: Plan, orders: [Order, Order, Order], maxSignals: number, mood: Mood = 'marsh'): War {
   const rng = createRng(seed);
@@ -156,7 +161,7 @@ export function begin(seed: number, us: [Veteran[], Veteran[], Veteran[]], foe: 
       const s = sortOf(v.sort);
       const at = s.range > 2 ? free.pop()! : free.shift()!;
       if (!at) return;
-      men.push({ id: `${side}${wing}${i}`, sort: v.sort, side, wing, at, home: at, face: side === 'us' ? 4 : 1, hp: v.hp, max: s.hp, stepIn: rng() * 0.5, hitIn: rng(), ran: 0, slow: 0, calm: 9, round: null, target: null });
+      men.push({ id: `${side}${wing}${i}`, sort: v.sort, side, wing, at, home: at, face: side === 'us' ? 4 : 1, hp: v.hp, max: s.hp, stepIn: rng() * 0.5, hitIn: rng(), ran: 0, slow: 0, calm: 9, round: null, target: null, freed: !!v.freed });
     });
   };
   us.forEach((l, w) => add('us', w, l));
@@ -258,7 +263,10 @@ export function tick(war: War, dt: number): Tick[] {
           x.calm = 0;
           if (s.slows && GIANTS.has(sortOf(x.sort).kind)) x.slow = 2.5;
           out.push({ t: 'hit', from: m.at, to: x.at, id: m.id, n, fx: x === t ? s.fx : 'none', giant: GIANTS.has(s.kind), big: run || n >= 7 });
-          if (x.hp <= 0) {
+          if (x.hp <= 0 && x.side === 'foe' && war.men.some((y) => y.side === 'us' && y.sort === 'moth' && hexDistance(y.at, x.at) <= 1) && GIANTS.has(sortOf(x.sort).kind)) {
+            Object.assign(x, { side: 'us', wing: m.wing, hp: x.max * 0.5, round: null, target: null, home: x.at, slow: 0, freed: true });
+            out.push({ t: 'free', at: x.at, name: sortOf(x.sort).name });
+          } else if (x.hp <= 0) {
             taken.delete(hexKey(x.at));
             war.men = war.men.filter((y) => y !== x);
             out.push({ t: 'dead', at: x.at, giant: GIANTS.has(sortOf(x.sort).kind), side: x.side, name: sortOf(x.sort).name });
@@ -342,5 +350,5 @@ function foeThinks(war: War, out: Tick[]) {
 export { DIRECTIONS, hexAdd };
 
 export const ARMY = 12;
-export const FOES = [12, 18, 25];
+export const FOES = [12, 17, 24];
 export const FIRST_ARMY: Wings = [['boar', 'moth'], ['beetle', 'crawler'], ['ballista', 'beetle']];
