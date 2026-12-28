@@ -267,7 +267,7 @@ export class Scene {
       const p = this.pointers.get(e.pointerId);
       const tap = p && this.pointers.size === 1 && this.drag.moved <= 8 && e.type === 'pointerup';
       this.pointers.delete(e.pointerId);
-      if (tap) this.tap(this.toHex(p.x, p.y));
+      if (tap) this.tap(this.landmark(p.x, p.y) ?? this.toHex(p.x, p.y));
     };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -286,6 +286,23 @@ export class Scene {
       el.removeEventListener('pointercancel', up);
       el.removeEventListener('wheel', wheel);
     };
+  }
+
+  /** Landmarks are bigger than their hex, so a tap anywhere on the picture counts. */
+  private landmark(px: number, py: number): Hex | null {
+    const b = this.board;
+    const deep = b.level === LEVELS && b.exit ? [b.exit] : [];
+    const flat = this.style === 'paper';
+    const k = this.scale() * (b.kind === 'map' ? 0.8 : 1);
+    for (const h of [...b.sites.map((s) => s.hex), ...deep]) {
+      if (hexKey(h) === hexKey(this.at)) continue;
+      const at = this.toScreen(cx(h), cy(h));
+      const x = (px - at.x) / k;
+      const y = (py - at.y) / k;
+      if (flat ? Math.hypot(x, y) < 1.4 : Math.abs(x) < 0.85 && y > -2.1 && y < 0.7) return h;
+      if (b.kind === 'map' && Math.abs(px - at.x) < 50 && Math.abs(py - at.y - this.scale() * (flat ? 1.28 : 0.72)) < 15) return h;
+    }
+    return null;
   }
 
   private tap(h: Hex): void {
@@ -478,7 +495,7 @@ export class Scene {
       const p = this.toScreen(x, y);
       if (p.x < -margin || p.x > this.w + margin || p.y < -margin || p.y > this.h + margin * 1.2) continue;
       const v = Math.floor(c.roll * 997) % 6;
-      const breeze = Math.sin(t * 1.3 + x * 0.7 + y * 0.4) * 0.5 + Math.sin(t * 0.6 + x) * 0.5;
+      const breeze = (0.8 + c.w * 0.9) * (Math.sin(t * 1.3 + x * 0.7 + y * 0.4) * 0.5 + Math.sin(t * 0.6 + x) * 0.5);
       const site = sites.get(c.key);
       if (site) {
         items.push({ y: y + 0.1, draw: () => this.put(this.sprite('heart', site, c.w), x, y, flat ? 0.72 : 0.8, flat ? { turn: breeze * 0.012 } : {}) });
@@ -489,7 +506,7 @@ export class Scene {
         continue;
       }
       if (b.exit && hexKey(b.exit) === c.key) {
-        if (b.level === LEVELS) items.push({ y: y - 0.02, draw: () => this.put(this.sprite('heart', c.place, c.w), x, y - (flat ? 0 : 0.35), flat ? 0.95 : 1, flat ? { turn: breeze * 0.012 } : {}) });
+        if (b.level === LEVELS) items.push({ y: y - 0.02, draw: () => this.put(this.sprite('heart', c.place, c.w), x, y - (flat ? 0 : 0.35), flat ? 0.95 : 1, flat ? { turn: breeze * 0.012 } : { alpha: Math.abs(x - walker.x) < 2.2 && walker.y < y - 0.3 && y - walker.y < 3.6 ? 0.55 : 1 }) });
         else items.push({ y: -99, draw: () => this.exitGlow(x, y, t, mood, () => this.put(this.sprite('down', c.place, c.w), x, y)) });
         continue;
       }
@@ -497,6 +514,7 @@ export class Scene {
         items.push({ y: -99, draw: () => this.put(this.sprite('up', c.place, c.w), x, y) });
         continue;
       }
+      if (c.rim && b.kind === 'map' && c.roll < 0.35) continue;
       if (c.ground === 'wall') {
         const outer = c.rim || c.hex.q === 0 || c.hex.q === 12 || b.kind === 'map' ? c.roll < 0.62 || b.kind === 'inside' : this.isEdge(c);
         // In the field guide a tall thing in front of the walker goes see-through.
@@ -507,6 +525,7 @@ export class Scene {
           draw: () => this.put(this.sprite('wall', c.place, c.w, v, outer), x, y, small, { sway: flat || stiff ? 0 : breeze * 0.028, turn: flat && !stiff ? breeze * 0.03 : 0, flip: !flat && !stiff && c.roll > 0.5, alpha: hides ? 0.5 : 1 }),
         });
       } else if (c.ground === 'water') {
+        items.push({ y: -98.5, draw: () => this.glint(p.x, p.y, t, c, mood) });
         if (v < 2 || (v < 4 && c.place === 'springs')) items.push({ y: -98, draw: () => this.put(this.sprite('float', c.place, c.w, v), x, y + (flat ? 0 : 0.18) + breeze * 0.025, 0.9, { turn: flat ? breeze * 0.06 : 0 }) });
       } else if (c.ground === 'stones') {
         items.push({ y: -97, draw: () => this.put(this.sprite('stones', c.place, c.w, v % 3), x, y) });
@@ -577,6 +596,26 @@ export class Scene {
     g.fillRect(-r, -r, r * 2, r * 2);
   }
 
+  /** Light sliding over the water. A stream runs, a pool only stirs. */
+  private glint(x: number, y: number, t: number, c: Cell, p: Pal): void {
+    const g = this.g;
+    const s = this.scale();
+    const run = c.place === 'stream' ? 0.35 : 0.12;
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    g.lineCap = 'round';
+    g.lineWidth = Math.max(1, s * (this.style === 'paper' ? 0.05 : 0.04));
+    for (let i = 0; i < 2; i++) {
+      const k = (t * run + c.roll * 5 + i * 0.5) % 1;
+      const gx = x + (k - 0.5) * s * 0.9;
+      const gy = y + ((i ? 0.32 : -0.22) + Math.sin(k * 6 + c.roll * 9) * 0.05) * s;
+      g.strokeStyle = alpha(this.style === 'paper' ? p.line : '#ffffff', Math.sin(k * Math.PI) * 0.5);
+      g.beginPath();
+      g.moveTo(gx - s * 0.18, gy);
+      g.quadraticCurveTo(gx, gy - s * 0.06, gx + s * 0.18, gy);
+      g.stroke();
+    }
+  }
+
   private trail(p: Pal): void {
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -624,6 +663,7 @@ export class Scene {
         }
       }
     }
+    if (!flat) this.mist(t, p);
     const n = Math.round(Math.min(46, (this.w * this.h) / 11000) * (0.7 + here.w * 0.6));
     const wrap = (v: number, m: number) => ((v % m) + m) % m;
     const px = this.cam.x * this.scale() * 1.08;
@@ -703,6 +743,31 @@ export class Scene {
           }
         }
       }
+    }
+  }
+
+  /** Pale mist near the surface, colored smoke at the bottom, and clear air between. */
+  private mist(t: number, p: Pal): void {
+    const thick = Math.abs(p.w - 0.5) * 2;
+    if (thick < 0.1) return;
+    const g = this.g;
+    const span = Math.max(this.w, this.h) * 0.5;
+    const W = this.w + span * 2;
+    const H = this.h + span;
+    for (let i = 0; i < 6; i++) {
+      const x = ((((i * 0.37 + t * 0.006 * (1 + (i % 3))) * W - this.cam.x * this.scale()) % W) + W) % W - span;
+      const y = ((((i * 0.61) * H - this.cam.y * this.scale() * this.tilt) % H) + H) % H - span / 2;
+      const r = span * (0.35 + (i % 3) * 0.1);
+      const color = p.w < 0.5 ? '#fff6e0' : i % 2 ? p.accent2 : p.water;
+      g.save();
+      g.translate(x, y);
+      g.scale(1.7, 0.5);
+      const f = g.createRadialGradient(0, 0, 0, 0, 0, r);
+      f.addColorStop(0, alpha(color, thick * (p.w < 0.5 ? 0.3 : 0.17)));
+      f.addColorStop(1, alpha(color, 0));
+      g.fillStyle = f;
+      g.fillRect(-r, -r, r * 2, r * 2);
+      g.restore();
     }
   }
 

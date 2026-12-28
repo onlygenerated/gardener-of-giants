@@ -307,6 +307,22 @@ export function paintGround(board: Board, style: Style, res: number): GroundArt 
     g.stroke();
   }
   g.setLineDash([]);
+  if (guide || board.kind === 'inside') {
+    // The far edge of the world goes soft.
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'destination-out';
+    const soft = 1.9 * res;
+    const W = canvas.width;
+    const H = canvas.height;
+    for (const [x0, y0, x1, y1] of [[0, 0, soft, 0], [W, 0, W - soft, 0], [0, 0, 0, soft], [0, H, 0, H - soft]] as const) {
+      const f = g.createLinearGradient(x0, y0, x1, y1);
+      f.addColorStop(0, '#000000ff');
+      f.addColorStop(1, '#00000000');
+      g.fillStyle = f;
+      g.fillRect(0, 0, W, H);
+    }
+    g.globalCompositeOperation = 'source-over';
+  }
   return { canvas, x: b.x, y: b.y, w: b.w, h: b.h };
 }
 

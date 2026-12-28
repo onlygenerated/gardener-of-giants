@@ -205,8 +205,17 @@ export function makeInside(seed: number, id: PlaceId, level: number): Board {
   if (level === LEVELS) neighbors(exit).forEach(clear);
   joinUp(cells, start, exit);
 
+  // Join up islands until there is enough room to wander.
+  let seen = flood(cells, start);
+  for (let i = 0; i < 12 && seen.size < 45; i++) {
+    const island = [...cells.values()].find((c) => passable(c) && !seen.has(c.key));
+    if (!island) break;
+    joinUp(cells, start, island.hex);
+    seen = flood(cells, start);
+  }
+
   // Finds go to the far corners, spread out.
-  const reach = [...cells.values()].filter((c) => c.ground === 'floor' && !c.rim && findPath(cells, start, c.hex));
+  const reach = [...cells.values()].filter((c) => c.ground === 'floor' && !c.rim && seen.has(c.key));
   const picked: Hex[] = [start, exit];
   const finds = new Set<string>();
   for (let i = 0; i < 4; i++) {
@@ -225,6 +234,21 @@ export function makeInside(seed: number, id: PlaceId, level: number): Board {
   const roam = reach.filter((c) => hexDistance(c.hex, start) > 4 && !finds.has(c.key));
   const walker = roam.length ? [roam[Math.floor(rng() * roam.length)]!.hex] : [];
   return { id: `${id}${level}`, kind: 'inside', place: id, level, cells, start, exit, finds, sites: [], camp: null, walker };
+}
+
+/** Every hex that can be walked to. */
+function flood(cells: Map<string, Cell>, from: Hex): Set<string> {
+  const seen = new Set([hexKey(from)]);
+  const queue = [from];
+  for (let h = queue.pop(); h; h = queue.pop()) {
+    for (const n of neighbors(h)) {
+      const k = hexKey(n);
+      if (seen.has(k) || !passable(cells.get(k))) continue;
+      seen.add(k);
+      queue.push(n);
+    }
+  }
+  return seen;
 }
 
 /** Opens the cheapest way from start to exit when there is none: water becomes stepping stones, walls become floor. */
