@@ -599,7 +599,7 @@ export function chapterTwo(g: Game, road: Road): { good: string[]; bad: string[]
   }
   if (g.raided) { good.push('Freed Spindlings may find you'); bad.push('The colonizers want you dead'); }
   if (held >= 4) good.push(`${held} places still paying`);
-  else bad.push(`Only ${held} places still paying`);
+  else bad.push(held ? `Only ${held} ${held === 1 ? 'place' : 'places'} still paying` : 'No places still paying');
   if (g.people.length >= 6) good.push(`${g.people.length} people`);
   return { good, bad };
 }
