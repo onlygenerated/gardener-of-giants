@@ -4,9 +4,10 @@ import { Card, Line, Meter, num, type IconName } from './bits';
 import { ClimbFinale, ReinFinale, Scene, SiegeFinale } from './Finales';
 import { daysTo, walk } from './land';
 import {
-  DEAL, GOODS, PEOPLE, PLACES, ROADS, WORKS, affords, blocked, canFace, chapterTwo, costOf, daily, dailyOf, daysLeft, eaten, isHurt, needs, newGame, nowOf, odds, rumors,
+  DEAL, GOODS, PEOPLE, PLACES, ROADS, TRUST_NEEDED, WORKS, affords, blocked, canFace, chapterTwo, costOf, daily, dailyOf, daysLeft, eaten, isHurt, needs, newGame, nowOf, odds, rumors,
   speaks, step, strength, type Game, type Good, type PersonId, type Road, type Stock, type Work,
 } from './roads';
+import { meetingOf, nameOf, whoCan } from './meetings';
 import { Valley, type Mark } from './Valley';
 
 export const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -123,6 +124,16 @@ export function Roads({ seed }: { seed: number }) {
           <button type="button" disabled={chosen.length < g.offer.take} onClick={() => { act({ t: 'join', who: chosen }); setChosen([]); }}>{g.offer.take === 2 ? 'Set out with them' : 'Take them in'}</button>
         </Card>
       )}
+      {heard && !g.offer && !g.arrived && g.meeting !== null && (
+        <Card title={meetingOf(g.meeting).title}>
+          <p>{meetingOf(g.meeting).text}</p>
+          <div className="paths-choose">{meetingOf(g.meeting).choices.map((c, i) => {
+            const by = whoCan(g, c);
+            const off = (!!c.who && !by) || (!!c.pay && !affords(g, c.pay));
+            return <button key={c.label} type="button" disabled={off} onClick={() => act({ t: 'answer', choice: i })}>{by ? <Face who={by} /> : null}<span><b>{c.label}</b></span><span className="paths-gives">{c.pay && Object.entries(c.pay).map(([k, n]) => <small key={k} className="is-bad">-{n} {k}</small>)}{c.gives.map((x) => <small key={x} className={x.startsWith('-') || x.includes('hurt') ? 'is-bad' : ''}>{x}</small>)}{c.who && !by && <small>Needs {c.who.map(nameOf).join(' or ')}</small>}</span></button>;
+          })}</div>
+        </Card>
+      )}
       {heard && !g.offer && g.arrived && !g.end && (
         <Card title="It is here">
           <p>The ground jumps under the cooking pots. No more days. How will you meet it?</p>
@@ -155,7 +166,7 @@ function PlaceSheet({ g, id, busy, go, act }: { g: Game; id: number; busy: boole
       {onPath >= 0 && <p className="paths-warn">In the giant's way, {onPath} {onPath === 1 ? 'day' : 'days'} from now.</p>}
       {p.kind === 'traders' ? (
         <>
-          <Meter icon="trust" name="Trust" have={g.trust} need={5} />
+          <Meter icon="trust" name="Trust" have={g.trust} need={TRUST_NEEDED} />
           {here && g.deals > 0 ? (
             <>
               <h3>Deals left today: {g.deals}</h3>
@@ -184,7 +195,7 @@ function PlaceSheet({ g, id, busy, go, act }: { g: Game; id: number; busy: boole
           {p.kind === 'wreck' && <Line icon="wood" name="Engines cost" value="Half" />}
           {p.kind === 'ledge' && <Line icon="strength" name="Engines hit" value="1.5x" />}
           {p.person && <PersonLine g={g} who={p.person} />}
-          <button type="button" disabled={busy || o === 'no'} onClick={() => act({ t: 'go', place: id, act: 'go' })}>{go(p.kind === 'traveler' ? 'Go and ask' : p.danger ? 'Go and fight' : 'Go')}</button>
+          <button type="button" className="paths-main" disabled={busy || o === 'no'} onClick={() => act({ t: 'go', place: id, act: 'go' })}>{go(p.kind === 'traveler' ? 'Go and ask' : p.danger ? 'Go and fight' : 'Go')}</button>
         </>
       )}
     </>
@@ -199,7 +210,7 @@ function RoadsSheet({ g, busy, act }: { g: Game; busy: boolean; act: Send }) {
         const ready = canFace(g, r);
         return (
           <section key={r}>
-            <h2><Icon of={ROAD[r].icon} />{ROAD[r].name}</h2>
+            <h2><Icon of={ROAD[r].icon} />{ROAD[r].name}<span className="paths-helpers">{g.people.filter((p) => PEOPLE[p].road === r).map((p) => <Face key={p} who={p} hurt={isHurt(g, p)} />)}</span></h2>
             <p className="paths-hint">{heard[r]}</p>
             {needs(g, r).map((n) => <Meter key={n.label} name={n.label} have={Math.min(n.have, 99)} need={n.need} />)}
             <button type="button" disabled={!ready || busy || !g.people.length} onClick={() => act({ t: 'face', road: r })}>{ROAD[r].go}</button>

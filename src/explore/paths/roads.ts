@@ -1,4 +1,5 @@
 import { createRng, type Rng } from '../../rng';
+import { meetingOf, MEETINGS, whoCan } from './meetings';
 import { compass, daysTo, dist, findSpot, makeLand, pick, shuffled, walk, type Land } from './land';
 
 // Approach A, three roads: the rules. Every world makes one road easy, one fair and one hard, through what lies on the map
@@ -76,6 +77,9 @@ export interface Game {
   deck: PersonId[];
   /** Who can be asked to join now: two of four at the start, one of two later. */
   offer: { from: PersonId[]; take: number } | null;
+  /** What happens on the way, in order, and the one waiting for an answer. */
+  ahead: number[];
+  meeting: number | null;
   weapons: number;
   lessons: number;
   blade: boolean;
@@ -92,7 +96,7 @@ export interface Game {
   trip: { route: number[]; place: number; act: 'go' | 'raid' } | null;
   log: Log[];
   /** Things to float up over the map. */
-  pops: { id: number; hex: number; text: string; bad?: boolean }[];
+  pops: { id: number; hex: number; text: string; bad?: boolean; burst?: boolean }[];
   popId: number;
   final: Road | null;
   /** The giant is beside camp, so it has to be faced now. */
@@ -108,6 +112,7 @@ export type Act =
   | { t: 'tick' }
   | { t: 'work'; work: Work }
   | { t: 'deal'; give: Good; get: 'trust' | 'silk' }
+  | { t: 'answer'; choice: number }
   | { t: 'face'; road: Road }
   | { t: 'end'; won: boolean }
   | { t: 'again' }
@@ -164,6 +169,7 @@ export function newGame(seed: number): Game {
     seed, land, places, day: 1, giant: 0, squad: land.camp, seen: land.ground.map(() => false),
     stock: { food: 8, wood: 4, stone: 2, iron: 0, silk: 0 },
     people: [], hurt: {}, deck, offer: { from: first, take: 2 },
+    ahead: [...shuffled(rng, MEETINGS.map((_, i) => i)).slice(0, 2), -1, ...shuffled(rng, MEETINGS.map((_, i) => i)).slice(2, 3)], meeting: null,
     weapons: 0, lessons: 0, blade: false, weakSpot: false, hooks: false, plans: false, ledge: false, engines: [],
     trust: t === 0 ? 1 : 0, raided: false, rein: false, deals: 0, trip: null, log: [], pops: [], popId: 1, final: null, arrived: false, end: null,
   };
@@ -206,7 +212,7 @@ export const odds = (g: Game, danger: number): Odds =>
   danger === 0 || strength(g) >= danger ? 'clean' : strength(g) >= danger * HURT_FROM ? 'hurt' : 'no';
 
 export const speaks = (g: Game) => has(g, 'picker') || has(g, 'runaway');
-export const TRUST_NEEDED = 5;
+export const TRUST_NEEDED = 7;
 export const DEAL = 3;
 
 export const WORKS: Work[] = ['weapon', 'hooks', 'rein', 'ballista', 'thrower', 'snare'];
@@ -215,7 +221,7 @@ export function costOf(g: Game, w: Work): Stock {
   switch (w) {
     case 'weapon': return { iron: 2 + Math.floor(g.weapons / 2), wood: 1 };
     case 'hooks': return { wood: 4, silk: 3 };
-    case 'rein': return { silk: 4 };
+    case 'rein': return { silk: 5 };
     case 'ballista': return { wood: 4 * half, iron: 2 * half };
     case 'thrower': return { wood: 3 * half, stone: 4 * half };
     case 'snare': return { wood: 2 * half, silk: 1 * half };
@@ -294,6 +300,7 @@ function reach(g: Game, p: Place, act: 'go' | 'raid') {
   const o = odds(g, p.danger);
   if (o === 'no') return say(g, `Too dangerous. The squad turned back from the ${name.toLowerCase()}.`, 'bad');
   if (p.danger) {
+    g.pops = [...g.pops, { id: g.popId++, hex: p.hex, text: '', burst: true }];
     say(g, `Won the fight at the ${name.toLowerCase()}.`, 'good');
     if (o === 'hurt') hurtSomeone(g, rng);
   }
@@ -385,6 +392,18 @@ export function step(old: Game, a: Act): Game {
       } else gain(g, { silk: 2 + (has(g, 'picker') ? 1 : 0) }, g.squad);
       break;
     }
+    case 'answer': {
+      if (g.meeting === null) return old;
+      const m = meetingOf(g.meeting);
+      const c = m.choices[a.choice];
+      if ((c.who && !whoCan(g, c)) || (c.pay && !affords(g, c.pay))) return old;
+      for (const [k, n] of Object.entries(c.pay ?? {})) g.stock[k as Good] -= n;
+      c.run(g);
+      say(g, `${m.title}. ${c.gives.join(', ')}.`);
+      pop(g, g.squad, c.gives[0]);
+      g.meeting = null;
+      break;
+    }
     case 'face':
       g.final = a.road;
       break;
@@ -403,9 +422,14 @@ export function step(old: Game, a: Act): Game {
       g.weapons = Math.max(g.weapons, 2);
       g.lessons = Math.max(g.lessons, 1);
       if (a.road === 'trade') { g.rein = true; g.trust = Math.max(g.trust, TRUST_NEEDED); }
+      g.meeting = null;
       if (a.road === 'siege' && g.engines.length < 3) g.engines = ['ballista', 'ballista', 'thrower', 'snare'];
       g.final = a.road;
       break;
+  }
+  // A meeting waits until the squad stands still and nobody else is asking for something.
+  if (!g.trip && !g.offer && !g.arrived && !g.final && !g.end && g.meeting === null && g.ahead.length && g.day >= 3 + (4 - g.ahead.length) * 4 && g.deals <= 0) {
+    g.meeting = g.ahead.shift()!;
   }
   return g;
 }
@@ -414,7 +438,7 @@ export const canFace = (g: Game, r: Road): boolean => (r === 'fight' ? true : r 
 
 /** What each road still needs, as filled bars. */
 /** Strong enough for the climb to go well. */
-const STRONG = 28;
+const STRONG = 42;
 export interface Need { label: string; have: number; need: number; note?: string }
 export function needs(g: Game, r: Road): Need[] {
   if (r === 'fight') return [
@@ -428,7 +452,7 @@ export function needs(g: Game, r: Road): Need[] {
     { label: 'Speaks with them', have: speaks(g) ? 1 : 0, need: 1 },
   ];
   return [
-    { label: 'Engines', have: g.engines.length, need: 4 },
+    { label: 'Engines', have: g.engines.length, need: 5 },
     { label: 'Know-how', have: g.plans || has(g, 'carpenter') ? 1 : 0, need: 1 },
     { label: 'High ledge', have: g.ledge ? 1 : 0, need: 1 },
   ];

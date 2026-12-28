@@ -33,7 +33,7 @@ interface Props {
   picked: number | null;
   onPick(hex: number): void;
   route: number[];
-  pops: { id: number; hex: number; text: string; bad?: boolean }[];
+  pops: { id: number; hex: number; text: string; bad?: boolean; burst?: boolean }[];
   /** Hexes drawn with a ring, such as the reach of old bones. */
   ring?: (h: number) => boolean;
 }
@@ -51,7 +51,7 @@ export function Valley({ land, seen, marks, squad, crew, giant, picked, onPick, 
           const [a, b] = GROUND[g];
           return (
             <g key={h} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`} onClick={() => onPick(h)}>
-              <polygon points={corners} fill={known ? ((h * 7) % 3 ? a : b) : '#cdbf9f'} stroke={known ? '#6a604f66' : '#b7a886'} strokeWidth="1" />
+              <polygon points={corners} fill={known ? ((h * 7) % 3 ? a : b) : ['#cdbf9f', '#c8b997', '#d1c4a6'][(h * 5) % 3]} stroke={known ? '#6a604f66' : '#b7a886'} strokeWidth="1" />
               {known ? <Growth ground={g} n={h} quiet={taken.has(h)} /> : (h * 5) % 4 === 0 && <path d="M-9 2 q4 -5 8 -1 q5 -4 9 1" stroke="#b09f7a" strokeWidth="1.3" fill="none" />}
             </g>
           );
@@ -91,7 +91,14 @@ export function Valley({ land, seen, marks, squad, crew, giant, picked, onPick, 
       {picked !== null && <polygon points={corners} transform={`translate(${spot(picked).x} ${spot(picked).y})`} fill="none" stroke="#b5642f" strokeWidth="4" pointerEvents="none" />}
       <g className="paths-token" style={{ transform: move(squad) }} pointerEvents="none"><g transform="translate(0 -3)"><SquadToken n={crew} /></g></g>
       <g className="paths-token paths-token-giant" style={{ transform: move(land.path[giant]) }} pointerEvents="none"><g transform="translate(-39 -48) scale(.3)"><Giant /></g></g>
-      {pops.map((p) => <text key={p.id} className={`paths-pop${p.bad ? ' is-bad' : ''}`} x={Math.max(60, Math.min(WIDTH - 60, spot(p.hex).x))} y={spot(p.hex).y - 14} pointerEvents="none">{p.text}</text>)}
+      {pops.map((p, i) => {
+        const { x, y } = spot(p.hex);
+        if (p.burst) return <g key={p.id} transform={`translate(${x} ${y})`} pointerEvents="none"><g className="paths-clash"><path d="M0 -30 L7 -12 L25 -19 L15 -3 L30 8 L11 9 L9 28 L-3 13 L-20 24 L-14 7 L-31 1 L-14 -6 L-19 -23 L-5 -13Z" fill="#f2c14e" stroke="#a8432a" strokeWidth="2.4" /><path d="M-11 11 L11 -11 M-11 -11 L11 11" stroke="#2b2620" strokeWidth="3.4" strokeLinecap="round" /></g></g>;
+        // Several at once climb one after another.
+        let nth = 0;
+        for (let k = i - 1; k >= 0 && pops[k].hex === p.hex; k--) if (!pops[k].burst) nth++;
+        return <text key={p.id} className={`paths-pop${p.bad ? ' is-bad' : ''}`} style={{ animationDelay: `${(nth % 3) * 0.45}s` }} x={Math.max(64, Math.min(WIDTH - 64, x))} y={y - 10 - (nth % 3) * 15}>{p.text}</text>;
+      })}
     </svg>
   );
 }

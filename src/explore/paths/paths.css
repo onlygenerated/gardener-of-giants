@@ -34,7 +34,7 @@
 .paths-mark.is-spent { opacity: .55; }
 .paths-token { transition: transform .5s ease-in-out; }
 .paths-token-giant { transition-duration: .55s; filter: drop-shadow(0 2px 1px #2b262055); }
-.paths-pop { font: 800 13px var(--f-ui); text-anchor: middle; fill: #2f5227; stroke: #fffbee; stroke-width: 4; paint-order: stroke; animation: paths-rise 2s ease-out forwards; }
+.paths-pop { font: 800 13px var(--f-ui); text-anchor: middle; fill: #2f5227; stroke: #fffbee; stroke-width: 4; paint-order: stroke; pointer-events: none; animation: paths-rise 2.2s ease-out both; }
 .paths-pop.is-bad { fill: #a8432a; }
 @keyframes paths-rise { 0% { transform: translateY(10px); opacity: 0; } 15% { opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(-26px); opacity: 0; } }
 .paths-toast { padding: 5px 12px; min-height: 28px; font-size: 13px; background: var(--c-panel); border-top: 1.5px solid var(--c-ink); animation: paths-in .25s ease-out; }
@@ -82,12 +82,12 @@
 .paths-card > p { font: 16px/1.42 var(--f-body); } .paths-card > .paths-hint { font: 14px var(--f-ui); }
 .paths-choose { display: flex; flex-direction: column; gap: 7px; }
 .paths-choose button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 5px 10px 5px 6px; line-height: 1.25; }
-.paths-choose button > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.paths-choose button > span:not(.paths-gives, .paths-person-n) { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .paths-choose [aria-pressed='true'] small { color: #e4d8bd; }
 .paths-opening { height: 170px; border: 1.4px solid var(--c-ink); border-radius: 9px; overflow: hidden; }
 .paths-carry { padding-left: 12px; border-left: 4px solid var(--c-moss); } .paths-carry.is-bad { border-color: #bf5a3c; }
 
-.paths-final { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(180px, 1fr) auto; }
+.paths-final { position: relative; flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(180px, 1fr) auto; }
 .paths-stage { position: relative; overflow: hidden; min-height: 0; border-bottom: 1.5px solid var(--c-ink); }
 .paths-stage.is-shaken { animation: paths-shake .45s; }
 @keyframes paths-shake { 20% { transform: translate(-9px, 4px); } 40% { transform: translate(8px, -5px); } 60% { transform: translate(-6px, 3px); } 80% { transform: translate(4px, -2px); } }
@@ -146,3 +146,7 @@
 .paths-crew { display: flex; flex-wrap: wrap; gap: 4px; }
 .paths-ammo { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; } .paths-ammo button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 74px; padding: 4px; }
 .paths-fly { animation: paths-fly .6s ease-in forwards; } @keyframes paths-fly { from { transform: translate(0, 0) scale(.7); } 50% { transform: translate(90px, -120px) scale(1.2); } to { transform: translate(180px, -60px) scale(1.5); opacity: .2; } }
+.paths-clash { animation: paths-hit 1s ease-out forwards; }
+.paths-gives { display: flex; flex-direction: column; align-items: flex-end; text-align: right; max-width: 48%; } .paths-choose button { min-height: 52px; padding-left: 12px; } .paths-choose button:has(.paths-face) { padding-left: 6px; }
+.paths-sheet > .paths-main { position: sticky; bottom: -8px; z-index: 1; box-shadow: 0 -8px 10px var(--c-panel); }
+.paths-helpers { display: flex; gap: 5px; margin-left: auto; } .paths-helpers .paths-face { width: 30px; height: 29px; }

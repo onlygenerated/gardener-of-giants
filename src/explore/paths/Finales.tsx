@@ -87,9 +87,9 @@ export function ReinFinale({ game, done }: { game: Game; done: Done }) {
         <Scene>
           <g style={{ transform: `rotate(${c.tension * 0.8}deg)`, transformOrigin: '220px 200px', transition: 'transform .5s' }}>
             <g transform="translate(110 26)"><Giant rider={false} silk={false} calm={c.mood === 'calm'} /></g>
-            <path d={`M152 72 Q${100 + c.tension * 5} ${150 - Math.abs(c.tension) * 9} 62 176`} stroke="#fffdf0" strokeWidth={1.5 + c.strands * 0.7} fill="none" />
+            <path d={`M152 72 Q${100 + c.tension * 5} ${150 - Math.abs(c.tension) * 9} 72 176`} stroke="#fffdf0" strokeWidth={1.5 + c.strands * 0.7} fill="none" />
           </g>
-          <g transform="translate(38 160)">{game.people.slice(0, 2).map((p, i) => <Face key={p} who={p} in={{ x: i * 30 - 26, y: i * 4, size: 34 }} />)}</g>
+          <g transform="translate(38 160)">{game.people.slice(0, 2).map((p, i) => <Face key={p} who={p} in={{ x: i * 30 - 12, y: i * 4, size: 34 }} />)}</g>
           {c.mood === 'calm' && <g className="paths-hearting" key={c.step}><path d="M140 60 q-9 -7 -8 -12 q4 -7 8 0 q5 -7 9 0 q1 6 -9 12Z" fill="#d2653a" stroke="#2b2620" strokeWidth="1.4" /></g>}
         </Scene>
         <div className="paths-telegraph"><div><small>It leans</small><b>{arrow(c.leans[0])}</b></div><div><small>Then</small><b>{arrow(c.leans[1])}</b></div><div><small>Then</small><b>{arrow(c.leans[2])}</b></div></div>

@@ -36,7 +36,7 @@ function roll(rng: Rng, stage: number): Move {
 }
 export function startClimb(g: Game): Climb {
   const rng = createRng(g.seed * 17 + g.day);
-  const max = g.raided ? 250 : 360;
+  const max = g.raided ? 400 : 570;
   const hearts = g.people.filter((p) => !isHurt(g, p)).length + 2;
   return {
     seed: g.seed * 17 + g.day, round: 1, rounds: 11 + Math.min(4, Math.floor(daysLeft(g) / 3)), stage: 0, half: false, hearts, maxHearts: hearts,
@@ -163,10 +163,10 @@ const HITS: Record<Gun['kind'], { base: number; reload: number } & Record<Aim, n
   thrower: { base: 20, reload: 3, legs: 0.8, shell: 1.6, harness: 0.6 },
 };
 export function startSiege(g: Game): Siege {
-  const harness = g.raided ? 210 : 300;
+  const harness = g.raided ? 330 : 460;
   return {
     far: 10, guns: g.engines.filter((e): e is Gun['kind'] => e !== 'snare').map((kind) => ({ kind, wait: 0 })), snares: g.engines.filter((e) => e === 'snare').length,
-    stuck: 0, kneel: 0, legs: 90, maxLegs: 90, shell: 130, maxShell: 130, harness, maxHarness: harness,
+    stuck: 0, kneel: 0, legs: 90, maxLegs: 90, shell: 150, maxShell: 150, harness, maxHarness: harness,
     mult: (g.ledge ? 1.5 : 1) * (g.people.includes('gunner') ? 1.3 : 1), bolt: g.people.includes('smith') ? 1.5 : 1,
     last: 'There it is, over the far trees.', hit: 0, aim: null, turn: 1, over: null,
   };

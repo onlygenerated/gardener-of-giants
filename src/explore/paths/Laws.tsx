@@ -91,7 +91,7 @@ function SiteSheet({ w, hex, site, busy, act }: { w: World; hex: number; site?: 
         <>
           <h3>{laws.length > 1 ? `On day ${w.day + d} it would give, if the law is` : `On day ${w.day + d} it gives`}</h3>
           {laws.map((l) => { const x = pays(w, l, site, w.day + d); return <Line key={l} icon={kind.ware} name={LAWS[l].name} value={`+${num(BASE * x)}`} tone={x > 1 ? 'good' : undefined} />; })}
-          <button type="button" disabled={busy} onClick={() => act(here ? { t: 'gather', site: site.id } : { t: 'go', hex, site: site.id })}>{here ? 'Gather again' : 'Go and gather'}, {days(d)}</button>
+          <button type="button" className="paths-main" disabled={busy} onClick={() => act(here ? { t: 'gather', site: site.id } : { t: 'go', hex, site: site.id })}>{here ? 'Gather again' : 'Go and gather'}, {days(d)}</button>
         </>
       )}
       {site.kind === 'den' && (site.back > w.day + d ? <p className="paths-hint">Empty. Something will move in again on day {site.back}.</p> : (
@@ -104,13 +104,13 @@ function SiteSheet({ w, hex, site, busy, act }: { w: World; hex: number; site?: 
             const total = d + WAYS[k].days;
             return <div key={k} className="paths-deal"><span>{c && <Icon of={c[0]} />}{c ? `${c[1]} ${c[0]}` : days(total)}</span><small className={state === 'Clean win' ? 'is-good' : state === 'Wrong way' ? 'is-bad' : ''}>{state}</small><button type="button" disabled={busy || (!!c && w.stock[c[0]] < c[1])} onClick={() => act(here ? { t: 'hunt', site: site.id, way: k } : { t: 'go', hex, site: site.id, way: k })}>{WAYS[k].name}, {days(total)}</button></div>;
           })}
-          <Line icon="trophy" name="The right way" value="+3 horns" tone="good" /><Line icon="trophy" name="A wrong way" value="+1 horns, 1 hurt" tone="bad" />
+          <Line icon="trophy" name="The right way" value="+3 pairs of horns" tone="good" /><Line icon="trophy" name="A wrong way" value="+1 pair, 1 hurt" tone="bad" />
         </>
       ))}
       {(site.kind === 'traveler' || site.kind === 'bones') && (site.visits ? <p className="paths-hint">Nothing more to learn here.</p> : (
         <>
           {site.kind === 'traveler' ? <><Line icon="people" name="People" value="+1" /><Line icon="law" name="Laws ruled out" value="1" /></> : <Line icon="law" name="Giant laws ruled out" value="2" />}
-          <button type="button" disabled={busy} onClick={() => act({ t: 'go', hex, site: site.id })}>{site.kind === 'traveler' ? 'Go and talk' : 'Go and look'}, {days(d)}</button>
+          <button type="button" className="paths-main" disabled={busy} onClick={() => act({ t: 'go', hex, site: site.id })}>{site.kind === 'traveler' ? 'Go and talk' : 'Go and look'}, {days(d)}</button>
         </>
       ))}
       {shot}
@@ -133,10 +133,9 @@ function Throw({ w, busy, act }: { w: World; busy: boolean; act: Send }) {
 
 function LawSheet({ w, busy, act }: { w: World; busy: boolean; act: Send }) {
   const [on, setOn] = useState<LawId | null>(null);
-  const [warned, setWarned] = useState(true);
   return (
     <>
-      {warned && <p className="paths-hint">Crossed out means it cannot be so. Tap a law to name it. Fewer clues, bigger prize. <button type="button" className="paths-ok" onClick={() => setWarned(false)}>Got it</button></p>}
+      <p className="paths-hint">Crossed out means it cannot be so. Tap a law to name it. Fewer clues, bigger prize.</p>
       {GROUPS.map((g: Group) => {
         const list = open(w, g);
         const named = w.named[g];

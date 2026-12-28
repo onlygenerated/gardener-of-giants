@@ -151,7 +151,7 @@ export function volleyOf(w: World, good: Ammo): Volley {
   const by = (name: string, x: number) => { total *= x; parts.push({ name, value: `${x >= 10 ? Math.round(x) : Math.round(x * 10) / 10}x`, total }); };
   by(w.truth.giant === good ? LAWS[good].name : 'Nothing special', w.truth.giant === good ? 5 : 1);
   by(LAWS[w.truth.folk].name, folk(w.truth.folk, able(w), w.stock.food));
-  by(`${w.trophies} horns on show`, scare(w));
+  by(`${w.trophies} pairs of horns`, scare(w));
   for (const g of GROUPS) if (w.named[g]) by(`Named: ${LAWS[w.truth[g]].name}`, w.named[g]!);
   return { good, parts, total: Math.round(total) };
 }
@@ -203,12 +203,12 @@ function hunt(w: World, s: Site, way: Way) {
   s.visits++;
   if (right) {
     w.trophies += 3;
-    pop(w, s.hex, '+3 horns');
+    pop(w, s.hex, '+3 pairs of horns');
     say(w, `${LAWS[way].name}. Three pairs of horns, and nobody hurt.`, 'beasts', 'good');
   } else {
     w.trophies += 1;
     if (able(w) > 1) w.hurt.push(w.day + 4);
-    pop(w, s.hex, '+1 horns, 1 hurt', true);
+    pop(w, s.hex, '+1 pair of horns, 1 hurt', true);
     say(w, 'That was the wrong way in. One pair of horns, and one person hurt for 4 days.', 'beasts', 'bad');
   }
 }
