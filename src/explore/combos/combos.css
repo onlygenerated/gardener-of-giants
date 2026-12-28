@@ -114,3 +114,30 @@
 .combos-health i { width: 90px; height: 10px; border: 1.5px solid var(--c-ink); border-radius: 6px; background: var(--c-bone); overflow: hidden; }
 .combos-health s { display: block; height: 100%; background: #617a52; transition: width 0.3s; }
 @keyframes combos-shake { 25% { transform: translateX(-6px); } 60% { transform: translateX(5px); } }
+.combos-board.is-field > svg { height: min(50vh, 138vw); }
+.combos-tile > polygon { fill: #d3d0a5; stroke: #8d8763; stroke-width: 1.2; }
+.combos-tile.is-stomp > polygon { fill: #e59a80; stroke: var(--c-danger); stroke-width: 2.5; }
+.combos-tile.is-open { cursor: pointer; }
+.combos-tile.is-open > polygon { fill: #fbf6e9; stroke: var(--c-ink); stroke-width: 2.5; }
+.combos-tile.is-open.is-stomp > polygon { fill: #f6d5c6; stroke: var(--c-danger); }
+.combos-cost { text-anchor: middle; font: 600 15px var(--f-ui); }
+.combos-link { stroke: #6a604f; stroke-width: 5; opacity: 0.75; pointer-events: none; }
+.combos-link.is-friend { stroke: #d9722e; stroke-width: 9; opacity: 1; }
+.combos-who { cursor: pointer; transition: transform 0.2s ease-out; }
+.combos-who > circle { fill: #f6f0e2; stroke: var(--c-ink); stroke-width: 2; }
+.combos-who.is-held > circle { stroke: var(--c-focus); stroke-width: 6; }
+.combos-who.is-lit > circle { fill: #ffc65c; stroke: var(--c-danger); stroke-width: 5; }
+.combos-name { text-anchor: middle; font: 700 13px var(--f-ui); fill: var(--c-ink); stroke: #f6f0e2; stroke-width: 4; paint-order: stroke; }
+.combos-times rect { fill: var(--c-ink); }
+.combos-times rect.is-hot { fill: var(--c-danger); }
+.combos-times text { text-anchor: middle; font: 700 14px var(--f-ui); fill: #fff; }
+.combos-rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.combos-rules li { display: flex; justify-content: space-between; border-bottom: 1px solid var(--c-paperDeep); padding-bottom: 4px; }
+.combos-rules b { font-weight: 500; }
+.combos-stompnote { color: var(--c-danger); font-weight: 600; font-size: 13px; }
+.combos-person { display: grid; gap: 6px; }
+.combos-person table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.combos-person td { padding: 2px 0; }
+.combos-person td:last-child { text-align: right; font-weight: 600; }
+.combos-person .is-sum td { border-top: 1.5px solid var(--c-ink); }
+@media (min-width: 900px) { .combos-board.is-field > svg, .combos-board > svg { height: 100%; } }
