@@ -29,29 +29,115 @@ export const CAMP = {
 } as const;
 
 // '#' growth, '.' camp anyone may walk, ',' shut to visitors, 'm' moss (camp), 'n' moss (shut), 'D' curtain, 'L' locked gate, 'S' silk works
-const MAP = [
-  '#############',
-  '####SSSSS####',
-  '###SSSHSSS###',
-  '###SNSSSNS###',
-  '###SSSSSSS###',
-  '###D##L##D###',
-  '#,,,#...#,,,#',
-  '#,n,#.m.#,n,#',
-  '#,,,#...#,,,#',
-  '#n,,D...D,,n#',
-  '#,,,#m..#,,,#',
-  '#####...#####',
-  '###.......###',
-  '##m........##',
-  '##.........##',
-  '##m.......m##',
-  '####.....####',
-  '#####...#####',
+type Spot = readonly [col: number, row: number];
+interface Layout {
+  name: string;
+  /** Rows 0 to 17. The grass outside is the same for all. */
+  map: string[];
+  /** Guard rounds: the plaza, the two back rooms and the works. */
+  rounds: [Spot[], Spot[], Spot[], Spot[]];
+  sergeant: Spot;
+  captain: Spot;
+  /** Where the captain sits on a silk day. */
+  byFire: Spot;
+  trader: Spot;
+  cook: Spot;
+  hands: [Spot[], Spot[]];
+  crates: Spot[];
+  /** The giant's ribs, as drawn: row, how far from the middle they start, how far they reach. */
+  ribs: [row: number, from: number, reach: number][];
+}
+const OUTSIDE = [
   '##mm.....mm##',
   '#m.........m#',
   '#...m...m...#',
   '#...........#',
+];
+export const LAYOUTS: Layout[] = [
+  {
+    name: 'The long throat',
+    map: [
+      '#############',
+      '####SSSSS####',
+      '###SSSHSSS###',
+      '###SNSSSNS###',
+      '###SSSSSSS###',
+      '###D##L##D###',
+      '#,,,#...#,,,#',
+      '#,n,#.m.#,n,#',
+      '#,,,#...#,,,#',
+      '#n,,D...D,,n#',
+      '#,,,#m..#,,,#',
+      '#####...#####',
+      '###.......###',
+      '##m........##',
+      '##.........##',
+      '##m.......m##',
+      '####.....####',
+      '#####...#####',
+    ],
+    rounds: [[[6, 6], [6, 12], [9, 13], [3, 13], [6, 12]], [[2, 6], [2, 10]], [[9, 7], [9, 10], [11, 9]], [[4, 1], [4, 4], [8, 4], [8, 1]]],
+    sergeant: [11, 6], captain: [6, 3], byFire: [8, 13], trader: [3, 14], cook: [9, 15],
+    hands: [[[7, 9]], [[5, 14], [5, 12]]],
+    crates: [[1, 7], [3, 10], [1, 10], [11, 10]],
+    ribs: [[6.4, 74, 21], [8.4, 74, 21], [10.4, 74, 21], [13, 212, 46], [15, 212, 46]],
+  },
+  {
+    name: 'The ring of ribs',
+    map: [
+      '#############',
+      '##,,,,,,,,,##',
+      '#,,n,,,,,n,,#',
+      '#,,#######,,#',
+      '#,##SSSSS##,#',
+      '#,#SSSHSSS#,#',
+      '#,DSNSSSNSD,#',
+      '#n#SSSSSSS#n#',
+      '#,##SSSSS##,#',
+      '#,,###L###,,#',
+      '#D##.....##D#',
+      '##.........##',
+      '#.m.......m.#',
+      '#...........#',
+      '#...m...m...#',
+      '##.........##',
+      '####.....####',
+      '#####...#####',
+    ],
+    rounds: [[[6, 10], [6, 14], [10, 13], [2, 13]], [[1, 8], [1, 2], [6, 1], [1, 2]], [[11, 8], [11, 2], [7, 1], [11, 2]], [[4, 5], [4, 8], [8, 8], [8, 5]]],
+    sergeant: [10, 2], captain: [6, 6], byFire: [8, 13], trader: [3, 13], cook: [9, 14],
+    hands: [[[3, 11]], [[8, 11], [6, 12]]],
+    crates: [[2, 2], [9, 1], [2, 9], [10, 9]],
+    ribs: [[4.6, 176, 20], [6.6, 180, 20], [8.6, 176, 20], [16.4, 130, 50]],
+  },
+  {
+    name: 'The crooked spine',
+    map: [
+      '#############',
+      '##SSSS###,,,#',
+      '#SSSSSS#,,n,#',
+      '#SNHSSSD,,,,#',
+      '#SSSSSS#,n,,#',
+      '##SSSNS##,,##',
+      '###SSS###D###',
+      '####L###...##',
+      '##.......m..#',
+      '#...........#',
+      '#.m......####',
+      '#......##,,,#',
+      '#....m.D,,,,#',
+      '##.....#,n,,#',
+      '##......#,,,#',
+      '###m....#####',
+      '####.....####',
+      '#####...#####',
+    ],
+    rounds: [[[4, 8], [9, 8], [5, 12], [2, 9]], [[9, 11], [10, 13]], [[10, 4], [8, 2]], [[2, 2], [5, 2], [4, 5]]],
+    sergeant: [11, 2], captain: [3, 4], byFire: [6, 9], trader: [2, 11], cook: [10, 9],
+    hands: [[[5, 10]], [[4, 14], [4, 11]]],
+    crates: [[11, 11], [11, 13], [11, 4], [9, 1]],
+    ribs: [[16.4, 130, 50]],
+  },
 ];
 export type Ground = 'wall' | 'camp' | 'shut' | 'works' | 'curtain' | 'gate' | 'cage';
 export interface Tile {
@@ -103,6 +189,7 @@ export const MOODS: Record<Mood, { name: string; line: string }> = {
   silk: { name: 'Silk day', line: 'The captain is out counting silk by the fire, and left the works to one guard.' },
 };
 export interface Colony {
+  layout: number;
   mood: Mood;
   seed: number;
   turn: number;
@@ -138,9 +225,12 @@ export interface Colony {
 export function colonyStart(seed: number): Colony {
   const rng = makeRng(seed);
   const flip = rng() < 0.5;
+  const lay = LAYOUTS[rng.int(0, LAYOUTS.length - 1)]!;
   const at = (col: number, row: number) => hexOf(flip ? 12 - col : col, row);
   const tiles: Colony['tiles'] = {};
-  MAP.forEach((line, row) => {
+  const spot = (p: Spot) => at(p[0], p[1]);
+  const way = (l: Spot[]) => l.map(spot);
+  [...lay.map, ...OUTSIDE].forEach((line, row) => {
     [...line].forEach((ch, col) => {
       const h = at(col, row);
       const g: Ground = ch === '#' ? 'wall' : ch === 'D' ? 'curtain' : ch === 'L' ? 'gate' : ch === 'H' ? 'cage' : ch === 'S' || ch === 'N' ? 'works' : ch === ',' || ch === 'n' ? 'shut' : 'camp';
@@ -152,32 +242,32 @@ export function colonyStart(seed: number): Colony {
   const put = (kind: Kind, name: string, route: Hex[], face: number, hp: number, more: Partial<Npc> = {}) =>
     npcs.push({ id: npcs.length, name, kind, h: route[0]!, face, route, leg: 0, wait: 0, hp, max: hp, state: 'up', price: null, bribed: false, go: null, ...more });
   const greedy = () => (rng() < 0.6 ? rng.int(6, 11) : null);
-  put('guard', names[0]!, [at(6, 6), at(6, 12), at(9, 13), at(3, 13), at(6, 12)], 3, CAMP.guard, { price: greedy() });
-  put('guard', names[1]!, [at(2, 6), at(2, 10)], 3, CAMP.guard, { price: greedy() });
-  put('guard', names[2]!, rng() < 0.5 ? [at(4, 1), at(4, 4), at(8, 4), at(8, 1)] : [at(8, 1), at(8, 4), at(4, 4), at(4, 1)], 3, CAMP.guard, { price: greedy() });
-  put('guard', names[3]!, [at(9, 7), at(9, 10), at(11, 9)], 3, CAMP.guard, { price: greedy() });
+  put('guard', names[0]!, way(lay.rounds[0]), 3, CAMP.guard, { price: greedy() });
+  put('guard', names[1]!, way(lay.rounds[1]), 3, CAMP.guard, { price: greedy() });
+  put('guard', names[2]!, rng() < 0.5 ? way(lay.rounds[3]) : way(lay.rounds[3]).reverse(), 3, CAMP.guard, { price: greedy() });
+  put('guard', names[3]!, way(lay.rounds[2]), 3, CAMP.guard, { price: greedy() });
   put('guard', names[4]!, [at(6, 17)], 3, CAMP.guard, { price: rng.int(5, 8) });
-  put('sergeant', `Sergeant ${names[5]!}`, [at(11, 6)], 3, CAMP.guard + 2, { state: 'asleep' });
-  put('captain', 'Captain Vell', [at(6, 3)], 3, CAMP.captain);
-  put('trader', 'Oda, who trades', [at(3, 14)], 1, 1);
-  put('cook', 'Bram, the cook', [at(9, 15)], 4, 1);
-  put('hand', `${names[6]!}, a silk hand`, [at(7, 9)], 4, 1);
-  put('hand', `${names[7]!}, a silk hand`, [at(5, 14), at(5, 12)], 3, 1);
+  put('sergeant', `Sergeant ${names[5]!}`, [spot(lay.sergeant)], 3, CAMP.guard + 2, { state: 'asleep' });
+  put('captain', 'Captain Vell', [spot(lay.captain)], 3, CAMP.captain);
+  put('trader', 'Oda, who trades', [spot(lay.trader)], 1, 1);
+  put('cook', 'Bram, the cook', [spot(lay.cook)], 4, 1);
+  put('hand', `${names[6]!}, a silk hand`, way(lay.hands[0]), 4, 1);
+  put('hand', `${names[7]!}, a silk hand`, way(lay.hands[1]), 3, 1);
 
   const loot = rng.shuffle([{ quill: 4 }, { pearl: 2 }, { silk: 3, food: 2 }, { resin: 4 }] as Stock[]);
   const crates: Colony['crates'] = {};
-  [at(1, 7), at(3, 10), at(1, 10), at(11, 10)].forEach((h, i) => (crates[key(h)] = loot[i]!));
+  way(lay.crates).forEach((h, i) => (crates[key(h)] = loot[i]!));
   const me = at(6, 20);
   const mood = rng.pick(Object.keys(MOODS) as Mood[]);
   if (mood === 'feast') for (const i of [1, 3]) npcs[i]!.state = 'asleep';
   if (mood === 'debt') for (const n of npcs) if (n.kind === 'guard') n.price ??= rng.int(5, 9);
   if (mood === 'silk') {
     const c = npcs.find((n) => n.kind === 'captain')!;
-    c.h = at(8, 13);
+    c.h = spot(lay.byFire);
     c.route = [c.h];
   }
   return {
-    mood, seed, turn: 0, tiles, me, lead: 0, hands: 0, haze: 0, npcs, crates, last: me,
+    layout: LAYOUTS.indexOf(lay), mood, seed, turn: 0, tiles, me, lead: 0, hands: 0, haze: 0, npcs, crates, last: me,
     team: rng.shuffle([
       { name: 'Wren', role: 'scout', hp: ROLES.scout.hp },
       { name: 'Tobin', role: 'speaker', hp: ROLES.speaker.hp },

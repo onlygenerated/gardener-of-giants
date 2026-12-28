@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CAMP, MOODS, ROLES, WARES, barter, breakGate, buy, cagePrice, canKnock, colonyStart, drug, eat, errand, giveUp, hidden, hit, inReach, hitPower, knock, lead, lightSmoke, looksAt, npcAt, priceOf, recruit, seesMe, shady, smooth, steal, step, swap, throwStone, tile, unlock, up, wait, wantsOut, wayFor, workCage, type Colony as Game, type Npc, type Role, type Ware } from './colony';
+import { CAMP, LAYOUTS, MOODS, ROLES, WARES, barter, breakGate, buy, cagePrice, canKnock, colonyStart, drug, eat, errand, giveUp, hidden, hit, inReach, hitPower, knock, lead, lightSmoke, looksAt, npcAt, priceOf, recruit, seesMe, shady, smooth, steal, step, swap, throwStone, tile, unlock, up, wait, wantsOut, wayFor, workCage, type Colony as Game, type Npc, type Role, type Ware } from './colony';
 import { GOODS, GOOD_LIST, GoodIcon, GoodLines, type Good, type Stock } from './goods';
 import { HEX, dist, hexPath, key, mix, same, toHex, toXY, type Hex } from './lib';
 import { cart, fern, fire, floats, ground, label, makeCache, person, shadow, type Dress, type Float } from './paint';
@@ -97,18 +97,17 @@ function paintCamp(c: CanvasRenderingContext2D, g: Game) {
     c.fill();
   }
   // The giant's ribs, curving round the middle.
-  for (const row of [6.4, 8.4, 10.4, 13, 15]) {
+  for (const [row, from, reach] of LAYOUTS[g.layout]!.ribs) {
     const y = row * HEX * Math.sqrt(3);
     for (const s of [-1, 1]) {
       const cx = (BOX.x0 + BOX.x1) / 2;
-      const inner = row < 11 ? 74 : 196;
       for (const [col, w] of [['#3a241c', 15], ['#e8dbb8', 10], ['#fff6dd', 3]] as const) {
         c.strokeStyle = col;
         c.lineWidth = w;
         c.lineCap = 'round';
         c.beginPath();
-        c.moveTo(cx + s * (inner + (row < 11 ? 0 : 16)), y - 6);
-        c.quadraticCurveTo(cx + s * (inner + 40), y - 34, cx + s * (inner + (row < 11 ? 21 : 62)), y + 20);
+        c.moveTo(cx + s * from, y - 6);
+        c.quadraticCurveTo(cx + s * (from + reach * 0.9), y - 34, cx + s * (from + reach), y + 20);
         c.stroke();
       }
     }
@@ -538,8 +537,9 @@ export function Colony({ seed, onRestart }: { seed: number; onRestart(): void })
         </Card>
       )}
       {!game.over && !briefed && (
-        <Card title={MOODS[game.mood].name} action="Go in" onClose={() => setBriefed(true)}>
-          <p>{MOODS[game.mood].line}</p>
+        <Card title={LAYOUTS[game.layout]!.name} action="Go in" onClose={() => setBriefed(true)}>
+          <p>That is what the Red Wagon people call this one.</p>
+          <p><b>{MOODS[game.mood].name}.</b> {MOODS[game.mood].line}</p>
         </Card>
       )}
     </Shell>

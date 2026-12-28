@@ -16,6 +16,47 @@ const DRESS: Record<Trait, Dress> = {
   mosser: { cloak: '#5f7f3b', trim: '#d5e08a', skin: '#b97f57', hat: 'straw', tool: 'staff' },
   runner: { cloak: '#c9643d', trim: '#fff1c9', skin: '#7a4d34', hat: 'hair', tool: 'pack' },
 };
+/** What grows and drifts on a part once it goes bad: caps pushing up from rot 45, haze from rot 35. */
+function rotting(ctx: CanvasRenderingContext2D, t: number, rotOf: (id: PartId) => number) {
+  PARTS.forEach((p, n) => {
+    const rot = rotOf(p.id);
+    const caps = Math.floor((rot - 40) / 7);
+    for (let i = 0; i < caps; i++) {
+      const l = p.limbs[i % p.limbs.length]!;
+      const k = ((i * 0.37 + n * 0.21) % 1) * 0.8 + 0.1;
+      const a = i * 2.4 + n;
+      const r = (l[4] + (l[5] - l[4]) * k) * 0.72;
+      const x = l[0] + (l[2] - l[0]) * k + Math.cos(a) * r;
+      const y = l[1] + (l[3] - l[1]) * k + Math.sin(a) * r;
+      const s = Math.min(1, (rot - 40 - i * 7) / 14) * (6 + (i % 3) * 2.5);
+      ctx.fillStyle = '#efe3c4';
+      ctx.fillRect(x - s * 0.22, y - s * 0.4, s * 0.44, s * 1.1);
+      ctx.fillStyle = i % 2 ? '#d0603f' : '#c94f8c';
+      ctx.beginPath();
+      ctx.ellipse(x, y - s * 0.35, s, s * 0.75, 0, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#ffe9b0';
+      ctx.beginPath();
+      ctx.arc(x - s * 0.35, y - s * 0.62, s * 0.15, 0, 7);
+      ctx.arc(x + s * 0.3, y - s * 0.72, s * 0.13, 0, 7);
+      ctx.fill();
+    }
+    const haze = Math.max(0, Math.min(1, (rot - 35) / 50));
+    if (!haze) return;
+    for (let i = 0; i < 3; i++) {
+      const up = (t * 0.16 + i / 3 + n * 0.17) % 1;
+      const x = p.at.x + (i - 1) * 24 + Math.sin(t * 0.9 + i * 2 + up * 5) * 9;
+      ctx.strokeStyle = i % 2 ? `rgba(196,150,214,${haze * 0.5 * Math.sin(up * Math.PI)})` : `rgba(190,206,96,${haze * 0.55 * Math.sin(up * Math.PI)})`;
+      ctx.lineWidth = 7 + i * 2;
+      ctx.lineCap = 'round';
+      const y = p.at.y + 10 - up * 80;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.bezierCurveTo(x + 13, y - 12, x - 13, y - 24, x + 5, y - 38);
+      ctx.stroke();
+    }
+  });
+}
 const BOX = { x0: -222, y0: -368, x1: 222, y1: 372 };
 const CART = { x: -168, y: 346 };
 const WATCH = { x: 168, y: 340 };
@@ -112,14 +153,17 @@ export function Rot({ seed, onRestart }: { seed: number; onRestart(): void }) {
         c.ellipse(0, 0, 225, 345, 0, 0, 7);
         c.fill();
       }, 1.4);
-      const state = PARTS.map((p) => `${Math.round(game.parts[p.id].rot / 4)}:${topOf(game.parts[p.id])}`).join();
+      // At night the rot is seen to creep from today's to tomorrow's.
+      const late = night ? Math.max(0, Math.min(1, ((performance.now() - night.from) / 2300 - 0.25) / 0.6)) : 0;
+      const rotOf = (id: PartId) => game.parts[id].rot + (night ? (night.next.parts[id].rot - game.parts[id].rot) * late : 0);
+      const state = PARTS.map((p) => `${Math.round(rotOf(p.id) / 5)}:${topOf(game.parts[p.id])}`).join();
       cache.current[1]!(ctx, state, BODY_BOX, (c) =>
         paintGiant(c, (id) => {
           const p = game.parts[id];
           const top = topOf(p);
           const good = top < 0 ? null : p.layers[top]!.good;
           const skin = top < 0 ? 'bare' : top === 0 && good !== 'spore' ? 'hide' : good === 'bone' ? 'bone' : 'flesh';
-          return { skin, rot: Math.min(1, p.rot / 95) };
+          return { skin, rot: Math.min(1, rotOf(id) / 90) };
         }, { eyes: topOf(game.parts.head) === 0, wound: game.wound }),
       );
       for (const [x, y, s] of [[-205, -250, 26], [205, 20, 24], [-212, 90, 22], [214, -330, 24], [-60, 372, 20], [70, 380, 22]] as const) fern(ctx, x, y, s, t);
@@ -149,10 +193,49 @@ export function Rot({ seed, onRestart }: { seed: number; onRestart(): void }) {
         }
       // Flies over what is going bad.
       for (const p of PARTS) {
-        const n = Math.floor((game.parts[p.id].rot - 20) / 9);
+        const n = Math.floor((rotOf(p.id) - 15) / 6);
         for (let i = 0; i < n; i++) {
           ctx.fillStyle = '#23201f';
           ctx.fillRect(p.at.x + Math.cos(t * (1.5 + i * 0.3) + i * 2) * (18 + i * 5), p.at.y - 6 + Math.sin(t * (2.1 + i * 0.2) + i) * 18, 2.6, 2.6);
+        }
+      }
+      rotting(ctx, t, rotOf);
+      const belly = game.parts.belly;
+      if (!game.burst && belly.layers[0]!.done < belly.layers[0]!.work && belly.rot > 12) {
+        // The belly swells until somebody lets it down.
+        const full = Math.min(1, rotOf('belly') / ROT.burst);
+        const popped = night?.next.last!.burst && late > 0.75;
+        const r = popped ? 0 : 34 + full * 44 + Math.sin(t * (1 + full * 5)) * (1 + full * 3);
+        if (r) {
+          const skin = ctx.createRadialGradient(-r * 0.3, 14 - r * 0.35, r * 0.1, 0, 20, r);
+          skin.addColorStop(0, `rgba(236,240,150,${0.35 + full * 0.5})`);
+          skin.addColorStop(0.7, `rgba(150,170,70,${0.3 + full * 0.5})`);
+          skin.addColorStop(1, `rgba(84,96,40,${0.35 + full * 0.5})`);
+          ctx.fillStyle = skin;
+          ctx.beginPath();
+          ctx.arc(0, 20, r, 0, 7);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(122,52,84,${full * 0.6})`;
+          ctx.lineWidth = 2.5;
+          for (let i = 0; i < 6; i++) {
+            const a = i * 1.05 + 0.3;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * r * 0.95, 20 + Math.sin(a) * r * 0.95);
+            ctx.quadraticCurveTo(Math.cos(a + 0.4) * r * 0.7, 20 + Math.sin(a + 0.4) * r * 0.7, Math.cos(a + 0.1) * r * 0.45, 20 + Math.sin(a + 0.1) * r * 0.45);
+            ctx.stroke();
+          }
+        } else {
+          const out = (late - 0.75) * 4;
+          for (let i = 0; i < 46; i++) {
+            const a = i * 2.4;
+            const far = out * (60 + ((i * 37) % 130));
+            ctx.globalAlpha = 1 - out * 0.7;
+            ctx.fillStyle = ['#c9d94e', '#8a9a2e', '#a8506a', '#e8f08e'][i % 4]!;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * far, 20 + Math.sin(a) * far, 4 + (i % 5) * 2, 0, 7);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
         }
       }
       // Part tags: a rot ring with what is on top. A picked person sees where they can go.

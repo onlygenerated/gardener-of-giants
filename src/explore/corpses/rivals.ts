@@ -19,7 +19,7 @@ export const KINDS: Record<Kind, { name: string; line: string; move: number; pac
   red: { name: 'Red Wagon hand', line: 'Slow and steady.', move: 3, pack: 4, cut: 1 },
   redOx: { name: 'Red Wagon brute', line: 'Can shove a guarded rival.', move: 3, pack: 4, cut: 1, ox: true },
   reed: { name: 'Reed cousin', line: 'Quick. Steals the best thing from whoever they shove.', move: 4, pack: 3, cut: 1, steal: true },
-  choir: { name: 'Bone Choir cutter', line: 'Cuts 2x as much, never shoves, carries 2, and only an Ox can shove them.', move: 2, pack: 2, cut: 2, calm: true },
+  choir: { name: 'Bone Choir cutter', line: 'Slow. Carries 3, never shoves, and only an Ox can shove them.', move: 2, pack: 3, cut: 1, calm: true },
   moth: { name: 'Moth runner', line: 'Very quick, but carries only 1.', move: 6, pack: 1, cut: 1 },
 };
 export interface Crew {
@@ -35,7 +35,7 @@ const YOU: Crew = { name: 'You', line: '', color: '#e0a53a', kinds: [], people: 
 const RIVALS: Crew[] = [
   { name: 'Red Wagon', line: 'Steady, with a brute who shoves anyone', color: '#c2452f', kinds: ['redOx', 'red', 'red'], people: ['Vorn', 'Kett', 'Ulla', 'Brask'], truce: 6 },
   { name: 'Reed Cousins', line: 'Quick thieves', color: '#3f93a0', kinds: ['reed', 'reed', 'reed'], people: ['Pim', 'Lark', 'Swee', 'Tolly'], truce: 4 },
-  { name: 'Bone Choir', line: 'They cut 2x as fast, never shove, and are too heavy for most to shove', color: '#d8cfb0', kinds: ['choir', 'choir', 'choir'], people: ['Hum', 'Alto', 'Drone', 'Psalm'], truce: 3 },
+  { name: 'Bone Choir', line: 'Slow and peaceful. Only an Ox can shove them', color: '#d8cfb0', kinds: ['choir', 'choir', 'choir'], people: ['Hum', 'Alto', 'Drone', 'Psalm'], truce: 3 },
   { name: 'Moth Riders', line: 'They move 6 but carry only 1', color: '#a765a0', kinds: ['moth', 'moth', 'moth'], people: ['Ashwing', 'Flit', 'Dusk', 'Lumen'], truce: 4 },
 ];
 
