@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { hexEquals, hexKey, hexToPixel, type Hex, type Point } from '../../hex/hex';
+import { hexEquals, hexKey, hexToPixel, parseHexKey, type Hex, type Point } from '../../hex/hex';
 import { BONE, GOLD, INK, JADE, LANDS, RED, badge, bakeGround, boundsOf, creature, flag, giant, hexPath, label, paid, site, stakes, trail } from './art';
-import { Bar, Face, GiantFace, Icon, Over, Stat, Toasts, personKind } from './bits';
+import { Bar, Face, GiantFace, Icon, Over, Stat, Toasts, PersonFace } from './bits';
 import * as C from './country';
+import { clash, dust, shake } from './drama';
 import { FightCard } from './FightCard';
+import { growth, mark } from './growth';
 import { MapView, SIZE } from './MapView';
+import { standing } from './people';
 
 const { FOES, RULES } = C;
 const BOUNDS = boundsOf(C.HEXES);
@@ -63,10 +66,21 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
     return to && !hexEquals(to, s.squad) && !blocked.has(hexKey(to)) ? C.wayTo(s.squad, to, blocked) : null;
   }, [going, hunt, picked, s.squad, s.raids, blocked]);
 
+  // Raids that struck, each with the moment it did.
+  const strikes = useRef(new Map<number, { hex: Hex; taken: boolean; at: number }>());
+  useEffect(() => {
+    const last = s.struck.at(-1);
+    if (last) { look(last.hex); setGoing(null); setHunt(null); }
+  }, [s.struck]);
+
   const paint = (c: CanvasRenderingContext2D, now: number) => {
+    for (const x of s.struck) if (!strikes.current.has(x.id)) strikes.current.set(x.id, { ...x, at: now + 260 });
+    for (const x of strikes.current.values()) if (x.taken) shake(c, now - x.at, 13);
     c.drawImage(ground, BOUNDS.x, BOUNDS.y, BOUNDS.w, BOUNDS.h);
     if (picked) { hexPath(c, hexToPixel(picked, SIZE), SIZE * 0.95); c.strokeStyle = BONE; c.lineWidth = 5; c.stroke(); c.strokeStyle = INK; c.lineWidth = 2; c.stroke(); }
     site(c, 'camp', hexToPixel(C.CAMP, SIZE), now);
+    for (const h of C.HEXES) if (hexKey(h) in s.growth) growth(c, hexToPixel(h, SIZE), 2, now, 1, h.q * 1.3 + h.r * 2.1 + 40, 'thorn');
+    for (const k of Object.keys(s.marks)) mark(c, hexToPixel(parseHexKey(k), SIZE), now, false, false);
     const spots = [...s.spots].sort((a, b) => hexToPixel(a.hex, SIZE).y - hexToPixel(b.hex, SIZE).y);
     for (const p of spots) {
       if (!p.seen) continue;
@@ -81,6 +95,7 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
         flag(c, at, now);
         const n = C.guardsOf(s, p.id).length;
         if (n) badge(c, String(n), at.x - 25, at.y - 20, JADE);
+        if (C.choked(s, p)) label(c, 'Choked', at.x, at.y - 34, 13, GOLD);
       } else if (p.state === 'wild') {
         const own = p.pack[0]!;
         creature(c, FOES[own].kind, { x: at.x + 19, y: at.y + 25 }, 30, true);
@@ -116,6 +131,7 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
     for (const r of s.raids) {
       const at = slide(slides.current, `r${r.id}`, hexToPixel(r.hex, SIZE));
       if (r.foe === 'giant') { giant(c, at, now); continue; }
+      dust(c, at, now, r.id);
       const bob = Math.abs(Math.sin(now / 260 + r.id)) * 3;
       r.pack.slice(1).forEach((f, i) => creature(c, FOES[f].kind, { x: at.x - 17 + i * 34, y: at.y + 12 - bob }, 38));
       creature(c, FOES[r.foe].kind, { x: at.x, y: at.y + 24 - bob }, 52);
@@ -125,7 +141,8 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
     const light = [null, null, 'rgba(230,110,40,.13)', 'rgba(20,20,80,.3)'][s.step];
     if (light) { c.fillStyle = light; c.fillRect(BOUNDS.x, BOUNDS.y, BOUNDS.w, BOUNDS.h); }
     if (morning.current.day !== s.day) morning.current = { day: s.day, at: now };
-    for (const p of s.spots) if (p.state === 'held') { const n = C.pays(p); paid(c, hexToPixel(p.hex, SIZE), `+${n.food || n.wood}`, (now - morning.current.at) / 1500); }
+    for (const p of s.spots) if (p.state === 'held' && !C.choked(s, p)) { const n = C.pays(p); paid(c, hexToPixel(p.hex, SIZE), `+${n.food || n.wood}`, (now - morning.current.at) / 1500); }
+    for (const x of strikes.current.values()) clash(c, hexToPixel(x.hex, SIZE), now - x.at, x.taken);
     const squad = C.squadOf(s);
     const at = slide(slides.current, 'squad', hexToPixel(s.squad, SIZE));
     const moving = Math.hypot(at.x - hexToPixel(s.squad, SIZE).x, at.y - hexToPixel(s.squad, SIZE).y) > 3;
@@ -134,7 +151,7 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
     c.strokeStyle = INK; c.lineWidth = 7; c.stroke();
     c.strokeStyle = GOLD; c.lineWidth = 4; c.stroke();
     squad.map((p, i) => ({ p, x: [0, -17, 17, -9, 9][i]!, y: [30, 22, 22, 12, 12][i]! })).sort((a, b) => a.y - b.y)
-      .forEach((o, i) => creature(c, personKind(o.p.name), { x: at.x + o.x, y: at.y + o.y - (moving ? Math.abs(Math.sin(now / 90 + i)) * 5 : 0) }, 42, s.facing < 0));
+      .forEach((o, i) => standing(c, o.p.name, { x: at.x + o.x, y: at.y + o.y - (moving ? Math.abs(Math.sin(now / 90 + i)) * 5 : 0) }, 42, s.facing < 0));
   };
 
   const tap = (h: Hex) => {
@@ -197,7 +214,7 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
                   : route && squad.length > 0 ? <button type="button" className="frontier-go" onClick={() => setGoing(picked)}>Walk there, {days(route.length - 1)}</button>
                     : here?.state === 'wild' && squad.length > 0 ? <button type="button" className="frontier-go" onClick={() => setS(C.enter(s))}>Fight</button> : null}
                 <button type="button" title="A quarter of a day" onClick={() => { setGoing(null); setS(C.wait(s)); }}>Wait</button>
-                {(C.atCamp(s) || here?.state === 'held') && <button type="button" onClick={() => { let n = s; do n = C.wait(n); while (n.step !== 0 && !n.fight && !n.over); setGoing(null); setS(n); }}>Rest</button>}
+                {(C.atCamp(s) || here?.state === 'held') && <button type="button" onClick={() => { let n = s; const struck = []; do { n = C.wait(n); struck.push(...n.struck); } while (n.step !== 0 && !n.fight && !n.over); setGoing(null); setS({ ...n, struck }); }}>Rest</button>}
                 {!C.atCamp(s) && !going && <button type="button" onClick={() => { setPicked(null); setGoing(C.CAMP); }}>Go home</button>}
               </div>
               </div>
@@ -205,7 +222,7 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
           )}
         </div>
       </div>
-      {s.offer.length > 0 && (
+      {s.offer.length > 0 && !s.over && (
         <div className="frontier-over"><div>
           <h2>Something in the den</h2>
           <p>The squad can carry one of these home.</p>
@@ -246,7 +263,7 @@ function HexCard({ s, setS, hex, route, meet }: Do & { hex: Hex; route: Hex[] | 
     return (
       <section className="frontier-card">
         <h2>{known ? C.BANDS[land] : 'Unknown ground'}</h2>
-        <p>{s.blocked.includes(hexKey(hex)) && known ? 'Nobody gets through here.' : `${FOES[C.BAND_FOE[land]!].many} live this far out.`}{route || hexEquals(hex, s.squad) ? '' : ' There is no way there.'}</p>
+        <p>{s.blocked.includes(hexKey(hex)) && known ? 'Nobody gets through here.' : `${FOES[C.BAND_FOE[land]!].many} live this far out.`}{hexKey(hex) in s.growth ? ' It is overgrown. Walking in clears it and takes 1 more step.' : hexKey(hex) in s.marks ? ' It grows over tomorrow.' : ''}{route || hexEquals(hex, s.squad) ? '' : ' There is no way there.'}</p>
       </section>
     );
   }
@@ -258,11 +275,11 @@ function HexCard({ s, setS, hex, route, meet }: Do & { hex: Hex; route: Hex[] | 
       <h2>{camp ? 'Camp' : C.nameOf(p!)} <small>{C.BANDS[land]}</small></h2>
       {p?.state === 'wild' && <Pack pack={p.pack} />}
       {p?.kind === 'giant' && p.state === 'wild' && <p>Beat it to win. It gets up on day {RULES.giantWakes} and walks to camp, with {RULES.giantAwake}x its health.</p>}
-      {p?.kind === 'den' && p.state === 'wild' && <p>{p.awake ? `Next raid in ${Math.max(1, p.next - s.day)} days. Clear it to stop them.` : 'Asleep. It wakes when you go this far out, or later by itself.'}</p>}
+      {p?.kind === 'den' && p.state === 'wild' && <p>{p.awake ? `Next raid in ${Math.max(1, p.next - s.day)} days. Clear it to stop them.${p.nest ? ' It grows 1 hex a day toward you until then.' : ''}` : 'Asleep. It wakes when you go this far out, or later by itself.'}</p>}
       {p?.kind === 'ruin' && p.state === 'wild' && <p>Someone may be hiding here, and there are stores to take.</p>}
       {p?.state === 'done' && <p>Nothing is left here.</p>}
       {pay && (pay.food > 0 || pay.wood > 0) && p.state !== 'done' && (
-        <div className="frontier-pay"><span>Expected daily yield</span>{pay.food > 0 && <b><Icon id="food" /> Food {pay.food}</b>}{pay.wood > 0 && <b><Icon id="wood" /> Wood {pay.wood}</b>}</div>
+        <div className="frontier-pay"><span>Expected daily yield</span>{p.state === 'held' && C.choked(s, p) && <b className="is-bad">Choked: nothing</b>}{pay.food > 0 && <b><Icon id="food" /> Food {pay.food}</b>}{pay.wood > 0 && <b><Icon id="wood" /> Wood {pay.wood}</b>}</div>
       )}
       {(camp || p?.state === 'held') && (
         <>
@@ -274,7 +291,7 @@ function HexCard({ s, setS, hex, route, meet }: Do & { hex: Hex; route: Hex[] | 
           <div className="frontier-chips">
             {[...guards, ...coming].map((g) => (
               <button key={g.id} type="button" title="Send home" disabled={camp} onClick={() => setS(C.send(s, g.id, 'camp'))}>
-                <Face kind={personKind(g.name)} />{g.name}<small>{g.from > s.day ? `in ${g.from - s.day} days` : camp ? `${g.hp}/${g.max}` : 'send home'}</small>
+                <PersonFace name={g.name} />{g.name}<small>{g.from > s.day ? `in ${g.from - s.day} days` : camp ? `${g.hp}/${g.max}` : 'send home'}</small>
               </button>
             ))}
           </div>
@@ -288,7 +305,7 @@ function HexCard({ s, setS, hex, route, meet }: Do & { hex: Hex; route: Hex[] | 
             <div className="frontier-chips">
               {s.people.filter((x) => x.at === 'camp' && x.from <= s.day).map((x) => (
                 <button key={x.id} type="button" onClick={() => { setS(C.send(s, x.id, p.id)); setAdding(false); }}>
-                  <Face kind={personKind(x.name)} />{x.name}<small>+{C.might(s, x)}, {C.daysTo(p.hex)} {C.daysTo(p.hex) === 1 ? 'day' : 'days'}</small>
+                  <PersonFace name={x.name} />{x.name}<small>+{C.might(s, x)}, {C.daysTo(p.hex)} {C.daysTo(p.hex) === 1 ? 'day' : 'days'}</small>
                 </button>
               ))}
             </div>
@@ -304,7 +321,7 @@ function SquadLine({ s }: { s: C.Country }) {
   if (!squad.length) return <p>Nobody is in the squad. Pick people in People while the squad is at camp.</p>;
   return (
     <div className="frontier-squad">
-      {squad.map((p) => <div key={p.id}><Face kind={personKind(p.name)} /><span>{p.name}{p.poison && <b className="is-bad"> Poisoned</b>}</span><Bar value={p.hp} max={p.max} tone={p.hp < p.max * 0.4 ? 'bad' : 'good'} /></div>)}
+      {squad.map((p) => <div key={p.id}><PersonFace name={p.name} /><span>{p.name}{p.poison && <b className="is-bad"> Poisoned</b>}</span><Bar value={p.hp} max={p.max} tone={p.hp < p.max * 0.4 ? 'bad' : 'good'} /></div>)}
     </div>
   );
 }
@@ -336,7 +353,7 @@ function People({ s, setS }: Do) {
           const canJoin = C.send(s, p.id, 'squad') !== s;
           return (
             <li key={p.id}>
-              <Face kind={personKind(p.name)} />
+              <PersonFace name={p.name} />
               <div><b>{p.name}</b><small>{where(p)}</small></div>
               <div><Bar name="Health" value={p.hp} max={p.max} tone={p.hp < p.max * 0.4 ? 'bad' : 'good'} /><Bar name="Damage" value={C.might(s, p)} max={8} tone="gold" text={String(C.might(s, p))} /></div>
               {p.at === 'squad'

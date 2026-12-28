@@ -141,3 +141,8 @@
 
 .frontier-shake::after { content: ''; position: absolute; left: 4%; right: 4%; top: 46%; height: 9px; border-radius: 50%; background: linear-gradient(90deg, transparent, #fff4d8 30%, #ffbf46 70%, transparent); transform: rotate(-32deg) scaleX(0); animation: frontier-slash 0.34s ease-out; pointer-events: none; }
 @keyframes frontier-slash { 0% { transform: rotate(-32deg) scaleX(0); opacity: 1; } 45% { transform: rotate(-32deg) scaleX(1.15); opacity: 1; } 100% { transform: rotate(-32deg) scaleX(1.25); opacity: 0; } }
+
+.frontier-lunge-0 { animation: frontier-lunge-0 0.42s ease-in; }
+.frontier-lunge-1 { animation: frontier-lunge-1 0.42s ease-in; }
+@keyframes frontier-lunge-0 { 30% { transform: translateY(-12px) scale(0.96); } 60% { transform: translateY(46px) scale(1.1); z-index: 2; } }
+@keyframes frontier-lunge-1 { 30% { transform: translateY(-12px) scale(0.96); } 60% { transform: translateY(46px) scale(1.1); z-index: 2; } }

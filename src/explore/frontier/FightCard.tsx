@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bar, Face, GiantFace, personKind, Icon } from './bits';
+import { Bar, Face, GiantFace, PersonFace, Icon } from './bits';
 import * as C from './country';
 import { LANDS } from './art';
 
@@ -32,7 +32,7 @@ export function FightCard({ s, setS }: { s: C.Country; setS(s: C.Country): void 
           const m = says(x);
           const n = hit(`foe${i}`);
           return (
-            <button key={i} type="button" disabled={x.hp <= 0 || !!f.over} className={`${i === target && !f.over ? 'is-aim' : ''} ${x.hp <= 0 ? 'is-down' : ''}`} onClick={() => setAim(i)}>
+            <button key={i} type="button" disabled={x.hp <= 0 || !!f.over} className={`${f.lunged.includes(i) ? `frontier-lunge-${f.round % 2}` : ''} ${i === target && !f.over ? 'is-aim' : ''} ${x.hp <= 0 ? 'is-down' : ''}`} onClick={() => setAim(i)}>
               {x.hp > 0 && <span className={`frontier-intent ${m.n ? '' : 'is-rest'}`}>{m.text}{m.n > 0 && <b> {m.n}</b>}</span>}
               <span key={f.round} className={n ? 'frontier-shake' : ''}>
                 {x.foe === 'giant' ? <GiantFace className="is-giant" /> : <Face kind={FOES[x.foe].kind} />}
@@ -52,7 +52,7 @@ export function FightCard({ s, setS }: { s: C.Country; setS(s: C.Country): void 
           return (
             <button key={p.id} type="button" disabled={!!f.over} onClick={() => setS(C.toFront(s, p.id))}>
               <small>{i === 0 ? 'Front' : i === line.length - 1 ? 'Last' : 'To front'}</small>
-              <span key={f.round} className={n ? 'frontier-shake' : ''}><Face kind={personKind(p.name)} />{n > 0 && <i className="frontier-pop">{n}</i>}</span>
+              <span key={f.round} className={n ? 'frontier-shake' : ''}><PersonFace name={p.name} />{n > 0 && <i className="frontier-pop">{n}</i>}</span>
               <b>{p.name}</b>
               <Bar value={p.hp} max={p.max} tone={p.hp < p.max * 0.4 ? 'bad' : 'good'} />
               {p.poison && <em className="is-bad">Poisoned</em>}

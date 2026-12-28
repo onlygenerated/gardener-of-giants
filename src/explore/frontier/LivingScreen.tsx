@@ -1,16 +1,19 @@
 import { useMemo, useRef, useState } from 'react';
 import { hexDistance, hexEquals, hexKey, hexToPixel, parseHexKey, type Hex, type Point } from '../../hex/hex';
 import { BONE, GOLD, INK, JADE, badge, bakeGround, boundsOf, creature, flag, hexPath, label, paid, site, stakes } from './art';
-import { Bar, Face, Icon, Over, Stat, Toasts } from './bits';
+import { Bar, Face, Icon, Over, PersonFace, Stat, Toasts } from './bits';
 import type { KindId } from '../../fight/rules';
+import { shake, shards } from './drama';
 import { burstRing, growth, mark } from './growth';
 import * as L from './living';
 import { MapView, SIZE } from './MapView';
+import { standing } from './people';
 
 const { TUNE, PLACE } = L;
 const BOUNDS = boundsOf(L.LAND);
+const SHARDS = ['#d63a36', '#ef9a34', '#8c5ad8', '#ffe08a'];
 const HEART: Record<L.Temper, string> = { thorn: '#d63a36', spore: '#ef9a34', root: '#8c5ad8' };
-const WHO: KindId[] = ['hunter', 'brewer', 'spotter', 'mason'];
+const WHO: KindId[] = ['hunter', 'brewer', 'spotter'];
 const NAMES = ['Ansa', 'Bram', 'Cleo', 'Dov'];
 
 export function LivingScreen({ seed, start, onNew, onSame }: { seed: number; start?: L.Living; onNew(): void; onSame(): void }) {
@@ -40,8 +43,9 @@ export function LivingScreen({ seed, start, onNew, onSame }: { seed: number; sta
   const canAct = q.left > 0 && !q.guarding && !s.over && !s.gift;
 
   const paint = (c: CanvasRenderingContext2D, now: number) => {
-    c.drawImage(ground, BOUNDS.x, BOUNDS.y, BOUNDS.w, BOUNDS.h);
     if (night.current.day !== s.day) night.current = { day: s.day, at: now };
+    if (s.bursts.length) shake(c, now - night.current.at, Math.min(16, 5 + s.bursts.length));
+    c.drawImage(ground, BOUNDS.x, BOUNDS.y, BOUNDS.w, BOUNDS.h);
     const px = (h: Hex) => hexToPixel(h, SIZE);
     const rows = [...L.LAND].sort((a, b) => px(a).y - px(b).y);
     if (canAct) for (const [k] of reach) {
@@ -72,7 +76,7 @@ export function LivingScreen({ seed, start, onNew, onSame }: { seed: number; sta
     }
     if (canAct) for (const h of L.LAND) if (hexDistance(h, q.hex) <= 1 && L.level(s, h) > 0) { hexPath(c, px(h), SIZE * 0.9); c.strokeStyle = BONE; c.lineWidth = 4; c.stroke(); }
     if (!s.over) for (const k of s.marks) { const h = parseHexKey(k); mark(c, px(h), now, L.level(s, k) >= 3, L.guarded(s, h)); }
-    s.bursts.forEach((k, i) => burstRing(c, px(parseHexKey(k)), (now - night.current.at - i * 130) / 650));
+    s.bursts.forEach((k, i) => { const age = (now - night.current.at - i * 90) / 700; burstRing(c, px(parseHexKey(k)), age); shards(c, px(parseHexKey(k)), age, SHARDS, 12); });
     for (const p of s.sites) if (p.held && !L.choked(s, p) && s.day > 1) paid(c, px(p.hex), `+${PLACE[p.kind].n}`, (now - night.current.at - 500) / 1500);
     if (picked) { hexPath(c, px(picked), SIZE * 0.96); c.strokeStyle = INK; c.lineWidth = 6; c.stroke(); c.strokeStyle = GOLD; c.lineWidth = 3; c.stroke(); }
     const spread = new Map<string, number>();
@@ -94,7 +98,10 @@ export function LivingScreen({ seed, start, onNew, onSame }: { seed: number; sta
       c.lineWidth = 2.5;
       c.stroke();
       const hop = Math.hypot(at.x - to.x, at.y - to.y) > 3 ? Math.abs(Math.sin(now / 80)) * 6 : on && canAct ? Math.abs(Math.sin(now / 380)) * 3 : 0;
-      creature(c, WHO[x.id - 1]!, { x: at.x, y: at.y + 24 - hop }, 58);
+      const foot = { x: at.x, y: at.y + 24 - hop };
+      const kind = WHO[x.id - 1];
+      if (kind) creature(c, kind, foot, 58);
+      else standing(c, NAMES[x.id - 1]!, foot, 56);
       if (x.guarding) badge(c, 'G', at.x + 18, at.y - 24, JADE);
       else if (x.left) badge(c, String(x.left), at.x + 18, at.y - 24, INK);
     }
@@ -144,7 +151,7 @@ export function LivingScreen({ seed, start, onNew, onSame }: { seed: number; sta
             <div className="frontier-squads">
               {s.squads.map((x) => (
                 <button key={x.id} type="button" aria-pressed={x.id === q.id} onClick={() => { setWho(x.id); setPicked(null); }}>
-                  <Face kind={WHO[x.id - 1]!} /><span>{NAMES[x.id - 1]}<small>{x.guarding ? 'Guarding' : `${x.left} ${x.left === 1 ? 'move' : 'moves'}`}</small></span>
+                  {WHO[x.id - 1] ? <Face kind={WHO[x.id - 1]!} /> : <PersonFace name={NAMES[x.id - 1]!} />}<span>{NAMES[x.id - 1]}<small>{x.guarding ? 'Guarding' : `${x.left} ${x.left === 1 ? 'move' : 'moves'}`}</small></span>
                 </button>
               ))}
               {s.squads.length < TUNE.squadsMost && <button type="button" disabled={s.food < TUNE.squadCost} onClick={() => { if (act(L.newSquad(s))) setWho(s.squads.length + 1); }}><span>New squad<small>{TUNE.squadCost} food, eats {TUNE.squadEats}</small></span></button>}

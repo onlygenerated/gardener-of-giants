@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hexKey } from '../../hex/hex';
+import { hexDistance, hexKey } from '../../hex/hex';
 import * as C from './country';
 import * as L from './living';
 
@@ -42,6 +42,24 @@ describe('the far country', () => {
     };
     expect(run(0).kind).toBe('den');
     expect(run(2).state).toBe('held');
+  });
+  it('grows from a place raiders took, chokes what it reaches, and clears when the place is won back', () => {
+    let s = C.newCountry(4);
+    const nest = s.spots.find((p) => p.land === 0 && p.kind === 'thicket')!;
+    Object.assign(nest, { kind: 'den', nest: true, awake: false });
+    for (let i = 0; i < 5 * C.RULES.stepsADay; i++) s = C.wait(s);
+    const grown = Object.keys(s.growth);
+    expect(grown.length).toBeGreaterThan(1);
+    const held = structuredClone(s);
+    const place = held.spots.find((p) => p.kind === 'orchard')!;
+    place.state = 'held';
+    held.growth = {};
+    const before = C.income(held).food;
+    held.growth[hexKey(C.HEXES.find((h) => hexDistance(h, place.hex) === 1)!)] = nest.id;
+    expect(C.income(held).food).toBeLessThan(before);
+    let f = C.enter({ ...s, squad: nest.hex, raids: [] });
+    f = C.finish({ ...f, fight: { ...f.fight!, over: 'won' } });
+    expect(Object.values(f.growth)).not.toContain(nest.id);
   });
 });
 

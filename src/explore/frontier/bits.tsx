@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { GUEST_KINDS, type KindId } from '../../fight/rules';
+import type { KindId } from '../../fight/rules';
 import { creatureURL, giant } from './art';
+import { personImage } from './people';
 
 const faces = new Map<KindId, string>();
 /** A creature or a person, standing. */
@@ -29,10 +30,11 @@ export function GiantFace({ className = '' }: { className?: string }) {
   }
   return <span className={`frontier-face ${className}`}><img src={giantURL} alt="" draggable={false} /></span>;
 }
-export function personKind(name: string): KindId {
-  let n = 0;
-  for (const ch of name) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
-  return GUEST_KINDS[n % 13]!;
+const people = new Map<string, string>();
+export function PersonFace({ name }: { name: string }) {
+  let url = people.get(name);
+  if (!url) people.set(name, (url = personImage(name).toDataURL()));
+  return <span className="frontier-face"><img src={url} alt="" draggable={false} /></span>;
 }
 
 /** One line: name, bar, number. */
