@@ -37,9 +37,13 @@ export function SheetsScreen({ seed }: { seed: number }) {
     // Start far out and settle in on the camp.
     s.go(0, 0, 15, true);
     s.go(0, 0, s.wide >= 900 ? 36 : HOME_ZOOM);
-    if (s.wide >= 900) setSnap('full');
+    // The sheet opens by itself once the map has settled, so the first thing to do is in sight.
+    const show = setTimeout(() => setSnap((x) => (x === 'peek' ? (s.wide >= 900 ? 'full' : 'open') : x)), 900);
     s.pace = 4;
-    return () => s.stop();
+    return () => {
+      clearTimeout(show);
+      s.stop();
+    };
   }, []);
 
   useEffect(() => land.current!.set(w), [w]);

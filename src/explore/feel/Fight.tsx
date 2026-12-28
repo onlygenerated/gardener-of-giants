@@ -6,6 +6,9 @@ import { alive, endTurn, fromFront, heldBy, heroAct, heroMove, reach, standFor, 
 import { setSound, soundOn } from './sound';
 import { BOARD, FightView, Stage } from './stage';
 
+/** Alternates the first hint between fights. */
+let fights = 0;
+
 /** The controls laid over a fight. The stage may be this screen's own or a map's that has flown in close. */
 export function FightHud({ stage, view, onEnd, onLeave }: { stage: Stage; view: FightView; onEnd(win: boolean): void; onLeave?(): void }) {
   const f = view.fight;
@@ -15,7 +18,7 @@ export function FightHud({ stage, view, onEnd, onLeave }: { stage: Stage; view: 
   const [armed, setArmed] = useState(0);
   const [banner, setBanner] = useState<{ text: string; id: number } | null>(null);
   const [card, setCard] = useState<FoeKind | null>(null);
-  const [hint, setHint] = useState(f.waiting.length ? `${f.waiting.length} more will come as these fall.` : "Tap a creature's picture to see how to beat it.");
+  const [hint, setHint] = useState(f.waiting.length ? `${f.waiting.length} more will come as these fall.` : fights++ % 2 ? "Tap a creature's picture to see how to beat it." : 'Tap a creature to attack, or a pale hex to walk.');
   const [fast, setFast] = useState(view.speed > 1);
   const ended = useRef(false);
   const finishRef = useRef<() => void>(() => {});

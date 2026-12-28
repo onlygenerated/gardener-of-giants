@@ -93,8 +93,8 @@ export const FOES: Record<FoeKind, FoeInfo> = {
   moth: {
     name: 'Duskwing',
     health: 11,
-    does: 'Flies in a straight line over your people and leaves poison dust on every hex it crosses.',
-    beat: 'It cannot resist a flame. Light a fire near it and it flies in. Dust explodes when lit.',
+    does: 'Marks a straight line, then flies it, leaving poison dust on every hex it crosses.',
+    beat: 'Step off its line. It cannot resist a flame: light one near it and it flies in. Dust explodes when lit.',
     glyph: '#ff6a9a',
   },
   heron: {

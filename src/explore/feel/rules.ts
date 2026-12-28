@@ -64,6 +64,7 @@ export type Ev =
   | { t: 'swell'; id: string; n: number }
   | { t: 'hold'; id: string; target: string | null }
   | { t: 'dead'; id: string }
+  | { t: 'wind'; id: string }
   | { t: 'arrive'; id: string; unit: Unit }
   | { t: 'heal'; id: string; n: number; hp: number }
   | { t: 'turn'; who: 'you' | 'them'; round: number };
@@ -116,7 +117,9 @@ export function newFight(o: { seed: number; area: AreaKind; foes: FoeKind[]; hea
   const max = o.maxHealth ?? FIGHT.heroHealth;
   const units: Unit[] = HERO_KINDS.map((kind, i) => ({ ...blank, id: kind, side: 'hero' as const, kind, name: HEROES[kind].name, at: heroStart[i], hp: o.health?.[kind] ?? max, max, facing: 4 }));
   o.foes.slice(0, FIGHT.atOnce).forEach((kind, i) => units.push(foe(kind, i, foeStart[i])));
-  return { area: o.area, round: 1, tiles, ground: new Map(), units, waiting: o.foes.slice(FIGHT.atOnce), bonus: o.bonus ?? 0, over: null, rng };
+  const f: Fight = { area: o.area, round: 1, tiles, ground: new Map(), units, waiting: o.foes.slice(FIGHT.atOnce), bonus: o.bonus ?? 0, over: null, rng };
+  for (const u of units) if (u.kind === 'moth') u.tell = flight(f, u);
+  return f;
 }
 
 export const alive = (f: Fight, side?: Unit['side']) => f.units.filter((u) => u.hp > 0 && (!side || u.side === side));
@@ -426,6 +429,43 @@ function lineFrom(f: Fight, from: Hex, dir: number, n: number): Hex[] {
   return out;
 }
 
+/** The straight line a Duskwing likes best: over the most people, ending near them. */
+function flight(f: Fight, u: Unit): Hex[] {
+  let best: Hex[] = [];
+  let score = -1;
+  for (let d = 0; d < 6; d++) {
+    const line = lineFrom(f, u.at, d, 5);
+    for (let n = line.length; n >= 2; n--) {
+      if (!free(f, line[n - 1])) continue;
+      const over = line.slice(0, n).filter((h) => unitAt(f, h)?.side === 'hero').length;
+      const near = nearestHero(f, line[n - 1]);
+      const s = over * 10 + (near ? 5 - hexDistance(near.at, line[n - 1]) : 0) + f.rng();
+      if (s > score) {
+        score = s;
+        best = line.slice(0, n);
+      }
+    }
+  }
+  return best;
+}
+
+const flamesNear = (f: Fight, u: Unit) => [...f.ground].filter(([, g]) => g.fire > 0).map(([k]) => parseHexKey(k)).filter((h) => hexDistance(h, u.at) <= 5 && free(f, h));
+
+/** One or two words for what a creature will do next, if nothing changes. */
+export function intent(f: Fight, u: Unit): string {
+  const near = nearestHero(f, u.at);
+  const d = near ? hexDistance(near.at, u.at) : 9;
+  switch (u.kind) {
+    case 'beetle': return u.holds ? 'Squeeze' : d <= 3 ? 'Grab' : 'Closing in';
+    case 'moth': return flamesNear(f, u).length ? 'To the fire' : 'Dust';
+    case 'heron': return d === 1 ? 'Hop away' : u.tell.length ? 'Spear' : 'Taking aim';
+    case 'mole': return !u.under ? 'Dig in' : u.tell.length ? 'Burst up' : 'Digging';
+    case 'hare': return u.echo && d <= Math.max(u.echo.range, 3) ? 'Throw back' : d <= 3 ? 'Kick' : 'Closing in';
+    case 'toad': return u.swell >= 3 ? 'Burst' : d === 1 ? 'Bite' : d <= 4 ? 'Tongue' : 'Closing in';
+    default: return '';
+  }
+}
+
 const brains: Record<FoeKind, (f: Fight, ev: Ev[], u: Unit) => void> = {
   beetle(f, ev, u) {
     const held = f.units.find((x) => x.id === u.holds && x.hp > 0);
@@ -449,37 +489,37 @@ const brains: Record<FoeKind, (f: Fight, ev: Ev[], u: Unit) => void> = {
     }
   },
   moth(f, ev, u) {
-    const fires = [...f.ground].filter(([, g]) => g.fire > 0).map(([k]) => parseHexKey(k)).filter((h) => hexDistance(h, u.at) <= 5 && free(f, h));
+    const fires = flamesNear(f, u);
     if (fires.length) {
+      if (u.tell.length) {
+        u.tell = [];
+        ev.push({ t: 'tell', id: u.id, hexes: [] });
+      }
       fires.sort((a, b) => hexDistance(a, u.at) - hexDistance(b, u.at));
       ev.push({ t: 'note', id: u.id, text: 'Drawn to the flame', tone: 'good' });
       moveTo(f, ev, u, fires[0], 'fly');
       return;
     }
-    let best: Hex[] = [];
-    let score = -1;
-    for (let d = 0; d < 6; d++) {
-      const line = lineFrom(f, u.at, d, 5);
-      for (let n = line.length; n >= 2; n--) {
-        if (!free(f, line[n - 1])) continue;
-        const over = line.slice(0, n).filter((h) => unitAt(f, h)?.side === 'hero').length;
-        const near = nearestHero(f, line[n - 1]);
-        const s = over * 10 + (near ? 5 - hexDistance(near.at, line[n - 1]) : 0) + f.rng();
-        if (s > score) {
-          score = s;
-          best = line.slice(0, n);
+    // It flies the line it showed, as far along as it can still land, then shows the next one.
+    const line = u.tell;
+    u.tell = [];
+    if (line.length) ev.push({ t: 'tell', id: u.id, hexes: [] });
+    let n = line.length;
+    while (n > 0 && !free(f, line[n - 1])) n--;
+    if (n > 0) {
+      const over = line.slice(0, n);
+      moveTo(f, ev, u, over[n - 1], 'fly');
+      if (u.hp > 0) {
+        for (const h of over) {
+          const under = unitAt(f, h);
+          if (under?.side === 'hero') hurt(f, ev, under, 1, 'claw');
         }
+        cloud(f, ev, over.slice(0, -1));
       }
     }
-    if (!best.length) return;
-    moveTo(f, ev, u, best[best.length - 1], 'fly');
-    if (u.hp > 0) {
-      for (const h of best) {
-        const under = unitAt(f, h);
-        if (under?.side === 'hero') hurt(f, ev, under, 1, 'claw');
-      }
-      cloud(f, ev, best.slice(0, -1));
-    }
+    if (u.hp <= 0 || f.over) return;
+    u.tell = flight(f, u);
+    if (u.tell.length) ev.push({ t: 'tell', id: u.id, hexes: u.tell });
   },
   heron(f, ev, u) {
     const near = nearestHero(f, u.at);
@@ -622,7 +662,9 @@ export function endTurn(f: Fight): Ev[] {
   ev.push({ t: 'turn', who: 'them', round: f.round });
   for (const u of alive(f, 'foe')) {
     if (f.over) break;
-    if (u.hp > 0) brains[u.kind as FoeKind](f, ev, u);
+    if (u.hp <= 0) continue;
+    ev.push({ t: 'wind', id: u.id });
+    brains[u.kind as FoeKind](f, ev, u);
   }
   // The round closes: poison, burning, clouds and fire.
   for (const u of alive(f)) {
@@ -661,6 +703,10 @@ export function endTurn(f: Fight): Ev[] {
       const u = foe(f.waiting.shift()!, f.units.length, spot);
       f.units.push(u);
       ev.push({ t: 'arrive', id: u.id, unit: u });
+      if (u.kind === 'moth') {
+        u.tell = flight(f, u);
+        ev.push({ t: 'tell', id: u.id, hexes: u.tell });
+      }
       for (const h of alive(f, 'hero')) {
         const n = Math.min(FIGHT.breath, h.max - h.hp);
         if (n <= 0) continue;

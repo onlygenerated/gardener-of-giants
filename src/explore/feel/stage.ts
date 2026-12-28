@@ -2,7 +2,7 @@ import { hexKey, hexToPixel, parseHexKey, pixelToHex, type Hex, type Point } fro
 import { drawFigure, drawMask, drawMound } from './art';
 import { AREAS, FOES, HEROES, type FoeKind, type HeroKind } from './data';
 import { hear } from './sound';
-import type { Ev, Fight, Tile, Unit } from './rules';
+import { intent, type Ev, type Fight, type Tile, type Unit } from './rules';
 
 // Draws the fight and the overland on one canvas. Positions are in hex sizes: 1 is the distance from a hex's center to
 // its corner. The fight can sit on its own or be set down small inside an overland hex, so the camera can fly into it.
@@ -88,6 +88,8 @@ interface Figure {
   swell: number;
   holds: string | null;
   tell: Hex[];
+  /** 0 to 1 while it gathers itself before a move. */
+  wind: number;
   dead: boolean;
   seed: number;
 }
@@ -175,7 +177,7 @@ export class FightView {
     const p = px(u.at);
     this.figures.set(u.id, {
         u, x: p.x, y: p.y, hp: u.hp, shown: u.hp, poison: u.poison, burn: u.burn, facing: u.facing, look: u.side === 'hero' ? -1 : 1,
-        flash: 0, squash: 0, go: 0, hit: 0, lean: { x: 0, y: 0 }, alpha: 0, under: u.under ? 1 : 0, dazed: false, swell: 0, holds: null, tell: [], dead: u.hp <= 0, seed: this.figures.size * 1.37,
+        flash: 0, squash: 0, go: 0, hit: 0, lean: { x: 0, y: 0 }, alpha: 0, under: u.under ? 1 : 0, dazed: false, swell: 0, holds: null, tell: u.tell, wind: 0, dead: u.hp <= 0, seed: this.figures.size * 1.37,
     });
     const f = this.figures.get(u.id)!;
     this.tween(420, (k) => {
@@ -426,6 +428,16 @@ export class FightView {
       case 'hold':
         f!.holds = e.target;
         return 60;
+      case 'wind': {
+        if (f!.under > 0.5) return 60;
+        const color = FOES[f!.u.kind as FoeKind].glyph;
+        this.ring(f!.x, f!.y + 0.2, color, 1.15, 0.35);
+        this.tween(230, (k) => {
+          f!.wind = Math.sin(k * Math.PI);
+          f!.squash = f!.wind * 0.14;
+        });
+        return 210;
+      }
       case 'arrive': {
         this.enter(e.unit, 0);
         const p = px(e.unit.at);
@@ -799,11 +811,32 @@ export class FightView {
     }
   }
 
+  /** How a figure holds itself. Left alone, each kind has its own small habit every few seconds. */
+  private pose(f: Figure, t: number) {
+    const kind = f.u.kind;
+    const p = { t: t + f.seed, go: f.go, hit: f.hit - f.wind * 0.35, extra: kind === 'toad' ? f.swell : f.holds ? 1 : 0 };
+    if (f.go || f.hit || f.wind || f.dazed || calm()) return p;
+    const every = 3.2 + (f.seed % 1) * 2.4;
+    const k = ((t + f.seed * 2.3) % every) / 0.9;
+    if (k >= 1) return p;
+    const swell = Math.sin(k * Math.PI);
+    if (kind === 'beetle') p.hit = Math.abs(Math.sin(k * Math.PI * 2)) * 0.55;
+    else if (kind === 'heron') p.hit = swell * 0.45;
+    else if (kind === 'mole') p.hit = Math.abs(Math.sin(k * Math.PI * 3)) * 0.4;
+    else if (kind === 'hare') p.go = k * 0.98 + 0.01;
+    else if (kind === 'toad') p.extra += swell * 0.8;
+    else if (kind === 'moth') p.go = swell * 0.5;
+    else if (kind === 'bramble') p.hit = swell * 0.25;
+    else p.hit = swell * 0.3;
+    return p;
+  }
+
   /** Paints a figure off to the side first, so it can have a light rim all around and flash white, on any phone. */
   private sprite(c: C, f: Figure, t: number) {
     const u = f.u;
     const hero = u.side === 'hero' ? HEROES[u.kind as HeroKind] : null;
     const glyph = u.side === 'foe' ? FOES[u.kind as FoeKind].glyph : '';
+    const pose = this.pose(f, t);
     const m = c.getTransform();
     const s = Math.min(4, Math.max(0.2, Math.hypot(m.c, m.d)));
     const w = Math.ceil(190 * s);
@@ -816,17 +849,17 @@ export class FightView {
     b.setTransform(1, 0, 0, 1, 0, 0);
     b.clearRect(0, 0, w, h);
     b.setTransform(s, 0, 0, s, 95 * s, 148 * s);
-    drawFigure(b, u.kind, { t: t + f.seed, go: f.go, hit: f.hit, extra: u.kind === 'toad' ? f.swell : f.holds ? 1 : 0, glyph }, hero?.coat, hero?.mark);
+    drawFigure(b, u.kind, { ...pose, glyph }, hero?.coat, hero?.mark);
     const r = rim.getContext('2d')!;
     r.setTransform(1, 0, 0, 1, 0, 0);
     r.globalCompositeOperation = 'source-over';
     r.clearRect(0, 0, w, h);
     r.drawImage(body, 0, 0, w, h, 0, 0, w, h);
     r.globalCompositeOperation = 'source-in';
-    r.fillStyle = f.tell.length ? '#ff8a66' : '#fff3d2';
+    r.fillStyle = f.wind > 0.05 ? glyph || '#fff3d2' : f.tell.length ? '#ff8a66' : '#fff3d2';
     r.fillRect(0, 0, w, h);
     c.globalAlpha = f.alpha * 0.9;
-    const o = 2.6;
+    const o = 2.6 + f.wind * 2.4;
     for (const [x, y] of [[o, 0], [-o, 0], [0, o], [0, -o], [o * 0.7, o * 0.7], [-o * 0.7, o * 0.7], [o * 0.7, -o * 0.7], [-o * 0.7, -o * 0.7]]) c.drawImage(rim, 0, 0, w, h, -95 + x, -148 + y, w / s, h / s);
     c.globalAlpha = f.alpha * (f.dazed ? 0.75 : 1);
     c.drawImage(body, 0, 0, w, h, -95, -148, w / s, h / s);
@@ -854,6 +887,10 @@ export class FightView {
   }
 
   private bar(c: C, f: Figure, t: number) {
+    if (f.u.side === 'foe' && !this.busy && f.u.hp > 0) {
+      const pips = f.poison || f.burn || f.swell;
+      this.text(c, intent(this.fight, f.u), f.x, f.y + (f.under > 0.5 ? 0.6 : pips ? 1.32 : 0.95), 0.45, f.tell.length ? '#ffd0b8' : '#fff3d2', '#2a231c', 700);
+    }
     if (f.under > 0.5) return;
     const w = 1.1;
     const x = f.x - w / 2;
@@ -910,9 +947,10 @@ export class FightView {
       for (const h of f.tell) {
         const p = px(h);
         hexPath(c, p.x, p.y, 0.93);
-        c.fillStyle = `rgba(196,50,28,${0.24 + pulse * 0.16})`;
+        const dust = f.u.kind === 'moth';
+        c.fillStyle = dust ? `rgba(120,70,150,${0.22 + pulse * 0.16})` : `rgba(196,50,28,${0.24 + pulse * 0.16})`;
         c.fill();
-        c.strokeStyle = '#b8321c';
+        c.strokeStyle = dust ? '#6d3f8c' : '#b8321c';
         c.lineWidth = 0.075;
         c.stroke();
         c.beginPath();
@@ -960,7 +998,7 @@ export class FightView {
       const f = this.figures.get(id);
       if (!f || f.dead) continue;
       const y = f.y - 1.62 + Math.sin(t * 4) * 0.05;
-      const w = 0.3 + text.length * 0.12;
+      const w = 0.34 + text.length * 0.09;
       c.fillStyle = '#2a231c';
       c.beginPath();
       c.roundRect(f.x - w, y - 0.24, w * 2, 0.48, 0.2);
@@ -968,7 +1006,10 @@ export class FightView {
       c.lineTo(f.x + 0.12, y + 0.22);
       c.lineTo(f.x, y + 0.4);
       c.fill();
-      this.text(c, text, f.x, y + 0.01, 0.36, '#fff3c8');
+      // What the blow takes, then in green the poison it leaves.
+      const [hit, venom] = text.split(' ');
+      this.text(c, `-${hit}`, f.x - (venom ? 0.24 : 0), y + 0.01, 0.38, '#fff3c8');
+      if (venom) this.text(c, venom, f.x + 0.26, y + 0.01, 0.38, '#c4e65a');
     }
   }
 
