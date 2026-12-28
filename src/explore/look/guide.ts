@@ -237,7 +237,7 @@ function stoneSteps(g: Ctx, p: Pal, rng: Rng, tall: number): void {
   if (rng() < 0.4) tuft(g, p, rng, 0.38, ty + 0.12, 0.3);
 }
 
-function masonry(g: Ctx, p: Pal, rng: Rng, tall: number): void {
+function masonry(g: Ctx, p: Pal, rng: Rng, tall: number, bush = true): void {
   const f = prism(g, { h: tall, top: mix(p.wall, p.leaf, 0.25), side: p.face });
   const r = 0.985;
   const rowH = 0.24;
@@ -269,7 +269,13 @@ function masonry(g: Ctx, p: Pal, rng: Rng, tall: number): void {
     const n = 2 + Math.floor(rng() * 3);
     for (let j = 0; j < n; j++) leaf(g, x + span(rng, -0.05, 0.05), Math.min(y, -tall + r * TILT * 0.84) + j * 0.1, Math.PI / 2 + span(rng, -0.8, 0.8), 0.17, 0.055, shade(p.leaf, span(rng, -0.04, 0.09)));
   }
-  clump(g, p, rng, span(rng, -0.4, 0.4), -tall - 0.05, 0.24, p.leaf);
+  if (bush) return clump(g, p, rng, span(rng, -0.4, 0.4), -tall - 0.05, 0.24, p.leaf);
+  // Broken paving, with one stone missing.
+  for (const [x, y] of [[-0.42, -0.12], [0.02, -0.22], [0.4, 0.05], [-0.1, 0.2]] as const) {
+    poly(g, ringPoints(4, () => 0.24, x, y - tall, TILT, 0.4));
+    g.fillStyle = shade(p.wall, x > 0.3 ? -0.14 : 0.04);
+    g.fill();
+  }
 }
 
 function terrace(g: Ctx, p: Pal, rng: Rng, tall: number): void {
@@ -301,47 +307,82 @@ function terrace(g: Ctx, p: Pal, rng: Rng, tall: number): void {
   }
 }
 
-function silkTree(g: Ctx, p: Pal, rng: Rng): void {
-  groundShadow(g, 0.05, 0.08, 1, 0.55, p.shadow, 0.5);
-  const branch = (x: number, y: number, a: number, len: number, wide: number, depth: number): P2[] => {
-    const x1 = x + Math.cos(a) * len;
-    const y1 = y + Math.sin(a) * len;
-    line(g, [[x, y], [x1, y1]], shade(p.face, 0.03 * depth - 0.05), wide);
-    line(g, [[x - wide * 0.25, y], [x1 - wide * 0.2, y1]], alpha(shade(p.face, 0.14), 0.7), wide * 0.25);
-    if (depth === 0) return [[x1, y1]];
-    return [
-      ...branch(x1, y1, a - span(rng, 0.35, 0.75), len * 0.68, wide * 0.6, depth - 1),
-      ...branch(x1, y1, a + span(rng, 0.35, 0.75), len * 0.68, wide * 0.6, depth - 1),
-    ];
+/** An orb web: threads from the middle, then rings that sag between them. */
+function orb(g: Ctx, p: Pal, rng: Rng, x: number, y: number, rx: number, ry: number): void {
+  const n = 10;
+  const t = rng();
+  const tip = (i: number, k: number): P2 => {
+    const a = (i / n) * TAU + t;
+    return [x + Math.cos(a) * rx * k, y + Math.sin(a) * ry * k];
   };
-  const tips = [...branch(-0.32, 0.12, -Math.PI / 2 - 0.12, 0.56, 0.14, 2), ...branch(0.36, 0, -Math.PI / 2 + 0.1, 0.5, 0.12, 2)];
-  // Sheets of silk from tip to tip and down to the ground.
-  tips.sort((a, b) => a[0] - b[0]);
-  for (let i = 0; i < tips.length - 1; i++) {
-    const a = tips[i]!;
-    const b = tips[i + 1]!;
-    const sag = Math.max(a[1], b[1]) + span(rng, 0.25, 0.6);
+  g.beginPath();
+  for (let i = 0; i <= n; i++) g.lineTo(...tip(i, 1));
+  g.fillStyle = alpha(p.w > 0.4 ? mix(p.wall, p.accent2, p.w * 0.5) : p.wall, 0.34);
+  g.fill();
+  for (let i = 0; i < n; i++) line(g, [[x, y], tip(i, 1.12)], alpha(p.line, 0.95), 0.02);
+  for (let r = 1; r <= 5; r++) {
     g.beginPath();
-    g.moveTo(a[0], a[1]);
-    g.quadraticCurveTo((a[0] + b[0]) / 2, sag, b[0], b[1]);
-    g.quadraticCurveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.12, a[0], a[1]);
-    g.fillStyle = alpha(i % 3 === 0 ? mix(p.wall, p.accent2, 0.2 + p.w * 0.5) : p.wall, 0.55);
+    for (let i = 0; i <= n; i++) {
+      const to = tip(i, r / 5);
+      const mid = tip(i - 0.5, (r / 5) * 0.8);
+      if (i) g.quadraticCurveTo(mid[0], mid[1], to[0], to[1]);
+      else g.moveTo(to[0], to[1]);
+    }
+    g.strokeStyle = r === 3 && p.w > 0.3 ? p.accent : alpha(p.line, 0.9);
+    g.lineWidth = r === 3 && p.w > 0.3 ? 0.035 : 0.02;
+    g.stroke();
+  }
+  if (p.w > 0.6) eye(g, x, y, 0.13, p.accent, p.ink);
+}
+
+function silkTree(g: Ctx, p: Pal, rng: Rng, tall = 1.5): void {
+  groundShadow(g, 0.05, 0.08, 1, 0.5, p.shadow, 0.55);
+  // Two bare trunks lean together, with a web strung in the gap.
+  const limb = (pts: readonly P2[], wide: number) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const w = wide * (1 - (i / pts.length) * 0.65);
+      line(g, [pts[i]!, pts[i + 1]!], shade(p.face, -0.06), w);
+      line(g, [[pts[i]![0] - w * 0.22, pts[i]![1]], [pts[i + 1]![0] - w * 0.2, pts[i + 1]![1]]], alpha(shade(p.face, 0.14), 0.8), w * 0.28);
+    }
+  };
+  const bend = span(rng, -0.08, 0.08);
+  const L: P2[] = [[-0.6, 0.12], [-0.7, -tall * 0.35], [-0.6 + bend, -tall * 0.68], [-0.28, -tall * 0.92], [0.12, -tall * 1.02]];
+  const R: P2[] = [[0.62, 0.06], [0.72, -tall * 0.3], [0.62 + bend, -tall * 0.6], [0.36, -tall * 0.8], [0.05, -tall * 0.9]];
+  orb(g, p, rng, 0.02, -tall * 0.5, 0.56, tall * 0.4);
+  limb(L, 0.17);
+  limb(R, 0.15);
+  const twigs: [P2, number, number][] = [[L[2]!, -2.3, 0.4], [L[3]!, -1.9, 0.42], [L[1]!, -2.7, 0.26], [R[2]!, -0.8, 0.4], [R[3]!, -1.1, 0.46], [R[1]!, -0.4, 0.24]];
+  for (const [at, a, len] of twigs) {
+    const e: P2 = [at[0] + Math.cos(a) * len, at[1] + Math.sin(a) * len];
+    line(g, [at, e], shade(p.face, -0.03), 0.055);
+    line(g, [[(at[0] + e[0]) / 2, (at[1] + e[1]) / 2], [e[0] + 0.12 * Math.sign(Math.cos(a)), e[1] + 0.12]], shade(p.face, 0), 0.035);
+    // Rags of silk hang from the twigs.
+    leaf(g, e[0], e[1], Math.PI / 2 + span(rng, -0.15, 0.15), span(rng, 0.25, 0.5), 0.05, alpha(p.wall, 0.85));
+  }
+  const c = twigs[Math.floor(rng() * 6)]![0];
+  cocoon(g, p, c[0] + (c[0] > 0 ? 0.16 : -0.16), c[1] + 0.12, 0.3);
+}
+
+/** Trunks bound from root to tip, standing like bobbins. */
+function wrapped(g: Ctx, p: Pal, rng: Rng): void {
+  groundShadow(g, 0.05, 0.05, 1, 0.5, p.shadow, 0.5);
+  const spots: [number, number, number][] = [[-0.5, -0.18, 1.15], [0.45, -0.26, 1.35], [-0.08, 0.14, 1.5], [0.62, 0.22, 0.85], [-0.66, 0.26, 0.7]];
+  spots.sort((a, b) => a[1] - b[1]);
+  for (const [x, y, tall] of spots) {
+    const h = tall * span(rng, 0.85, 1.1);
+    const r = 0.19 + h * 0.05;
+    line(g, [[x, y - h * 0.8], [x + span(rng, -0.1, 0.1), y - h - 0.28]], shade(p.face, -0.04), 0.06);
+    soft(g, [[x - r * 0.7, y + 0.06], [x - r * 1.25, y - h * 0.3], [x - r * 0.9, y - h * 0.75], [x, y - h * 1.08], [x + r * 0.9, y - h * 0.75], [x + r * 1.25, y - h * 0.3], [x + r * 0.7, y + 0.06], [x, y + 0.12]]);
+    g.fillStyle = lit(g, x - r, 0, x + r, 0, mix(p.wall, p.ground, 0.12 - y * 0.2), 0.04, 0.17);
     g.fill();
-    g.strokeStyle = alpha(p.line, 0.85);
-    g.lineWidth = 0.018;
-    for (const k of [0.4, 0.75, 1]) {
-      g.beginPath();
-      g.moveTo(a[0], a[1]);
-      g.quadraticCurveTo((a[0] + b[0]) / 2, a[1] + (sag - a[1]) * k, b[0], b[1]);
-      g.stroke();
+    for (let i = 1; i < 8; i++) {
+      const yy = y - (h * i) / 8.4;
+      const w = r * (1.08 - Math.abs(i / 8 - 0.35) * 0.9);
+      const band = p.w > 0.25 && i % 3 === 1;
+      line(g, [[x - w * 0.9, yy + 0.05], [x, yy + 0.08], [x + w * 0.9, yy]], band ? (i % 2 ? p.accent : p.accent2) : alpha(p.face, 0.4), band ? 0.075 : 0.022);
     }
   }
-  for (let i = 0; i < 4; i++) {
-    const t = tips[Math.floor(rng() * tips.length)]!;
-    line(g, [t, [t[0] * 1.35 + span(rng, -0.1, 0.1), span(rng, 0.05, 0.35)]], alpha(p.line, 0.55), 0.014);
-  }
-  const c = tips[Math.floor(rng() * tips.length)]!;
-  cocoon(g, p, c[0], c[1] + 0.05, 0.3);
+  for (let i = 0; i < 3; i++) line(g, [[-0.5 + i * 0.1, -0.9 - i * 0.12], [0, -0.7 - i * 0.1], [0.45, -1.1 + i * 0.1]], alpha(p.line, 0.8), 0.018);
 }
 
 function cocoon(g: Ctx, p: Pal, x: number, y: number, s: number): void {
@@ -400,7 +441,7 @@ export function wall(g: Ctx, id: PlaceId, p: Pal, v: number, outer: boolean): vo
   const tall = 0.42 + (v % 3) * 0.17;
   switch (id) {
     case 'orchard':
-      return outer ? hedge(g, p, rng) : fruitTree(g, p, rng);
+      return outer ? hedge(g, p, rng) : fruitTree(g, p, rng, 1.22);
     case 'stream':
       if (outer && v % 3 === 1) return willow(g, p, rng);
       return rock(g, p, rng, 0, 0.18, outer ? 1.2 : 1.05, p.wall);
@@ -411,11 +452,19 @@ export function wall(g: Ctx, id: PlaceId, p: Pal, v: number, outer: boolean): vo
     case 'quarry':
       return stoneSteps(g, p, rng, tall + 0.1);
     case 'ruins':
-      return masonry(g, p, rng, tall + 0.12);
+      masonry(g, p, rng, v % 3 === 0 ? 0.3 : tall + 0.12, v % 2 === 0);
+      if (v % 3 === 0) {
+        g.save();
+        g.translate(v > 2 ? 0.3 : -0.25, -0.32);
+        pillar(g, p, rng, v > 2 ? 0.95 : 0.6, 1.15);
+        g.restore();
+      }
+      return;
     case 'springs':
       return terrace(g, p, rng, tall + 0.15);
     case 'silk':
-      return silkTree(g, p, rng);
+      if (outer || v % 3 === 2) return wrapped(g, p, rng);
+      return silkTree(g, p, rng, 1.35 + (v % 2) * 0.35);
     case 'hive':
       return waxWall(g, p, rng, tall + 0.18);
   }
@@ -633,8 +682,12 @@ export function find(g: Ctx, id: PlaceId, p: Pal): void {
       g.restore();
       return;
     case 'thicket':
-      for (let i = 0; i < 4; i++) line(g, [[-0.35 + i * 0.05, 0.1 - i * 0.08], [0.32 + i * 0.05, -0.12 - i * 0.08]], shade(p.face, i * 0.04 - 0.02), 0.1);
-      return line(g, [[-0.08, 0.1], [0, -0.34]], p.accent, 0.07);
+      for (let i = 0; i < 4; i++) {
+        const y = 0.1 - i * 0.1;
+        line(g, [[-0.42 + i * 0.04, y + 0.06], [0.4 + i * 0.04, y - 0.16]], shade(mix(p.face, p.bone, 0.25), i * 0.03 - 0.06), 0.1);
+        dot(g, -0.42 + i * 0.04, y + 0.06, 0.05, p.bone);
+      }
+      return line(g, [[-0.05, 0.1], [0.03, -0.36]], p.accent2, 0.075);
     case 'reeds':
       for (let i = 0; i < 6; i++) leaf(g, -0.02 + (i - 2.5) * 0.03, 0.12, -Math.PI / 2 + (i - 2.5) * 0.13, 0.62, 0.05, shade(p.leaf, i * 0.02));
       return line(g, [[-0.13, -0.1], [0.12, -0.12]], p.accent, 0.08);
@@ -841,17 +894,17 @@ export function heart(g: Ctx, id: PlaceId, p: Pal): void {
       again(0, -0.15, 1.35, () => terrace(g, p, rng, 1.05));
       return;
     case 'silk':
-      again(-0.85, -0.1, 1.25, () => silkTree(g, p, rng));
-      again(0.85, -0.1, 1.25, () => silkTree(g, p, createRng(5)));
-      for (let i = 0; i < 7; i++) {
-        g.strokeStyle = alpha(i % 3 === 1 ? mix(p.wall, p.accent2, 0.6) : p.wall, 0.75);
-        g.lineWidth = 0.09;
+      again(-1.05, -0.2, 1.1, () => silkTree(g, p, rng, 1.7));
+      again(1.05, -0.2, 1.1, () => silkTree(g, p, createRng(5), 1.7));
+      orb(g, p, rng, 0, -1.6, 0.8, 0.72);
+      for (let i = 0; i < 8; i++) {
+        g.strokeStyle = i % 3 === 1 ? mix(p.wall, p.accent2, 0.6) : shade(p.wall, -i * 0.012);
+        g.lineWidth = 0.12;
         g.beginPath();
-        g.moveTo(-0.95 + i * 0.03, -1.15 + i * 0.05);
-        g.quadraticCurveTo(0, -0.5 + i * 0.16, 0.95 - i * 0.03, -1.15 + i * 0.05);
+        g.moveTo(-0.95 + i * 0.03, -0.95 + i * 0.04);
+        g.quadraticCurveTo(0, -0.42 + i * 0.12, 0.95 - i * 0.03, -0.95 + i * 0.04);
         g.stroke();
       }
-      for (let i = 0; i < 9; i++) line(g, [[-0.72 + i * 0.18, -0.95 + Math.cos((i - 4) * 0.35) * 0.18], [-0.5 + i * 0.125, -0.2 + Math.cos((i - 4) * 0.35) * 0.28]], alpha(p.line, 0.75), 0.022);
       return;
     case 'hive':
       again(-0.92, -0.05, 0.9, () => waxWall(g, p, rng, 0.75));

@@ -126,7 +126,7 @@ export class Scene {
     const site = this.board.sites.find((s) => s.place === place);
     if (site) this.mapAt = site.hex;
     this.change(() => {
-      const text = level === 1 ? p.arrive : level === LEVELS ? `${p.levels[4]}. The bottom.` : `${p.levels[level - 1]}.`;
+      const text = level === 1 ? p.arrive : p.deeper[level - 2]!;
       this.show(makeInside(this.seed, place, level), null, text);
     });
   }
@@ -507,7 +507,7 @@ export class Scene {
           draw: () => this.put(this.sprite('wall', c.place, c.w, v, outer), x, y, small, { sway: flat || stiff ? 0 : breeze * 0.028, turn: flat && !stiff ? breeze * 0.03 : 0, flip: !flat && !stiff && c.roll > 0.5, alpha: hides ? 0.5 : 1 }),
         });
       } else if (c.ground === 'water') {
-        if (v < 4 || c.place === 'springs') items.push({ y: -98, draw: () => this.put(this.sprite('float', c.place, c.w, v), x, y + (flat ? 0 : 0.18) + breeze * 0.025, 0.9, { turn: flat ? breeze * 0.06 : 0 }) });
+        if (v < 2 || (v < 4 && c.place === 'springs')) items.push({ y: -98, draw: () => this.put(this.sprite('float', c.place, c.w, v), x, y + (flat ? 0 : 0.18) + breeze * 0.025, 0.9, { turn: flat ? breeze * 0.06 : 0 }) });
       } else if (c.ground === 'stones') {
         items.push({ y: -97, draw: () => this.put(this.sprite('stones', c.place, c.w, v % 3), x, y) });
       } else if (b.finds.has(c.key)) {

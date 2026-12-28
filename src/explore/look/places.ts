@@ -27,6 +27,8 @@ export interface Place {
   find: string;
   heart: string;
   levels: readonly string[];
+  /** What you notice on levels 2 to 5. */
+  deeper: readonly string[];
   colors: Colors;
 }
 
@@ -40,6 +42,12 @@ export const PLACES: readonly Place[] = [
     find: 'Windfall fruit',
     heart: 'The first tree. Every other tree here is a cutting from it.',
     levels: ['The rows', 'The windfalls', 'The grafts', 'The long shade', 'The first tree'],
+    deeper: [
+      'Nobody has picked here in years. The boars have.',
+      'Two kinds of fruit on every branch. Someone did this on purpose.',
+      'The fruit has eyes now. They follow the light, not you.',
+      'You can feel its roots through your boots.',
+    ],
     colors: {
       ground: ['#a3ab76', '#4d9a4c', '#c11a3e'],
       mottle: ['#b9b67f', '#8fb944', '#e2483a'],
@@ -60,6 +68,12 @@ export const PLACES: readonly Place[] = [
     find: 'Trout',
     heart: 'The spring the whole stream comes from.',
     levels: ['The fords', 'The bends', 'The undercut', 'The dark pools', 'The source'],
+    deeper: [
+      'The water turns back on itself, as if it forgot something.',
+      'The bank hangs over the water. Rings spread with nothing to make them.',
+      'The rocks have faces, all looking upstream.',
+      'The water comes up from below, warm and very clear.',
+    ],
     colors: {
       ground: ['#a9b08a', '#3f9a6e', '#2436a0'],
       mottle: ['#bcbd96', '#63b35c', '#4a4fd0'],
@@ -80,6 +94,12 @@ export const PLACES: readonly Place[] = [
     find: 'Straight poles',
     heart: 'A trunk as wide as a house, still warm to the touch.',
     levels: ['The saplings', 'The crowding', 'The green dark', 'The old wood', 'The great trunk'],
+    deeper: [
+      'Each trunk leans on the next. None could fall if it wanted to.',
+      'No sky from here down. The mushrooms do the lighting.',
+      'The bark has bands on it, evenly spaced, like something counted.',
+      'The trunks step back to make room for one.',
+    ],
     colors: {
       ground: ['#868a62', '#2f6f4c', '#43157c'],
       mottle: ['#9b9869', '#4a8a4a', '#6a2aa8'],
@@ -100,6 +120,12 @@ export const PLACES: readonly Place[] = [
     find: 'Reed bundles',
     heart: 'A nest the size of a boat, woven from the whole bed.',
     levels: ['The margin', 'The channels', 'The whisper', 'The drowned path', 'The nest'],
+    deeper: [
+      'Channels open and close behind you.',
+      'The reeds talk to each other. You hear it when the wind stops.',
+      'There was a path here. The water is still wearing it.',
+      'Everything here has been bent toward the middle.',
+    ],
     colors: {
       ground: ['#bbb17c', '#a5a032', '#ea8a00'],
       mottle: ['#c9bf8e', '#c7b83a', '#ffb01e'],
@@ -120,6 +146,12 @@ export const PLACES: readonly Place[] = [
     find: 'Dressed stone',
     heart: 'A face in the rock. Nobody cut it.',
     levels: ['The first cut', 'The benches', 'The striped rock', 'The deep cut', 'The face'],
+    deeper: [
+      'Seats for giants, or steps for something bigger.',
+      'Bands of color run through the rock, all the way round.',
+      'No tool marks this far down. The stone still comes in blocks.',
+      'The rings close in on it, like a crowd.',
+    ],
     colors: {
       ground: ['#c4b89e', '#c08e58', '#e4561c'],
       mottle: ['#d3c9b0', '#d9ab6a', '#ff8a2a'],
@@ -140,6 +172,12 @@ export const PLACES: readonly Place[] = [
     find: 'Old silk',
     heart: 'A gate with no wall on either side of it.',
     levels: ['The fallen rooms', 'The court', 'The painted hall', 'The lower house', 'The gate'],
+    deeper: [
+      'A square with a pool in it, still full.',
+      'Red paint on the walls, bright as the day it dried.',
+      'The rooms get bigger as you go down. So do the doors.',
+      'The floor hums. The light under the gate has no lamp.',
+    ],
     colors: {
       ground: ['#aeaa8a', '#4f8a66', '#07706a'],
       mottle: ['#c0b998', '#6fa56c', '#0f9a86'],
@@ -160,6 +198,12 @@ export const PLACES: readonly Place[] = [
     find: 'Bath salts',
     heart: 'The mouth of the spring. It breathes about once a minute.',
     levels: ['The warm steps', 'The white rims', 'The painted pools', 'The boil', 'The mouth'],
+    deeper: [
+      'The rims are white as bone, and as hard.',
+      'Each pool is its own color. The hottest is the prettiest.',
+      'The ground shakes a little, then thinks better of it.',
+      'Every pool up above starts here.',
+    ],
     colors: {
       ground: ['#cdc3aa', '#dca47c', '#ea3a6c'],
       mottle: ['#dbd3bd', '#efbf92', '#ff6f7c'],
@@ -180,6 +224,12 @@ export const PLACES: readonly Place[] = [
     find: 'Loose silk',
     heart: 'An empty cradle of silk. Something large slept here.',
     levels: ['The loose threads', 'The hung trees', 'The looms', 'The bound dark', 'The cradle'],
+    deeper: [
+      'Cocoons on every tree. All of them empty.',
+      'The webs are strung in rings, like a loom laid flat.',
+      'Bright thread, spun by nobody you can see.',
+      'Every thread in the grove ends here.',
+    ],
     colors: {
       ground: ['#9d9a8e', '#665f98', '#2c1078'],
       mottle: ['#aea99a', '#8478b4', '#5a1fb0'],
@@ -200,6 +250,12 @@ export const PLACES: readonly Place[] = [
     find: 'Comb honey',
     heart: 'The queen cell. It hums when you stand still.',
     levels: ['The outer cells', 'The stores', 'The nursery', 'The warm rooms', 'The queen cell'],
+    deeper: [
+      'Full to the brim, and nobody guarding it.',
+      'Something small moves behind the wax.',
+      'It is as warm as a kitchen. The bees do not mind you.',
+      'The bees go quiet as you come in.',
+    ],
     colors: {
       ground: ['#bf9f62', '#cb841f', '#7d0f40'],
       mottle: ['#cfb277', '#e2a02c', '#a81c48'],

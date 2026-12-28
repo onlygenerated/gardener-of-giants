@@ -180,7 +180,8 @@ export function paintGround(board: Board, style: Style, res: number): GroundArt 
   }
 
   // Under walls: dark undergrowth, so blocked ground reads at a glance.
-  const walls = subset((c) => c.ground === 'wall');
+  const airy = (c: Cell) => guide && (c.place === 'orchard' || c.place === 'silk') && !c.rim && c.hex.q > 0 && c.hex.q < 12;
+  const walls = subset((c) => c.ground === 'wall' && !airy(c));
   if (walls.size) {
     if (guide) {
       region(walls, -0.03, (c) => mix(pal(c).ground, shade(pal(c).wall, -0.2), 0.55));
@@ -227,7 +228,7 @@ export function paintGround(board: Board, style: Style, res: number): GroundArt 
   const wet = subset((c) => c.ground === 'water' || c.ground === 'stones');
   if (wet.size) {
     if (guide) {
-      region(wet, 0.02, (c) => shade(mix(pal(c).leaf, pal(c).mottle, 0.5), 0.04));
+      region(wet, 0.05, (c) => (crusted(c) ? shade(pal(c).wall, 0.05) : shade(mix(pal(c).leaf, pal(c).mottle, 0.5), 0.04)));
       stamp();
       region(wet, -0.1, (c) => shade(pal(c).face, -0.12));
       // The water sits lower than its bank: the same shape, pushed down, clipped to itself.
@@ -263,6 +264,7 @@ export function paintGround(board: Board, style: Style, res: number): GroundArt 
       g.restore();
       // Grass hanging over the edge.
       for (const c of wet.values()) {
+        if (crusted(c)) continue;
         for (let d = 0; d < 6; d++) {
           if (wet.has(hexKey(hexAdd(c.hex, DIRECTIONS[d]!)))) continue;
           for (let i = 0; i < 6; i++) {
@@ -308,6 +310,8 @@ export function paintGround(board: Board, style: Style, res: number): GroundArt 
   return { canvas, x: b.x, y: b.y, w: b.w, h: b.h };
 }
 
+/** Pools with a rim of mineral or wax in place of grass. */
+const crusted = (c: Cell) => c.place === 'springs' || c.place === 'hive' || c.place === 'quarry' || c.place === 'ruins';
 const noise = (c: Cell, k: number) => Math.sin(c.hex.q * 0.7 + k * 1.7) + Math.cos((c.hex.r + c.hex.q / 2) * 0.62 + k * 0.9);
 
 function motif(g: Ctx, id: PlaceId, x: number, y: number, color: string, roll: number): void {

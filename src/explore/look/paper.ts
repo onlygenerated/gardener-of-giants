@@ -162,7 +162,7 @@ function spiral(g: Ctx, x: number, y: number, r: number, color: string, turns = 
 }
 
 function spikes(g: Ctx, p: Pal, rng: Rng): void {
-  const spots: readonly (readonly [number, number, number])[] = [[-0.42, -0.4, 0.5], [0.45, -0.36, 0.46], [-0.4, 0.42, 0.48], [0.42, 0.42, 0.5], [0, 0, 0.6]];
+  const spots: readonly (readonly [number, number, number])[] = [[-0.46, -0.52, 0.56], [0.48, -0.48, 0.54], [-0.84, 0.04, 0.5], [0.84, 0.02, 0.5], [-0.42, 0.54, 0.56], [0.46, 0.52, 0.55], [0.02, 0, 0.66]];
   for (const [x, y, r] of spots) {
     const t = rng();
     const c = shade(p.wall, span(rng, -0.05, 0.05));
