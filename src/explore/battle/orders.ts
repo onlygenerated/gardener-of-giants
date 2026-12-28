@@ -350,5 +350,5 @@ function foeThinks(war: War, out: Tick[]) {
 export { DIRECTIONS, hexAdd };
 
 export const ARMY = 12;
-export const FOES = [12, 17, 24];
+export const FOES = [9, 16, 23];
 export const FIRST_ARMY: Wings = [['boar', 'moth'], ['beetle', 'crawler'], ['ballista', 'beetle']];

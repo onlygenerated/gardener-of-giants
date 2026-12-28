@@ -54,8 +54,8 @@ function Fight({ seed, setup, allies, next, onNext, onRestart }: { seed: number;
   const [b, setB] = useState<Battle>(() => start(seed, setup, allies));
   const [shown, setShown] = useState<{ units: Unit[]; places: Battle['places'] } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [pickId, setPick] = useState<string | null>('us1');
-  const [moveIdx, setMove] = useState(0);
+  const [pickId, setPick] = useState<string | null>(() => ready(b)?.id ?? null);
+  const [moveIdx, setMove] = useState(() => firstMove(b, pickId));
   const [aimId, setAim] = useState<string | null>(null);
   const [part, setPart] = useState<PartId | null>(null);
   const [undo, setUndo] = useState<Battle | null>(null);
@@ -112,20 +112,26 @@ function Fight({ seed, setup, allies, next, onNext, onRestart }: { seed: number;
         setShown(after);
         fx.burst(ev.at, ev.broke ? '#ff5a3c' : '#ffb35c', ev.broke ? 1.7 : 1);
         fx.text(ev.at, `-${ev.n}`, '#ffd9c0', 0, 1.5);
-        if (ev.broke && ev.part && ev.part !== 'harness') fx.text(ev.at, `${PART_NAME[ev.part]} broken`, '#ff9d6b', 260, 1.9);
         fx.quake(ev.broke ? 0.7 : 0.25);
-        ms = ev.broke ? 620 : 260;
+        ms = 260;
+        if (ev.broke && ev.part && ev.part !== 'harness') {
+          const who = after.units.find((x) => same(x.at, ev.at));
+          ms = fx.moment(ev.at, `${PART_NAME[ev.part]} broken`, `${who ? specOf(who).name : ''}: ${GONE[ev.part]}`, false);
+        }
       } else if (ev.t === 'free') {
         setShown(after);
         fx.silk(ev.at);
         fx.ring(ev.at, 2.4, '#fff3d6');
-        fx.text(ev.at, 'Free!', '#fff3d6', 0, 2.4);
-        ms = 1100;
+        ms = fx.moment(ev.at, 'Set free', 'It turns on whoever steered it', true);
       } else if (ev.t === 'fall') {
         setShown(after);
         if (ev.giant) fx.dust(ev.at, 1.8), fx.quake(1.4);
         fx.burst(ev.at, '#d9c9a0', ev.giant ? 2.2 : 1.2);
-        ms = ev.giant ? 1000 : 380;
+        ms = 380;
+        if (ev.giant) {
+          const who = before.units.find((x) => same(x.at, ev.at) && isGiant(x));
+          ms = who ? fx.moment(ev.at, who.side === 'us' ? `${specOf(who).name} falls` : `The ${specOf(who).name} falls`, who.side === 'us' ? '' : 'A new place to explore, some day', true) : 900;
+        }
       } else if (ev.t === 'crash') {
         fx.dust(ev.at, 1);
         fx.quake(0.5);
@@ -146,9 +152,9 @@ function Fight({ seed, setup, allies, next, onNext, onRestart }: { seed: number;
     return next.b;
   }
 
-  function choose(id: string) {
+  function choose(id: string, now = b) {
     setPick(id);
-    setMove(0);
+    setMove(firstMove(now, id));
     setAim(null);
     setPart(null);
   }
@@ -179,15 +185,15 @@ function Fight({ seed, setup, allies, next, onNext, onRestart }: { seed: number;
     const idx = specOf(mine).moves.indexOf(mv);
     setUndo(null);
     const after = await play(strike(b, mine.id, idx, to, chosen));
-    const next = after?.units.find((x) => x.side === 'us' && !x.acted);
-    if (next) choose(next.id);
+    const next = after && ready(after);
+    if (after && next) choose(next.id, after);
   }
   async function done() {
     setUndo(null);
     setPick(null);
     const after = await play(endTurn(b));
-    const next = after?.units.find((x) => x.side === 'us');
-    if (next) choose(next.id);
+    const next = after && ready(after);
+    if (after && next) choose(next.id, after);
   }
 
   const scene: Scene = useMemo(() => {
@@ -245,6 +251,12 @@ function Fight({ seed, setup, allies, next, onNext, onRestart }: { seed: number;
             </span>
           ))}
         </div>
+        {b.round === 1 && !busy && !undo && b.units.every((x) => !x.acted) && setup.id === 'one' && (
+          <div className="battle-brief">
+            <p><b>1.</b> Tap one of your units below. <b>2.</b> Tap a light hex to walk. <b>3.</b> Tap an enemy to aim.</p>
+            <p>The Titan is about to strike the red stripes. The red number is the health lost if you do nothing.</p>
+          </div>
+        )}
         {busy && !mine && <div className="battle-banner">Their blows land</div>}
       </div>
       <div className={`battle-panel ${aim ? 'is-aiming' : ''}`}>
@@ -325,6 +337,16 @@ function Fight({ seed, setup, allies, next, onNext, onRestart }: { seed: number;
   );
 }
 
+/** Its first blow that has a target, so the buttons do not open on one that cannot land. */
+function firstMove(b: Battle, id: string | null): number {
+  const u = b.units.find((x) => x.id === id);
+  return u ? Math.max(0, specOf(u).moves.findIndex((mv) => targets(b, u, mv).length)) : 0;
+}
+/** Who to offer next: someone with a target already, or else whoever has yet to act. */
+function ready(b: Battle): Unit | undefined {
+  const left = b.units.filter((u) => u.side === 'us' && !u.acted);
+  return left.find((u) => specOf(u).moves.some((mv) => targets(b, u, mv).length)) ?? left[0];
+}
 /** What to aim at unless told otherwise: the harness, then whatever makes its next blow, then what is closest to breaking. */
 function bestPart(aim: Unit | null, parts: PartId[]): PartId | null {
   if (!aim?.parts || !parts.length) return null;
@@ -354,6 +376,8 @@ function Bar({ name, have, max, lose = 0 }: { name: string; have: number; max: n
   );
 }
 
+/** What a broken part means, in a few words for the big moment. */
+const GONE: Record<PartId, string> = { head: 'blind, strikes only next to it', arms: 'no more big blows', legs: 'on its knees, harness open', back: 'closer to falling', harness: 'free' };
 const DOES: Record<PartId, string> = {
   head: 'Break it: strikes only next to it',
   arms: 'Break them: no more big blows',

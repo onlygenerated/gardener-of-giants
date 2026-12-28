@@ -106,10 +106,10 @@ export const BEASTS: Record<BeastKind, { name: string; step: number; dmg: number
   rootstag: { name: 'Rootstag', step: 1.7, dmg: 7, parts: makeParts(34, 38, 42, 38, 46), note: 'Fast' },
 };
 export const WAVES: { giants: BeastKind[]; raiders: number; calm: number; tough: number }[] = [
-  { giants: ['titan'], raiders: 0, calm: 28, tough: 1 },
-  { giants: ['burrowback'], raiders: 3, calm: 22, tough: 1.05 },
-  { giants: ['titan', 'rootstag'], raiders: 3, calm: 22, tough: 1.05 },
-  { giants: ['burrowback', 'titan', 'rootstag'], raiders: 5, calm: 22, tough: 1.15 },
+  { giants: ['titan'], raiders: 0, calm: 30, tough: 0.75 },
+  { giants: ['burrowback'], raiders: 2, calm: 24, tough: 0.85 },
+  { giants: ['titan', 'rootstag'], raiders: 3, calm: 22, tough: 1.15 },
+  { giants: ['burrowback', 'titan', 'rootstag'], raiders: 5, calm: 22, tough: 1.35 },
 ];
 export type Pop =
   | { t: 'shot'; from: Hex; to: Hex; id: string; kind: 'bolt' | 'rock' | 'harpoon'; n: number; part: PartId | null }

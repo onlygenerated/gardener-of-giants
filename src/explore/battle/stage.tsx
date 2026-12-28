@@ -66,6 +66,53 @@ export class Fx {
   bits: Bit[] = [];
   strikes = new Map<string, number>();
   shake = 0;
+  /** A big moment: the camera leans in, the edges go dark and the game holds its breath. */
+  scene: { at: Hex; words: string; sub: string; color: string; born: number; life: number } | null = null;
+  moment(at: Hex, words: string, sub: string, big: boolean) {
+    const now = performance.now();
+    // A fall is never cut short by a smaller moment.
+    if (this.scene && now < this.scene.born + this.scene.life && this.scene.life > 1200 && !big) return 0;
+    const life = big ? 1900 : 950;
+    this.scene = { at, words, sub, color: big ? '#ffd98a' : '#ff8a5c', born: now, life };
+    this.shake = Math.max(this.shake, big ? 2.4 : 1.3);
+    this.shards(at, big ? 34 : 16, big ? 1.5 : 1);
+    if (big) {
+      for (const [d, r] of [[0, 2], [180, 3.2], [380, 4.6]]) setTimeout(() => this.ring(at, r, '#fff3d6'), d);
+      this.dust(at, 3);
+      setTimeout(() => (this.dust(at, 3.4), this.quake(2.2)), 420);
+    }
+    return life;
+  }
+  /** True while a big moment plays, so a battle in real time can wait for it. */
+  get holding() {
+    return !!this.scene && performance.now() < this.scene.born + this.scene.life * 0.8;
+  }
+  shards(at: Hex, count: number, big: number) {
+    const p = XY(at);
+    const seeds = Array.from({ length: count }, () => ({ a: -Math.PI * Math.random(), v: 1.2 + Math.random() * 2.2, z: 0.1 + Math.random() * 0.16, w: Math.random() * 20 - 10, bone: Math.random() > 0.35 }));
+    this.add(1100, (c, k, s) => {
+      c.globalAlpha = k > 0.8 ? (1 - k) / 0.2 : 1;
+      for (const q of seeds) {
+        const x = (p.x + Math.cos(q.a) * q.v * k * big) * s;
+        const y = (p.y - 0.9 + (Math.sin(q.a) * q.v * k + k * k * 2.6) * big) * s;
+        c.save();
+        c.translate(x, y);
+        c.rotate(q.w * k);
+        c.beginPath();
+        c.moveTo(-q.z * s, -q.z * 0.5 * s);
+        c.lineTo(q.z * s, -q.z * 0.3 * s);
+        c.lineTo(q.z * 0.2 * s, q.z * 0.8 * s);
+        c.closePath();
+        c.fillStyle = q.bone ? '#ecdcb4' : '#a8432a';
+        c.fill();
+        c.lineWidth = Math.max(1, 0.035 * s);
+        c.strokeStyle = '#221c18';
+        c.stroke();
+        c.restore();
+      }
+      c.globalAlpha = 1;
+    });
+  }
   private add(life: number, draw: Bit['draw'], delay = 0) {
     this.bits.push({ born: performance.now() + delay, life, draw });
   }
@@ -452,8 +499,11 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
     const cv = ref.current!;
     const c = cv.getContext('2d')!;
     const shown = new Map<string, Shown>();
+    let bodies: { id: string; kind: Kind; x: number; y: number; flip: number; big: number }[] = [];
     let painted: { land: Land; art: ReturnType<typeof paintLand> } | null = null;
     let raf = 0;
+    /** People who ask their device for less motion get the words, without the shaking and leaning. */
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const K = cam.current;
     const mid = (l: Land) => ({ x: ((l.cols - 1) * 1.5) / 2, y: ((l.rows - 0.5) * Math.sqrt(3)) / 2 - 0.4 });
     const measure = () => {
@@ -478,16 +528,24 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
       if (painted?.land !== sc.land) {
         painted = { land: sc.land, art: paintLand(sc.land) };
         shown.clear();
+        bodies = [];
         measure();
       }
       const dpr = cv.width / K.w;
-      const s = K.fit * K.zoom;
+      // Lean toward a big moment, and back.
+      const mo = f.scene && ms < f.scene.born + f.scene.life ? f.scene : null;
+      const mk = mo ? Math.max(0, (ms - mo.born) / mo.life) : 0;
+      const lean = mo && !calm ? Math.min(1, mk / 0.12) * Math.min(1, (1 - mk) / 0.25) : 0;
+      const s = K.fit * K.zoom * (1 + lean * ((mo?.life ?? 0) > 1200 ? 0.55 : 0.28));
+      const eye = mo ? XY(mo.at) : { x: K.x, y: K.y };
+      const ex = K.x + (eye.x - K.x) * lean * 0.75;
+      const ey = K.y + (eye.y - 0.6 - K.y) * lean * 0.75;
       const t = ms / 1000;
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, K.w, K.h);
       f.shake *= 0.88;
-      const q = f.shake * s * 0.35;
-      c.translate(K.w / 2 - K.x * s + Math.sin(ms * 0.09) * q, (K.h + HEAD) / 2 - K.y * s + Math.cos(ms * 0.11) * q);
+      const q = calm ? 0 : f.shake * s * 0.35;
+      c.translate(K.w / 2 - ex * s + Math.sin(ms * 0.09) * q, (K.h + HEAD) / 2 - ey * s + Math.cos(ms * 0.11) * q);
       const a = painted.art;
       const z = s / a.s;
       c.drawImage(a.img, -a.ox * z, -a.oy * z, a.img.width * z, a.img.height * z);
@@ -549,6 +607,21 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
         c.fill();
       }
 
+      // Fallen giants stay where they dropped, and the grass takes them.
+      for (const d of bodies) {
+        c.save();
+        c.translate(d.x * s, (d.y + 0.34) * s);
+        c.fillStyle = 'rgba(12,16,10,.4)';
+        c.beginPath();
+        c.ellipse(-0.5 * d.flip * s, 0, 1.15 * s, 0.4 * s, 0, 0, 7);
+        c.fill();
+        c.scale(d.big * s * d.flip, d.big * s);
+        c.globalAlpha = 0.8;
+        c.rotate(-1.35);
+        drawFigure(c, d.kind, { t: 0, walking: false, strike: 0, broken: ['head', 'arms', 'back'], side: 'none', steered: false });
+        c.restore();
+      }
+
       const live = new Set<string>();
       for (const u of sc.actors) {
         live.add(u.id);
@@ -578,6 +651,7 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
         const giant = GIANTS.has(u.kind);
         const goneFor = v.gone ? (ms - v.gone) / (giant ? 1500 : 500) : 0;
         if (goneFor >= 1) {
+          if (giant) bodies.push({ id, kind: u.kind, x: v.x, y: v.y, flip: v.flip, big: u.size ?? 1.18 });
           shown.delete(id);
           continue;
         }
@@ -609,8 +683,14 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
         c.translate(x, y);
         c.scale(big * v.flip, big);
         if (goneFor) {
-          c.globalAlpha = goneFor > 0.6 ? (1 - goneFor) / 0.4 : 1;
-          c.rotate(-Math.min(1, goneFor * 1.8) * 1.3);
+          if (giant) {
+            // It sways, then drops hard.
+            const g = Math.max(0, goneFor - 0.3) / 0.35;
+            c.rotate(goneFor < 0.3 ? Math.sin(goneFor * 40) * 0.09 : -Math.min(1, g * g) * 1.35);
+          } else {
+            c.globalAlpha = goneFor > 0.6 ? (1 - goneFor) / 0.4 : 1;
+            c.rotate(-Math.min(1, goneFor * 1.8) * 1.3);
+          }
         } else if (u.done) c.globalAlpha = 0.62;
         drawFigure(c, u.kind, {
           t: t + (id.charCodeAt(id.length - 1) % 7),
@@ -674,6 +754,34 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
       }
       f.bits = f.bits.filter((b) => ms < b.born + b.life / sp);
       for (const b of f.bits) if (ms >= b.born) b.draw(c, ((ms - b.born) * sp) / b.life, s);
+      if (mo) {
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const bigOne = mo.life > 1200;
+        if (bigOne && mk < 0.09 && !calm) {
+          c.fillStyle = `rgba(255,244,214,${0.3 * (1 - mk / 0.09)})`;
+          c.fillRect(0, 0, K.w, K.h);
+        }
+        const edge = c.createRadialGradient(K.w / 2, K.h / 2, Math.min(K.w, K.h) * 0.3, K.w / 2, K.h / 2, Math.max(K.w, K.h) * 0.7);
+        edge.addColorStop(0, 'rgba(10,6,4,0)');
+        edge.addColorStop(1, `rgba(10,6,4,${0.75 * lean})`);
+        c.fillStyle = edge;
+        c.fillRect(0, 0, K.w, K.h);
+        const fs = Math.min(K.w / (mo.words.length * 0.56), bigOne ? 54 : 38) * (mk < 0.1 ? 1.5 - mk * 5 : 1);
+        const y = K.h * 0.86;
+        c.globalAlpha = Math.min(1, mk / 0.12) * Math.min(1, (1 - mk) / 0.25);
+        c.fillStyle = 'rgba(14,9,7,.78)';
+        c.fillRect(0, y - fs * 1.05, K.w, fs * (mo.sub ? 1.95 : 1.45));
+        c.textAlign = 'center';
+        c.fillStyle = mo.color;
+        c.font = `800 ${fs}px Georgia, serif`;
+        c.fillText(mo.words, K.w / 2, y);
+        if (mo.sub) {
+          c.fillStyle = '#fff3d6';
+          c.font = `650 ${Math.min(15, K.w / (mo.sub.length * 0.52))}px system-ui, sans-serif`;
+          c.fillText(mo.sub, K.w / 2, y + fs * 0.2 + 16);
+        }
+        c.globalAlpha = 1;
+      }
     };
     raf = requestAnimationFrame(frame);
 

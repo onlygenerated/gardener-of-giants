@@ -40,7 +40,7 @@ export function Siege({ seed, onRestart }: { seed: number; onRestart(): void }) 
     let owed = 0;
     let raf = requestAnimationFrame(function loop(ms) {
       raf = requestAnimationFrame(loop);
-      owed += Math.min(100, ms - last) * pace.current;
+      owed += fx.holding ? 0 : Math.min(100, ms - last) * pace.current;
       last = ms;
       let any = false;
       while (owed >= 100 && !game.current.over) {
@@ -59,15 +59,16 @@ export function Siege({ seed, onRestart }: { seed: number; onRestart(): void }) 
           } else if (e.t === 'broke') {
             fx.burst(e.at, '#ff5a3c', 2);
             fx.quake(0.7);
-            if (e.part !== 'harness') fx.text(e.at, `${PART_NAME[e.part]} broken`, '#ff9d6b', 250, 2.1);
+            if (e.part !== 'harness') fx.moment(e.at, `${PART_NAME[e.part]} broken`, DOES[e.part].split(': ')[1], false);
           } else if (e.t === 'fell') {
             fx.dust(e.at, 2.4);
             fx.quake(1.6);
+            fx.moment(e.at, `The ${e.name} falls`, '+9 wood, +9 stone, +5 iron', true);
             setNews(`The ${e.name} falls.`);
           } else if (e.t === 'free') {
             fx.silk(e.at);
             fx.ring(e.at, 2.6, '#fff3d6');
-            fx.text(e.at, 'Free!', '#fff3d6', 0, 2.4);
+            fx.moment(e.at, 'Set free', `The ${e.name} fights for you now`, true);
             setNews(`The ${e.name} is free, and stands with you.`);
           } else if (e.t === 'lost') {
             fx.burst(e.at, '#d9c9a0', e.town ? 2.4 : 1.4);
@@ -159,10 +160,10 @@ export function Siege({ seed, onRestart }: { seed: number; onRestart(): void }) 
           ))}
         </div>
         {begun && news && <div className="battle-news is-low" key={news}>{news}</div>}
-        {!begun && (
+        {!begun && !s.built.length && (
           <div className="battle-brief">
             <h1>It is coming this way</h1>
-            <p>Build near the dashed line. Break three parts of the Titan to fell it, or cut its silk harness and it fights for you.</p>
+            <p><b>1.</b> Tap a light hex near the dashed line to build a ballista there. <b>2.</b> Add a stake pit on the line. <b>3.</b> Start the clock. Weapons fire by themselves.</p>
           </div>
         )}
       </div>

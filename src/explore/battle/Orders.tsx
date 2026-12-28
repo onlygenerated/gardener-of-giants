@@ -122,7 +122,8 @@ function Fight({ make, round, onWon, onRestart }: { make(): War; round: number; 
   war.current ??= make();
   const fx = useRef(new Fx()).current;
   const [, draw] = useState(0);
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = useState(round ? 1 : 0);
+  const [begun, setBegun] = useState(round > 0);
   const [wing, setWing] = useState(0);
   const [news, setNews] = useState('Give an order to a wing, or tap an enemy to mark it.');
   const pace = useRef(speed);
@@ -134,7 +135,7 @@ function Fight({ make, round, onWon, onRestart }: { make(): War; round: number; 
     let owed = 0;
     let raf = requestAnimationFrame(function loop(ms) {
       raf = requestAnimationFrame(loop);
-      owed += Math.min(100, ms - last) * pace.current;
+      owed += fx.holding ? 0 : Math.min(100, ms - last) * pace.current;
       last = ms;
       let any = false;
       while (owed >= 100 && !war.current.over) {
@@ -152,13 +153,13 @@ function Fight({ make, round, onWon, onRestart }: { make(): War; round: number; 
             if (e.giant) {
               fx.quake(1.4);
               if (e.side === 'foe') fx.silk(e.at);
-              fx.text(e.at, `${e.name} down`, '#fff3d6', 0, 2);
+              fx.moment(e.at, `${e.side === 'foe' ? 'Their' : 'Your'} ${e.name} falls`, '', true);
               setNews(`${e.side === 'foe' ? 'Their' : 'Your'} ${e.name} is down.`);
             }
           } else if (e.t === 'free') {
             fx.silk(e.at);
             fx.ring(e.at, 2.6, '#fff3d6');
-            fx.text(e.at, 'Free!', '#fff3d6', 0, 2.2);
+            fx.moment(e.at, 'Set free', `The ${e.name} fights for you now`, true);
             fx.quake(0.6);
             setNews(`The silk is cut. The ${e.name} fights for you now.`);
           } else if (e.t === 'order') setNews(`Their ${WING[e.wing].toLowerCase()} wing: ${ORDER[e.order].name.toLowerCase()}`);
@@ -214,7 +215,16 @@ function Fight({ make, round, onWon, onRestart }: { make(): War; round: number; 
           <i className="is-foe"><em style={{ width: `${share('foe') * 100}%` }} /><u style={{ right: `${BREAK * 100}%` }} /></i>
           <span>Them</span>
         </div>
-        <div className="battle-news" key={news}>{news}</div>
+        {begun ? (
+          <div className="battle-news" key={news}>{news}</div>
+        ) : (
+          <div className="battle-brief is-tap">
+            <h1>They fight by themselves</h1>
+            <p>You give the orders: tap a wing, then an order. Each one uses a signal, and signals come back. Tap an enemy to make everyone go for it.</p>
+            <p>A side runs when its bar drops to the white line.</p>
+            <button type="button" className="battle-go" onClick={() => { setBegun(true); setSpeed(1); }}>Begin</button>
+          </div>
+        )}
       </div>
       <div className="battle-panel">
         <div className="battle-signals">
@@ -237,7 +247,7 @@ function Fight({ make, round, onWon, onRestart }: { make(): War; round: number; 
           </button>
           <div className="battle-speeds">
             {([[0, '❚❚'], [1, '1x'], [2, '2x']] as const).map(([v, name]) => (
-              <button key={v} type="button" className={speed === v ? 'is-on' : ''} aria-label={v ? `Speed ${name}` : 'Pause'} onClick={() => setSpeed(v)}>{name}</button>
+              <button key={v} type="button" className={speed === v ? 'is-on' : ''} aria-label={v ? `Speed ${name}` : 'Pause'} onClick={() => { setSpeed(v); setBegun(true); }}>{name}</button>
             ))}
           </div>
         </div>

@@ -170,3 +170,6 @@
 @media (min-width: 860px) { .battle-info { height: auto; min-height: 150px; } }
 .battle-orders .is-now:disabled, .battle-orders .is-now:disabled * { color: #fff8e6 !important; }
 .battle-chip em { font-style: normal; color: #ff9d6b; }
+.battle-brief b { color: #ffd98a; }
+.battle-brief.is-tap { pointer-events: auto; }
+.battle-brief.is-tap button { margin-top: 4px; }
