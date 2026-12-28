@@ -93,7 +93,7 @@ export interface Game {
   rein: boolean;
   /** Deals left on this visit to the colonizers. */
   deals: number;
-  trip: { route: number[]; place: number; act: 'go' | 'raid' } | null;
+  trip: { route: number[]; place: number; act: 'go' | 'raid'; care?: boolean } | null;
   log: Log[];
   /** Things to float up over the map. */
   pops: { id: number; hex: number; text: string; bad?: boolean; burst?: boolean }[];
@@ -106,7 +106,7 @@ export interface Game {
 
 export type Act =
   | { t: 'join'; who: PersonId[] }
-  | { t: 'go'; place: number; act: 'go' | 'raid' }
+  | { t: 'go'; place: number; act: 'go' | 'raid'; care?: boolean }
   | { t: 'walk'; hex: number }
   | { t: 'rest' }
   | { t: 'tick' }
@@ -282,7 +282,7 @@ function hurtSomeone(g: Game, rng: Rng) {
   say(g, `The ${PEOPLE[who].name} is hurt, back in 4 days.`, 'bad');
 }
 
-function reach(g: Game, p: Place, act: 'go' | 'raid') {
+function reach(g: Game, p: Place, act: 'go' | 'raid', care = false) {
   const rng = createRng(g.seed * 31 + g.day * 977 + p.id);
   const name = PLACES[p.kind].name;
   if (p.lost) return say(g, `The ${name.toLowerCase()} is gone, pressed flat into the mud.`, 'bad');
@@ -302,7 +302,7 @@ function reach(g: Game, p: Place, act: 'go' | 'raid') {
   if (p.danger) {
     g.pops = [...g.pops, { id: g.popId++, hex: p.hex, text: '', burst: true }];
     say(g, `Won the fight at the ${name.toLowerCase()}.`, 'good');
-    if (o === 'hurt') hurtSomeone(g, rng);
+    if (o === 'hurt' && !care) hurtSomeone(g, rng);
   }
   if (p.kind === 'traders') {
     g.raided = true;
@@ -345,7 +345,7 @@ export function step(old: Game, a: Act): Game {
     case 'go': {
       const p = g.places[a.place];
       g.deals = 0;
-      g.trip = { route: walk(g.squad, p.hex), place: a.place, act: a.act };
+      g.trip = { route: walk(g.squad, p.hex), place: a.place, act: a.act, care: a.care };
       break;
     }
     case 'walk':
@@ -365,9 +365,10 @@ export function step(old: Game, a: Act): Game {
         look(g);
       }
       dayPasses(g);
+      if (g.trip && !trip.route.length && trip.care && !g.arrived) dayPasses(g);
       if (g.trip && !trip.route.length) {
         g.trip = null;
-        if (trip.place >= 0) reach(g, g.places[trip.place], trip.act);
+        if (trip.place >= 0) reach(g, g.places[trip.place], trip.act, trip.care);
       }
       break;
     }

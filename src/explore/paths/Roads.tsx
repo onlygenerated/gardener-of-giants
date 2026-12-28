@@ -196,6 +196,7 @@ function PlaceSheet({ g, id, busy, go, act }: { g: Game; id: number; busy: boole
           {p.kind === 'ledge' && <Line icon="strength" name="Engines hit" value="1.5x" />}
           {p.person && <PersonLine g={g} who={p.person} />}
           <button type="button" className="paths-main" disabled={busy || o === 'no'} onClick={() => act({ t: 'go', place: id, act: 'go' })}>{go(p.kind === 'traveler' ? 'Go and ask' : p.danger ? 'Go and fight' : 'Go')}</button>
+          {o === 'hurt' && <button type="button" disabled={busy} onClick={() => act({ t: 'go', place: id, act: 'go', care: true })}>Wear it down, 1 more day, nobody hurt</button>}
         </>
       )}
     </>
