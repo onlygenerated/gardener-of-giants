@@ -262,14 +262,18 @@ export function SheetsScreen({ seed }: { seed: number }) {
             <h3>Daily yield</h3>
             <YieldBar w={w} p={place} />
             <h3>Keeper</h3>
-            <KeeperPick w={w} p={place} onPick={game.keep} />
+            <KeeperPick w={w} p={place} onPick={(who, where) => {
+              game.keep(who, where);
+              // Just taken: with a Keeper picked there is nothing left to do here, so go on to the next job.
+              if (won === place.id && where) setTimeout(() => show('camp'), 650);
+            }} />
           </>
         )}
         {!place && (
           <>
             <h3>Do next</h3>
             {/* Rest is already the button at the top of this sheet. */}
-            <JobList game={game} rest={false} go={(p) => {
+            <JobList game={game} rest={false} most={4} go={(p) => {
               setBack(false);
               setOpen(p.id);
               setOut(p);

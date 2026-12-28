@@ -15,7 +15,7 @@ interface Job {
 }
 
 /** The few things worth doing now, each with the one button that does it. */
-export function JobList({ game, go, rest = true }: { game: Game; go(p: Place, el: HTMLElement): void; rest?: boolean }) {
+export function JobList({ game, go, rest = true, most = 9 }: { game: Game; go(p: Place, el: HTMLElement): void; rest?: boolean; most?: number }) {
   const { w } = game;
   const [leaving, setLeaving] = useState<string | null>(null);
   const jobs: Job[] = [];
@@ -43,7 +43,7 @@ export function JobList({ game, go, rest = true }: { game: Game; go(p: Place, el
   };
   return (
       <Slide className="feel-jobs">
-        {jobs.map((j) => (
+        {jobs.slice(0, Math.max(1, most - next.length)).map((j) => (
           <div key={j.id} data-slide={j.id} className={`feel-job${leaving === j.id ? ' is-leaving' : ''}`}>
             <Icon name={j.icon} size={28} />
             <span>
