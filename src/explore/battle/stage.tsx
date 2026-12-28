@@ -216,6 +216,8 @@ interface Shown {
   gone: number;
 }
 
+/** Room kept free above the board for the chips that sit there. */
+const HEAD = 30;
 const HEX = Array.from({ length: 6 }, (_, i) => [Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3)]);
 function hexPath(c: CanvasRenderingContext2D, x: number, y: number, s: number) {
   c.beginPath();
@@ -460,7 +462,7 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
       cv.width = Math.round(box.width * dpr);
       cv.height = Math.round(box.height * dpr);
       const l = now.current.scene.land;
-      K.fit = Math.max(8, Math.min(box.width / (l.cols * 1.5 + 0.9), box.height / ((l.rows + 0.5) * Math.sqrt(3) + 1)));
+      K.fit = Math.max(8, Math.min(box.width / (l.cols * 1.5 + 0.9), (box.height - HEAD) / ((l.rows + 0.5) * Math.sqrt(3) + 0.9)));
       if (!K.moved) Object.assign(K, mid(l));
     };
     const watch = new ResizeObserver(measure);
@@ -483,7 +485,7 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
       c.clearRect(0, 0, K.w, K.h);
       f.shake *= 0.88;
       const q = f.shake * s * 0.35;
-      c.translate(K.w / 2 - K.x * s + Math.sin(ms * 0.09) * q, K.h / 2 - K.y * s + Math.cos(ms * 0.11) * q);
+      c.translate(K.w / 2 - K.x * s + Math.sin(ms * 0.09) * q, (K.h + HEAD) / 2 - K.y * s + Math.cos(ms * 0.11) * q);
       const a = painted.art;
       const z = s / a.s;
       c.drawImage(a.img, -a.ox * z, -a.oy * z, a.img.width * z, a.img.height * z);
@@ -577,7 +579,7 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
           shown.delete(id);
           continue;
         }
-        const big = (u.size ?? (giant ? 1.06 : u.flat ? 0.86 : 0.82)) * s;
+        const big = (u.size ?? (giant ? 1.18 : u.flat ? 0.88 : 0.98)) * s;
         const x = v.x * s;
         const y = (v.y + (giant ? 0.34 : 0.26)) * s;
         if (!u.flat && u.side !== 'none') {
@@ -673,7 +675,7 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
     const zoomAt = (px: number, py: number, by: number) => {
       const box = cv.getBoundingClientRect();
       const dx = px - box.left - K.w / 2;
-      const dy = py - box.top - K.h / 2;
+      const dy = py - box.top - (K.h + HEAD) / 2;
       const old = K.fit * K.zoom;
       K.zoom = Math.max(1, Math.min(3.5, K.zoom * by));
       const s = K.fit * K.zoom;
@@ -723,7 +725,7 @@ export function Stage({ scene, fx, onTap, speed = 1, focus }: { scene: Scene; fx
       const box = cv.getBoundingClientRect();
       const s = K.fit * K.zoom;
       const px = (e.clientX - box.left - K.w / 2) / s + K.x;
-      const py = (e.clientY - box.top - K.h / 2) / s + K.y;
+      const py = (e.clientY - box.top - (K.h + HEAD) / 2) / s + K.y;
       const qq = px / 1.5;
       let h = hexRound(qq, py / Math.sqrt(3) - qq / 2);
       const { scene: sc, onTap: tap } = now.current;

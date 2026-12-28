@@ -88,6 +88,8 @@ export interface War {
   maxSignals: number;
   signalIn: number;
   mark: { id: string; left: number } | null;
+  /** Seconds of horn left. Null until it is blown. */
+  horn: number | null;
   time: number;
   nextFoe: number;
   start: { us: number; foe: number };
@@ -102,7 +104,9 @@ export type Tick =
 
 export const SIGNAL_EVERY = 8;
 /** How hard every blow lands. Lower makes for longer battles and more time to give orders. */
-const PACE = 0.5;
+const PACE = 0.42;
+/** Seconds the horn lasts, once a battle: your whole side moves and strikes twice as fast. */
+export const HORN = 6;
 const COLS = 11;
 const ROWS = 12;
 /** Fielded strength: health left, weighed by what the unit costs. */
@@ -158,7 +162,7 @@ export function begin(seed: number, us: [Veteran[], Veteran[], Veteran[]], foe: 
   us.forEach((l, w) => add('us', w, l));
   foe.forEach((l, w) => add('foe', w, l.map((sort) => ({ sort, hp: SORTS[sort].hp }))));
   const war: War = {
-    land, men, orders: { us: [...orders], foe: [...plan.orders] }, signals: maxSignals, maxSignals, signalIn: SIGNAL_EVERY, mark: null, time: 0, nextFoe: 9, start: { us: 0, foe: 0 }, over: null, rng,
+    land, men, orders: { us: [...orders], foe: [...plan.orders] }, signals: maxSignals, maxSignals, signalIn: SIGNAL_EVERY, mark: null, horn: null, time: 0, nextFoe: 9, start: { us: 0, foe: 0 }, over: null, rng,
   };
   war.start = { us: strength(men, 'us'), foe: strength(men, 'foe') };
   for (const side of ['us', 'foe'] as const) war.orders[side].forEach((o, w) => setOrder(war, side, w, o));
@@ -182,6 +186,11 @@ export function signal(war: War, wing: number, order: Order): boolean {
   setOrder(war, 'us', wing, order);
   return true;
 }
+export function blowHorn(war: War): boolean {
+  if (war.horn !== null || war.over) return false;
+  war.horn = HORN;
+  return true;
+}
 export function markFoe(war: War, id: string): boolean {
   if (war.signals < 1 || war.over || war.mark?.id === id) return false;
   war.signals--;
@@ -197,6 +206,7 @@ export function tick(war: War, dt: number): Tick[] {
   war.time += dt;
   if (war.signals < war.maxSignals && (war.signalIn -= dt) <= 0) war.signals++, (war.signalIn = SIGNAL_EVERY);
   if (war.mark && ((war.mark.left -= dt) <= 0 || !war.men.some((m) => m.id === war.mark!.id))) war.mark = null;
+  if (war.horn) war.horn = Math.max(0, war.horn - dt);
   if (war.time > war.nextFoe) {
     war.nextFoe = war.time + 8 + war.rng() * 5;
     foeThinks(war, out);
@@ -205,8 +215,9 @@ export function tick(war: War, dt: number): Tick[] {
   for (const m of [...war.men]) {
     if (m.hp <= 0) continue;
     const s = sortOf(m.sort);
-    m.stepIn -= dt * (m.slow > 0 ? 0.5 : 1);
-    m.hitIn -= dt;
+    const quick = m.side === 'us' && war.horn ? 2 : 1;
+    m.stepIn -= dt * quick * (m.slow > 0 ? 0.5 : 1);
+    m.hitIn -= dt * quick;
     m.slow = Math.max(0, m.slow - dt);
     m.calm += dt;
     const order = war.orders[m.side][m.wing];

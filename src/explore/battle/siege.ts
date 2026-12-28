@@ -23,7 +23,7 @@ export interface BuildSort {
 export const BUILDS: Record<BuildId, BuildSort> = {
   ballista: { name: 'Ballista', kind: 'ballista', cost: { wood: 6, iron: 2 }, secs: 5, hp: 24, range: 4, dmg: 5, every: 2.2, note: 'Aims at the part you choose' },
   thrower: { name: 'Stone thrower', kind: 'mortar', cost: { wood: 4, stone: 5 }, secs: 6, hp: 24, range: 6, min: 2, dmg: 8, every: 4.2, high: true, note: 'Long range, hits head and back' },
-  winch: { name: 'Harpoon winch', kind: 'winch', cost: { wood: 3, iron: 4 }, secs: 5, hp: 30, range: 2, dmg: 4, every: 11, note: 'Holds a giant for 4 seconds' },
+  winch: { name: 'Harpoon winch', kind: 'winch', cost: { wood: 3, iron: 4 }, secs: 5, hp: 30, range: 2, dmg: 4, every: 13, note: 'Holds a giant for 4 seconds' },
   pit: { name: 'Stake pit', kind: 'pit', cost: { wood: 4 }, secs: 4, hp: 1, dmg: 20, note: 'Once: 20 to the legs, stuck 3 seconds' },
   lure: { name: 'Lure garden', kind: 'lure', cost: { wood: 2, stone: 2 }, secs: 3, hp: 1, note: 'Draws a giant within 5 hexes, eats 6 seconds' },
   wall: { name: 'Stone wall', kind: 'wall', cost: { stone: 3 }, secs: 3, hp: 34, note: 'Giants go round, or stop to smash it' },
@@ -126,7 +126,7 @@ export type Pop =
   | { t: 'word'; at: Hex; words: string };
 
 const COLS = 11;
-const ROWS = 13;
+const ROWS = 11;
 const same = (a: Hex, b: Hex) => a.q === b.q && a.r === b.r;
 
 export function openSiege(seed: number): Siege {
@@ -135,16 +135,16 @@ export function openSiege(seed: number): Siege {
   const x = (c: number) => (left ? c : COLS - 1 - c);
   const towns: Town[] = (
     [
-      ['orchard', 'Orchard', cell(x(2), 5), 34, 'wood'],
-      ['quarry', 'Quarry', cell(x(8), 6), 34, 'stone'],
-      ['village', 'Smithy', cell(x(3), 9), 34, 'iron'],
-      ['outpost', 'Outpost', cell(x(8), 10), 46, null],
-      ['camp', 'Camp', cell(5, 12), 60, null],
+      ['orchard', 'Orchard', cell(x(2), 4), 40, 'wood'],
+      ['quarry', 'Quarry', cell(x(8), 5), 40, 'stone'],
+      ['village', 'Smithy', cell(x(2), 7), 40, 'iron'],
+      ['outpost', 'Outpost', cell(x(8), 8), 46, null],
+      ['camp', 'Camp', cell(5, 10), 60, null],
     ] as const
   ).map(([kind, name, at, hp, gives], i) => ({ id: `t${i}`, kind, name, at, hp, max: hp, gives }));
   const gates = [cell(5, 0), cell(x(1), 0), cell(x(9), 0)];
   return {
-    land: makeLand(seed, { cols: COLS, rows: ROWS, woods: 6, hills: 4, peaks: 5, water: 2, bogs: 2, mood: pick(rng, ['meadow', 'dusk', 'ember', 'marsh'] as const) }, [...towns.map((t) => t.at), ...gates]),
+    land: makeLand(seed, { cols: COLS, rows: ROWS, woods: 6, hills: 4, peaks: 4, water: 2, bogs: 2, mood: pick(rng, ['meadow', 'dusk', 'ember', 'marsh'] as const) }, [...towns.map((t) => t.at), ...gates]),
     stuff: { wood: 20, stone: 12, iron: 8 }, towns, built: [], beasts: [], raiders: [],
     crews: [0, 1, 2].map((i) => ({ id: `c${i}`, at: neighbors(i === 2 ? towns[3].at : towns[4].at)[i === 1 ? 5 : 3 + (i % 2)], stepIn: 0, away: 0 })),
     wave: 0, calm: WAVES[0].calm, gates, time: 0, count: 0, over: null, felled: 0, freed: 0, rng,

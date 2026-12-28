@@ -74,7 +74,7 @@ export function Siege({ seed, onRestart }: { seed: number; onRestart(): void }) 
           else if (e.t === 'pit') fx.dust(e.at, 1.6), fx.quake(1), fx.text(e.at, 'Into the pit', '#ffe08a', 0, 2.2);
           else if (e.t === 'built') fx.ring(e.at, 0.8, '#8bffe0');
           else if (e.t === 'gain') fx.text(e.at, e.words, '#ffe08a', 500, 1.2);
-          else if (e.t === 'wave') setNews(`Wave ${e.n}: ${WAVES[e.n - 1].giants.map((g) => BEASTS[g].name).join(' and ')}`);
+          else if (e.t === 'wave') setPick(null), setLook(null), setNews(`Wave ${e.n}: ${WAVES[e.n - 1].giants.map((g) => BEASTS[g].name).join(' and ')}`);
           else if (e.t === 'word') fx.text(e.at, e.words, '#fff3d6', 0, 1.8);
         }
       }
@@ -115,7 +115,6 @@ export function Siege({ seed, onRestart }: { seed: number; onRestart(): void }) 
     const d = hexDistance(h, range.at);
     if (d <= BUILDS[range.sort].range! && d >= (BUILDS[range.sort].min ?? 1)) tints.push({ at: h, fill: 'rgba(255,224,138,.17)' });
   }
-  if (pick && !s.over) for (const h of s.land.list) if (canPlace(s, pick, h)) tints.push({ at: h, sign: 'dot', tap: false });
   const trails: Trail[] = [];
   for (const g of foes) if (g.path.length > 1 && !g.eating) trails.push({ path: g.path, color: 'rgba(255,110,70,.85)', dash: true });
   if (s.calm > 0)
@@ -123,6 +122,9 @@ export function Siege({ seed, onRestart }: { seed: number; onRestart(): void }) 
       const r = routeFrom(s, s.gates[(s.wave + i) % 3], kind);
       if (r) trails.push({ path: r.path, color: 'rgba(255,179,92,.75)', dash: true });
     });
+  // Good spots to build: close to where something will walk.
+  const lane = trails.flatMap((t) => t.path);
+  if (pick && !s.over) for (const h of s.land.list) if (canPlace(s, pick, h) && lane.some((p) => hexDistance(p, h) <= (pick === 'pit' || pick === 'wall' ? 0 : pick === 'thrower' ? 3 : 2))) tints.push({ at: h, sign: 'dot', fill: 'rgba(96,214,190,.2)' });
   const scene: Scene = {
     land: s.land,
     tints,

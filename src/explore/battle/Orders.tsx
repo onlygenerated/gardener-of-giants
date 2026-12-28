@@ -4,7 +4,7 @@ import { GIANTS, type Kind } from './art';
 import { Fx, Portrait, Stage, type Actor, type Scene, type Tint, type Trail } from './stage';
 import { hexKey, type Hex } from './kit';
 import {
-  ARMY, BREAK, FIRST_ARMY, FOES, ORDER, PLANS, SIGNAL_EVERY, YOURS, begin, foeArmy, markFoe, signal, sortOf, strength, tick,
+  ARMY, BREAK, FIRST_ARMY, FOES, HORN, ORDER, PLANS, SIGNAL_EVERY, YOURS, begin, blowHorn, foeArmy, markFoe, signal, sortOf, strength, tick,
   type Order, type SortId, type Veteran, type War,
 } from './orders';
 
@@ -165,6 +165,10 @@ function Fight({ make, round, onWon, onRestart }: { make(): War; round: number; 
   }, [fx]);
 
   const mine = w.men.filter((m) => m.side === 'us');
+  // A wing that is gone hands over to one that still stands.
+  useEffect(() => {
+    if (mine.length && !mine.some((m) => m.wing === wing)) setWing(mine[0].wing);
+  });
   const inWing = mine.filter((m) => m.wing === wing);
   const scene: Scene = {
     land: w.land,
@@ -212,6 +216,19 @@ function Fight({ make, round, onWon, onRestart }: { make(): War; round: number; 
           {Array.from({ length: w.maxSignals }, (_, i) => (
             <i key={i} className={i < w.signals ? 'is-full' : ''}>{i === w.signals && <em style={{ height: `${(1 - w.signalIn / SIGNAL_EVERY) * 100}%` }} />}</i>
           ))}
+          <button
+            type="button"
+            className={`battle-horn ${w.horn ? 'is-on' : ''}`}
+            disabled={w.horn !== null}
+            onClick={() => {
+              if (!blowHorn(w)) return;
+              for (const m of mine) fx.ring(m.at, 1.3, '#ffe08a');
+              fx.quake(0.6);
+              setNews('The horn! Your side moves and strikes at 2x.');
+            }}
+          >
+            {w.horn === null ? 'Horn 2x' : w.horn > 0 ? `${Math.ceil(w.horn)} of ${HORN} s` : 'Horn used'}
+          </button>
           <div className="battle-speeds">
             {([[0, '❚❚'], [1, '1x'], [2, '2x']] as const).map(([v, name]) => (
               <button key={v} type="button" className={speed === v ? 'is-on' : ''} aria-label={v ? `Speed ${name}` : 'Pause'} onClick={() => setSpeed(v)}>{name}</button>
