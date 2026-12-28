@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PALETTES, blob, curve, figure, fret, line, mask, poly } from './art';
 import { CLIMB, GEAR, backLine, bileAt, bob, chestWide, foePos, gillOpen, holdPos, inRange, jumpTo, legAt, me, nextJolt, options, skipTo, startClimb, strike, takeGear, tick, type Climb as Sim, type Fx, type Hold } from './climb';
 import { Ending } from './Inside';
+import { sounds } from './sound';
 import { CALM, Card, March, Pick, Pips, useCanvas } from './shared';
 
 type G = CanvasRenderingContext2D;
@@ -50,6 +51,12 @@ export function Climb() {
     }
     for (const fx of s.fx) {
       V.sparks.push({ fx, age: 0 });
+      if (fx.type === 'stomp') sounds.stomp(s.scene === 'leg' ? 0.9 : 0.6);
+      if (fx.type === 'beat') sounds.beat();
+      if (fx.type === 'hit' || fx.type === 'hurt') sounds.hit();
+      if (fx.type === 'fall') sounds.fall();
+      if (fx.type === 'cut') sounds.good();
+      if (fx.type === 'shake' || fx.type === 'place') sounds.stomp(0.8);
       if (fx.type === 'stomp') V.shake = Math.max(V.shake, 0.7);
       if ((fx.type === 'shake' && !fx.text) || fx.type === 'place') V.shake = 1.3;
       if (fx.type === 'hurt' || fx.type === 'beat') V.shake = Math.max(V.shake, 0.5);

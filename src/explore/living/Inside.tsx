@@ -1,11 +1,12 @@
 // Approach A on screen: the board, the two people, and what the giant's next step will do.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { hexToPixel } from '../../hex/hex';
-import { PALETTES, blob, figure, fret, hexPath, line, poly } from './art';
+import { PALETTES, blob, figure, fret, hexPath, line, poly, strider } from './art';
 import {
   FINDS, PLACES, STATS, TUNE, foresee, heroes, held, play, reach, start, strapped, targets, tile, toHex, unitAt,
   type HeroKind, type Order, type Shown, type State, type Unit,
 } from './inside';
+import { sounds } from './sound';
 import { COLS, ROOMS, ROWS } from './rooms';
 import { CALM, Card, March, Pick, Pips, useCanvas } from './shared';
 
@@ -24,6 +25,8 @@ interface Look {
   tiltTo: number;
   shake: number;
   off: number;
+  /** The view from outside while the giant takes a step. `age` in seconds; the foot lands at 0.56. */
+  cut: { age: number; steps: number } | null;
 }
 
 export function Inside() {
@@ -83,6 +86,8 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
   const [past, setPast] = useState<State[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(ROOMS[state.plan]!.line);
+  /** The turn whose note is news, so the first room's guide does not talk over it. */
+  const [coached, setCoached] = useState(0);
   const [info, setInfo] = useState<string | null>(null);
   const [title, setTitle] = useState<string | null>(ROOMS[state.plan]!.name);
   const [end, setEnd] = useState<'free' | 'ride' | null>(null);
@@ -91,7 +96,7 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
   const wait = useRef(0);
   const shown = useRef(state);
   const goal = useRef(state);
-  const look = useRef<Look>({ pos: new Map(), pops: [], shots: [], dust: [], tilt: 0, tiltTo: 0, shake: 0, off: 0 });
+  const look = useRef<Look>({ pos: new Map(), pops: [], shots: [], dust: [], tilt: 0, tiltTo: 0, shake: 0, off: 0, cut: null });
   const view = useRef({ size: 0, x: 0, y: 0 });
   /** Close up: the board is taller than the screen, follows the picked person, and can be dragged. */
   const [close, setClose] = useState<boolean | null>(null);
@@ -149,13 +154,18 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
     const before = shown.current;
     shown.current = at;
     wait.current = ev.ms / 1000;
-    if (ev.type === 'step') {
+    if (ev.type === 'lift') {
+      L.cut = { age: 0, steps: at.steps };
+      sounds.lift();
+    } else if (ev.type === 'step') {
+      sounds.stomp();
       const side = Math.cos((angleOf(ev.lean) * Math.PI) / 180);
-      L.tilt = side * 0.1;
-      L.shake = 1;
-      for (let i = 0; i < 26; i++) L.dust.push({ x: Math.random() * 9 * 1.5, y: Math.random() * 17, vx: side * 5 + Math.random() - 0.5, vy: 1 + Math.random() * 2, age: 0, color: '' });
+      L.tilt = side * 0.13;
+      L.shake = 1.35;
+      for (let i = 0; i < 46; i++) L.dust.push({ x: Math.random() * 9 * 1.5, y: Math.random() * 17, vx: side * 5 + Math.random() - 0.5, vy: 1 + Math.random() * 5, age: Math.random() * 0.3, color: i % 3 ? '' : '#5b432b' });
       setState((s) => ({ ...s, steps: at.steps, toStep: at.toStep, leans: at.leans, lost: at.lost }));
     } else if (ev.type === 'hurt') {
+      sounds.hit();
       const p = hexToPixel(toHex(ev.c, ev.r), 1);
       L.pops.push({ x: p.x, y: p.y, text: `-${ev.amount}`, age: 0, bad: !!at.units.find((u) => u.id === ev.id)?.hero });
       const pos = L.pos.get(ev.id);
@@ -163,14 +173,20 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
       L.shake = Math.max(L.shake, 0.25);
       for (let i = 0; i < 7; i++) L.dust.push({ x: p.x, y: p.y - 0.5, vx: (Math.random() - 0.5) * 6, vy: -Math.random() * 4, age: 0.3, color: '#fff0b8' });
     } else if (ev.type === 'fall') {
+      sounds.fall();
       const p = hexToPixel(toHex(ev.c, ev.r), 1);
       L.pops.push({ x: p.x, y: p.y, text: 'Falls', age: 0, bad: false });
     } else if (ev.type === 'shot') L.shots.push({ from: ev.from, to: ev.to, age: 0, kind: ev.kind });
-    else if (ev.type === 'say') setNote(ev.text);
+    else if (ev.type === 'say') {
+      setNote(ev.text);
+      setCoached(state.turn);
+      if (ev.ms > 600) sounds.good();
+    }
     else if (ev.type === 'place') {
       setNote(`${ev.name} is trampled.`);
       setTitle(`${ev.name} is trampled`);
       L.shake = 1.4;
+      sounds.stomp(1.2);
       setState((s) => ({ ...s, lost: at.lost }));
     } else if (ev.type === 'room') {
       setTitle(ROOMS[at.plan]!.name);
@@ -199,11 +215,11 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
     const L = look.current;
     const fit = Math.min(w / 14.1, h / 19.1, 58);
     const big = Math.min(w / 14.1, 26);
-    const small = fit < 22 && big > fit * 1.12;
+    const small = fit < 21 && big > fit * 1.12;
     if (tight !== small) setTight(small);
     // Zoomed in while choosing, zoomed out while the giant steps, so nobody is thrown out of sight.
     const near = small && close !== false;
-    const want = near && !(busy && queue.current.some((x) => x.ev.type === 'slide' || x.ev.type === 'step')) ? big : fit;
+    const want = near && !(busy && queue.current.some((x) => x.ev.type === 'slide' || x.ev.type === 'step' || x.ev.type === 'lift')) ? big : fit;
     const V = view.current;
     const k = V.size === 0 ? 1 : 1 - Math.exp(-dt * 9);
     const size = V.size + (want - V.size) * k;
@@ -330,7 +346,7 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
         {title && <div className="living-title" key={title}>{title}</div>}
       </div>
       <div className="living-dock">
-        <p className="living-note">{info ?? note}</p>
+        <p className="living-note">{info ?? (coached === state.turn ? note : (coach(state, hero, marks.length > 0, omen) ?? note))}</p>
         {state.finds.length > 0 && <p className="living-owned">Carrying: {state.finds.map((f) => FINDS[f].name.toLowerCase()).join(', ')}</p>}
         <div className="living-heroes">
           {heroes(state).map((u) => (
@@ -370,6 +386,21 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
       )}
     </div>
   );
+}
+
+/** What to do next, for the first few turns of the first room. */
+function coach(s: State, hero: Unit | undefined, canHit: boolean, omen: ReturnType<typeof foresee> | null): string | null {
+  if (s.room !== 0 || s.turn > 5 || s.phase !== 'play' || !hero) return null;
+  const name = STATS[hero.kind].name;
+  const now = s.toStep === 1;
+  if (heroes(s).every((h) => h.out || h.health <= 0 || (h.moved && h.acted))) return now ? 'End the turn, and the giant steps.' : 'Both are done. End the turn.';
+  const after = omen?.state.units.find((u) => u.id === hero.id);
+  if (now && after && after.c === hero.c && after.r === hero.r && !hero.acted) return `The step comes after this turn. ${name} is safe here. Dashed arrows show who gets thrown.`;
+  if (!hero.moved && now) return `After this turn it steps: see the dashed arrows. Get ${name} to a rib or a wall, or press Brace.`;
+  if (!hero.moved) return `Get both people to the two arrows marked Way on. Tap a pale hex to move ${name}.`;
+  if (!hero.acted && canHit) return `${name} can still act. Tap anything ringed in red to hit it.`;
+  if (!hero.acted && now) return `${name} can still brace, and hold on through the step.`;
+  return s.toStep === 1 ? 'Ready? End the turn, and the giant steps.' : 'Nothing more to do here? End the turn.';
 }
 
 const status = (u: Unit, s: State) => (u.out ? 'Through' : u.health <= 0 ? 'Down' : u.braced ? 'Braced' : held(s, u) ? 'Held' : u.moved && u.acted ? 'Done' : u.moved ? 'Can act' : u.acted ? 'Can move' : 'Ready');
@@ -612,6 +643,13 @@ function drawBoard(g: CanvasRenderingContext2D, w: number, h: number, dt: number
     }
   }
 
+  if (s.room === 0 && s.turn <= 5) {
+    const exits = cells.filter((k) => k.t === 'X');
+    const x = exits.reduce((n, k) => n + k.x, 0) / exits.length;
+    const y = Math.max(...exits.map((k) => k.y));
+    tag(g, Math.max(1.1, Math.min(10.9, x)), y + 1.25 + Math.sin(time * 4) * 0.1, 'Way on', '#4a3a12');
+  }
+
   for (const shot of L.shots) {
     shot.age += dt * 5;
     const a = at(...shot.from);
@@ -654,6 +692,80 @@ function drawBoard(g: CanvasRenderingContext2D, w: number, h: number, dt: number
     blob(g, x, y, 0.05, 0.05, pal.glyph);
   }
   g.globalAlpha = 1;
+  g.restore();
+  if (L.cut) {
+    L.cut.age += dt;
+    outside(g, w, h, L.cut.age, L.cut.steps, s.room);
+    if (L.cut.age > 1.45) L.cut = null;
+  }
+}
+
+/** A strip across the top: the giant from outside, taking this step, with the next place ahead of it. */
+function outside(g: CanvasRenderingContext2D, w: number, h: number, age: number, steps: number, room: number) {
+  const tall = Math.min(150, h * 0.36);
+  const open = Math.min(1, age / 0.14) * Math.min(1, Math.max(0, (1.45 - age) / 0.2));
+  const f = Math.min(1, age / 0.56);
+  const at = steps + f * f * (3 - 2 * f);
+  const place = PLACES.find((p) => p.step > steps) ?? PLACES[PLACES.length - 1]!;
+  const landed = age > 0.56;
+  const hit = landed ? Math.max(0, 1 - (age - 0.56) * 3) : 0;
+  g.save();
+  g.globalAlpha = open;
+  g.beginPath();
+  g.rect(0, 0, w, tall);
+  g.clip();
+  const sky = g.createLinearGradient(0, 0, 0, tall);
+  sky.addColorStop(0, room > 1 ? '#1d8f96' : '#b9cfc2');
+  sky.addColorStop(1, room > 1 ? '#ff9a56' : '#f3e3b8');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, w, tall);
+  const jolt = CALM ? 0 : hit * 7;
+  g.translate(Math.sin(age * 90) * jolt * 0.5, Math.cos(age * 77) * jolt);
+  const ground = tall - 16;
+  const stride = Math.min(64, w / 8);
+  for (let i = -1; i < 9; i++) blob(g, i * 120 - ((at * stride * 0.35) % 120), ground, 90, 34, '#86a783');
+  g.fillStyle = '#8f7d52';
+  g.fillRect(-20, ground, w + 40, 40);
+  const x = w * 0.26;
+  for (let i = 0; i < 14; i++) {
+    const tx = i * 57 - ((at * stride) % 57);
+    line(g, [tx, ground + 2, tx, ground - 11], '#5b432b', 3);
+    blob(g, tx, ground - 16, 9, 8, i % 2 ? '#617a52' : '#7f9c63');
+  }
+  const px = x + 34 + (place.step - at) * stride;
+  const flat = landed && steps + 1 >= place.step;
+  for (const d of [-22, 2, 26]) {
+    if (flat) poly(g, [px + d - 11, ground, px + d - 4, ground - 7, px + d + 3, ground - 2, px + d + 11, ground - 8, px + d + 13, ground], '#6b3a2a');
+    else {
+      poly(g, [px + d - 9, ground, px + d - 9, ground - 13, px + d + 9, ground - 13, px + d + 9, ground], '#e7d3a3');
+      poly(g, [px + d - 13, ground - 12, px + d, ground - 25, px + d + 13, ground - 12], '#b3422e');
+    }
+  }
+  g.save();
+  g.translate(x, ground + 3);
+  const k = tall * 0.56;
+  g.scale(k, k);
+  strider(g, at * Math.PI, room / 3);
+  g.restore();
+  if (landed) for (let i = 0; i < 18; i++) {
+    const a = age - 0.56;
+    const way = i % 2 ? 1 : -1;
+    g.globalAlpha = open * Math.max(0, 0.8 - a);
+    blob(g, x + 24 + way * (10 + i * 4 + a * (60 + i * 11)), ground - a * (12 + ((i * 7) % 40)), 9 + a * 18, 7 + a * 12, '#d8c79a');
+  }
+  g.globalAlpha = open;
+  const left = place.step - steps - (landed ? 1 : 0);
+  const text = left > 0 ? `${place.name}: ${left} ${left === 1 ? 'step' : 'steps'} away` : `${place.name}: trampled`;
+  g.font = '700 14px system-ui, sans-serif';
+  g.textAlign = 'right';
+  g.textBaseline = 'top';
+  const wide = g.measureText(text).width;
+  g.beginPath();
+  g.roundRect(w - wide - 26, 8, wide + 18, 25, 6);
+  g.fillStyle = left > 0 ? 'rgba(43,38,32,.88)' : '#a8432a';
+  g.fill();
+  g.fillStyle = '#fff';
+  g.fillText(text, w - 17, 14);
   g.restore();
 }
 

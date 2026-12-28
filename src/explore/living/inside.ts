@@ -65,6 +65,7 @@ export interface Unit {
 
 export type Event =
   | { type: 'move' | 'slide'; ms: number }
+  | { type: 'lift'; ms: number }
   | { type: 'step'; ms: number; lean: number }
   | { type: 'hurt'; ms: number; id: number; amount: number; c: number; r: number }
   | { type: 'fall'; ms: number; id: number; c: number; r: number }
@@ -369,12 +370,13 @@ function throwAll(t: Tape, lean: number) {
 /** One step of the giant: the muscle columns slide, the bile slops, and everything loose is thrown to the low side. */
 function giantStep(t: Tape) {
   const s = t.s;
+  t.add({ type: 'lift', ms: 560 });
   const lean = s.leans.shift()!;
   shiftAll(s, lean);
   s.leans.push(pickLean(s, [1, 2, 3].includes(s.leans[0]!) ? false : true));
   s.toStep = s.room === 3 && reins(s) === 0 ? TUNE.turnsPerStepLoose : TUNE.turnsPerStep;
   s.steps++;
-  t.add({ type: 'step', ms: 420, lean });
+  t.add({ type: 'step', ms: 520, lean });
   tossAll(t, lean);
   for (const place of PLACES)
     if (place.step === s.steps && !s.lost.includes(place.name)) {

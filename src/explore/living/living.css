@@ -505,3 +505,11 @@
     letter-spacing: -0.2px;
   }
 }
+
+.living-tools {
+  display: flex;
+  gap: 6px;
+}
+.living .living-tools button {
+  padding: 0 11px;
+}
