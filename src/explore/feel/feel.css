@@ -167,7 +167,7 @@
 .feel-b > .feel-strip { border-bottom: 1px solid var(--c-inkFaint); background: var(--c-panel); }
 .feel-pages { flex: 1; min-height: 0; overflow: hidden; touch-action: pan-y; }
 .feel-track { display: flex; height: 100%; transition: transform 0.4s var(--out); will-change: transform; }
-.feel-page { position: relative; flex: 0 0 25%; width: 25%; overflow: auto; padding: 14px max(14px, calc((100vw - 680px) / 2)) 24px; }
+.feel-page { touch-action: pan-y; position: relative; flex: 0 0 25%; width: 25%; overflow: auto; padding: 14px max(14px, calc((100vw - 680px) / 2)) 24px; }
 .feel-page.is-map { padding: 0; overflow: hidden; background: #8f9c74; }
 .feel-page h2 { font-size: 22px; margin: 4px 0 10px; }
 .feel-page > h2:not(:first-child) { margin-top: 22px; }
@@ -187,7 +187,7 @@
 .feel-job .feel-guards b { display: none; }
 .feel-lanes { display: grid; gap: 14px; }
 .feel-lane > b { font: 700 15px var(--f-ui); }
-.feel-lane > div { display: flex; gap: 6px; overflow-x: auto; padding: 5px 2px; }
+.feel-lane > div { touch-action: pan-x pan-y; display: flex; gap: 6px; overflow-x: auto; padding: 5px 2px; }
 .feel .feel-lane button { flex: 0 0 86px; height: 88px; padding: 6px 3px; display: grid; justify-items: center; align-content: space-between; position: relative; }
 .feel .feel-lane button[aria-pressed='true'] { background: #ead9ae; }
 .feel-lane button > i { position: absolute; top: 5px; z-index: 2; }
@@ -218,3 +218,8 @@
 @keyframes feel-hop { 40% { transform: translateY(-5px) scale(1.12); } }
 @keyframes feel-popup { from { opacity: 0; transform: translateY(40px) scale(0.94); } }
 @keyframes feel-wipe { from { clip-path: circle(0 at var(--x) var(--y)); } to { clip-path: circle(150% at var(--x) var(--y)); } }
+.feel-guards.is-full { display: grid; gap: 8px; }
+.feel-guards.is-full span { grid-template-columns: 58px 1fr auto; justify-items: start; column-gap: 10px; align-items: center; }
+.feel-guards.is-full canvas { grid-row: 1 / 3; }
+.feel-guards.is-full b { font-size: 15px; align-self: end; }
+.feel-guards.is-full em { grid-column: 2 / 4; align-self: start; font: 400 14px/1.3 var(--f-body); }

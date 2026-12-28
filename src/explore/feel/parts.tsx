@@ -67,14 +67,15 @@ export function BuildCard({ w, b, onBuild }: { w: World; b: Build; onBuild(b: Bu
 }
 
 /** Each creature kind waiting there, with how many. */
-export function Guards({ p }: { p: Place }) {
+export function Guards({ p, full }: { p: Place; full?: boolean }) {
   return (
-    <div className="feel-guards">
+    <div className={`feel-guards${full ? ' is-full' : ''}`}>
       {[...new Set(p.foes)].map((k) => (
         <span key={k}>
           <Face kind={k} size={58} />
           <b>{FOES[k].name}</b>
           <small>x{p.foes.filter((f) => f === k).length}</small>
+          {full && <em>{FOES[k].does}</em>}
         </span>
       ))}
     </div>

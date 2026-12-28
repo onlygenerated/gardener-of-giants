@@ -62,7 +62,7 @@ interface Particle {
   size: number;
   grow: number;
   color: string;
-  form: 'dot' | 'blob' | 'shard' | 'ring' | 'leaf';
+  form: 'dot' | 'blob' | 'shard' | 'ring' | 'arc';
   spin: number;
 }
 
@@ -206,6 +206,8 @@ export class FightView {
     }
     for (const p of this.particles) {
       p.age += dt;
+      // An arc keeps its start and its width where the others keep their speed.
+      if (p.form === 'arc') continue;
       p.vy += p.g * dt;
       const d = Math.exp(-p.drag * dt);
       p.vx *= d;
@@ -443,16 +445,12 @@ export class FightView {
     this.look(f, [1, 0, -1, -1, 0, 1][facing]);
   }
 
+  /** A bright crescent that sweeps along with the club. */
   private slash(f: Figure, a: number, all: boolean) {
-    const c = f.x + Math.cos(a) * (all ? 0 : 0.7);
-    const d = f.y - 0.45 + Math.sin(a) * (all ? 0 : 0.6);
-    const n = all ? 26 : 9;
-    for (let i = 0; i < n; i++) {
-      const b = all ? (i / n) * TAU : a - 1.1 + (i / n) * 2.2;
-      const r = all ? 1.5 : 0.8;
-      this.particles.push({ x: c + Math.cos(b) * r * 0.8, y: d + Math.sin(b) * r * 0.7, vx: Math.cos(b) * 2.5, vy: Math.sin(b) * 2, g: 0, drag: 6, age: all ? -i * 0.004 : 0, life: 0.2, size: 0.13, grow: 0, color: '#fff6dc', form: 'shard', spin: 0 });
-    }
-    if (all) this.ring(f.x, f.y - 0.3, '#fff6dc', 2, 0.3);
+    const r = all ? 1.75 : 1.35;
+    const wide = all ? TAU : 2.4;
+    this.particles.push({ x: f.x, y: f.y - 0.45, vx: a - wide / 2, vy: wide, g: 0, drag: 0, age: 0, life: all ? 0.34 : 0.22, size: r, grow: 0, color: '#fff6dc', form: 'arc', spin: 0 });
+    if (all) this.spit(f.x, f.y, 12, '#c9b083', { out: 3.6, life: 0.4, size: 0.1 });
   }
 
   private spear(f: Figure, to: Point) {
@@ -504,9 +502,9 @@ export class FightView {
       return;
     }
     this.ring(p.x, p.y, '#ffe6a3', r * (how === 'blast' ? 1.3 : 1), 0.35);
-    this.spit(p.x, p.y - 0.2, how === 'blast' ? 10 : 22, FIRE, { out: 3.4, up: 1, life: 0.5, size: 0.55, form: 'blob' });
+    this.spit(p.x, p.y - 0.5, 6, SMOKE, { out: 1.2, up: 1.4, life: 1.3, size: 0.45, form: 'blob' });
+    this.spit(p.x, p.y - 0.2, how === 'blast' ? 16 : 30, FIRE, { out: 3.6 + radius * 2, up: 1, life: 0.55, size: 0.6, form: 'blob' });
     this.spit(p.x, p.y - 0.2, 8, EMBER, { out: 2.4, up: 1, life: 0.35, size: 0.45, form: 'blob' });
-    this.spit(p.x, p.y - 0.5, 5, SMOKE, { out: 1.2, up: 1.2, life: 1.2, size: 0.5, form: 'blob' });
     this.spit(p.x, p.y, 8, '#ffd27a', { out: 5, up: 2, g: 8, life: 0.7, size: 0.05 });
     this.shake = Math.max(this.shake, how === 'blast' ? 0.9 : 0.7);
   }
@@ -660,10 +658,24 @@ export class FightView {
   }
 
   private gas(c: C, p: Point, k: number, t: number) {
+    hexPath(c, p.x, p.y, 0.94);
+    c.fillStyle = `rgba(132,170,44,${0.34 * k})`;
+    c.fill();
     for (let i = 0; i < 4; i++) {
       const a = t * 0.5 + i * 1.6 + p.x;
-      blob(c, i % 2 ? GASDEEP : GAS, p.x + Math.cos(a) * 0.4, p.y - 0.25 + Math.sin(a * 1.3) * 0.25, 0.85 + Math.sin(a) * 0.12, 0.42 * k);
+      blob(c, i % 2 ? GASDEEP : GAS, p.x + Math.cos(a) * 0.4, p.y - 0.25 + Math.sin(a * 1.3) * 0.25, 1 + Math.sin(a) * 0.14, 0.62 * k);
     }
+    // Bubbles rise and pop.
+    c.strokeStyle = '#e6f58a';
+    c.lineWidth = 0.045;
+    for (let i = 0; i < 3; i++) {
+      const q = (t * 0.55 + i / 3 + Math.abs(p.x * 0.37 + p.y * 0.21)) % 1;
+      c.globalAlpha = k * Math.sin(q * Math.PI);
+      c.beginPath();
+      c.arc(p.x - 0.4 + i * 0.4 + Math.sin(t * 2 + i) * 0.06, p.y + 0.35 - q * 0.95, 0.06 + q * 0.07, 0, TAU);
+      c.stroke();
+    }
+    c.globalAlpha = 1;
   }
 
   private figure(c: C, f: Figure, t: number) {
@@ -963,6 +975,20 @@ export class FightView {
         c.lineWidth = 0.16 * (1 - k) + 0.02;
         c.beginPath();
         c.ellipse(p.x, p.y, p.size * easeOut(k), p.size * easeOut(k) * 0.8, 0, 0, TAU);
+        c.stroke();
+      } else if (p.form === 'arc') {
+        // The front runs ahead and the tail catches up, so it reads as a swing.
+        const front = p.vx + p.vy * easeOut(clamp(k * 1.7));
+        const tail = p.vx + p.vy * easeInOut(k) * 0.98;
+        const mid = (front + tail) / 2;
+        c.fillStyle = p.color;
+        c.beginPath();
+        c.ellipse(p.x, p.y, p.size, p.size * 0.85, 0, tail, front);
+        c.ellipse(p.x - Math.cos(mid) * 0.12, p.y - Math.sin(mid) * 0.1, p.size * 0.66, p.size * 0.56, 0, front, tail, true);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = 'rgba(42,35,28,.5)';
+        c.lineWidth = 0.03;
         c.stroke();
       } else if (p.form === 'shard') {
         const a = p.vx || p.vy ? Math.atan2(p.vy, p.vx) : p.spin;

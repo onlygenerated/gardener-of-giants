@@ -107,7 +107,7 @@ export function newWorld(seed: number): World {
   });
   const places = SITES.map((s, i) => ({ ...s, at: spots[i], cleared: false }));
   // Each hex takes the look of its nearest place, with ragged edges.
-  for (const h of hexesInRange(CAMP, 8)) {
+  for (const h of hexesInRange(CAMP, 12)) {
     let best: AreaKind = 'orchard';
     let score = hexDistance(h, CAMP) + 0.6;
     for (const p of places) {
@@ -285,11 +285,17 @@ export class LandView implements Backdrop {
   draw(c: CanvasRenderingContext2D, t: number, z: number) {
     const w = this.world;
     const far = z > 100;
+    // Only what is on the screen gets drawn.
+    const m = c.getTransform().inverse();
+    const a = m.transformPoint({ x: 0, y: 0 });
+    const b = m.transformPoint({ x: c.canvas.width, y: c.canvas.height });
+    const seen = (p: Point) => p.x > a.x - 1.2 && p.x < b.x + 1.2 && p.y > a.y - 1.2 && p.y < b.y + 1.2;
     c.lineJoin = 'round';
     c.lineCap = 'round';
     for (const [k, area] of w.land) {
       const h = parseHexKey(k);
       const p = hexToPixel(h, 1);
+      if (!seen(p)) continue;
       const look = AREAS[area];
       const odd = (((h.q * 5 + h.r * 11) % 7) + 7) % 7;
       hexPath(c, p.x, p.y, 1.005);
@@ -307,7 +313,10 @@ export class LandView implements Backdrop {
       }
       if (this.route.length) this.line(c, this.route, '#2a231c', 0.11, [0.25, 0.22], -t * 0.8);
       const taken = new Set([hexKey(CAMP), ...w.places.map((p) => hexKey(p.at))]);
-      for (const [k, area] of w.land) if (!taken.has(k)) this.dress(c, parseHexKey(k), area, t);
+      for (const [k, area] of w.land) {
+        const h = parseHexKey(k);
+        if (!taken.has(k) && seen(hexToPixel(h, 1))) this.dress(c, h, area, t);
+      }
     }
     for (const p of w.places) if (p.id !== this.hide || z < 60) this.place(c, p, t);
     if (z > 70) return;

@@ -14,9 +14,10 @@ export function FightHud({ stage, view, onEnd, onLeave }: { stage: Stage; view: 
   const [armed, setArmed] = useState(0);
   const [banner, setBanner] = useState<{ text: string; id: number } | null>(null);
   const [card, setCard] = useState<FoeKind | null>(null);
-  const [hint, setHint] = useState('');
+  const [hint, setHint] = useState("Tap a creature's picture to see how to beat it.");
   const [fast, setFast] = useState(view.speed > 1);
   const ended = useRef(false);
+  const finishRef = useRef<() => void>(() => {});
 
   const hero = f.units.find((u) => u.id === picked && u.hp > 0) ?? alive(f, 'hero')[0];
   const acts = hero ? HEROES[hero.kind as HeroKind].acts : null;
@@ -35,6 +36,8 @@ export function FightHud({ stage, view, onEnd, onLeave }: { stage: Stage; view: 
           return;
         }
         then?.();
+        // A person who fell on the way passes the turn to whoever is left.
+        if (!then && !alive(f, 'hero').some((u) => !u.acted)) finishRef.current();
         again();
       });
       again();
@@ -44,11 +47,16 @@ export function FightHud({ stage, view, onEnd, onLeave }: { stage: Stage; view: 
 
   const finishTurn = useCallback(() => {
     setArmed(0);
+    setHint('');
     play(endTurn(f), () => {
       const next = alive(f, 'hero')[0];
       if (next) setPicked(next.id);
     });
   }, [play, f]);
+
+  useEffect(() => {
+    finishRef.current = finishTurn;
+  });
 
   /** After someone acts, the next person who can still act is picked, and the turn ends by itself after the last. */
   const onward = useCallback(() => {

@@ -35,6 +35,8 @@ export function TabsScreen({ seed }: { seed: number }) {
   // Pages follow a sideways finger. The map keeps its own dragging, so it is left out.
   const swipe = useRef<{ x: number; y: number; t: number; on: boolean | null } | null>(null);
   const onDown = (e: React.PointerEvent) => {
+    const lane = (e.target as HTMLElement).closest('.feel-lane > div');
+    if (lane && lane.scrollWidth > lane.clientWidth + 2) return;
     swipe.current = e.isPrimary && tab !== 3 && e.pointerType !== 'mouse' ? { x: e.clientX, y: e.clientY, t: e.timeStamp, on: null } : null;
   };
   const onMove = (e: React.PointerEvent) => {
@@ -335,7 +337,7 @@ function MapPage({ game, go, shown }: { game: Game; go(p: Place, at: { x: number
             </>
           ) : (
             <>
-              <Guards p={place} />
+              <Guards p={place} full />
               <Haul p={place} />
             </>
           )}

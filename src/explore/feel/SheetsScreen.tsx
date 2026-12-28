@@ -113,7 +113,7 @@ export function SheetsScreen({ seed }: { seed: number }) {
     });
   };
 
-  const comeOut = (win: boolean) => {
+  const comeOut = (win: boolean | null) => {
     const s = stage.current!;
     const { view, place: p } = fight!;
     s.onSize = () => {};
@@ -121,7 +121,7 @@ export function SheetsScreen({ seed }: { seed: number }) {
     s.locked = false;
     s.pace = 4.6;
     s.setInsets(s.wide >= 900 ? { left: 380, right: 0, top: 60, bottom: 0 } : { left: 0, right: 0, top: 52, bottom: 380 });
-    const to = win ? hexToPixel(p.at, 1) : { x: 0, y: 0 };
+    const to = win === false ? { x: 0, y: 0 } : hexToPixel(p.at, 1);
     s.go(to.x, to.y, 34);
     setTimeout(() => {
       land.current!.hide = null;
@@ -129,12 +129,13 @@ export function SheetsScreen({ seed }: { seed: number }) {
     }, 900);
     setFight(null);
     setTimeout(() => {
-      game.finish(p.id, win, fightHealth(view.fight));
+      // Leaving keeps the squad outside with the place still guarded. Losing carries them home.
+      if (win !== null) game.finish(p.id, win, fightHealth(view.fight));
       setAway(false);
       setWon(win ? p.id : null);
-      setLost(!win);
-      setBack(!win);
-      setOpen(win ? p.id : 'camp');
+      setLost(win === false);
+      setBack(win === false);
+      setOpen(win === false ? 'camp' : p.id);
       setSnap('open');
     }, 650);
   };
@@ -205,7 +206,7 @@ export function SheetsScreen({ seed }: { seed: number }) {
       <div className={`feel-float${fight || away ? ' is-gone' : ''}`}>
         <StoreStrip w={w} short />
       </div>
-      {fight && <FightHud stage={stage.current!} view={fight.view} onEnd={comeOut} onLeave={() => comeOut(false)} />}
+      {fight && <FightHud stage={stage.current!} view={fight.view} onEnd={comeOut} onLeave={() => comeOut(null)} />}
       <Sheet
         snap={snap}
         onSnap={setSnap}
@@ -244,7 +245,7 @@ export function SheetsScreen({ seed }: { seed: number }) {
       >
         {place && !place.cleared && (
           <>
-            <Guards p={place} />
+            <Guards p={place} full />
             <h3>What you would carry home</h3>
             <Haul p={place} />
           </>
