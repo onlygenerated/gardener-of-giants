@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Art, face } from './art';
 import { CELLS } from './camp';
-import { heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
+import { Shout, heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
 import { ARMS, CARRIERS, canSwap, costOf, friendly, friendsBeside, friendTimes, grabbed, silent, swapCarriers, incoming, move, newArms, partDef, readyArms, lateArms, settle, strike, take, toSecond, type ArmsRun, type Beat } from './weapon';
 
 const S = 50;
@@ -28,7 +28,7 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
     setHeld(null);
     setHeldCarrier(null);
     setLast(s.total);
-    play.start(s.beats, () => setRun((r) => settle(r, s)));
+    play.start(s.beats, left, () => setRun((r) => settle(r, s)));
   }
   function tapSlot(i: number) {
     if (play.playing || run.over) return;
@@ -73,7 +73,7 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
   const slot = (i: number, bag = false) => {
     const id = bag ? run.bag[i - run.slots.length] : run.slots[i];
     return (
-      <button key={i} type="button" className={`combos-slot${held === i ? ' is-held' : ''}${beat?.slot === i ? ' is-lit' : ''}${!bag && quiet.includes(i % 4) ? ' is-quiet' : ''}`} onClick={() => tapSlot(i)} aria-label={id ? partDef(id).name : 'Empty'}>
+      <button key={i} type="button" className={`combos-slot${held === i ? ' is-held' : ''}${beat?.slot === i ? ' is-lit' : play.trail.some((t) => t.slot === i) ? ' is-warm' : ''}${!bag && quiet.includes(i % 4) ? ' is-quiet' : ''}`} onClick={() => tapSlot(i)} aria-label={id ? partDef(id).name : 'Empty'}>
         {!bag && <small>{i + 1}</small>}
         {id ? <Art id={id} size={34} /> : null}
         <span>{id ? partDef(id).name : held !== null ? 'Move here' : 'Empty'}</span>
@@ -121,6 +121,7 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
               );
             })}
           </svg>
+          {beat && <Shout total={beat.total} goal={left} ended={play.ended} />}
           {beat && (
             <div className="combos-count">
               {beat.times > 1 && <b>Drum {brief(beat.times)}x</b>} {beat.slot < 0 ? 'Poison' : `${beat.count} parts`}

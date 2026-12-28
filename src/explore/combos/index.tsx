@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BandGame } from './Band';
 import { CampGame } from './Camp';
 import type { Jump } from './shared';
+import { setSound, soundOn } from './sound';
 import { WeaponGame } from './Weapon';
 import './combos.css';
 
@@ -16,6 +17,7 @@ const fresh = (): Jump => ({ seed: Math.floor(Math.random() * 1e6) + 1, ready: n
 export default function Combos() {
   const [way, setWay] = useState(0);
   const [runs, setRuns] = useState(() => WAYS.map(() => ({ key: 0, jump: fresh() })));
+  const [sound, setSoundOn] = useState(soundOn);
   const [menu, setMenu] = useState(false);
   const start = (ready: Jump['ready']) => {
     setRuns((all) => all.map((r, i) => (i === way ? { key: r.key + 1, jump: { ...fresh(), ready } } : r)));
@@ -31,6 +33,17 @@ export default function Combos() {
             </button>
           ))}
         </nav>
+        <button
+          type="button"
+          className="combos-sound"
+          aria-pressed={sound}
+          onClick={() => {
+            setSound(!sound);
+            setSoundOn(!sound);
+          }}
+        >
+          {sound ? 'Sound on' : 'Sound off'}
+        </button>
         <button type="button" aria-expanded={menu} onClick={() => setMenu(!menu)}>
           Restart
         </button>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { face } from './art';
 import { BAND, FIELD, act, actsOf, apart, canStep, costOf, friends, join, mates, movesFor, newBand, reachOf, readyBand, lateBand, settle, step, stomped, toSecond, up, whoDef, worth, type BandRun, type Beat, type WhoId } from './band';
-import { heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
+import { Shout, heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
 
 const S = 50;
 const place = (cell: string) => {
@@ -30,7 +30,7 @@ export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
   function go() {
     setHeld(null);
     setUndo([]);
-    play.start(plan.beats, () => setRun((r) => settle(r, plan)));
+    play.start(plan.beats, health, () => setRun((r) => settle(r, plan)));
   }
   function tap(cell: string) {
     if (!idle) return;
@@ -143,6 +143,7 @@ export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
               </g>
             )}
           </svg>
+          {beat && <Shout total={beat.total} goal={health} ended={play.ended} />}
         </div>
       </div>
       <div className="combos-side">

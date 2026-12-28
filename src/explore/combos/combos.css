@@ -158,3 +158,15 @@
 .combos button.combos-carrier.is-held { outline: 3px solid var(--c-focus); }
 .combos button.is-quiet { background: var(--c-paperDeep); color: var(--c-inkSoft); border-color: var(--c-inkFaint); }
 .is-quiet .combos-art, .is-quiet img { opacity: 0.4; }
+.combos-hex.is-warm > polygon { fill: #f3d489; }
+.combos-trail { stroke: #d9722e; stroke-width: 4; stroke-linecap: round; opacity: 0.3; pointer-events: none; }
+.combos button.combos-slot.is-warm { background: #f7e3b4; }
+.combos-shout { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; text-align: center; }
+.combos-shout b { font: 800 46px/1 var(--f-body); color: var(--c-danger); -webkit-text-stroke: 8px #fff9ea; paint-order: stroke fill; animation: combos-shout 0.7s ease-out both; }
+.combos-shout.is-end b { font-size: 44px; animation: combos-slam 0.35s ease-out both; }
+.combos-shout span { margin-top: 8px; padding: 5px 14px; border-radius: 8px; background: var(--c-ink); color: var(--c-bone); font: 700 17px var(--f-ui); animation: combos-slam 0.35s 0.15s ease-out both; }
+@keyframes combos-shout { 0% { opacity: 0; transform: scale(0.5); } 25% { opacity: 0.95; transform: scale(1.1); } 100% { opacity: 0; transform: scale(1.35); } }
+@keyframes combos-slam { 0% { opacity: 0; transform: scale(2); } 70% { opacity: 1; transform: scale(0.94); } 100% { opacity: 1; transform: none; } }
+@media (max-width: 420px) { .combos-top { gap: 5px; } .combos-top nav button { padding: 0 9px; font-size: 14px; } .combos-top > button { padding: 0 9px; font-size: 14px; } }
+@media (max-width: 359px) { .combos-sound { display: none; } }
+@media (min-width: 900px) { .combos-shout b, .combos-shout.is-end b { font-size: 76px; } .combos-shout span { font-size: 22px; } .combos-sound { margin-left: auto; } }

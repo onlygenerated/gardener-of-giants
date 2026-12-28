@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Later } from './camp';
+import { chord, pluck } from './sound';
 
 export function big(n: number): string {
   if (n < 1e6) return Math.round(n).toLocaleString('en-US');
@@ -27,12 +28,12 @@ export const spot = (cell: string, s: number) => {
 };
 
 /** Steps through a list of beats. Slow at first, then faster, so a long chain still ends in a few seconds. */
-export function usePlay<T>() {
-  const [state, set] = useState<{ beats: T[]; at: number } | null>(null);
+export function usePlay<T extends { total: number }>() {
+  const [state, set] = useState<{ beats: T[]; at: number; need: number } | null>(null);
   const done = useRef<() => void>(() => {});
-  const start = useCallback((beats: T[], then: () => void) => {
+  const start = useCallback((beats: T[], need: number, then: () => void) => {
     done.current = then;
-    set({ beats, at: 0 });
+    set({ beats, at: 0, need });
   }, []);
   const finish = useCallback(() => {
     set(null);
@@ -42,15 +43,38 @@ export function usePlay<T>() {
     if (!state) return;
     const { beats, at } = state;
     if (at >= beats.length) {
-      const t = setTimeout(finish, beats.length ? 650 : 0);
+      const times = (beats.at(-1)?.total ?? 0) / Math.max(1, state.need);
+      if (beats.length) chord(times);
+      // A long finish for a big one, so the last number can land.
+      const t = setTimeout(finish, beats.length ? (times >= 10 ? 2000 : times >= 1 ? 1300 : 650) : 0);
       return () => clearTimeout(t);
     }
+    pluck(beats[at]!.total);
     const wait = Math.max(16, (at < 6 ? 260 : 170) * Math.min(1, 24 / beats.length));
     const step = Math.max(1, Math.round(beats.length / 240));
-    const t = setTimeout(() => set({ beats, at: Math.min(beats.length, at + step) }), wait);
+    const t = setTimeout(() => set({ ...state, at: Math.min(beats.length, at + step) }), wait);
     return () => clearTimeout(t);
   }, [state, finish]);
-  return { beat: state ? state.beats[Math.min(state.at, state.beats.length - 1)] ?? null : null, at: state?.at ?? 0, playing: state !== null, start, finish };
+  return { beat: state ? state.beats[Math.min(state.at, state.beats.length - 1)] ?? null : null, trail: state ? state.beats.slice(Math.max(0, Math.min(state.at, state.beats.length - 1) - 5), Math.min(state.at, state.beats.length - 1)) : [], ended: state !== null && state.at >= state.beats.length && state.beats.length > 0, playing: state !== null, start, finish };
+}
+
+/** Words over the board: each time the total grows 10 times, and how far past the goal it ended. */
+export function Shout({ total, goal, ended }: { total: number; goal: number; ended: boolean }) {
+  const rung = Math.floor(Math.log10(Math.max(1, total)));
+  const times = total / Math.max(1, goal);
+  if (ended && times >= 1)
+    return (
+      <div className="combos-shout is-end">
+        <b>{big(total)}</b>
+        <span>{times >= 1.5 ? `${big(times)}x what you needed` : 'Just enough'}</span>
+      </div>
+    );
+  if (ended || rung < 3) return null;
+  return (
+    <div key={rung} className="combos-shout">
+      <b>{big(10 ** rung).replace('.0', '')}</b>
+    </div>
+  );
 }
 
 /** The total, climbing a ladder where each rung is 10 times the last. A flag marks what is needed. */

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Art, ArtLayers } from './art';
 import { CAMP, CELLS, FIRE, dawn, drop, findDef, goalOf, lookAgain, newCamp, pick, place, readyCamp, lateCamp, settle, shakenBy, swap, toSecond, type CampRun, type Dawn, type FindId, type Pulse } from './camp';
-import { heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
+import { Shout, heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
 
 const S = 50;
 const PASSIVE: FindId[] = ['echo', 'gland', 'pot', 'comb'];
@@ -27,7 +27,7 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
     const d = dawn(run.cells, second);
     setHeld(null);
     setLast(d);
-    play.start(d.pulses, () => setRun((r) => settle(r, d)));
+    play.start(d.pulses, second ? run.giantHp : goal, () => setRun((r) => settle(r, d)));
   }
 
   function tap(cell: string) {
@@ -79,9 +79,10 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
               const { x, y } = spot(cell, S);
               const f = run.cells[cell];
               const lit = beat?.cell === cell;
+              const warm = !lit && play.trail.some((t) => t.cell === cell);
               const open = !f && cell !== FIRE && (run.hand !== null || held !== null);
               return (
-                <g key={cell} transform={`translate(${x} ${y})`} className={`combos-hex${lit ? ' is-lit' : ''}${open ? ' is-open' : ''}${held === cell ? ' is-held' : ''}${cell === FIRE ? ' is-fire' : ''}`} onClick={() => tap(cell)} role="button" aria-label={cell === FIRE ? 'Fire' : f ? `${findDef(f.id).name}, yield ${f.y}` : 'Empty hex'}>
+                <g key={cell} transform={`translate(${x} ${y})`} className={`combos-hex${lit ? ' is-lit' : ''}${warm ? ' is-warm' : ''}${open ? ' is-open' : ''}${held === cell ? ' is-held' : ''}${cell === FIRE ? ' is-fire' : ''}`} onClick={() => tap(cell)} role="button" aria-label={cell === FIRE ? 'Fire' : f ? `${findDef(f.id).name}, yield ${f.y}` : 'Empty hex'}>
                   <polygon points={hexPoints(S - 2)} />
                   {cell === FIRE && (
                     <g transform="translate(-26 -28) scale(1.1)">
@@ -103,6 +104,9 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
                 </g>
               );
             })}
+            {play.trail.map((t) => (
+              <line key={t.sparks} className="combos-trail" x1={spot(t.from, S).x} y1={spot(t.from, S).y} x2={spot(t.cell, S).x} y2={spot(t.cell, S).y} />
+            ))}
             {beat && (
               <g key={beat.sparks} className="combos-fx" pointerEvents="none">
                 <line x1={spot(beat.from, S).x} y1={spot(beat.from, S).y} x2={spot(beat.cell, S).x} y2={spot(beat.cell, S).y} />
@@ -112,6 +116,7 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
               </g>
             )}
           </svg>
+          {beat && <Shout total={beat.total} goal={second ? run.giantHp : goal} ended={play.ended} />}
           {beat && <div className="combos-count">{beat.sparks} sparks</div>}
         </div>
       </div>
