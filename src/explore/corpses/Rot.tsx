@@ -232,7 +232,7 @@ export function Rot({ seed, onRestart }: { seed: number; onRestart(): void }) {
                 <i key={i} style={{ background: i > game.day + 1 ? 'transparent' : WET[w], opacity: i < game.day - 1 ? 0.35 : 1 }} data-now={i === game.day - 1} />
               ))}
             </span>
-            {!game.over && <span>{today}</span>}
+            {!game.over && <span>{today}{game.weather[game.day] ? `, then ${game.weather[game.day]!.toLowerCase()}` : ''}</span>}
           </div>
           <div className="corpses-orders">
             {game.orders.map((o) => (

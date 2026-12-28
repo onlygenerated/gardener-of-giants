@@ -3,7 +3,7 @@ import { BODY_BOX, paintGiant } from './giant';
 import { GoodLines, drawGood } from './goods';
 import { dist, hexPath, key, same, toHex, type Hex } from './lib';
 import { cart, fern, ground, label, makeCache, person, rock, type Dress } from './paint';
-import { CREWS, KINDS, RIVAL, SIZE, at, canCut, cellAt, guarded, load, nextTurn, packWorth, play, reach, rivalsStart, shoveRange, shoveStop, steps, talk, think, unitAt, wake, type Kind, type Move, type Rivals as Game, type Say, type Unit } from './rivals';
+import { KINDS, RIVAL, SIZE, at, canCut, cellAt, guarded, load, nextTurn, packWorth, play, reach, rivalsStart, shoveRange, shoveStop, steps, talk, think, unitAt, wake, type Kind, type Move, type Rivals as Game, type Say, type Unit } from './rivals';
 import { Face } from './Rot';
 import { Card, Shell } from './Shell';
 import { Stage } from './Stage';
@@ -16,6 +16,8 @@ const DRESS: Record<Kind, Dress> = {
   packer: { cloak: '#d9a546', trim: '#5f7f3b', skin: '#b97f57', hat: 'straw', tool: 'pack' },
   red: { cloak: '#b33a2a', trim: '#ecd29c', skin: '#c98d62', hat: 'helm', tool: 'knife' },
   redOx: { cloak: '#8f2620', trim: '#ecd29c', skin: '#9a6846', hat: 'helm', tool: 'axe', big: 1.18 },
+  choir: { cloak: '#d9d0b4', trim: '#4a3428', skin: '#6d452f', hat: 'helm', tool: 'saw' },
+  moth: { cloak: '#8f4f8a', trim: '#f0c24a', skin: '#c08457', hat: 'crest', tool: 'lantern', big: 0.88 },
   reed: { cloak: '#2f7f8d', trim: '#d5e08a', skin: '#8a5a3c', hat: 'hood', tool: 'knife', big: 0.9 },
 };
 const BOX = { x0: -222, y0: -384, x1: 222, y1: 384 };
@@ -120,7 +122,7 @@ export function Rivals({ seed, onRestart }: { seed: number; onRestart(): void })
     setAsking(false);
     setNote('');
     for (const crew of [1, 2]) {
-      setBusy(`${CREWS[crew]!.name}...`);
+      setBusy(`${game.crews[crew]!.name}...`);
       for (const u of g.units.filter((x) => x.crew === crew)) {
         g = run(g, u.id, think(g, u.id));
         setGame(g);
@@ -256,7 +258,7 @@ export function Rivals({ seed, onRestart }: { seed: number; onRestart(): void })
       }
       game.carts.forEach((c, i) => {
         const p = at(c);
-        cart(ctx, p.x, p.y, 28, CREWS[i]!.color, Math.ceil(game.points[i]! / 8));
+        cart(ctx, p.x, p.y, 28, game.crews[i]!.color, Math.ceil(game.points[i]! / 8));
       });
       // What rivals mean to do, as the board stands now.
       for (const { u, m } of hints) {
@@ -265,7 +267,7 @@ export function Rivals({ seed, onRestart }: { seed: number; onRestart(): void })
         const a = at(u.h);
         const b = at(goal);
         const bad = m.act?.kind === 'shove';
-        ctx.strokeStyle = CREWS[u.crew]!.color;
+        ctx.strokeStyle = game.crews[u.crew]!.color;
         ctx.globalAlpha = 0.85;
         ctx.lineWidth = bad ? 4 : 2.5;
         ctx.setLineDash([3, 6]);
@@ -297,7 +299,7 @@ export function Rivals({ seed, onRestart }: { seed: number; onRestart(): void })
         const spent = u.crew === 0 && !busy && u.acted;
         ctx.globalAlpha = spent ? 0.72 : 1;
         const hop = d > step ? Math.abs(Math.sin(t * 16)) * 4 : 0;
-        person(ctx, s.x, s.y + 14 - hop, 50, DRESS[u.kind], t, { ring: u.id === who && !busy ? '#fff3c7' : CREWS[u.crew]!.color, down: u.dazed > 0 });
+        person(ctx, s.x, s.y + 14 - hop, 50, DRESS[u.kind], t, { ring: u.id === who && !busy ? '#fff3c7' : game.crews[u.crew]!.color, down: u.dazed > 0 });
         ctx.globalAlpha = 1;
         if (u.dazed) label(ctx, 'dazed', s.x, s.y - 28, 12, '#ffe08a');
         else if (guarded(game, u) && u.pack.length) label(ctx, '◆', s.x - 17, s.y - 30, 11, '#cfe6ff');
@@ -330,7 +332,7 @@ export function Rivals({ seed, onRestart }: { seed: number; onRestart(): void })
       top={
         <div className="corpses-race">
           <b>{game.over ? 'Dark' : `Turn ${game.turn} of ${RIVAL.turns}`}</b>
-          {CREWS.map((c, i) => (
+          {game.crews.map((c, i) => (
             <div key={c.name}>
               <span>{c.name}{game.truce[i] ? ' (peace)' : game.blame[i] ? ' (angry at others)' : ''}</span>
               <i><u style={{ width: `${Math.max(0, (game.points[i]! / most) * 100)}%`, background: c.color }} /></i>
@@ -339,7 +341,7 @@ export function Rivals({ seed, onRestart }: { seed: number; onRestart(): void })
           ))}
         </div>
       }
-      stage={<Stage draw={draw} box={BOX} onTap={tap} label="The kill, with three crews on it" />}
+      stage={<Stage draw={draw} box={BOX} minScale={0.6} focus={mine ? at(mine.h) : null} onTap={tap} label="The kill, with three crews on it" />}
       dock={
         <>
           <div className="corpses-row corpses-strip">
@@ -379,9 +381,9 @@ export function Rivals({ seed, onRestart }: { seed: number; onRestart(): void })
             <p>You pay from your own score. One deal a turn.</p>
             {[1, 2].map((c) => (
               <div key={c} className="corpses-row corpses-deal">
-                <b>{CREWS[c]!.name}</b>
+                <b>{game.crews[c]!.name}. <small>{game.crews[c]!.line}</small></b>
                 {(['truce', 'blame'] as const).map((k) => {
-                  const cost = k === 'truce' ? RIVAL.truceCost[c]! : RIVAL.blameCost;
+                  const cost = k === 'truce' ? game.crews[c]!.truce : RIVAL.blameCost;
                   return (
                     <button key={k} type="button" disabled={game.points[0]! < cost || !!game[k][c]} onClick={() => {
                       setBefore([...before, game]);
@@ -400,7 +402,7 @@ export function Rivals({ seed, onRestart }: { seed: number; onRestart(): void })
       {game.over && (
         <Card title={['You took the giant', 'Second best', 'Picked clean by others'][place]!} action="Play a new kill" onClose={onRestart}>
           <ul className="corpses-goods">
-            {rank.map((i) => <li key={i}><span>{CREWS[i]!.name}{game.goods[i]!.heart ? ', with the heart' : ''}</span><b>{game.points[i]}</b></li>)}
+            {rank.map((i) => <li key={i}><span>{game.crews[i]!.name}{game.goods[i]!.heart ? ', with the heart' : ''}</span><b>{game.points[i]}</b></li>)}
           </ul>
           <h3>You took home</h3>
           <GoodLines stock={game.goods[0]!} />

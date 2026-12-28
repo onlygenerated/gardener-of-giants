@@ -7,10 +7,10 @@ import { DIRS, add, dist, flood, key, makeRng, same, toXY, wayTo, type Hex, type
 export const SIZE = 38;
 export const at = (h: Hex) => toXY(h, SIZE);
 
-export const RIVAL = { turns: 14, pack: 4, heartLoad: 4, heartMove: 2, cover: 3, truce: 3, truceCost: { 1: 6, 2: 4 } as Record<number, number>, blameCost: 3 } as const;
+export const RIVAL = { turns: 14, pack: 4, heartLoad: 4, heartMove: 2, cover: 3, truce: 3, blameCost: 3 } as const;
 
-export type Kind = 'ox' | 'runner' | 'cutter' | 'hook' | 'packer' | 'red' | 'redOx' | 'reed';
-export const KINDS: Record<Kind, { name: string; line: string; move: number; pack: number; cut: number; ox?: boolean; hook?: boolean; steal?: boolean }> = {
+export type Kind = 'ox' | 'runner' | 'cutter' | 'hook' | 'packer' | 'red' | 'redOx' | 'reed' | 'choir' | 'moth';
+export const KINDS: Record<Kind, { name: string; line: string; move: number; pack: number; cut: number; ox?: boolean; hook?: boolean; steal?: boolean; calm?: boolean }> = {
   ox: { name: 'Ox', line: 'Can shove a guarded rival. The heart does not slow them.', move: 3, pack: 4, cut: 1, ox: true },
   runner: { name: 'Runner', line: 'Moves 5 hexes.', move: 5, pack: 3, cut: 1 },
   cutter: { name: 'Cutter', line: 'Cuts 2x as much.', move: 3, pack: 4, cut: 2 },
@@ -19,12 +19,25 @@ export const KINDS: Record<Kind, { name: string; line: string; move: number; pac
   red: { name: 'Red Wagon hand', line: 'Slow and steady.', move: 3, pack: 4, cut: 1 },
   redOx: { name: 'Red Wagon brute', line: 'Can shove a guarded rival.', move: 3, pack: 4, cut: 1, ox: true },
   reed: { name: 'Reed cousin', line: 'Quick. Steals the best thing from whoever they shove.', move: 4, pack: 3, cut: 1, steal: true },
+  choir: { name: 'Bone Choir cutter', line: 'Cuts 2x as much and never starts a fight.', move: 3, pack: 5, cut: 2, calm: true },
+  moth: { name: 'Moth runner', line: 'Very quick, but carries only 2.', move: 6, pack: 2, cut: 1 },
 };
-export const CREWS = [
-  { name: 'You', color: '#e0a53a', deep: '#8a5a12' },
-  { name: 'Red Wagon', color: '#c2452f', deep: '#74201a' },
-  { name: 'Reed Cousins', color: '#3f93a0', deep: '#1c5560' },
-] as const;
+export interface Crew {
+  name: string;
+  line: string;
+  color: string;
+  kinds: Kind[];
+  people: string[];
+  truce: number;
+}
+const YOU: Crew = { name: 'You', line: '', color: '#e0a53a', kinds: [], people: [], truce: 0 };
+/** Two of these turn up at each kill. */
+const RIVALS: Crew[] = [
+  { name: 'Red Wagon', line: 'Steady, with a brute who shoves anyone', color: '#c2452f', kinds: ['redOx', 'red', 'red'], people: ['Vorn', 'Kett', 'Ulla', 'Brask'], truce: 6 },
+  { name: 'Reed Cousins', line: 'Quick thieves', color: '#3f93a0', kinds: ['reed', 'reed', 'reed'], people: ['Pim', 'Lark', 'Swee', 'Tolly'], truce: 4 },
+  { name: 'Bone Choir', line: 'They cut 2x as fast and never shove', color: '#d8cfb0', kinds: ['choir', 'choir', 'choir'], people: ['Hum', 'Alto', 'Drone', 'Psalm'], truce: 3 },
+  { name: 'Moth Riders', line: 'They move 6 but carry only 2', color: '#a765a0', kinds: ['moth', 'moth', 'moth'], people: ['Ashwing', 'Flit', 'Dusk', 'Lumen'], truce: 4 },
+];
 
 export interface Cell {
   h: Hex;
@@ -50,6 +63,7 @@ export interface Unit {
   dazed: number;
 }
 export interface Rivals {
+  crews: Crew[];
   seed: number;
   turn: number;
   cells: Record<string, Cell>;
@@ -122,15 +136,16 @@ export function rivalsStart(seed: number): Rivals {
   const corner = (x: number, y: number) =>
     Object.keys(field).map(unkey).filter((h) => !cells[key(h)]).sort((a, b) => far(a, x, y) - far(b, x, y))[0]!;
   const carts = [corner(-190, 345), corner(-190, -330), corner(215, 40)];
-  const names = [rng.shuffle(['Ansa', 'Brindle', 'Dessa', 'Ferrin', 'Hale', 'Marl', 'Sela']), rng.shuffle(['Vorn', 'Kett', 'Ulla', 'Brask']), rng.shuffle(['Pim', 'Lark', 'Swee', 'Tolly'])];
-  const kinds: Kind[][] = [rng.shuffle(['ox', 'runner', 'cutter', 'hook', 'packer'] as Kind[]).slice(0, 3), ['redOx', 'red', 'red'], ['reed', 'reed', 'reed']];
+  const crews = [YOU, ...rng.shuffle(RIVALS).slice(0, 2)];
+  const names = [rng.shuffle(['Ansa', 'Brindle', 'Dessa', 'Ferrin', 'Hale', 'Marl', 'Sela']), ...crews.slice(1).map((c) => rng.shuffle(c.people))];
+  const kinds: Kind[][] = [rng.shuffle(['ox', 'runner', 'cutter', 'hook', 'packer'] as Kind[]).slice(0, 3), ...crews.slice(1).map((c) => c.kinds)];
   const units: Unit[] = [];
   carts.forEach((c, crew) => {
     const free = Object.keys(field).map(unkey).filter((h) => !same(h, c) && !units.some((u) => same(u.h, h))).sort((a, b) => dist(a, c) - dist(b, c));
     for (let i = 0; i < 3; i++) units.push({ id: units.length, crew, name: names[crew]![i]!, kind: kinds[crew]![i]!, h: free[i]!, pack: [], moved: false, acted: false, dazed: 0 });
   });
   const none = () => Object.fromEntries(Object.keys(GOODS).map((k) => [k, 0])) as Record<Good, number>;
-  return { seed, turn: 1, cells, field, drops: {}, units, carts, points: [0, 0, 0], goods: [none(), none(), none()], truce: [0, 0, 0], blame: [0, 0, 0], talked: false, wound, log: [], over: false };
+  return { seed, crews, turn: 1, cells, field, drops: {}, units, carts, points: [0, 0, 0], goods: [none(), none(), none()], truce: [0, 0, 0], blame: [0, 0, 0], talked: false, wound, log: [], over: false };
 }
 const unkey = (k: string): Hex => {
   const [q, r] = k.split(',').map(Number);
@@ -155,7 +170,7 @@ export function steps(g: Rivals, u: Unit, max = reach(u)) {
 export const guarded = (g: Rivals, u: Unit) => g.units.some((o) => o.crew === u.crew && o.id !== u.id && !o.dazed && dist(o.h, u.h) === 1);
 /** Why a shove is not possible, or null when it is. Distance is not checked here. */
 export function shoveStop(g: Rivals, u: Unit, foe: Unit): string | null {
-  if (u.crew === 0 && g.truce[foe.crew]) return `You are at peace with the ${CREWS[foe.crew]!.name}`;
+  if (u.crew === 0 && g.truce[foe.crew]) return `You are at peace with the ${g.crews[foe.crew]!.name}`;
   if (guarded(g, foe) && !KINDS[u.kind].ox) return `${foe.name} has a mate beside them`;
   return null;
 }
@@ -302,7 +317,7 @@ export function think(g: Rivals, id: number): Move {
   // Shoves: worth what gets dropped, and a lot more for a heart.
   for (const f of enemies) {
     const v = packWorth(f);
-    if (v < 3 || f.dazed) continue;
+    if (v < 3 || f.dazed || KINDS[u.kind].calm) continue;
     const range = shoveRange(u);
     for (const h of spots) {
       if (dist(h, f.h) > range) continue;
@@ -386,9 +401,9 @@ export function wake(was: Rivals, crew: number): Rivals {
 }
 export function talk(was: Rivals, crew: number, what: 'truce' | 'blame'): Rivals {
   const g = copy(was);
-  g.points[0]! -= what === 'truce' ? RIVAL.truceCost[crew]! : RIVAL.blameCost;
+  g.points[0]! -= what === 'truce' ? g.crews[crew]!.truce : RIVAL.blameCost;
   g[what][crew] = RIVAL.truce + 1;
   g.talked = true;
-  g.log.unshift(what === 'truce' ? `The ${CREWS[crew]!.name} leave you alone for ${RIVAL.truce} turns.` : `The ${CREWS[crew]!.name} go after the others.`);
+  g.log.unshift(what === 'truce' ? `The ${g.crews[crew]!.name} leave you alone for ${RIVAL.truce} turns.` : `The ${g.crews[crew]!.name} go after the others.`);
   return g;
 }

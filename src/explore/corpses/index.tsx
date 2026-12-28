@@ -20,7 +20,7 @@ const APPROACHES: { id: string; tab: string; title: string; play: Play; how: str
   {
     id: 'b', tab: 'B. Rivals', title: 'Three crews, one kill', play: Rivals,
     how: [
-      'The same kill, but two other crews got here too. After 14 turns it is dark, and only what is on your cart counts.',
+      'The same kill, but two other crews got here too, and they change from kill to kill. After 14 turns it is dark, and only what is on your cart counts.',
       'Pick one of your three people, then tap goods to walk there and cut, or tap a rival to shove them. A shoved person drops everything and is dazed for a turn.',
       'Nobody can be shoved while a mate stands beside them, except by an Ox or a brute.',
       'The heart is worth 15, but three ribs cover it and its carrier is slow. Dotted lines show what rivals mean to do.',

@@ -93,7 +93,17 @@ export interface Npc {
   /** A body somebody has already raised a cry over. */
   found?: boolean;
 }
+export type Mood = 'feast' | 'edge' | 'strike' | 'debt' | 'silk';
+/** What is going on in this camp. Each one makes a different way in easier. */
+export const MOODS: Record<Mood, { name: string; line: string }> = {
+  feast: { name: 'Feast night', line: 'Two of the guards are sleeping it off.' },
+  edge: { name: 'On edge', line: 'They fear a raid: guards grow suspicious at 1.5x, but the captain would sell the Spindlings for 10 less.' },
+  strike: { name: 'Unpaid hands', line: 'The silk hands have had enough. They join you without any standing, and bring 1 damage each.' },
+  debt: { name: 'In debt', line: 'Every guard here can be bought.' },
+  silk: { name: 'Silk day', line: 'The captain is out counting silk by the fire, and left the works to one guard.' },
+};
 export interface Colony {
+  mood: Mood;
   seed: number;
   turn: number;
   tiles: Record<string, Tile>;
@@ -158,8 +168,16 @@ export function colonyStart(seed: number): Colony {
   const crates: Colony['crates'] = {};
   [at(1, 7), at(3, 10), at(1, 10), at(11, 10)].forEach((h, i) => (crates[key(h)] = loot[i]!));
   const me = at(6, 20);
+  const mood = rng.pick(Object.keys(MOODS) as Mood[]);
+  if (mood === 'feast') for (const i of [1, 3]) npcs[i]!.state = 'asleep';
+  if (mood === 'debt') for (const n of npcs) if (n.kind === 'guard') n.price ??= rng.int(5, 9);
+  if (mood === 'silk') {
+    const c = npcs.find((n) => n.kind === 'captain')!;
+    c.h = at(8, 13);
+    c.route = [c.h];
+  }
   return {
-    seed, turn: 0, tiles, me, lead: 0, hands: 0, haze: 0, npcs, crates, last: me,
+    mood, seed, turn: 0, tiles, me, lead: 0, hands: 0, haze: 0, npcs, crates, last: me,
     team: rng.shuffle([
       { name: 'Wren', role: 'scout', hp: ROLES.scout.hp },
       { name: 'Tobin', role: 'speaker', hp: ROLES.speaker.hp },
@@ -171,7 +189,7 @@ export function colonyStart(seed: number): Colony {
     craves: rng.pick(['bone', 'hide', 'quill', 'resin', 'pearl'] as Good[]),
     suspicion: 0, alarm: false, unseen: 0, standing: 0, gateOpen: false, cage: CAMP.cageWork, spin: 'none', errand: 'none',
     stats: { downed: 0, killed: 0, alarms: 0, bribes: 0, looted: 0 },
-    log: ['The Red Wagon people have moved into this old giant. Somewhere inside, they keep the Spindlings.'],
+    log: ['The Red Wagon people have moved into this old giant. Somewhere inside, they keep the Spindlings.', `${MOODS[mood].name}. ${MOODS[mood].line}`].reverse(),
     over: null,
   };
 }
@@ -234,7 +252,7 @@ export function shady(g: Colony, h: Hex = g.me): boolean {
 }
 export const barter = (g: Colony, s: Stock, craving = true) =>
   Math.floor(GOOD_LIST.reduce((n, k) => n + (s[k] ?? 0) * GOODS[k].value * (craving && k === g.craves ? 2 : 1), 0) * (lead(g).role === 'speaker' ? 1.5 : 1));
-export const cagePrice = (g: Colony) => Math.max(16, CAMP.cagePrice - g.standing * CAMP.standPrice);
+export const cagePrice = (g: Colony) => Math.max(16, CAMP.cagePrice - g.standing * CAMP.standPrice - (g.mood === 'edge' ? 10 : 0));
 export const hitPower = (g: Colony) => ROLES[lead(g).role].hit + g.team.filter((m, i) => m.hp > 0 && i !== g.lead).length + g.hands;
 
 const say = (g: Colony, text: string) => {
@@ -369,7 +387,7 @@ function pass(g: Colony) {
   }
   if (shady(g) && eyes.length) {
     const worst = Math.max(...eyes.map((n) => (dist(n.h, g.me) <= 2 ? CAMP.near : CAMP.far)));
-    const k = lead(g).role === 'scout' ? 0.5 : 1;
+    const k = (lead(g).role === 'scout' ? 0.5 : 1) * (g.mood === 'edge' ? 1.5 : 1);
     g.suspicion += Math.round(worst * k);
     say(g, `${eyes[0]!.name}: "You there! What are you doing?"`);
     if (g.suspicion >= CAMP.alarmAt) raise(g, `${eyes[0]!.name} has seen enough.`);
@@ -541,6 +559,7 @@ export const drug = (was: Colony) =>
     for (const n of near.slice(0, 2)) n.state = 'asleep';
     say(g, `The stew goes round. ${near.slice(0, 2).map((n) => n.name).join(' and ')} nod off.`);
   });
+export const wantsOut = (g: Colony) => g.mood === 'strike' || g.standing >= 3;
 export const recruit = (was: Colony, id: number) =>
   act(was, (g) => {
     g.npcs[id]!.state = 'gone';

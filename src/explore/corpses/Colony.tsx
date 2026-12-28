@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CAMP, ROLES, WARES, barter, breakGate, buy, cagePrice, canKnock, colonyStart, drug, eat, errand, giveUp, hidden, hit, inReach, hitPower, knock, lead, lightSmoke, looksAt, npcAt, priceOf, recruit, seesMe, shady, smooth, steal, step, swap, throwStone, tile, unlock, up, wait, wayFor, workCage, type Colony as Game, type Npc, type Role, type Ware } from './colony';
+import { CAMP, MOODS, ROLES, WARES, barter, breakGate, buy, cagePrice, canKnock, colonyStart, drug, eat, errand, giveUp, hidden, hit, inReach, hitPower, knock, lead, lightSmoke, looksAt, npcAt, priceOf, recruit, seesMe, shady, smooth, steal, step, swap, throwStone, tile, unlock, up, wait, wantsOut, wayFor, workCage, type Colony as Game, type Npc, type Role, type Ware } from './colony';
 import { GOODS, GOOD_LIST, GoodIcon, GoodLines, type Good, type Stock } from './goods';
 import { HEX, dist, hexPath, key, mix, same, toHex, toXY, type Hex } from './lib';
 import { cart, fern, fire, floats, ground, label, makeCache, person, shadow, type Dress, type Float } from './paint';
@@ -129,6 +129,7 @@ export function Colony({ seed, onRestart }: { seed: number; onRestart(): void })
   const [trade, setTrade] = useState<{ ware: Ware; id?: number } | null>(null);
   const [aiming, setAiming] = useState(false);
   const [bag, setBag] = useState(false);
+  const [briefed, setBriefed] = useState(false);
   const [walkWay, setWalkWay] = useState<Hex[]>([]);
   const cache = useRef(makeCache());
   const spots = useRef(new Map<number | string, { x: number; y: number }>());
@@ -220,7 +221,7 @@ export function Colony({ seed, onRestart }: { seed: number; onRestart(): void })
       if (game.errand !== 'done') list.push({ label: game.items.cap ? 'Give the glowing cap' : 'Ask what he needs', why: game.errand === 'asked' && !game.items.cap ? 'Find a glowing cap in the moss outside' : null, run: () => commit(errand(game)) });
       list.push({ label: 'Powder the stew', why: game.items.powder ? null : 'Needs sleep powder', run: () => done(drug(game)) });
     }
-    if (n.kind === 'hand') list.push({ label: 'Ask them to join you', why: game.standing >= 3 ? null : `Needs 3 standing, you have ${game.standing}`, run: () => done(recruit(game, n.id)) });
+    if (n.kind === 'hand') list.push({ label: 'Ask them to join you', why: wantsOut(game) ? null : `Needs 3 standing, you have ${game.standing}`, run: () => done(recruit(game, n.id)) });
     if (n.kind === 'captain' && up(n) && !game.alarm) list.push({ label: `Buy the Spindlings, ${cagePrice(game)}`, why: game.spin !== 'none' ? 'You have them' : null, run: () => setTrade({ ware: 'cage' }) });
     if (n.kind === 'sergeant' && n.state === 'asleep') list.push({ label: 'Take the key', why: game.items.key ? 'You have it' : null, run: () => done(steal(game)) });
     if (n.kind === 'guard' && up(n) && !game.alarm) list.push({ label: n.bribed ? 'Bribed' : n.price ? `Offer a bribe, ${n.price}` : 'Offer a bribe', why: n.bribed ? 'They look the other way already' : n.price ? null : 'This one can not be bought', run: () => setTrade({ ware: 'bribe', id: n.id }) });
@@ -520,8 +521,13 @@ export function Colony({ seed, onRestart }: { seed: number; onRestart(): void })
               <li><span>Guards killed</span><b>{game.stats.killed}</b></li>
             </ul>
           )}
-          <h3>Goods you leave with, worth {GOOD_LIST.reduce((n, k) => n + (game.goods[k] ?? 0) * GOODS[k].value, 0)}</h3>
-          <GoodLines stock={game.goods} />
+          {game.over.won && <h3>Goods you leave with, worth {GOOD_LIST.reduce((n, k) => n + (game.goods[k] ?? 0) * GOODS[k].value, 0)}</h3>}
+          {game.over.won && <GoodLines stock={game.goods} />}
+        </Card>
+      )}
+      {!game.over && !briefed && (
+        <Card title={MOODS[game.mood].name} action="Go in" onClose={() => setBriefed(true)}>
+          <p>{MOODS[game.mood].line}</p>
         </Card>
       )}
     </Shell>
