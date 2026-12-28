@@ -108,3 +108,17 @@ describe('finds and parts that change the game', () => {
     expect(band.worth(row, row.people[3]!).times).toBe(5);
   });
 });
+
+describe('what asks for a plan', () => {
+  it('leaves poison off a clean creature', () => {
+    const foes: weapon.Foe[] = [{ uid: 1, cell: '0,0', hp: 100, max: 100, name: 'x', kind: 'puffcap', poison: 0, hide: 0, hit: 1, clean: true }];
+    expect(weapon.strike({ ...weapon.newArms(1), foes, slots: ['spore'] }, 1).total).toBe(0);
+  });
+  it('leaves four people out of each world, never the first four', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const gone = band.missing(seed);
+      expect(new Set(gone).size).toBe(4);
+      expect(gone.some((id) => band.newBand(seed).people.some((p) => p.id === id))).toBe(false);
+    }
+  });
+});

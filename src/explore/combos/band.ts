@@ -95,11 +95,14 @@ export const BAND = {
     { n: 5, hp: 45, hit: 2, spit: 1 },
     { n: 6, hp: 160, hit: 3, spit: 2 },
     { n: 6, hp: 800, hit: 3, spit: 2 },
-    { n: 7, hp: 3000, hit: 3, spit: 3 },
-    { n: 6, hp: 6000, hit: 3, spit: 2 },
+    { n: 7, hp: 2200, hit: 3, spit: 3 },
+    { n: 6, hp: 4500, hit: 3, spit: 2 },
   ],
-  mind: { hp: 60000, hit: 6 },
+  mind: { hp: 36000, hit: 6 },
   stomp: 6,
+  /** In chapter one the ground bursts under your thickest spot every second turn, from this fight on. */
+  burst: 3,
+  burstFrom: 4,
   /** Turns until the giants reach your camp, in chapter two. */
   clock: 14,
   giants: [[450], [420, 420], [650, 650]],
@@ -214,7 +217,8 @@ export function act(run: BandRun): Turn {
 function aim(run: BandRun): string[] {
   const out: string[] = [];
   const list = up(run).sort((a, b) => mates(run, b).length - mates(run, a).length);
-  run.foes.filter((f) => f.giant).forEach((_, i) => {
+  const feet = run.chapter === 2 ? run.foes.filter((f) => f.giant).length : run.fight >= BAND.burstFrom && run.turn % 2 === 0 ? 1 : 0;
+  Array.from({ length: feet }).forEach((_, i) => {
     const p = list[Math.min(i * 2, list.length - 1)];
     if (p) out.push(p.cell);
   });
@@ -254,9 +258,17 @@ function begin(run: BandRun): BandRun {
   return { ...next, moves: movesFor(next), stomps: aim(next) };
 }
 
+/** Who does not live in this world. Each new game leans a different way. */
+export function missing(seed: number): WhoId[] {
+  const rng = createRng(seed * 23 + 7);
+  const pool = PEOPLE.map((p) => p.id).filter((id) => !['hunter', 'mason', 'spotter', 'brewer'].includes(id));
+  return [1, 2, 3, 4].map(() => pool.splice(Math.floor(rng() * pool.length), 1)[0]!);
+}
+
 function offerFor(run: BandRun): WhoId[] {
   const rng = createRng(run.seed * 991 + run.fight * 7 + run.chapter);
-  const pool = PEOPLE.map((p) => p.id).filter((id) => !run.people.some((p) => p.id === id));
+  const gone = missing(run.seed);
+  const pool = PEOPLE.map((p) => p.id).filter((id) => !gone.includes(id) && !run.people.some((p) => p.id === id));
   const out: WhoId[] = [];
   while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]!);
   return out;
@@ -321,9 +333,9 @@ export function settle(run: BandRun, t: Turn): BandRun {
   if (run.stomps.length) {
     const under = stomped(run);
     const caught = up(next).filter((p) => under.has(p.cell));
-    pay('Times a stomp caught someone', caught.length);
-    if (caught.length) bits.push(caught.length === 1 ? 'The stomp caught 1 of you.' : `The stomp caught ${caught.length} of you.`);
-    for (const p of caught) hurt(p.id, BAND.stomp);
+    if (run.chapter === 2) pay('Times a stomp caught someone', caught.length);
+    if (caught.length) bits.push(`The ${run.chapter === 2 ? 'stomp' : 'burst'} caught ${caught.length} of you.`);
+    for (const p of caught) hurt(p.id, run.chapter === 2 ? BAND.stomp : BAND.burst);
   }
   for (const f of next.foes) {
     const near1 = () => up(next).sort((a, b) => apart(a.cell, f.cell) - apart(b.cell, f.cell))[0];

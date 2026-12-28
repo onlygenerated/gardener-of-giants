@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { face } from './art';
-import { BAND, FIELD, act, actsOf, apart, canStep, costOf, friends, join, mates, movesFor, newBand, reachOf, readyBand, lateBand, settle, step, stomped, toSecond, up, whoDef, worth, type BandRun, type Beat, type WhoId } from './band';
+import { BAND, FIELD, act, actsOf, apart, canStep, costOf, friends, join, mates, missing, movesFor, newBand, reachOf, readyBand, lateBand, settle, step, stomped, toSecond, up, whoDef, worth, type BandRun, type Beat, type WhoId } from './band';
 import { Steps, Shout, heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, toBoard, usePlay, type Jump } from './shared';
 
 const S = 50;
@@ -187,6 +187,7 @@ export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
               const d = whoDef(id);
               return <Card key={id} icon={<Face id={id} />} name={d.name} note={`hit ${d.hit}, reach ${d.reach}, health ${d.hp}`} text={d.does} later={second ? undefined : d.later} laterText={d.laterText} onPick={() => { setRun(join(run, id)); toBoard(); }} />;
             })}
+            {!second && run.fight === 2 && <p className="combos-hint">This world has no {missing(run.seed).map((id) => whoDef(id).name.toLowerCase()).join(', ')}.</p>}
             <button type="button" onClick={() => setRun(join(run, null))}>
               Nobody
             </button>
@@ -209,7 +210,7 @@ export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
                 Undo
               </button>
             </div>
-            {run.stomps.length > 0 && <p className="combos-stompnote">Red hexes get stomped after you act: {BAND.stomp} damage to everyone there.</p>}
+            {run.stomps.length > 0 && <p className="combos-stompnote">{second ? `Red hexes get stomped after you act: ${BAND.stomp}` : `The ground swells where you stand thickest. Red hexes burst after you act: ${BAND.burst}`} damage to everyone there.</p>}
             {run.news && !chosen && <p className="combos-news">{run.news}</p>}
             {chosen ? (
               <div className="combos-person">

@@ -179,3 +179,4 @@
 .combos-hex.is-asleep > polygon { fill: #cfc9b8; stroke-dasharray: 5 5; }
 .combos-hex.is-asleep .combos-find { opacity: 0.45; }
 .combos-foe.is-reached > polygon { stroke: var(--c-danger); stroke-width: 6; }
+.combos-hide { text-anchor: middle; font: 700 12px var(--f-ui); fill: var(--c-ink); }

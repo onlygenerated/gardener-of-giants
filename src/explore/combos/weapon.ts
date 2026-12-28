@@ -52,6 +52,8 @@ export interface Foe {
   poison: number;
   hide: number;
   hit: number;
+  /** Poison does nothing to it. */
+  clean?: boolean;
   /** Does not hit back this turn. */
   numb?: boolean;
   boss?: boolean;
@@ -73,11 +75,11 @@ export const ARMS = {
     { n: 4, hp: 13, hit: 1 },
     { n: 5, hp: 20, hit: 1 },
     { n: 6, hp: 34, hit: 2 },
-    { n: 8, hp: 50, hit: 2 },
-    { n: 9, hp: 85, hit: 2 },
-    { n: 10, hp: 150, hit: 2 },
+    { n: 8, hp: 65, hit: 2 },
+    { n: 9, hp: 130, hit: 2 },
+    { n: 10, hp: 260, hit: 2 },
   ],
-  mind: { hp: 3000, hit: 5 },
+  mind: { hp: 6000, hit: 5 },
   hide: 12,
   giants: [
     { name: 'The Shambler', leg: 260, body: 1100, hit: 4 },
@@ -192,7 +194,7 @@ export function strike(run: ArmsRun, target: number): Strike {
     if (foe.hp > 0) return;
     bonus += 2 * has('hook');
     again += has('spring');
-    if (has('puffShell') && foe.poison) for (const f of live()) if (apart(f.cell, foe.cell) === 1) f.poison += foe.poison;
+    if (has('puffShell') && foe.poison) for (const f of live()) if (apart(f.cell, foe.cell) === 1 && !f.clean) f.poison += foe.poison;
     if (has('split') && left > 0 && depth < 20) {
       const next = nearest(foe);
       if (next) hurt(next, left + next.hide, false, depth + 1);
@@ -231,7 +233,7 @@ export function strike(run: ArmsRun, target: number): Strike {
       if (id === 'rib') live().forEach((f) => hurt(f, (2 + bonus) * x * times));
       if (id === 'numb') all.forEach((f) => (f.numb = true));
       if (id === 'quill') hit(2 * count);
-      if (id === 'spore') all.forEach((f) => (f.poison += Math.round(3 * x)));
+      if (id === 'spore') all.forEach((f) => (f.poison += f.clean ? 0 : Math.round(3 * x)));
       if (id === 'rot') all.forEach((f) => (f.poison = Math.min(1e15, Math.round(f.poison * 2 * x))));
       if (id === 'cord') links += 1;
       if (id === 'borer') {
@@ -288,6 +290,12 @@ function offerFor(run: ArmsRun): PartId[] {
 
 const KINDS: [KindId, string][] = [['puffcap', 'Puffcap'], ['glowBeetle', 'Glow beetle'], ['vineSnake', 'Vine snake'], ['boar', 'Moss-backed boar'], ['deer', 'Hollow deer'], ['mossLynx', 'Moss lynx'], ['mossBoar', 'Moss boar']];
 
+/** From the third fight on, some creatures ask for a different answer. */
+function traitsOf(kind: KindId, fight: number, hit: number): Pick<Foe, 'hide' | 'hit' | 'clean'> {
+  const on = fight >= 3;
+  return { hide: on && kind === 'glowBeetle' ? 2 * fight : 0, clean: on && kind === 'puffcap', hit: on && kind === 'mossLynx' ? hit * 2 : hit };
+}
+
 function foesFor(run: ArmsRun): Foe[] {
   if (run.chapter === 2) {
     const g = ARMS.giants[run.fight - 1]!;
@@ -304,10 +312,10 @@ function foesFor(run: ArmsRun): Foe[] {
     taken.push(open[Math.floor(rng() * open.length)]!);
   }
   return taken.map((cell, i) => {
-    if (last && i === 0) return { uid: 1, name: "The living giant's mind", kind: 'orchid', cell, hp: ARMS.mind.hp, max: ARMS.mind.hp, poison: 0, hide: 0, hit: ARMS.mind.hit, boss: true };
+    if (last && i === 0) return { uid: 1, name: "The living giant's mind", kind: 'orchid', cell, hp: ARMS.mind.hp, max: ARMS.mind.hp, poison: 0, hide: 6, hit: ARMS.mind.hit, boss: true };
     const [kind, name] = KINDS[Math.floor(rng() * Math.min(KINDS.length, 2 + run.fight))]!;
     const hp = Math.round(w.hp * (0.75 + rng() * 0.5));
-    return { uid: i + 1, name, kind, cell, hp, max: hp, poison: 0, hide: 0, hit: w.hit };
+    return { uid: i + 1, name, kind, cell, hp, max: hp, poison: 0, ...traitsOf(kind, run.fight, w.hit) };
   });
 }
 

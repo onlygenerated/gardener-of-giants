@@ -107,6 +107,12 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
                   <rect x="-27" y="22" width="54" height="7" rx="3.5" fill="#f6f0e2" stroke="#2b2620" strokeWidth="1.5" />
                   <rect x="-26" y="23" width={52 * Math.max(0, Math.min(1, now.hp / f.max))} height="5" rx="2.5" fill="#a8432a" />
                   <text y="41" className="combos-hp">{brief(now.hp)}</text>
+                  {f.hide > 0 && now.hp > 0 && (
+                    <g transform="translate(-26 -27)">
+                      <path d="M0 -13L12 -9V1C12 8 6 12 0 15C-6 12 -12 8 -12 1V-9Z" fill="#bdb3a0" stroke="#2b2620" strokeWidth="1.5" />
+                      <text y="5" className="combos-hide">{f.hide}</text>
+                    </g>
+                  )}
                   {now.poison > 0 && now.hp > 0 && (
                     <g transform="translate(24 -26)">
                       <circle r="13" fill="#8d7aa8" stroke="#2b2620" strokeWidth="1.5" />
@@ -217,6 +223,13 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
                   {costOf(run) > 0 && <span className="is-bad">Your own parts: {costOf(run)} a turn</span>}
                   {second && <span>Hide: {Math.max(...run.foes.map((f) => f.hide))} off each hit</span>}
                 </div>
+                {!second && run.fight >= 3 && (
+                  <ul className="combos-rules">
+                    {run.foes.some((f) => f.hide) && <li><b>Shield: hide</b><span>takes {[...new Set(run.foes.filter((f) => f.hide).map((f) => f.hide))].join(' or ')} off each hit</span></li>}
+                    {run.foes.some((f) => f.clean) && <li><b>Puffcaps</b><span>poison does nothing</span></li>}
+                    {run.foes.some((f) => f.kind === 'mossLynx') && <li><b>Moss lynxes</b><span>hit twice as hard</span></li>}
+                  </ul>
+                )}
                 <p className="combos-hint">Parts go off left to right. Tap a part to read it or move it.</p>
               </>
             )}
