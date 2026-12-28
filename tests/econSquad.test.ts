@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { hexEquals, hexKey } from '../src/hex/hex';
 import { inFight, leaderTurn, leaderUnit, playOthers, playTurn, stanceOf } from '../src/corpse/dungeon';
 import { SPOTS } from '../src/econ/data';
-import { clearNow, findLayer, isCleared, needsClearing, newEcon, overrun, type Econ } from '../src/econ/economy';
-import { enter, goOn, haul, isWon, leave, mapOf } from '../src/econ/inside';
+import { clearNow, findLayer, hasLeft, isCleared, needsClearing, newEcon, overrun, type Econ } from '../src/econ/economy';
+import { enter, goOn, hasWon, haul, isWon, leave, mapOf } from '../src/econ/inside';
 import { FIRST_ORDERS, SQUAD, answer, answersTo, canSend, drive, handBack, runOn, sendIn, takeOver, type Answer, type Orders } from '../src/econ/squad';
-import { hidesMore, isSettled, depthOf } from '../src/econ/depths';
+import { clearedLayers, hidesMore, isSettled, depthOf, startsOpen } from '../src/econ/depths';
+import { WEAPONS } from '../src/econ/gear';
+import type { Person } from '../src/econ/people';
 import { worldOf, type Place } from '../src/econ/world';
 import { at } from './econAt';
 import { START_PEOPLE } from './econCast';
@@ -173,12 +175,37 @@ describe('a squad on its own', () => {
       s = { ...change(s, p), at: p.at, prev, wounds: {} };
       expect([needsClearing(s, p), canSend(s, p)]).toEqual([true, true]);
       const r = through(sendIn(enter(s), FIRST_ORDERS));
-      expect([r.end, isWon(r.s)]).toEqual(['out', true]);
+      // It went through every level down to the one to clear, and out by the entrance again.
+      expect([r.end, hasWon(r.s), r.s.inside!.level]).toEqual(['out', true, 1]);
+      expect(Object.keys(leave(r.s).sites)).toHaveLength(depthOf(s, p).found);
       // Only the bottom has a boss, and it is asked about before anything else there.
       expect(r.asked.includes('boss')).toBe(depthOf(s, p).found === 3);
       s = leave(r.s);
       expect(needsClearing(s, p)).toBe(false);
     }
     expect(isSettled(s, p)).toBe(true);
+  });
+
+  it.each(['all', 'goal'] as const)('goes through both levels of a place that starts with two, in one visit (%s)', (take) => {
+    const { seed, p } = Array.from({ length: 60 }, (_, i) => i + 1).flatMap((n) => worldOf(n).places.filter((x) => startsOpen(newEcon(n), x)).map((x) => ({ seed: n, p: x }))).sort((a, b) => a.p.danger - b.p.danger)[0];
+    // Strong enough to come through any of them.
+    const hero = (x: Person): Person => ({ ...x, job: 'trip', attributes: { strength: 10, agility: 10, knack: 10, wits: 10 }, skills: ['hardy'] });
+    const s = start(seed, p, { fight: 'careful', take, leave: 'never' }, { people: START_PEOPLE.map(hero), weapons: WEAPONS.map((w) => w.id), armors: { boneMail: 3 }, armor: Object.fromEntries(START_PEOPLE.map((x) => [x.id, 'boneMail'])) });
+    const r = through(s);
+    expect([r.end, r.s.inside!.level, r.s.fallen]).toEqual(['out', 1, []]);
+    const home = leave(r.s);
+    expect([clearedLayers(home, p), needsClearing(home, p), home.log.filter((l) => l.kind === 'layer')]).toEqual([2, false, []]);
+    if (take === 'goal') {
+      // What it left on both levels can be fetched on another visit.
+      const again = through(sendIn(enter({ ...home, at: p.at }), { ...FIRST_ORDERS, leave: 'never' }));
+      expect([again.end, hasWon(again.s)]).toEqual(['out', false]);
+      expect(hasLeft(leave(again.s), p)).toBe(false);
+    }
+  }, 60_000);
+
+  it('tells of the level below when it clears only the first', () => {
+    const { seed, p } = Array.from({ length: 60 }, (_, i) => i + 1).flatMap((n) => worldOf(n).places.filter((x) => startsOpen(newEcon(n), x)).map((x) => ({ seed: n, p: x })))[0];
+    const one = clearNow(at(seed, p));
+    expect([needsClearing(one, p), one.log.at(-1)!.kind]).toEqual([true, 'layer']);
   });
 });

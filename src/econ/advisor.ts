@@ -267,9 +267,10 @@ export function needsOf(s: Econ): Need[] {
     if (!s.depths[p.id]) continue;
     const name = nameOf(s, p);
     const days = overrunIn(s, p, keepers.get(p.id));
-    if (isOverrun(s, p)) out.push({ id: 'depth', title: `${name} overrun`, note: 'Clear it again', place: p });
-    else if (layerWaits(s, p)) out.push({ id: 'depth', title: `${depthDef(p)!.ways[depthOf(s, p).found - 2]} found`, note: `${depthDef(p)!.work} waits for the squad`, place: p });
-    else if (depthOf(s, p).infested >= ECON.depth.warnAt && days !== null) out.push({ id: 'depth', title: `${name} infested`, note: `Overrun ${inDays(days)}`, place: p });
+    const infested = depthOf(s, p).infested >= ECON.depth.warnAt && days !== null;
+    if (isOverrun(s, p)) out.push({ id: 'depth', title: `${name} overrun`, note: depthOf(s, p).found > 1 ? 'Clear its deepest level' : 'Clear it again', place: p });
+    else if (infested) out.push({ id: 'depth', title: `${name} infested`, note: `Overrun ${inDays(days)}`, place: p });
+    else if (layerWaits(s, p)) out.push({ id: 'depth', title: `${depthDef(p)!.ways[depthOf(s, p).found - 2]} found`, note: 'Clear it for a higher yield', place: p });
   }
   if (s.tools < ECON.toolsLow) out.push({ id: 'tools', title: isWorn(s) ? 'Tools are worn' : 'Tools wearing', note: isWorn(s) ? `Places give ${ECON.wornPay}x` : 'Fix them' });
   const free = s.people.filter((x) => x.job === 'free');

@@ -89,7 +89,7 @@ import { eventMessages, turnMessages, type Message, type Tone } from '../corpse/
 // at it; tapping a companion and then a creature or a hex gives it an order (milestone 17), and every hero's current target
 // is drawn on the map. Finds go into the heroes' slots and then the run pack. Walk out at any time from the belly mouth, and everything carried goes to the stockpile.
 
-type Phase = 'map' | 'card' | 'bloom' | 'mouth';
+type Phase = 'map' | 'card' | 'bloom' | 'mouth' | 'stairs';
 
 /** A turn being shown: its effects play out on the board before the dungeon moves on. */
 interface Show {
@@ -164,7 +164,20 @@ const LOG_LIMIT = 200;
 const FLOAT_MS = 3800;
 const FLOAT_MAX = 3;
 
+/** The ways between the levels of a mine or a great tree, on a map that is one of them. */
+export interface LevelWays {
+  /** The way back to the level before, in place of the way out: "Go up". None on the first level. */
+  back?: string;
+  /** The way on to the next level, and why the squad cannot take it yet. None on the last. */
+  on?: { go: string; block: string | null };
+  /** The squad is walking all the way out, and has just come from the level after this one. */
+  leaving: boolean;
+  /** Takes the stairs: 1 on, -1 back. */
+  take(i: Inside, way: 1 | -1, leaving: boolean): void;
+}
+
 interface Props {
+  levels?: LevelWays;
   prototypeTitle?: string;
   initialOverview?: boolean;
   isDesktop: boolean;
@@ -237,7 +250,7 @@ function eventful(p: Played): boolean {
   return p.turn.frames.some((f) => f.shots.length || f.strikes.length || f.windups.length || f.marks.length || f.heals.length || f.cuts.length || f.spores.length || f.burns.length || f.fell.length);
 }
 
-export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP, strip, worth, supplies, outdoors = false, pilot, extra, held = false }: Props) {
+export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP, strip, worth, supplies, outdoors = false, pilot, extra, held = false, levels }: Props) {
   const auto = !!pilot;
   const skipping = pilot?.speed === 'skip';
   const pace = typeof pilot?.speed === 'number' ? pilot.speed : 1;
@@ -258,7 +271,9 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
 
   const garden = corpse.site === 'garden';
   const restored = gardenCleared(corpse);
-  const exitName = garden ? 'gate' : 'entrance';
+  const exitName = garden ? 'gate' : levels?.back ? 'way back' : 'entrance';
+  /** Out of the place, or from a deeper level back to the one before it. `all`: and on through that one too. */
+  const goOut = (i: Inside, all: boolean) => (levels?.back ? levels.take(i, -1, all) : onWalkOut(i));
   const [overview, setOverview] = useKept<'preview' | 'lookout' | null>('corpse.overview', initialOverview ? 'preview' : null);
   const [currentPhase, setPhase] = useKept<Phase>('corpse.phase', 'map');
   const phase = restored ? 'restored' : currentPhase;
@@ -319,6 +334,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   }, [garden, hunted, world, corpse, map]);
   const finds = useMemo(() => visibleFinds(corpse, map), [corpse, map]);
   const onMouth = hexEquals(corpse.at, map.mouth);
+  const onStairs = !!map.stairs && hexEquals(corpse.at, map.stairs);
 
   const view = useMemo(() => (show ? playbackAt(show.before, show.played.turn.frames, show.tick, TURNS.linger) : null), [show]);
   const shownFight = show ? show.before : fight;
@@ -391,6 +407,11 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
           else setPhase('mouth');
           go = false;
         }
+        if (e.kind === 'stairs' && lastStep && !auto) {
+          if (levels?.on?.block) lines.push(levels.on.block);
+          else setPhase('stairs');
+          go = false;
+        }
         if (e.kind === 'wake') {
           // Creatures noticed the squad. Nothing on screen switches (step F1): a line, and the walk stops.
           const names = kindNames(e.creatures.flatMap((id) => next.corpse.dungeon!.units.filter((u) => u.id === id).map((u) => u.kind)));
@@ -442,7 +463,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
       else setInside(next);
       if (fell.length) onFallen(fell);
       if (walkOut) {
-        onWalkOut(next);
+        goOut(next, true);
         return false;
       }
       if (lines.length) setHint(lines.join(' '));
@@ -453,7 +474,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
       }
       return go;
     },
-    [map, garden, leaving, auto, worth, onFightEnd, onCheckpoint, setInside, onFallen, onLost, onWalkOut, addLog],
+    [map, garden, leaving, auto, worth, onFightEnd, onCheckpoint, setInside, onFallen, onLost, onWalkOut, levels, addLog], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   /**
@@ -625,9 +646,10 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     const ch = chamberAt(h, map);
     const find = finds.find((f) => hexEquals(f.hex, h));
     if (find) return `${itemLine(find.id)}. ${itemDef(find.id).note}`;
+    if (map.stairs && hexEquals(map.stairs, h)) return `The way to the next level. ${levels?.on?.block ?? `${levels?.on?.go ?? 'Go on'} from here.`}`;
     const mark = fight.units.find((u) => u.alive && u.pending?.hexes.some((x) => hexEquals(x, h)));
     if (ch?.at && hexEquals(ch.at, h)) {
-      if (ch.type === 'entry') return `The ${exitName}: the way out.`;
+      if (ch.type === 'entry') return levels?.back ? `The way back. ${levels.back} from here.` : `The ${exitName}: the way out.`;
       if (ch.type === 'bloom') return corpse.done.includes(ch.id) ? 'The bloom, closed now.' : 'A strange bloom. Step on it to decide whether to touch it.';
       if (ch.featureMoment) return corpse.done.includes(ch.id) ? `${MOMENTS[ch.featureMoment].title}, seen.` : 'The lookout. Step on it to look out over the land.';
       if (ch.card) return corpse.done.includes(ch.id) ? `${ch.card.title}, seen.` : `${ch.card.title}. Step on it to look.`;
@@ -722,6 +744,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     if (hexEquals(h, me.hex)) {
       setQueue([]);
       if (onMouth && !hunted) setPhase('mouth');
+      else if (onStairs && !levels?.on?.block) setPhase('stairs');
       else setHint(`${called(me, true)} leads. Tap a hex to walk there, a foe to aim at it, or a button.`);
       return;
     }
@@ -745,12 +768,17 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
     if (phase !== 'map' || hunted) return;
     const path = pathOut(corpse, map);
     if (!path) return setHint(`No known path back to the ${exitName}.`);
-    if (!path.length) return onWalkOut(inside);
-    setHint(`Heading back to the ${exitName} to walk out.`);
+    if (!path.length) return goOut(inside, true);
+    setHint('Heading back to the entrance to walk out.');
     setLeaving(true);
     walkSeen.current = new Set(units.filter((u) => u.side === 'foe' && seenFoe(u.id)).map((u) => u.id));
     setQueue(path);
   };
+
+  // Up from a deeper level on the way out: the walk goes on by itself.
+  useEffect(() => {
+    if (levels?.leaving && !auto) walkOutNow();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keys: 1 to 5 press the bar's buttons, Escape drops an order or the target.
   const dropAim = () => order(setAim(inside, world.leader, null), 'Target cleared. Shots go at the nearest foe in sight.');
@@ -804,14 +832,15 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   // turn itself. Vines cut so far in a shown turn are part of the ground it draws.
   const drawnBoard = withCuts(fight.board, view?.cuts ?? []);
   const features = useMemo(
-    () => map.chambers.flatMap((ch): FeatureView[] => {
+    () => [...(map.stairs && explored.has(hexKey(map.stairs)) ? [{ hex: map.stairs, sprite: 'stairs' as const }] : []), ...map.chambers.flatMap((ch): FeatureView[] => {
       if (!ch.at || !explored.has(hexKey(ch.at))) return [];
       if (garden && ch.type === 'entry') return [{ hex: ch.at, sprite: 'garden' }];
       if (garden && corpse.cleared.includes(ch.id)) return [{ hex: ch.at, sprite: 'bloom' }];
       const sprite = FEATURE_SPRITE[ch.type];
+      if (levels?.back && ch.type === 'entry') return [{ hex: ch.at, sprite: 'stairs' }];
       return sprite ? [{ hex: ch.at, sprite }] : [];
-    }),
-    [map, explored, garden, corpse.cleared],
+    })],
+    [map, explored, garden, corpse.cleared, !levels?.back],
   );
   const findViews = useMemo(
     () => finds.map((f) => {
@@ -999,7 +1028,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   const dock = pilot ? pilot.dock : (
     <>
       {walking && <RoundButton icon="stop" label="Stop walking" onClick={() => (setQueue([]), setLeaving(false))} />}
-      {!walking && !hunted && phase === 'map' && <RoundButton icon="out" label={`Walk out: back to the ${exitName}, and out with what the squad carries.`} onClick={walkOutNow} />}
+      {!walking && !hunted && phase === 'map' && <RoundButton icon="out" label={levels?.back ? 'Walk out: back through every level, and out with what the squad carries.' : `Walk out: back to the ${exitName}, and out with what the squad carries.`} onClick={walkOutNow} />}
       {bar.map((b, i) => (stateOf(b).shown ? <RoundButton key={b.key} icon={b.icon} label={b.label} badge={b.badge} busy={busy} off={stateOf(b).off} on={aiming === b.key} keyName={String(i + 1)} onClick={b.run} /> : null))}
     </>
   );
@@ -1334,7 +1363,26 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
           </div>
         </StoryCard>
       )}
-      {phase === 'mouth' && (
+      {(phase === 'stairs' || (phase === 'mouth' && levels?.back)) && (
+        <div className="fight-end" role="dialog" aria-label="Stairs">
+          <h2>{phase === 'stairs' ? 'The way on' : 'The way back'}</h2>
+          <p>{phase === 'stairs' ? 'It leads to the next level. What the squad carries comes along.' : 'It leads to the level before, which is clear. To leave the place, walk out.'}</p>
+          <div className="setup-go">
+            <button type="button" onClick={() => setPhase('map')}>
+              Stay
+            </button>
+            {phase === 'mouth' && (
+              <button type="button" onClick={() => goOut(inside, true)}>
+                Walk out
+              </button>
+            )}
+            <button type="button" className="act-go" onClick={() => levels?.take(inside, phase === 'stairs' ? 1 : -1, false)}>
+              {phase === 'stairs' ? (levels?.on?.go ?? 'Go on') : levels?.back}
+            </button>
+          </div>
+        </div>
+      )}
+      {phase === 'mouth' && !levels?.back && (
         <div className="fight-end" role="dialog" aria-label="Walk out">
           <h2>The {exitName}</h2>
           <p>

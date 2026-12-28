@@ -146,7 +146,7 @@ const FIND_STATS: Record<ItemId, Line> = {
   charm: { glyph: 'heart', name: 'Squad health', value: `+${ECON.charmHealth}` },
   claw: { glyph: 'sun', name: 'Time inside', value: `−${Math.round((1 - ECON.clawShare) * 100)}%` },
   bladder: { glyph: 'food', name: 'Food from places', value: `+${Math.round((ECON.bladderFood - 1) * 100)}%` },
-  lantern: { glyph: 'lantern', name: 'Search for new layers', value: `+${Math.round((ECON.depth.lantern - 1) * 100)}%` },
+  lantern: { glyph: 'lantern', name: 'Search for new levels', value: `+${Math.round((ECON.depth.lantern - 1) * 100)}%` },
   bell: { glyph: 'bell', name: 'Infestations grow', value: `−${Math.round((1 - ECON.depth.bell) * 100)}%` },
   oilskin: { glyph: 'tabCamp', name: 'Walking time', value: `−${Math.round((1 - ECON.oilskinHexTurns / ECON.hexTurns) * 100)}%` },
 };

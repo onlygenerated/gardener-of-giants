@@ -1160,8 +1160,8 @@ export function makeLeader(inside: Inside, heroId: string, map: Corpse = MOSSBAC
   const others = d.units.filter((v) => isHero(v) && v.alive && v.id !== heroId).map((v) => v.hex);
   const corpse: CorpseState = { ...inside.corpse, trail: [u.hex, ...others], dungeon: { ...d, spots, posts } };
   const r = arrive({ world, corpse }, u.hex, map);
-  // Standing on the mouth does not ask to walk out: only walking onto it does.
-  return { inside: r.inside, events: r.events.filter((e) => e.kind !== 'mouth') };
+  // Standing on the mouth or the stairs does not ask anything: only walking onto them does.
+  return { inside: r.inside, events: r.events.filter((e) => e.kind !== 'mouth' && e.kind !== 'stairs') };
 }
 
 // ---- the turn strip ----

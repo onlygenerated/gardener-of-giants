@@ -127,13 +127,13 @@ describe('the Armorer', () => {
 });
 
 describe('the Ranger', () => {
-  it('slows an infestation: with Agility 8 an unguarded mine lasts 18 days in place of 10', () => {
+  it('slows an infestation: with Agility 8 an unguarded mine lasts 33 days in place of 18', () => {
     const held = (job: 'ranger' | 'trader', n = 8) => camp(job, n, { holdings: { [mine.id]: { worked: {} } } });
     expect(overrunIn(held('trader'), mine)).toBe(ECON.depth.overrunDays);
-    expect(overrunIn(held('ranger'), mine)).toBe(18);
+    expect(overrunIn(held('ranger'), mine)).toBe(33);
     const s = held('ranger');
-    expect(days(s, 17).holdings[mine.id]).toBeDefined();
-    expect(days(s, 18).holdings[mine.id]).toBeUndefined();
+    expect(days(s, 32).holdings[mine.id]).toBeDefined();
+    expect(days(s, 33).holdings[mine.id]).toBeUndefined();
     expect(rangerSlows(held('ranger', 10))).toBeLessThan(1);
     expect(rangerSlows({ ...s, hungry: 1, stores: full(0) })).toBe(0);
   });

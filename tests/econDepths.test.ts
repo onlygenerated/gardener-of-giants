@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { newCorpse } from '../src/corpse/corpse';
+import { newCorpse, walkable } from '../src/corpse/corpse';
 import { needsOf, titleOf } from '../src/econ/advisor';
 import { ARTIFACTS, ECON, RES, spotDef, type ResId } from '../src/econ/data';
 import {
   clearNow, dailyOf, exploreIn, findLayer, giveJob, holdsOf, homeField, income, isCleared, keepersOf, knowsIron, leftIn, makeTools, makeWeapon, needsClearing, newEcon, overrun, overrunIn, payOf, rest, setFocus, usedBy, wearOf, yieldOf, knowsWeapon, ordersOf, pickWeapon, type Econ,
 } from '../src/econ/economy';
-import { enter, gearOf, isWon, leave, mapOf, roomsToWin, stillIn } from '../src/econ/inside';
-import { DEEPEST, dangerOf, hasFocus, hidesMore, infestRate, isOverrun, isSettled, depthOf, prizeOf, layerWaits, withDepth } from '../src/econ/depths';
+import { enter, gearOf, goOn, hasWon, isWon, leave, mapOf, moreBeyond, roomsToWin, stairsBlock, stillIn, takeStairs } from '../src/econ/inside';
+import { DEEPEST, dangerOf, hasFocus, hidesMore, infestRate, isOverrun, isSettled, clearedLayers, depthOf, layerKey, prizeOf, startsOpen, layerWaits, withDepth } from '../src/econ/depths';
 import { isBossRoom } from '../src/econ/sites';
 import { weaponDef } from '../src/econ/gear';
 import { SKILL, type Person } from '../src/econ/people';
 import { nearOf, worldOf, type Place } from '../src/econ/world';
 import { at } from './econAt';
 import { START_PEOPLE, guest } from './econCast';
-import { throughIt, wayTo } from './econWalk';
+import { throughLevels, wayTo } from './econWalk';
 
 // Places with layers: which quarries hide a mine and which thickets a great tree, what a Keeper does there, infestations,
 // new layers and the boss. The rules are the same for both, so most are tried on quarries and the rest on thickets.
@@ -110,8 +110,8 @@ describe('infestations', () => {
   });
 
   it('warn halfway, then overrun the place: no yield, and the Keeper flees to camp', () => {
-    // The next point is far off for this one, so the pace holds.
-    const s = held(mine, { ...guest('mason'), training: { strength: { gained: 30, days: 0 } } });
+    // The next point is far off for this one, so the pace holds, and they find no tunnel meanwhile.
+    const s = held(mine, { ...guest('mason'), attributes: { ...guest('mason').attributes, agility: 0 }, training: { strength: { gained: 30, days: 0 } } });
     const left = overrunIn(s, mine)!;
     const early = days(s, Math.ceil(left * ECON.depth.warnAt));
     expect(early.log.filter((l) => /nobody guards/.test(l.text))).toHaveLength(1);
@@ -123,13 +123,20 @@ describe('infestations', () => {
     expect(needsOf(done)[0]).toMatchObject({ id: 'depth', title: 'Quarry overrun' });
   });
 
-  it('can be cleared again on a new map with what was left there, which finds no tunnel and forgets no search', () => {
-    const s = withDepth(held(mine), mine, { explored: 0.4 });
-    const before = mapOf(s, mine);
-    const lost = overrun({ ...s, left: { [mine.id]: { stone: 2 } } }, mine);
-    expect(mapOf(lost, mine)).not.toBe(before);
-    expect(leftIn(lost, mine)).toEqual({ stone: 2 });
-    expect(stillIn(mapOf(lost, mine), newCorpse(1, mapOf(lost, mine)))).toEqual({ stone: 2 });
+  it('leave the map as it was but for who lives there, which finds no tunnel and forgets no search', () => {
+    // The squad cleared it, and picked up one thing.
+    const open = at(SEED, mine, { people: trio });
+    const map = mapOf(open, mine);
+    const rooms = map.chambers.filter((ch) => ch.fight).map((ch) => ch.id);
+    const site = { ...newCorpse(1, map), cleared: rooms, taken: [map.finds[0].id], explored: ['0,0'] };
+    const s = withDepth({ ...held(mine), sites: { [mine.id]: site }, left: { [mine.id]: stillIn(map, site) } }, mine, { explored: 0.4 });
+    const lost = overrun(s, mine);
+    const again = mapOf(lost, mine);
+    expect([again.board.layout.hexes, again.finds, again.mouth]).toEqual([map.board.layout.hexes, map.finds, map.mouth]);
+    expect(again.chambers.map((ch) => ch.hexes)).toEqual(map.chambers.map((ch) => ch.hexes));
+    expect(again.chambers.map((ch) => ch.fight)).not.toEqual(map.chambers.map((ch) => ch.fight));
+    expect(lost.sites[mine.id]).toEqual({ ...site, cleared: [] });
+    expect(leftIn(lost, mine)).toEqual(stillIn(map, site));
     expect(dangerOf(lost, mine)).toBeGreaterThanOrEqual(ECON.hardDanger);
     const back = clearNow(lost);
     expect([isCleared(back, mine), layerWaits(back, mine), depthOf(back, mine).found, depthOf(back, mine).explored, depthOf(back, mine).infested]).toEqual([true, false, 1, 0.4, 0]);
@@ -138,7 +145,7 @@ describe('infestations', () => {
 });
 
 describe('a mine', () => {
-  it('goes from quarry to boss: each tunnel stops mining, and each layer cleared gives more', () => {
+  it('goes from quarry to boss: work goes on when a tunnel is found, and each layer cleared gives more', () => {
     let s = setFocus(held(mine, guest('forager')), mine, 'explore');
     const pay = [dailyOf(s, mine)];
     for (const layer of [2, DEEPEST]) {
@@ -146,12 +153,17 @@ describe('a mine', () => {
       const wait = exploreIn(s, mine)!;
       s = days(withDepth(s, mine, { infested: 0 }), wait);
       expect([layerWaits(s, mine), depthOf(s, mine).found, titleOf(s, mine)]).toEqual([true, layer, 'Mine']);
-      expect(Object.values(payOf(s, mine)).every((n) => n === 0)).toBe(true);
-      // Nothing gets worse while it waits.
-      const later = days(s, 40);
-      expect(depthOf(later, mine)).toEqual(depthOf(s, mine));
-      expect(needsClearing(later, mine)).toBe(true);
-      s = clearNow({ ...later, at: mine.at });
+      expect(s.log.filter((l) => l.kind === 'layer').at(-1)!.text).toMatch(/Mining goes on/);
+      // It pays as before, and an explorer with nothing to explore brings all of their bonus.
+      expect(dailyOf(s, mine)).toEqual(pay.at(-1));
+      const rows = yieldOf(s, mine, s.people[2]);
+      expect(rows[0].bonus).toBeCloseTo(rows[0].base * (s.people[2].attributes.strength / ECON.attributeTop));
+      expect(exploreIn(s, mine)).toBeNull();
+      expect(needsClearing(s, mine)).toBe(true);
+      // Creatures build up meanwhile.
+      expect(depthOf(days(s, 2), mine).infested).toBeGreaterThan(depthOf(s, mine).infested);
+      s = clearNow({ ...s, at: mine.at });
+      expect(depthOf(s, mine).infested).toBe(0);
       expect(layerWaits(s, mine)).toBe(false);
       pay.push(dailyOf(s, mine));
     }
@@ -173,6 +185,73 @@ describe('a mine', () => {
     const lost = days(s, overrunIn(s, mine)!);
     expect([isOverrun(lost, mine), depthOf(lost, mine).found]).toEqual([true, 2]);
     expect(dailyOf(clearNow({ ...lost, at: mine.at }), mine).iron).toBeGreaterThan(0);
+  });
+
+  it('is overrun while a new layer waits too: work stops, and the squad clears that layer', () => {
+    const s = findLayer(held(mine), mine);
+    const lost = days(s, overrunIn(s, mine)!);
+    expect([isOverrun(lost, mine), depthOf(lost, mine).found, clearedLayers(lost, mine), payOf(lost, mine)]).toEqual([true, 2, 1, {}]);
+    expect(lost.log.at(-1)!.text).toMatch(/clear its deepest level/);
+    const back = clearNow({ ...lost, at: mine.at });
+    expect([isCleared(back, mine), clearedLayers(back, mine), layerWaits(back, mine)]).toEqual([true, 2, false]);
+    expect(dailyOf(back, mine).iron).toBeGreaterThan(0);
+  });
+
+  it('keeps a map for every layer, with stairs only where there is a next one', () => {
+    let s = held(mine);
+    expect(mapOf(s, mine, 1).stairs).toBeUndefined();
+    const first = mapOf(s, mine, 1);
+    s = findLayer(s, mine);
+    const up = mapOf(s, mine, 1);
+    expect({ ...up, stairs: undefined }).toEqual(first);
+    expect(walkable(up.stairs!, up)).toBe(true);
+    expect(wayTo(up.mouth, up.stairs!, up).length).toBeGreaterThan(5);
+    const down = mapOf(s, mine, 2);
+    expect([down.stairs, down === up]).toEqual([undefined, false]);
+    s = findLayer(clearNow(s), mine);
+    expect(mapOf(s, mine, 2).stairs).toBeDefined();
+    expect(mapOf(s, mine, 2).finds).toEqual(down.finds);
+  });
+
+  it('is walked through by its stairs, which wait for the level to be clear, and every step counts', () => {
+    const strong = [...newEcon(SEED).weapons, 'stoneSpear', 'longBow', 'boundStaff', 'ironSpear', 'crossbow'];
+    let s = enter(findLayer(held(mine, undefined, { people: trio, weapons: strong }), mine));
+    expect([s.inside!.level, isWon(s), stairsBlock(s), moreBeyond(s, false), hasWon(s)]).toEqual([1, true, null, true, false]);
+    // Nobody is about on the clear level, and the squad knows its way.
+    expect(s.inside!.now.corpse.dungeon!.units.every((u) => u.side === 'hero')).toBe(true);
+    const { stairs, mouth } = mapOf(s, mine);
+    expect(s.inside!.now.corpse.explored).toContain(`${stairs!.q},${stairs!.r}`);
+    const carrying = { ...s.inside!.now, corpse: { ...s.inside!.now.corpse, pack: ['stone-3-9'] } };
+    s = takeStairs(goOn(s, carrying), 1);
+    expect([s.inside!.level, s.inside!.now.corpse.at, s.inside!.now.corpse.pack]).toEqual([2, mapOf(s, mine, 2).mouth, ['stone-3-9']]);
+    expect(stairsBlock(s)).not.toBeNull();
+    expect(takeStairs(s, 1)).toBe(s);
+    const back = takeStairs(s, -1);
+    expect([back.inside!.level, back.inside!.now.corpse.at, back.turn]).toEqual([1, stairs, s.turn]);
+    const out = throughLevels(s);
+    expect([out.inside!.level, out.inside!.now.corpse.at, hasWon(out)]).toEqual([1, mouth, true]);
+    expect(out.turn - s.turn).toBeGreaterThanOrEqual(2 * wayTo(mapOf(s, mine, 2).mouth, mapOf(s, mine, 2).chambers.at(-1)!.at!, mapOf(s, mine, 2)).length + wayTo(stairs!, mouth, mapOf(s, mine, 1)).length - 20);
+    const home = leave(out);
+    expect([clearedLayers(home, mine), layerWaits(home, mine)]).toEqual([2, false]);
+    expect(Object.keys(home.sites).sort()).toEqual([layerKey(mine, 1), layerKey(mine, 2)].sort());
+  });
+
+  it('starts with two levels in about 1 in 4 of the large places far from camp, and nobody can tell before the first is clear', () => {
+    const large = Array.from({ length: 60 }, (_, i) => newEcon(i + 1)).flatMap((s) => worldOf(s.seed).places.filter((p) => (p.spot === 'quarry' || p.spot === 'thicket') && p.size === 2 && p.danger >= ECON.placeDangerFirst).map((p) => ({ s, p })));
+    const open = large.filter(({ s, p }) => startsOpen(s, p));
+    expect(open.length / large.length).toBeGreaterThan(0.18);
+    expect(open.length / large.length).toBeLessThan(0.36);
+    const { s: from, p } = open.find((x) => x.p.spot === 'quarry')!;
+    const s = at(from.seed, p, { people: trio, visited: new Uint8Array(from.visited.length).fill(1) });
+    expect([titleOf(s, p), dangerOf(s, p), clearedLayers(s, p), depthOf(s, p).found, isOverrun(s, p)]).toEqual(['Quarry', p.danger, 0, 2, false]);
+    expect(dailyOf(s, p).iron).toBeUndefined();
+    const one = clearNow(s);
+    expect([isCleared(one, p), layerWaits(one, p), titleOf(one, p)]).toEqual([true, true, 'Mine']);
+    expect(one.log.slice(-2).map((l) => l.kind)).toEqual(['cleared', 'layer']);
+    expect(Object.values(payOf(one, p)).every((n) => n > 0)).toBe(true);
+    // Both in one go.
+    const both = clearNow(one);
+    expect([clearedLayers(both, p), dailyOf(both, p).iron! > 0]).toEqual([2, true]);
   });
 
   it('changes nothing while the squad is inside', () => {
@@ -203,9 +282,9 @@ describe('a mine', () => {
     for (const change of [findLayer, overrun, findLayer]) {
       s = change(s, mine);
       expect(needsClearing(s, mine)).toBe(true);
-      const inside = throughIt(enter({ ...s, wounds: {} }), mapOf(s, mine));
-      expect(isWon(inside)).toBe(true);
-      expect(roomsToWin(inside).length).toBeGreaterThanOrEqual(3 - Number(change === overrun));
+      const inside = throughLevels(enter({ ...s, wounds: {} }));
+      expect(hasWon(inside)).toBe(true);
+      expect(roomsToWin(inside).length).toBeGreaterThanOrEqual(2);
       s = leave(inside);
       expect([needsClearing(s, mine), s.fallen]).toEqual([false, []]);
     }
@@ -276,7 +355,7 @@ describe('great trees', () => {
     expect(yieldOf(holding(bare, k), bare, k)[0].bonus).toBeCloseTo(spotDef('thicket').daily.wood! * (k.attributes.knack / ECON.attributeTop));
   });
 
-  it('are climbed layer by layer: each stops the wood until it is cleared, and gives more wood and heartwood after', () => {
+  it('are climbed layer by layer: the wood goes on while each waits, and there is more of it and heartwood after', () => {
     let s = holding(tree, guest('forager'));
     expect(knowsWeapon(s, weaponDef('heartBow'))).toBe(true);
     expect(knowsWeapon({ ...s, stores: { ...s.stores, heartwood: 0 } }, weaponDef('heartBow'))).toBe(false);
@@ -285,9 +364,10 @@ describe('great trees', () => {
       s = setFocus(s, tree, 'explore');
       s = pass(withDepth(s, tree, { infested: 0 }), exploreIn(s, tree)!);
       expect([layerWaits(s, tree), depthOf(s, tree).found, titleOf(s, tree)]).toEqual([true, layer, 'Great tree']);
-      expect(s.log.map((l) => l.text).join()).toMatch(layer === 2 ? /A great tree was found in the thicket\. Cutting stops/ : /A way further up was found in the great tree/);
-      expect(Object.values(payOf(s, tree)).every((n) => n === 0)).toBe(true);
-      expect(needsOf(s)).toContainEqual(expect.objectContaining({ id: 'depth', title: layer === 2 ? 'Way up found' : 'Higher way up found', note: 'Cutting waits for the squad' }));
+      s = withDepth(s, tree, { infested: 0 });
+      expect(s.log.map((l) => l.text).join()).toMatch(layer === 2 ? /A great tree was found in the thicket\. Cutting goes on/ : /A way further up was found in the great tree/);
+      expect(payOf({ ...s, tools: 100 }, tree).wood).toBeGreaterThanOrEqual(pay.at(-1)!.wood!);
+      expect(needsOf(s)).toContainEqual(expect.objectContaining({ id: 'depth', title: layer === 2 ? 'Way up found' : 'Higher way up found', note: 'Clear it for a higher yield' }));
       s = clearNow({ ...s, at: tree.at });
       pay.push(dailyOf(s, tree));
     }
@@ -316,8 +396,8 @@ describe('great trees', () => {
   it('can be fought through to the crown and retaken by a squad with heartwood in its hands', () => {
     let s = holding(tree, undefined, { people: trio, weapons: [...newEcon(seed).weapons, 'stoneSpear', 'longBow', 'heartShield', 'heartBow'] });
     for (const change of [findLayer, overrun, findLayer]) {
-      const inside = throughIt(enter({ ...change(s, tree), wounds: {} }), mapOf(change(s, tree), tree));
-      expect(isWon(inside)).toBe(true);
+      const inside = throughLevels(enter({ ...change(s, tree), wounds: {} }));
+      expect(hasWon(inside)).toBe(true);
       s = leave(inside);
       expect(needsClearing(s, tree)).toBe(false);
     }

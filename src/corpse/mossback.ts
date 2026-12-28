@@ -459,6 +459,8 @@ export interface Corpse {
   chamberOf: Map<string, string>;
   /** The way in and out. */
   mouth: Hex;
+  /** The way on to the next level of a mine or a great tree, once there is one (src/econ/depths.ts). */
+  stairs?: Hex;
   finds: Find[];
   /** Starting positions of the orchid encounter’s drifting clouds. */
   pollen?: Hex[];

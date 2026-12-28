@@ -1,10 +1,10 @@
 import { ECON, type Amounts, type BuildingId, type ResId } from '../src/econ/data';
 import {
-  atCamp, bank, build, buildOutpost, canPay, canRepair, capOf, elapse, field, giantAt, homeField, income, isCleared, leftIn, makeTools, needsClearing, setFocus, nextLevel, outpostBlock, outpostCost,
+  atCamp, bank, build, buildOutpost, canPay, canRepair, capOf, elapse, field, giantAt, homeField, income, isCleared, leftAt, makeTools, needsClearing, setFocus, nextLevel, outpostBlock, outpostCost,
   canMake, fillPlaces, forgeMakes, makeWeapon, repair, placeHere, guessTurns, rest, route, step, strengthOf, win, type Econ,
 } from '../src/econ/economy';
 import { WEAPONS } from '../src/econ/gear';
-import { dangerOf, hasFocus, depthOf } from '../src/econ/depths';
+import { dangerOf, hasFocus, depthOf, layerKey, layerToClear, layerWaits } from '../src/econ/depths';
 import { hexOf, nearOf, worldOf, type Place } from '../src/econ/world';
 import { hexDistance } from '../src/hex/hex';
 
@@ -32,18 +32,18 @@ const strongEnough = (s: Econ, p: Place) => strengthOf(s) >= dangerOf(s, p);
 /** The share of a place that a planner carries out when it picks up what it sees (econWalk.ts, over 40 random maps). */
 const CARRIED = { near: 0.95, wild: 0.81, giant: { own: 0.72, silk: 0.8, other: 0.55 } };
 
-/** What the squad would carry out of a place. Parts of a unit are kept for the next one, so the shares hold over many places. */
+/** What the squad would carry out of a place, or of the new layer of one. Parts of a unit are kept for the next one, so the shares hold over many places. */
 function carry(s: Econ, p: Place): Econ {
   const owed = { ...s.owed };
   const got: Amounts = {};
   const own = giantAt(s, p)?.gives;
-  for (const [r, n] of Object.entries(leftIn(s, p)) as [ResId, number][]) {
+  for (const [r, n] of Object.entries(leftAt(s, p)) as [ResId, number][]) {
     const share = p.spot ? (dangerOf(s, p) ? CARRIED.wild : CARRIED.near) : r === own ? CARRIED.giant.own : r === 'silk' ? CARRIED.giant.silk : CARRIED.giant.other;
     const due = (owed[`carry:${r}`] ?? 0) + n * share;
     got[r] = Math.floor(due + 1e-6);
     owed[`carry:${r}`] = due - got[r]!;
   }
-  return { ...bank(s, got), owed };
+  return { ...bank(s, got), owed, left: { ...s.left, [layerKey(p, layerToClear(s, p))]: {} } };
 }
 
 /** Clears where the squad stands. Nothing is really fought here: the turns pass, and the squad wins what it is strong enough for. */
@@ -77,9 +77,9 @@ export function shop(s: Econ): Econ {
 
 const seen = (s: Econ, p: Place) => s.explored[p.at] === 1;
 
-/** Every quarry and thicket is searched, but guarded once an infestation is halfway. */
+/** Every quarry and thicket is searched, but guarded once an infestation is halfway or there is a new layer to clear first. */
 const focused = (s: Econ): Econ =>
-  worldOf(s.seed).places.filter((p) => hasFocus(s, p)).reduce((n, p) => setFocus(n, p, depthOf(n, p).infested >= ECON.depth.warnAt ? 'guard' : depthOf(n, p).focus === 'guard' && depthOf(n, p).infested > 0 ? 'guard' : 'explore'), s);
+  worldOf(s.seed).places.filter((p) => hasFocus(s, p)).reduce((n, p) => setFocus(n, p, depthOf(n, p).infested >= ECON.depth.warnAt || layerWaits(n, p) ? 'guard' : depthOf(n, p).focus === 'guard' && depthOf(n, p).infested > 0 ? 'guard' : 'explore'), s);
 
 /** One decision: a clear, an outpost, a look past the fog, or a day at camp. */
 export function turn(s: Econ): Econ {
