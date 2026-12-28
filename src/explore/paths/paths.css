@@ -157,3 +157,4 @@
 .paths-card:has(.paths-arena) { gap: 6px; padding: 12px; margin: auto; } .paths-card .paths-said { font-size: 15px; min-height: 2.5em; }
 .paths-scout { padding: 4px 10px 8px; border: 1.5px solid var(--c-ink); border-radius: 9px; }
 @media (max-height: 720px) { .paths-arena { height: 158px; } .paths-opening { height: 130px; } }
+.paths-desk > .paths-act { justify-content: center; min-height: 50px; flex: none; }

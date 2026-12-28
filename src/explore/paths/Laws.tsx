@@ -4,7 +4,7 @@ import { Card, Climbing, Line, Meter, big, num } from './bits';
 import { Scene } from './Finales';
 import { dist, walk } from './land';
 import {
-  AMMO, ASK, BASE, CARVED, GROUPS, IN, LAWS, SITES, VOLLEYS, WARES, WAYS, able, afterwards, betFor, folk, giantAt, left, nearBones, newWorld, open, pays, scare, tripTo, turn,
+  AMMO, ASK, BASE, CARVED, CLOSEST, GROUPS, IN, LAWS, SITES, VOLLEYS, WARES, WAYS, able, afterwards, betFor, closeMult, folk, giantAt, left, nearBones, newWorld, open, pays, scare, tripTo, turn,
   type Ammo, type Do, type Group, type LawId, type Site, type Way, type World,
 } from './laws';
 import type { PersonId } from './roads';
@@ -240,7 +240,7 @@ function VolleyFinale({ w, act }: { w: World; act: Send }) {
     <div className="paths-final">
       <div className={`paths-stage${v && !playing ? ' is-shaken' : ''}`} key={`${w.volleys.length}-${playing}`}>
         <Scene dusk>
-          <g style={{ transform: `translate(${120 + (down ? 30 : 0)}px, 24px)` }}><Giant kneel={down} walking={!down} crack={w.health < w.maxHealth / 2 && !playing} rider={!down} silk={!down} /></g>
+          <g style={{ transform: `translate(${120 + (down ? 30 : 0) - w.nerve * 12}px, ${24 - w.nerve * 5}px) scale(${1 + w.nerve * 0.05})`, transition: 'transform .6s' }}><Giant kneel={down} walking={!down} crack={w.health < w.maxHealth / 2 && !playing} rider={!down} silk={!down} /></g>
           <g transform="translate(34 176)">{CREW.slice(0, Math.min(6, Math.max(1, able(w)))).map((p, i) => <Face key={p} who={p} in={{ x: (i % 3) * 25 - 8, y: Math.floor(i / 3) * 22 - 14, size: 26 }} />)}</g>
           {playing && <g key={shown} className="paths-fly" style={{ transformOrigin: '60px 160px' }}><circle cx="60" cy="160" r={7 + step * 3} fill={v.good === 'resin' ? '#e8942b' : v.good === 'silk' ? '#fffdf0' : v.good === 'iron' ? '#8d9296' : '#b9ae9a'} stroke="#2b2620" strokeWidth="2" /></g>}
         </Scene>
@@ -251,7 +251,12 @@ function VolleyFinale({ w, act }: { w: World; act: Send }) {
         <Meter icon="giant" name="The giant" have={before} need={w.maxHealth} tone="bad" text={big(before)} />
         <Meter icon="day" name="Throws left" have={VOLLEYS - w.volleys.length} need={VOLLEYS} tone="warm" />
         {!over && !playing && <div className="paths-ammo">{AMMO.map((a) => <button key={a} type="button" disabled={w.stock[a] < 1} onClick={() => { act({ t: 'fire', good: a }); setShown(0); }}><Icon of={a} /><b>{Math.floor(w.stock[a])}</b><small>{open(w, 'giant').includes(a) ? (open(w, 'giant').length === 1 ? (w.carved.includes('giant') ? '10x' : '5x') : `Throw ${a}`) : '1x'}</small></button>)}</div>}
-        {!over && !playing && <p className="paths-hint">Each throw uses all of one thing.</p>}
+        {!over && !playing && <>
+          <Line icon="people" name="People fit to throw" value={able(w)} />
+          <Line icon="strength" name="How close it is" value={`${closeMult(w.nerve)}x`} />
+          <button type="button" className="paths-act" disabled={w.nerve >= CLOSEST} onClick={() => act({ t: 'closer' })}><span>{w.nerve >= CLOSEST ? 'It cannot come any closer' : 'Let it come closer'}</span>{w.nerve < CLOSEST && <small>Throws {closeMult(w.nerve + 1)}x{able(w) > 1 ? ', but 1 person is hurt' : ''}</small>}</button>
+          <p className="paths-hint">Each throw uses all of one thing.</p>
+        </>}
         {over && w.end === null && <div className="paths-over">{down && <Line icon="strength" name="More than you needed" value={`${num(all / w.maxHealth)}x`} tone="good" />}<button type="button" onClick={() => act({ t: 'end' })}>{down ? 'What comes next' : 'Go on'}</button></div>}
       </div>
       {w.end !== null && (

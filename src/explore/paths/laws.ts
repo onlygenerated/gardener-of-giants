@@ -78,15 +78,15 @@ export interface World {
   day: number; giant: number; squad: number; seen: boolean[]; stock: Record<Ware, number>; crew: number; /** Days people are back from being hurt. */ hurt: number[];
   trophies: number; streak: { site: number; n: number }; log: Seen[]; pops: { id: number; hex: number; text: string; bad?: boolean }[]; popId: number;
   trip: { route: number[]; site: number; way?: Way } | null; wait: number;
-  health: number; maxHealth: number; volleys: Volley[]; facing: boolean; end: boolean | null;
+  health: number; maxHealth: number; volleys: Volley[]; /** Times you let it come closer on the last day. */ nerve: number; facing: boolean; end: boolean | null;
 }
 export interface Volley { good: Ammo; parts: { name: string; value: string; total: number }[]; total: number }
 export type Do =
   | { t: 'go'; hex: number; site: number; way?: Way } | { t: 'gather'; site: number } | { t: 'hunt'; site: number; way: Way } | { t: 'rest' } | { t: 'tick' }
   | { t: 'practice' } | { t: 'throw'; good: Ammo } | { t: 'name'; law: LawId } | { t: 'send' } | { t: 'feast' }
-  | { t: 'carve'; group: Group } | { t: 'face' } | { t: 'fire'; good: Ammo } | { t: 'end' } | { t: 'again' } | { t: 'test' };
+  | { t: 'carve'; group: Group } | { t: 'face' } | { t: 'fire'; good: Ammo } | { t: 'closer' } | { t: 'end' } | { t: 'again' } | { t: 'test' };
 
-export const HEALTH = 9000;
+export const HEALTH = 12000;
 export const CROWD = 8;
 
 export function newWorld(seed: number): World {
@@ -109,7 +109,7 @@ export function newWorld(seed: number): World {
   const w: World = {
     seed, land, sites, truth, out: [], named: {}, spoiled: [], carved: [], day: 1, giant: Math.max(0, land.path.length - 20), squad: land.camp, seen: land.ground.map(() => false),
     stock: { food: 10, stone: 2, iron: 2, resin: 2, silk: 2 }, crew: 3, hurt: [], trophies: 0, streak: { site: -1, n: 0 },
-    log: [{ day: 1, text: 'The rules you know do not hold here.' }], pops: [], popId: 1, trip: null, wait: 0, health: HEALTH, maxHealth: HEALTH, volleys: [], facing: false, end: null,
+    log: [{ day: 1, text: 'The rules you know do not hold here.' }], pops: [], popId: 1, trip: null, wait: 0, health: HEALTH, maxHealth: HEALTH, volleys: [], nerve: 0, facing: false, end: null,
   };
   look(w);
   return w;
@@ -146,6 +146,10 @@ export const scare = (w: World) => 1 + w.trophies * 0.5;
 export const betFor = (w: World, g: Group) => (w.spoiled.includes(g) ? 1 : 1 + open(w, g).length * 0.5);
 export const namedMult = (w: World) => GROUPS.reduce((n, g) => n * (w.named[g] ?? 1), 1);
 
+/** Each step closer adds this much, and it hurts someone on the way. */
+export const closeMult = (n: number) => 1 + n * 0.5;
+export const CLOSEST = 3;
+
 export function volleyOf(w: World, good: Ammo): Volley {
   const amount = Math.floor(w.stock[good]);
   const parts: Volley['parts'] = [];
@@ -155,6 +159,7 @@ export function volleyOf(w: World, good: Ammo): Volley {
   by(w.truth.giant === good ? LAWS[good].name : 'Nothing special', w.truth.giant === good ? (w.carved.includes('giant') ? 10 : 5) : 1);
   by(LAWS[w.truth.folk].name, folk(w.truth.folk, able(w), w.stock.food) * (w.carved.includes('folk') ? 2 : 1));
   by(`${w.trophies} pairs of horns`, scare(w));
+  if (w.nerve) by('Let it come close', closeMult(w.nerve));
   for (const g of GROUPS) if (w.named[g]) by(`Named: ${LAWS[w.truth[g]].name}`, w.named[g]!);
   return { good, parts, total: Math.round(total) };
 }
@@ -314,11 +319,16 @@ export function turn(old: World, a: Do): World {
       w.health = Math.max(0, w.health - v.total);
       break;
     }
+    case 'closer':
+      if (w.nerve >= CLOSEST) return old;
+      w.nerve++;
+      if (able(w) > 1) w.hurt.push(w.day + 99);
+      break;
     case 'end': w.end = w.health <= 0; break;
     case 'again': {
       // Back to just before the first volley.
       for (const v of w.volleys) w.stock[v.good] = v.parts[0].total;
-      w.volleys = []; w.health = w.maxHealth; w.end = null;
+      w.volleys = []; w.nerve = 0; w.hurt = w.hurt.filter((d) => d < w.day + 50); w.health = w.maxHealth; w.end = null;
       break;
     }
     case 'test':
