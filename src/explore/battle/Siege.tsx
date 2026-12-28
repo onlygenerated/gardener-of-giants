@@ -28,6 +28,8 @@ export function Siege({ seed, onRestart }: { seed: number; onRestart(): void }) 
   const [pick, setPick] = useState<BuildId | null>('ballista');
   const [look, setLook] = useState<string | null>(null);
   const [news, setNews] = useState('');
+  /** New ballistas aim where you last told one to. */
+  const lastAim = useRef<PartId>('legs');
   const pace = useRef(speed);
   pace.current = speed;
 
@@ -101,7 +103,7 @@ export function Siege({ seed, onRestart }: { seed: number; onRestart(): void }) 
       setLook((b ?? g)!.id);
       setPick(null);
     } else if (pick) {
-      if (place(s, pick, h)) {
+      if (place(s, pick, h, lastAim.current)) {
         fx.ring(h, 0.7, '#fff3d6');
         if (!afford(s, pick)) draw((n) => n + 1);
       } else fx.text(h, afford(s, pick) ? 'Not here' : 'Not enough', '#ff9d6b', 0, 0.8);
@@ -198,7 +200,7 @@ export function Siege({ seed, onRestart }: { seed: number; onRestart(): void }) 
                 <div className="battle-aims">
                   <span>Aim</span>
                   {(seen.sort === 'thrower' ? (['head', 'back'] as PartId[]) : (['legs', 'arms', 'head', 'harness'] as PartId[])).map((p) => (
-                    <button key={p} type="button" className={seen.aim === p ? 'is-on' : ''} onClick={() => { seen.aim = p; draw((n) => n + 1); }}>{p === 'harness' ? 'Harness' : PART_NAME[p]}</button>
+                    <button key={p} type="button" className={seen.aim === p ? 'is-on' : ''} onClick={() => { seen.aim = p; if (seen.sort === 'ballista') lastAim.current = p; draw((n) => n + 1); }}>{p === 'harness' ? 'Harness' : PART_NAME[p]}</button>
                   ))}
                 </div>
               )}

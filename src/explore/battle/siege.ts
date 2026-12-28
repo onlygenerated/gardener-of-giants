@@ -107,9 +107,9 @@ export const BEASTS: Record<BeastKind, { name: string; step: number; dmg: number
 };
 export const WAVES: { giants: BeastKind[]; raiders: number; calm: number; tough: number }[] = [
   { giants: ['titan'], raiders: 0, calm: 28, tough: 1 },
-  { giants: ['burrowback'], raiders: 3, calm: 22, tough: 1.15 },
-  { giants: ['titan', 'rootstag'], raiders: 3, calm: 22, tough: 1.2 },
-  { giants: ['burrowback', 'titan', 'rootstag'], raiders: 5, calm: 22, tough: 1.35 },
+  { giants: ['burrowback'], raiders: 3, calm: 22, tough: 1.05 },
+  { giants: ['titan', 'rootstag'], raiders: 3, calm: 22, tough: 1.05 },
+  { giants: ['burrowback', 'titan', 'rootstag'], raiders: 5, calm: 22, tough: 1.15 },
 ];
 export type Pop =
   | { t: 'shot'; from: Hex; to: Hex; id: string; kind: 'bolt' | 'rock' | 'harpoon'; n: number; part: PartId | null }
@@ -145,7 +145,7 @@ export function openSiege(seed: number): Siege {
   const gates = [cell(5, 0), cell(x(1), 0), cell(x(9), 0)];
   return {
     land: makeLand(seed, { cols: COLS, rows: ROWS, woods: 6, hills: 4, peaks: 4, water: 2, bogs: 2, mood: pick(rng, ['meadow', 'dusk', 'ember', 'marsh'] as const) }, [...towns.map((t) => t.at), ...gates]),
-    stuff: { wood: 20, stone: 12, iron: 8 }, towns, built: [], beasts: [], raiders: [],
+    stuff: { wood: 24, stone: 14, iron: 10 }, towns, built: [], beasts: [], raiders: [],
     crews: [0, 1, 2].map((i) => ({ id: `c${i}`, at: neighbors(i === 2 ? towns[3].at : towns[4].at)[i === 1 ? 5 : 3 + (i % 2)], stepIn: 0, away: 0 })),
     wave: 0, calm: WAVES[0].calm, gates, time: 0, count: 0, over: null, felled: 0, freed: 0, rng,
   };
@@ -158,10 +158,10 @@ export function canPlace(s: Siege, b: BuildId, h: Hex): boolean {
   if (s.towns.some((t) => same(t.at, h)) || s.built.some((x) => same(x.at, h)) || s.raiders.some((x) => same(x.at, h))) return false;
   return !s.beasts.some((x) => x.side === 'foe' && hexDistance(x.at, h) <= 1);
 }
-export function place(s: Siege, b: BuildId, h: Hex): boolean {
+export function place(s: Siege, b: BuildId, h: Hex, aim: PartId = 'legs'): boolean {
   if (s.over || !afford(s, b) || !canPlace(s, b, h)) return false;
   for (const [k, n] of Object.entries(BUILDS[b].cost) as [Stuff, number][]) s.stuff[k] -= n;
-  s.built.push({ id: `b${++s.count}`, sort: b, at: h, hp: BUILDS[b].hp, done: 0, crew: null, hitIn: 0.6, aim: 'legs' });
+  s.built.push({ id: `b${++s.count}`, sort: b, at: h, hp: BUILDS[b].hp, done: 0, crew: null, hitIn: 0.6, aim: b === 'thrower' ? 'head' : aim });
   return true;
 }
 export function takeDown(s: Siege, id: string) {
@@ -251,7 +251,7 @@ export function siegeTick(s: Siege, dt: number): Pop[] {
   if (s.over) return [];
   const out: Pop[] = [];
   s.time += dt;
-  for (const t of alive(s)) if (t.gives) s.stuff[t.gives] += dt * (t.gives === 'iron' ? 0.16 : 0.28);
+  for (const t of alive(s)) if (t.gives) s.stuff[t.gives] += dt * (t.gives === 'iron' ? 0.2 : 0.36);
   const wave = WAVES[s.wave];
   const foes = () => s.beasts.filter((b) => b.side === 'foe');
   if (s.calm > 0) {

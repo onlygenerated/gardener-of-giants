@@ -67,7 +67,7 @@ function Fight({ seed, setup, allies, next, onNext, onRestart }: { seed: number;
   }, []);
 
   // For checking by script while developing.
-  if (import.meta.env.DEV) (window as unknown as { battleA: Battle }).battleA = b;
+  if (import.meta.env.DEV) Object.assign(window, { battleA: b, battleAset: setB });
 
   const view = shown ?? b;
   const u = b.units.find((x) => x.id === pickId) ?? null;
@@ -301,7 +301,7 @@ function Fight({ seed, setup, allies, next, onNext, onRestart }: { seed: number;
             {b.over.won && next && (
               <button type="button" className="battle-go" onClick={() => onNext(comes)}>Next: {next.name}</button>
             )}
-            {b.over.won && next && comes.length > 0 && <p className="battle-hint">{comes.map((s) => specOf({ spec: s } as Unit).name).join(' and ')} will fight for you there.</p>}
+            {b.over.won && next && comes.length > 0 && <p className="battle-hint">{comes.map((s) => specOf({ spec: s } as Unit).name).join(', ')}: on your side there.</p>}
             <button type="button" className={b.over.won && next ? '' : 'battle-go'} onClick={onRestart}>Another battle</button>
           </div>
         </div>

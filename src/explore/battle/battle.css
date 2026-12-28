@@ -156,8 +156,8 @@
   /* The panel keeps one height while you aim, so the board does not jump. */
   .battle-panel.is-aiming .battle-squad { display: none; }
   .battle-squad { height: 62px; }
-  .battle-sheet { height: 172px; min-height: 0; }
-  .battle-panel.is-aiming .battle-sheet { height: 241px; }
+  .battle-sheet { height: 172px; min-height: 0; overflow: hidden; }
+  .battle-panel.is-aiming .battle-sheet { height: 241px; overflow: visible; }
   .battle-body canvas { display: none; }
   .battle-parts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
   .battle .battle-part { min-height: 38px; }

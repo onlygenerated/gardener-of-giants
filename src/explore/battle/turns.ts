@@ -174,7 +174,7 @@ export interface Setup {
 export const SETUPS: Setup[] = [
   { id: 'one', name: 'One Titan', note: 'A Titan and two war beetles', foes: ['titan', 'beetle', 'beetle'], mood: 'meadow' },
   { id: 'two', name: 'Two giants', note: 'Titan, Burrowback, bolt wagon, beetle', foes: ['titan', 'burrow', 'wagon', 'beetle'], mood: 'dusk' },
-  { id: 'three', name: 'The herd', note: 'Three giants and a mortar', foes: ['titan', 'burrow', 'stag', 'mortar'], mood: 'ember' },
+  { id: 'three', name: 'The herd', note: 'Three giants, mortar, bolt wagon, beetle', foes: ['titan', 'burrow', 'stag', 'mortar', 'wagon', 'beetle'], mood: 'ember' },
 ];
 
 /** Giants you freed come along to the next battle, on your side. */
@@ -186,7 +186,7 @@ export function start(seed: number, setup: Setup, allies: Ally[] = []): Battle {
   const rows = 11;
   const us: [SpecId, Hex][] = [['tallow', cell(5, 7)], ['boar', cell(3, 7)], ['moth', cell(7, 7)], ['kettle', cell(8, 9)], ['tom', cell(3, 9)]];
   allies.slice(0, 3).forEach((a, i) => us.push([a, [cell(6, 8), cell(2, 8), cell(4, 8)][i]]));
-  const spots = [cell(5, 1), cell(2, 1), cell(8, 1), cell(4, 0)];
+  const spots = [cell(5, 1), cell(2, 1), cell(8, 1), cell(4, 0), cell(10, 1), cell(6, 1)];
   const homes: [Place['kind'], string, Hex][] = [['orchard', 'Orchard', cell(1, 6)], ['quarry', 'Quarry', cell(9, 6)], ['outpost', 'Outpost', cell(5, 10)]];
   const land = makeLand(seed, { cols, rows, woods: 5, hills: 3, peaks: 3, water: 2, bogs: 1, mood: setup.mood }, [...us.map((u) => u[1]), ...spots, ...homes.map((h) => h[2])]);
   const make = (spec: SpecId, side: Side, at: Hex, i: number): Unit => {
