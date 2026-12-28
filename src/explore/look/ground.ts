@@ -173,9 +173,49 @@ export function paintGround(board: Board, style: Style, res: number): GroundArt 
     }
   }
 
+  // On the last two levels the floor itself is one great wheel, turned round the way on.
+  if (board.kind === 'inside' && board.level >= 4 && board.exit) {
+    const p = palette(board.place!, cells[0]!.w, style);
+    const ex = cx(board.exit);
+    const ey = cy(board.exit);
+    const strong = (board.level === 5 ? 0.42 : 0.26) * (guide ? 0.75 : 1);
+    [3.1, 5.6, 8.2, 11, 14, 17.2, 20.6].forEach((r, k) => {
+      const n = Math.round(r * (k % 2 ? 2.6 : 3.4));
+      const tone = mix(p.ground, [p.accent, p.accent2, p.leaf][k % 3]!, strong);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU;
+        const x = ex + Math.cos(a) * r;
+        const y = ey + Math.sin(a) * r;
+        if (k % 2) {
+          leaf(g, x, y, a, 1.25, 0.24, tone);
+          leaf(g, x, y, a + Math.PI, 0.6, 0.16, mix(p.ground, p.accent2, strong * 0.8));
+        } else {
+          g.save();
+          g.translate(x, y);
+          g.rotate(a + Math.PI / 2);
+          if (i % 2) fret(g, 0, 0, 0.7, tone, k % 4 === 0);
+          else {
+            g.fillStyle = tone;
+            g.beginPath();
+            g.moveTo(-0.36, 0.3);
+            g.lineTo(0, -0.5);
+            g.lineTo(0.36, 0.3);
+            g.fill();
+          }
+          g.restore();
+        }
+      }
+      g.strokeStyle = tone;
+      g.lineWidth = 0.07;
+      g.beginPath();
+      g.arc(ex, ey, r - 0.75, 0, TAU);
+      g.stroke();
+    });
+  }
+
   // Floor ornaments, tone on tone, only when wild. The open ground itself stays plain.
   for (const c of cells) {
-    if (c.ground !== 'floor' || c.w < 0.45 || c.roll > 0.2 || c.road) continue;
+    if (c.ground !== 'floor' || c.w < 0.45 || (c.w > 0.7 && board.kind === 'inside') || c.roll > 0.2 || c.road) continue;
     motif(g, c.place, cx(c.hex), cy(c.hex), alpha(guide ? shade(pal(c).ground, 0.09) : mix(pal(c).ground, pal(c).accent, 0.35), 0.75), c.roll);
   }
 

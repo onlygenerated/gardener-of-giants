@@ -224,7 +224,7 @@ function stoneSteps(g: Ctx, p: Pal, rng: Rng, tall: number): void {
   beds.forEach((t, i) => {
     const y = -tall * t;
     const pts: P2[] = [[-r, y], [-r / 2, y + r * TILT * 0.866], [r / 2, y + r * TILT * 0.866], [r, y]];
-    line(g, pts, alpha(p.w > 0.3 ? [p.accent, p.glyph, p.accent2][i]! : shade(p.face, i % 2 ? 0.12 : -0.1), p.w > 0.3 ? 0.9 : 0.6), 0.05 + p.w * 0.04);
+    line(g, pts, alpha([p.accent, p.w > 0.3 ? p.glyph : shade(p.wall, 0.08), p.accent2][i]!, 0.6 + Math.min(0.3, p.w)), 0.05 + p.w * 0.04);
   });
   for (let i = 0; i < 3; i++) {
     const x = span(rng, -0.35, 0.35);

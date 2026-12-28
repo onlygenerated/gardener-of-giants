@@ -200,7 +200,7 @@ function reeds(g: Ctx, p: Pal, rng: Rng): void {
 }
 
 function cutStone(g: Ctx, p: Pal, rng: Rng): void {
-  const bands = [shade(p.face, -0.04), mix(p.face, p.wall, 0.4), p.w > 0.3 ? p.accent : mix(p.face, p.wall, 0.65), mix(p.wall, p.face, 0.12), shade(p.wall, 0.04)];
+  const bands = [shade(p.face, -0.04), mix(p.face, p.wall, 0.4), mix(p.accent, p.wall, Math.max(0, 0.35 - p.w)), mix(p.wall, p.face, 0.12), shade(p.wall, 0.04)];
   const lean = span(rng, -0.05, 0.05);
   bands.forEach((c, i) => plate(g, p, hexPts(1.0 - i * 0.17, lean * i, -0.025 * i), c, 0.07));
   // Tool marks: short cuts along each side.

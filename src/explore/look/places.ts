@@ -182,8 +182,8 @@ export const PLACES: readonly Place[] = [
       ground: ['#aeaa8a', '#4f8a66', '#07706a'],
       mottle: ['#c0b998', '#6fa56c', '#0f9a86'],
       leaf: ['#83925f', '#2f9458', '#19c07c'],
-      wall: ['#cfc5ab', '#d98d5e', '#ff6248'],
-      face: ['#968b75', '#a23c2e', '#a80f38'],
+      wall: ['#d8b294', '#d98d5e', '#ff6248'],
+      face: ['#a27058', '#a23c2e', '#a80f38'],
       water: ['#94b0a6', '#2ba3a4', '#14d8d8'],
       accent: ['#a8704a', '#f2c04a', '#ffcf2a'],
       accent2: ['#ddd0a8', '#48ccb4', '#34ecd0'],
@@ -231,11 +231,11 @@ export const PLACES: readonly Place[] = [
       'Every thread in the grove ends here.',
     ],
     colors: {
-      ground: ['#9d9a8e', '#665f98', '#2c1078'],
-      mottle: ['#aea99a', '#8478b4', '#5a1fb0'],
+      ground: ['#8a8799', '#665f98', '#2c1078'],
+      mottle: ['#a09bb0', '#8478b4', '#5a1fb0'],
       leaf: ['#b1ada0', '#8f84d0', '#2cb4ea'],
       wall: ['#efeade', '#ece2ff', '#ffe4f8'],
-      face: ['#a59c8d', '#8f6cba', '#e81c96'],
+      face: ['#7f7290', '#8f6cba', '#e81c96'],
       water: ['#9db0b0', '#5a8ac8', '#2a90ff'],
       accent: ['#b8976a', '#ff9e5e', '#ffc832'],
       accent2: ['#e6ddc8', '#ffc2e2', '#ff5cc0'],
@@ -317,7 +317,7 @@ export function palette(id: PlaceId, w: number, style: Style): Pal {
   };
   if (style === 'paper') {
     // Paper cut: pale bark paper by day, then colored sheets, then black paper with blazing cutouts.
-    const day = mix('#efe5cf', c.ground[0], 0.28);
+    const day = mix('#efe5cf', c.ground[0], id === 'silk' ? 0.62 : 0.28);
     const dusk = mix(c.ground[1], '#1d3a4a', 0.42);
     const night = mix('#120c1c', c.ground[2], 0.2);
     pal = {
