@@ -35,7 +35,7 @@ export interface Foe {
 
 export const CLIMB = {
   cycle: 4.6,
-  reach: 128,
+  reach: 104,
   heartReach: 150,
   jump: 0.3,
   grip: 100,
@@ -355,6 +355,11 @@ function jolt(s: Climb, size: number, ledgeToo = false) {
   if (cost > CLIMB.bracedJolt) s.fx.push({ type: 'miss', x: p.x, y: p.y, text: `-${Math.round(cost)} grip` });
 }
 
+/** Skips ahead, for testing one part. */
+export function skipTo(s: Climb, scene: 'back' | 'heart') {
+  goTo(s, scene, s.holds.find((h) => (scene === 'back' ? h.phase === -1 : h.scene === 'heart'))!.id);
+}
+
 function goTo(s: Climb, scene: Scene, hold: number) {
   s.scene = scene;
   s.at = s.rest = hold;
@@ -363,6 +368,7 @@ function goTo(s: Climb, scene: Scene, hold: number) {
   s.grip = CLIMB.grip;
   s.shake = scene === 'back' ? 9 : 0;
   s.beat = 0;
+  for (const f of s.foes) if (f.scene === scene) f.wind = Math.max(f.wind, 2) + (f.id % 3) * 0.5;
   s.fx.push({ type: 'scene', x: 0, y: 0, text: scene === 'back' ? 'The back' : 'The heart' });
 }
 

@@ -7,10 +7,13 @@ import {
   type HeroKind, type Order, type Shown, type State, type Unit,
 } from './inside';
 import { COLS, ROOMS, ROWS } from './rooms';
-import { Card, March, Pips, useCanvas } from './shared';
+import { CALM, Card, March, Pips, useCanvas } from './shared';
 
 const LEANS = ['down and right', 'straight down', 'down and left', 'up and left', 'straight up', 'up and right'];
 const angleOf = (dir: number) => 30 + dir * 60;
+
+/** ?room=2, 3 or 4 starts further in, for testing one room. */
+const FROM = Math.max(0, Math.min(3, Number(new URLSearchParams(window.location.search).get('room') ?? 1) - 1 || 0));
 
 interface Look {
   pos: Map<number, { x: number; y: number; face: number; flash: number }>;
@@ -75,14 +78,15 @@ function Portrait({ kind }: { kind: HeroKind }) {
 }
 
 function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
-  const [state, setState] = useState<State>(() => start(seed, crew));
+  const [state, setState] = useState<State>(() => start(seed, crew, FROM));
   const [picked, setPicked] = useState(() => state.units.find((u) => u.hero)!.id);
   const [past, setPast] = useState<State[]>([]);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState(ROOMS[0]!.line);
+  const [note, setNote] = useState(ROOMS[state.plan]!.line);
   const [info, setInfo] = useState<string | null>(null);
-  const [title, setTitle] = useState<string | null>(ROOMS[0]!.name);
+  const [title, setTitle] = useState<string | null>(ROOMS[state.plan]!.name);
   const [end, setEnd] = useState<'free' | 'ride' | null>(null);
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).livingInside = { state, busy, at: (c: number, r: number) => xy(c, r) };
   const queue = useRef<Shown[]>([]);
   const wait = useRef(0);
   const shown = useRef(state);
@@ -99,6 +103,12 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
   const live = state.phase === 'play' && !busy;
   const spots = useMemo(() => (live && hero && !hero.moved ? reach(state, hero) : null), [state, hero, live]);
   const marks = useMemo(() => (live && hero ? targets(state, hero) : []), [state, hero, live]);
+  // Nothing in a turn is rolled, so the price of ending it now can be told in advance.
+  const price = useMemo(() => {
+    if (!live) return null;
+    const ends = play(state, { do: 'end' }).at(-1)!.state;
+    return new Map(heroes(state).map((h) => [h.id, ends.room === state.room ? h.health - (heroes(ends).find((x) => x.id === h.id)?.health ?? 0) : 0]));
+  }, [state, live]);
   const omen = useMemo(() => (live && state.toStep === 1 ? foresee(state) : null), [state, live]);
 
   const order = (o: Order) => {
@@ -159,8 +169,8 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
       L.shake = 1.4;
       setState((s) => ({ ...s, lost: at.lost }));
     } else if (ev.type === 'room') {
-      setTitle(ROOMS[at.room]!.name);
-      setNote(ROOMS[at.room]!.line);
+      setTitle(ROOMS[at.plan]!.name);
+      setNote(ROOMS[at.plan]!.line);
       L.pos.clear();
       L.off = at.off;
     }
@@ -183,8 +193,8 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
     }
     const s = busy ? shown.current : state;
     const L = look.current;
-    const size = Math.min(w / 14.1, h / 18.6, 58);
-    view.current = { size, x: (w - 14 * size) / 2 + size, y: (h - 18.6 * size) / 2 + size * 1.25 };
+    const size = Math.min(w / 14.1, h / 19.1, 58);
+    view.current = { size, x: (w - 14 * size) / 2 + size, y: (h - 19.1 * size) / 2 + size * 1.75 };
     drawBoard(g, w, h, dt, time, s, L, view.current, {
       spots: busy ? null : spots,
       marks: busy ? [] : marks,
@@ -284,7 +294,7 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
               <span>
                 <b>{STATS[u.kind].name}</b>
                 <Pips now={u.health} max={u.max} name="Health" />
-                <small>{status(u, state)}</small>
+                <small>{(price?.get(u.id) ?? 0) > 0 ? `Will take ${price!.get(u.id)} damage` : status(u, state)}</small>
               </span>
             </button>
           ))}
@@ -298,7 +308,7 @@ function Board({ seed, crew }: { seed: number; crew: HeroKind[] }) {
       {state.phase === 'over' && !busy && (
         <Card title="The giant walks on" actions={<p className="living-hint">Restart is at the top.</p>}>
           <p>{state.why}</p>
-          <p>You got as far as {ROOMS[state.room]!.name.toLowerCase()}.</p>
+          <p>You got as far as {ROOMS[state.plan]!.name.toLowerCase()}.</p>
         </Card>
       )}
       {state.phase === 'won' && !busy && (
@@ -352,7 +362,7 @@ function drawBoard(g: CanvasRenderingContext2D, w: number, h: number, dt: number
   g.fillStyle = pal.back;
   g.fillRect(0, 0, w, h);
   g.save();
-  const jolt = L.shake * L.shake * 8;
+  const jolt = CALM ? 0 : L.shake * L.shake * 8;
   g.translate(w / 2 + Math.sin(time * 71) * jolt + L.tilt * 90, h / 2 + Math.cos(time * 57) * jolt);
   g.rotate(L.tilt + Math.sin(time * 0.8) * 0.004);
   g.translate(-w / 2, -h / 2);

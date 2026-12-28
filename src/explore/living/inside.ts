@@ -70,7 +70,10 @@ export interface Shown {
 
 export interface State {
   seed: number;
+  /** 0 to 3, how deep they are. */
   room: number;
+  /** Which layout in ROOMS. */
+  plan: number;
   mirror: boolean;
   grid: string[];
   strips: { c: number; tiles: string[] }[];
@@ -148,7 +151,7 @@ class Tape {
 const KINDS: Record<string, Kind> = { m: 'mite', c: 'clinger', h: 'hog', g: 'guard', b: 'stone', D: 'driver' };
 
 function pickLean(s: State, left: boolean): number {
-  const list = ROOMS[s.room]!.leans[left ? 0 : 1];
+  const list = ROOMS[s.plan]!.leans[left ? 0 : 1];
   // The first direction in each list is the plain left or right lean, and the most common.
   const d = rand(s) < 0.6 ? list[0]! : list[Math.floor(rand(s) * list.length)]!;
   return d;
@@ -163,7 +166,9 @@ function addUnit(s: State, kind: Kind, c: number, r: number, health?: number): U
 }
 
 function enter(s: State, room: number) {
-  const def = ROOMS[room]!;
+  const plans = ROOMS.map((_, i) => i).filter((i) => ROOMS[i]!.depth === room);
+  s.plan = plans[Math.floor(rand(s) * plans.length)]!;
+  const def = ROOMS[s.plan]!;
   const crew = heroes(s);
   s.room = room;
   s.mirror = rand(s) < 0.5;
@@ -190,13 +195,13 @@ function enter(s: State, room: number) {
   s.toStep = TUNE.turnsPerStep;
 }
 
-export function start(seed: number, crew: HeroKind[] = ['warden', 'hunter']): State {
+export function start(seed: number, crew: HeroKind[] = ['warden', 'hunter'], room = 0): State {
   const s: State = {
-    seed, room: 0, mirror: false, grid: [], strips: [], off: 0, units: [], nextId: 1, turn: 1, toStep: 3, steps: 0,
+    seed, room: 0, plan: 0, mirror: false, grid: [], strips: [], off: 0, units: [], nextId: 1, turn: 1, toStep: 3, steps: 0,
     leans: [], lost: [], phase: 'play', why: '',
   };
   for (const kind of crew) addUnit(s, kind, 0, 0);
-  enter(s, 0);
+  enter(s, room);
   return s;
 }
 

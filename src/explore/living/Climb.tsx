@@ -1,9 +1,9 @@
 // Approach B on screen: the giant from the side, walking, and one climber on it.
 import { useEffect, useRef, useState } from 'react';
 import { PALETTES, blob, curve, figure, fret, line, mask, poly } from './art';
-import { CLIMB, backLine, bob, foePos, gillOpen, holdPos, inRange, jumpTo, legAt, me, nextJolt, options, startClimb, strike, tick, type Climb as Sim, type Fx, type Hold } from './climb';
+import { CLIMB, backLine, bob, foePos, gillOpen, holdPos, inRange, jumpTo, legAt, me, nextJolt, options, skipTo, startClimb, strike, tick, type Climb as Sim, type Fx, type Hold } from './climb';
 import { Ending } from './Inside';
-import { Card, March, Pips, useCanvas } from './shared';
+import { CALM, Card, March, Pips, useCanvas } from './shared';
 
 type G = CanvasRenderingContext2D;
 const SPEED = 190 / (0.6 * CLIMB.cycle);
@@ -19,7 +19,12 @@ const NOTES: Record<Sim['scene'], string> = {
 
 export function Climb() {
   const sim = useRef<Sim | null>(null);
-  sim.current ??= startClimb(Math.floor(Math.random() * 1e9));
+  if (!sim.current) {
+    sim.current = startClimb(Math.floor(Math.random() * 1e9));
+    // ?from=back or ?from=heart starts further on, for testing one part.
+    const from = new URLSearchParams(window.location.search).get('from');
+    if (from === 'back' || from === 'heart') skipTo(sim.current, from);
+  }
   const [on, setOn] = useState(false);
   const [, redraw] = useState(0);
   const [note, setNote] = useState(NOTES.leg);
@@ -138,6 +143,7 @@ export function Climb() {
     };
   }, [on, s]);
 
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).livingClimb = { s, view: view.current };
   const j = nextJolt(s);
   const now = on && s.phase === 'play' && j.left < 0.7 && (s.holds[s.at]!.kind !== 'ledge' || (s.scene === 'back' && s.shake < 1.6));
   const grip = s.grip / CLIMB.grip;
@@ -231,7 +237,7 @@ function draw(g: G, w: number, h: number, dt: number, time: number, s: Sim, V: V
   V.x += (tx - V.x) * k;
   V.y += (Math.min(ty, heart ? 9999 : 70 - h / 2 / V.zoom) - V.y) * k;
   V.shake = Math.max(0, V.shake - dt * 2.2);
-  const jolt = V.shake * V.shake * 9;
+  const jolt = CALM ? 0 : V.shake * V.shake * 9;
 
   g.save();
   if (heart) {
@@ -588,8 +594,10 @@ function drawHold(g: G, s: Sim, h: Hold, time: number, can: boolean) {
   }
   g.save();
   g.translate(p.x, p.y);
+  if (!live) g.globalAlpha = 0.35;
   if (h.phase === -2) {
-    blob(g, 0, 0, 22, 18, '#ffd76a');
+    blob(g, 0, 0, 24 + Math.sin(time * 4) * 4, 19, '#ffd76a');
+    line(g, [-9, -12 + Math.sin(time * 4) * 3, 0, -2 + Math.sin(time * 4) * 3, 9, -12 + Math.sin(time * 4) * 3], '#3b0a22', 5);
   } else if (h.kind === 'ledge') {
     poly(g, [-34, -3, 34, -3, 24, 14, -20, 16], '#5b432b');
     blob(g, 0, -4, 36, 8, '#8fd06a');

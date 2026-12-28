@@ -1,6 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { strider } from './art';
 
+/** No shaking for people who ask their device for less motion. */
+export const CALM = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /** The giant's way across the land: how far it is, and what is still ahead of it. */
 export function March({ at, end, places, wild = 0, children }: { at: number; end: number; places: { name: string; at: number; lost: boolean }[]; wild?: number; children?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null);
