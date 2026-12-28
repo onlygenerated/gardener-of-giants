@@ -16,7 +16,7 @@ export const JADE = '#17917f';
 /** Ground, its darker shade, leaf, second leaf and bright accent of each stretch of land, from camp outward. */
 export const LANDS = [
   { ground: '#a5ba83', deep: '#8ba66f', leaf: '#5d8250', leaf2: '#7b9a58', glow: '#f2d98b' },
-  { ground: '#4f9484', deep: '#3d7d72', leaf: '#1f5a55', leaf2: '#2f7763', glow: '#f3a64c' },
+  { ground: '#4a8f8c', deep: '#2f7078', leaf: '#174a52', leaf2: '#2b6f5c', glow: '#f3a64c' },
   { ground: '#5b4a93', deep: '#4a3b7e', leaf: '#2e2763', leaf2: '#7b4fa3', glow: '#58d6c5' },
   { ground: '#b32049', deep: '#961a42', leaf: '#5f1242', leaf2: '#1b7f7b', glow: '#ffc04a' },
 ];
@@ -135,6 +135,53 @@ function pool(c: Ctx, at: Point, land: number) {
   }
 }
 
+/** What lies on the open ground, wilder the farther out: flowers, then ferns and standing water, then roots and lights, then bones and burning cracks. */
+function wild(c: Ctx, at: Point, land: number, rng: Rng) {
+  const spot = (r: number) => ({ x: at.x + (rng() - 0.5) * r * 2, y: at.y + (rng() - 0.5) * r * 1.6 });
+  if (land === 0) {
+    for (let i = 0; i < 5; i++) { const p = spot(26); const col = ['#fbeecb', '#e7576a', '#ffbf46'][Math.floor(rng() * 3)]!; blob(c, p.x, p.y, 2.6, 2.2, col); blob(c, p.x, p.y, 1, 0.9, INK); }
+  } else if (land === 1) {
+    if (rng() < 0.45) { const p = spot(12); blob(c, p.x, p.y, 17, 8, '#7fc4c4'); blob(c, p.x - 3, p.y - 1, 10, 4, '#a9dedb'); }
+    for (let i = 0; i < 2; i++) { const p = spot(24); for (const a of [-1, -0.4, 0.3, 0.9]) { c.save(); c.translate(p.x, p.y); c.rotate(a); fillPath(c, 'M0 0Q-4 -8 0 -15Q4 -8 0 0Z', '#2b6f5c', INK, 0.9); c.restore(); } }
+  } else if (land === 2) {
+    const a = rng() * 6;
+    for (const turn of [0, 2.2, 4.1]) { c.save(); c.translate(at.x, at.y); c.rotate(a + turn); fillPath(c, 'M4 0Q14 -9 22 0Q29 8 36 -2', null, '#241d50', 5); fillPath(c, 'M4 0Q14 -9 22 0Q29 8 36 -2', null, '#8a6bc4', 1.4); c.restore(); }
+    for (let i = 0; i < 4; i++) { const p = spot(25); blob(c, p.x, p.y, 5, 3.4, 'rgba(88,214,197,.28)'); blob(c, p.x, p.y, 1.8, 1.5, '#9ff5e6'); }
+  } else {
+    let p = spot(20);
+    const crack = `M${p.x - 18} ${p.y - 6}L${p.x - 7} ${p.y + 2}L${p.x + 2} ${p.y - 5}L${p.x + 12} ${p.y + 5}L${p.x + 22} ${p.y}M${p.x + 2} ${p.y - 5}L${p.x + 5} ${p.y - 15}`;
+    fillPath(c, crack, null, '#4c0c2c', 6.5);
+    fillPath(c, crack, null, '#ff9a3c', 2.4);
+    if (rng() < 0.55) {
+      p = spot(16);
+      for (const [x, h] of [[-15, 24], [-5, 32], [6, 30], [16, 21]] as const) fillPath(c, `M${p.x + x} ${p.y + 9}Q${p.x + x - 10} ${p.y - h * 0.6} ${p.x + x + 7} ${p.y - h}Q${p.x + x - 1} ${p.y - h * 0.5} ${p.x + x + 5} ${p.y + 9}Z`, '#f3dfba', INK, 1.6);
+    }
+  }
+}
+
+/** What moves in the air over a hex: pollen near camp, then mist, then rising lights, then embers. */
+export function air(c: Ctx, at: Point, land: number, now: number, salt: number) {
+  if (land === 1) {
+    if (salt % 3) return;
+    c.globalAlpha = 0.13;
+    const x = Math.sin(now / 2600 + salt) * 22;
+    blob(c, at.x + x, at.y, 42, 11, '#e6fbf6');
+    c.globalAlpha = 1;
+    return;
+  }
+  const n = land === 0 ? (salt % 3 ? 0 : 1) : land === 2 ? 2 : 3;
+  for (let i = 0; i < n; i++) {
+    const t = (now / [5200, 1, 4300, 2300][land]! + ((salt * 37 + i * 41) % 100) / 100) % 1;
+    const x = at.x + ((salt * 17 + i * 23) % 54) - 27 + Math.sin(t * 9 + salt) * 6;
+    const y = at.y + 24 - t * 62;
+    const a = Math.sin(t * Math.PI);
+    if (land === 2) { c.globalAlpha = a * 0.3; blob(c, x, y, 7, 7, '#58d6c5'); }
+    c.globalAlpha = a * 0.95;
+    blob(c, x, y, [1.8, 0, 2.2, 2.3][land]!, [1.6, 0, 2.2, 3.4][land]!, ['#fff4c4', '', '#c8fff5', '#ffb13c'][land]!);
+  }
+  c.globalAlpha = 1;
+}
+
 export interface Tile { hex: Hex; land: number; blocked: boolean; /** Leaves room for a place. */ clear: boolean }
 
 /** The whole ground, drawn once at twice its size. */
@@ -181,9 +228,10 @@ export function bakeGround(tiles: Tile[], b: { x: number; y: number; w: number; 
       continue;
     }
     if (t.clear) continue;
+    wild(c, at, t.land, rng);
     const n = Math.floor(rng() * 3) + (t.land > 0 ? 1 : 0);
     const spots = Array.from({ length: n }, () => ({ a: rng() * 6.3, d: 19 + rng() * 10 })).map(({ a, d }) => ({ x: at.x + Math.cos(a) * d, y: at.y + Math.sin(a) * d * 0.85 + 5 }));
-    spots.sort((p, q) => p.y - q.y).forEach((s) => tree(c, s.x, s.y, 0.62 + rng() * 0.4, t.land, rng));
+    spots.sort((p, q) => p.y - q.y).forEach((s) => tree(c, s.x, s.y, (0.62 + rng() * 0.4) * [0.95, 1.1, 1.3, 1.15][t.land]!, t.land, rng));
     for (let i = 0; i < 4; i++) {
       const [x, y] = [at.x + (rng() - 0.5) * 50, at.y + (rng() - 0.5) * 50];
       fillPath(c, `M${x - 3} ${y - 4}L${x} ${y}L${x + 1} ${y - 6}M${x} ${y}L${x + 5} ${y - 3}`, null, LANDS[t.land]!.leaf, 1.1);

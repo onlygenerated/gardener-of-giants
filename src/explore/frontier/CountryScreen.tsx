@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { hexEquals, hexKey, hexToPixel, parseHexKey, type Hex, type Point } from '../../hex/hex';
-import { BONE, GOLD, INK, JADE, LANDS, RED, badge, bakeGround, boundsOf, creature, flag, giant, hexPath, label, paid, site, stakes, trail } from './art';
+import { BONE, GOLD, INK, JADE, LANDS, RED, air, badge, bakeGround, boundsOf, creature, flag, giant, hexPath, label, paid, site, stakes, trail } from './art';
 import { Bar, Face, GiantFace, Icon, Over, Stat, Toasts, PersonFace } from './bits';
 import * as C from './country';
 import { clash, dust, shake } from './drama';
@@ -99,10 +99,11 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
       } else if (p.state === 'wild') {
         const own = p.pack[0]!;
         creature(c, FOES[own].kind, { x: at.x + 19, y: at.y + 25 }, 30, true);
-        badge(c, String(p.pack.length), at.x + 28, at.y - 20, RED);
+        if (p.pack.length > 1) label(c, `x${p.pack.length}`, at.x + 28, at.y + 2, 16);
         if (p.kind === 'den' && p.awake) label(c, 'Awake', at.x, at.y - 34, 12, GOLD);
       }
     }
+    for (const h of C.HEXES) if (seen.has(hexKey(h))) air(c, hexToPixel(h, SIZE), C.landOf(h), now, h.q * 7 + h.r * 13 + 300);
     // The dark over land nobody has seen. Its color still shows how far out it is.
     for (const h of C.HEXES) {
       if (seen.has(hexKey(h))) continue;
@@ -169,6 +170,9 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
   const place = picked ? s.spots.find((p) => hexEquals(p.hex, picked) && p.seen) : undefined;
   const here = C.spotAt(s, s.squad);
   const squad = C.squadOf(s);
+  const step = C.nextStep(s);
+  // No need to point at what is already open.
+  const tip = step?.at && picked && hexEquals(step.at, picked) ? null : step?.at && hexEquals(step.at, s.squad) ? null : step;
   const canMake = C.GEAR.some((g) => C.canMake(s, g));
 
   return (
@@ -202,6 +206,9 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
           <button type="button" aria-pressed={tab === 'make'} onClick={() => setTab('make')}>Make{canMake ? ' (ready)' : ''}</button>
         </nav>
         <div className="frontier-sheet">
+          {tip && tab === 'map' && !going && (
+            <button type="button" className="frontier-next" onClick={() => { if (tip.tab) setTab(tip.tab); if (tip.at) { setPicked(tip.at); look(tip.at); } }}><b>Next</b> {tip.text}</button>
+          )}
           {tab === 'people' && <People s={s} setS={setS} />}
           {tab === 'make' && <Make s={s} setS={setS} />}
           {tab === 'map' && (
@@ -274,6 +281,7 @@ function HexCard({ s, setS, hex, route, meet }: Do & { hex: Hex; route: Hex[] | 
     <section className="frontier-card">
       <h2>{camp ? 'Camp' : C.nameOf(p!)} <small>{C.BANDS[land]}</small></h2>
       {p?.state === 'wild' && <Pack pack={p.pack} />}
+      {p?.state === 'wild' && C.squadOf(s).length > 0 && <Weigh s={s} pack={p.pack} />}
       {p?.kind === 'giant' && p.state === 'wild' && <p>Beat it to win. It gets up on day {RULES.giantWakes} and walks to camp, with {RULES.giantAwake}x its health.</p>}
       {p?.kind === 'den' && p.state === 'wild' && <p>{p.awake ? `Next raid in ${Math.max(1, p.next - s.day)} days. Clear it to stop them.${p.nest ? ' It grows 1 hex a day toward you until then.' : ''}` : 'Asleep. It wakes when you go this far out, or later by itself.'}</p>}
       {p?.kind === 'ruin' && p.state === 'wild' && <p>Someone may be hiding here, and there are stores to take.</p>}
@@ -286,7 +294,7 @@ function HexCard({ s, setS, hex, route, meet }: Do & { hex: Hex; route: Hex[] | 
           <Bar name="Defense" value={C.holds(s, id)} max={Math.max(20, raid?.strength ?? 0)} text={String(C.holds(s, id))} />
           {raid
             ? <Bar name={`${FOES[raid.foe].name} raid`} value={raid.strength} max={Math.max(20, raid.strength)} tone="bad" text={String(raid.strength)} />
-            : <Bar name="A raid from here out" value={C.raidStrength(land, s.day)} max={20} tone="gold" text={String(C.raidStrength(land, s.day))} />}
+            : <Bar name="Usual raid here" value={C.raidStrength(land, s.day)} max={20} tone="gold" text={String(C.raidStrength(land, s.day))} />}
           {raid && C.squadOf(s).length > 0 && <button type="button" onClick={() => meet(raid)}>Meet the raid with the squad: {raid.pack.length} {raid.pack.length === 1 ? FOES[raid.foe].name : FOES[raid.foe].many}</button>}
           <div className="frontier-chips">
             {[...guards, ...coming].map((g) => (
@@ -324,6 +332,15 @@ function SquadLine({ s }: { s: C.Country }) {
       {squad.map((p) => <div key={p.id}><PersonFace name={p.name} /><span>{p.name}{p.poison && <b className="is-bad"> Poisoned</b>}</span><Bar value={p.hp} max={p.max} tone={p.hp < p.max * 0.4 ? 'bad' : 'good'} /></div>)}
     </div>
   );
+}
+
+/** Theirs against yours, for one round and in all. */
+function Weigh({ s, pack }: { s: C.Country; pack: C.Foe[] }) {
+  const squad = C.squadOf(s);
+  const hits = Math.floor(squad.reduce((n, p) => n + C.might(s, p), 0) * (s.finds.includes('banner') ? 1.25 : 1));
+  const health = pack.reduce((n, f) => n + FOES[f].hp, 0);
+  const max = Math.max(hits, health);
+  return <div><Bar name="Their health" value={health} max={max} tone="bad" text={String(health)} /><Bar name="You a round" value={hits} max={max} text={String(hits)} /></div>;
 }
 
 function Pack({ pack }: { pack: C.Foe[] }) {

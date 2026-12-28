@@ -36,7 +36,7 @@
 .frontier-toasts .is-good { background: #125a50; color: #fbeecb; }
 @keyframes frontier-in { from { opacity: 0; transform: translateY(12px); } }
 
-.frontier-side { background: #f4e7c6; border-top: 2px solid #20222e; display: flex; flex-direction: column; min-height: 0; max-height: 46vh; }
+.frontier-side { background: #f4e7c6; border-top: 2px solid #20222e; display: flex; flex-direction: column; min-height: 0; max-height: 52vh; }
 .frontier-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 5px 6px 0; }
 .frontier-tabs button { min-height: 44px; }
 .frontier-sheet { overflow: auto; padding: 6px 10px calc(env(safe-area-inset-bottom) + 8px); }
@@ -146,3 +146,6 @@
 .frontier-lunge-1 { animation: frontier-lunge-1 0.42s ease-in; }
 @keyframes frontier-lunge-0 { 30% { transform: translateY(-12px) scale(0.96); } 60% { transform: translateY(46px) scale(1.1); z-index: 2; } }
 @keyframes frontier-lunge-1 { 30% { transform: translateY(-12px) scale(0.96); } 60% { transform: translateY(46px) scale(1.1); z-index: 2; } }
+
+.frontier button.frontier-next { display: block; width: 100%; margin-bottom: 6px; text-align: left; font-weight: 500; line-height: 1.3; }
+.frontier-next b { margin-right: 4px; padding: 2px 7px; border-radius: 5px; background: #ffbf46; }

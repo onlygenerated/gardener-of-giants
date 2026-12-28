@@ -161,7 +161,7 @@ export function newCountry(seed: number): Country {
     const shut = new Set(blocked);
     if (spots.length < 19 || spots.some((s) => !wayTo(CAMP, s.hex, shut))) continue;
     const names = [...NAMES].sort(() => rng() - 0.5);
-    const people = names.slice(0, 5).map((name, i): Person => ({ id: name, name, might: [4, 3, 3, 3, 2][i]!, hp: 0, max: [14, 13, 12, 11, 10][i]!, poison: false, wins: 0, at: i < 3 ? 'squad' : 'camp', from: 1 }));
+    const people = names.slice(0, 5).map((name, i): Person => ({ id: name, name, might: [4, 3, 3, 3, 2][i]!, hp: 0, max: [14, 13, 12, 11, 10][i]!, poison: false, wins: 0, at: i < 4 ? 'squad' : 'camp', from: 1 }));
     people.forEach((p) => (p.hp = p.max));
     const s: Country = {
       seed, day: 1, step: 0, food: 12, wood: 5, parts: { tusk: 0, hide: 0, venom: 0, shell: 0 }, gear: [], finds: [], offer: [], people, squad: CAMP, facing: 1, spots, raids: [], seen: [], deepest: 0,
@@ -460,6 +460,21 @@ export function enter(s0: Country): Country {
   const s = copy(s0);
   meet(s, { spot: p.id }, p.pack);
   return s;
+}
+/** The next useful thing for someone new, until they have been through it once. */
+export function nextStep(s: Country): { text: string; at?: Hex; tab?: 'people' | 'make' } | null {
+  const held = s.spots.filter((p) => p.state === 'held');
+  const easy = (kind: PlaceKind) => s.spots.filter((p) => p.kind === kind && p.state === 'wild' && p.land === 0).sort((a, b) => a.pack.length - b.pack.length || steps(a.hex) - steps(b.hex))[0];
+  const won = s.spots.some((p) => p.kind === 'orchard' && p.state === 'held');
+  if (s.deepest > 0 || s.day > 12) return null;
+  const spears = GEAR[0]!;
+  if (canMake(s, spears)) return { text: 'You can make tusk spears for everyone.', tab: 'make' };
+  const raid = s.raids.find((r) => holds(s, r.to < 0 ? 'camp' : r.to) < r.strength);
+  if (raid && raid.to >= 0) return { text: `Raiders come for your ${nameOf(s.spots[raid.to]!).toLowerCase()}. Meet them, or post a guard and build a wall.`, at: s.spots[raid.to]!.hex };
+  if (!won) { const p = easy('orchard'); return p ? { text: 'Win an orchard, so there is food every morning.', at: p.hex } : null; }
+  if (!held.some((p) => p.kind === 'thicket')) { const p = easy('thicket'); if (p) return { text: 'Win a thicket. Wood makes walls and gear.', at: p.hex }; }
+  if (!s.gear.includes('spears')) { const p = easy('den') ?? easy('orchard'); if (p) return { text: `Fight more boars for tusks: ${s.parts.tusk} of ${spears.parts} for spears.`, at: p.hex }; }
+  return { text: `Go past home ground for more. ${FOES.lynx.many} live there, and their dens wake when you arrive.` };
 }
 export const moveOf = (f: Foeman): Move => { const m = FOES[f.foe].moves; return m[f.turn % m.length]!; };
 export type Act = 'strike' | 'guard';
