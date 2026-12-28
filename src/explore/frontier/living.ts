@@ -10,6 +10,8 @@ export const TUNE = {
   stakesMost: 3, stakeCost: 2,
   /** Marks a night: this many, plus `perPlace` for each place held, `perHeart` for each heart burned, and 1 every `perDays` days. */
   marks: 2, perPlace: 0.5, perHeart: 1, perDays: 10,
+  /** What is left on a hex that burst. */
+  afterBurst: 2,
   heartCost: [8, 12, 16], fireCost: 2,
   /** The land wins at this many overgrown hexes. */
   full: 52,
@@ -155,7 +157,7 @@ function grow(s: Living, h: Hex, met: Set<string>) {
   if (key === hexKey(HOME)) {
     const food = Math.min(3, s.food);
     s.food -= food;
-    say(s, `The land reached camp and ruined ${food} food.`, 'bad', h);
+    if (food) say(s, `The land reached camp and ruined ${food} food.`, 'bad', h);
     return;
   }
   const p = siteAt(s, h);
@@ -179,6 +181,8 @@ function burst(s: Living, h: Hex, met: Set<string>) {
   met.add(key);
   s.bursts.push(key);
   for (const n of near(h)) grow(s, n, met);
+  // Spent, so one night can't set off the same ground twice in a row.
+  s.growth[key] = TUNE.afterBurst;
   if (temperOf(s, h) === 'spore') for (const d of DIRECTIONS) {
     // What is thrown that far never sets off another burst.
     const far = { q: h.q + d.q * 2, r: h.r + d.r * 2 };

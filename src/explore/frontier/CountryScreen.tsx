@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { hexEquals, hexKey, hexToPixel, type Hex, type Point } from '../../hex/hex';
-import { BONE, GOLD, INK, JADE, LANDS, RED, badge, bakeGround, boundsOf, creature, flag, giant, hexPath, label, site, stakes, trail } from './art';
+import { BONE, GOLD, INK, JADE, LANDS, RED, badge, bakeGround, boundsOf, creature, flag, giant, hexPath, label, paid, site, stakes, trail } from './art';
 import { Bar, Face, GiantFace, Icon, Over, Stat, Toasts, personKind } from './bits';
 import * as C from './country';
 import { FightCard } from './FightCard';
@@ -24,9 +24,12 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
   const [s, setS] = useState(() => start ?? C.newCountry(seed));
   const [picked, setPicked] = useState<Hex | null>(null);
   const [going, setGoing] = useState<Hex | null>(null);
+  /** The raid the squad is walking to meet, wherever it goes. */
+  const [hunt, setHunt] = useState<number | null>(null);
   const [tab, setTab] = useState<'map' | 'people' | 'make'>('map');
   const [eye, setEye] = useState({ hex: C.CAMP, key: 'start' });
   const slides = useRef<Slides>(new Map());
+  const morning = useRef({ day: s.day, at: -9999 });
   const blocked = useMemo(() => new Set(s.blocked), [s.blocked]);
   const ground = useMemo(() => {
     const clear = new Set([...s.spots.map((p) => hexKey(p.hex)), hexKey(C.CAMP)]);
@@ -39,24 +42,26 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
   // Walking, a step at a time, until something happens.
   useEffect(() => {
     if (!going) return;
-    if (s.fight || s.over || hexEquals(s.squad, going)) { setGoing(null); return; }
+    const raid = s.raids.find((r) => r.id === hunt);
+    const to = raid ? raid.hex : going;
+    if (s.fight || s.over || hexEquals(s.squad, to) || (hunt !== null && !raid)) { setGoing(null); setHunt(null); return; }
     const t = setTimeout(() => {
-      const way = C.wayTo(s.squad, going, blocked);
+      const way = C.wayTo(s.squad, to, blocked);
       if (!way || way.length < 2) { setGoing(null); return; }
       const next = C.walk(s, way[1]!);
       setS(next);
       setEye({ hex: next.squad, key: `${next.day} ${next.step} ${hexKey(next.squad)}` });
       const fresh = next.news.filter((n) => n.id >= s.nextId);
-      if (next === s || fresh.some((n) => n.tone === 'bad')) setGoing(null);
+      if (next === s || fresh.some((n) => n.tone === 'bad' && !(n.raid && hunt !== null))) setGoing(null);
     }, 330);
     return () => clearTimeout(t);
-  }, [going, s, blocked]);
+  }, [going, hunt, s, blocked]);
 
   const seen = useMemo(() => new Set(s.seen), [s.seen]);
   const route = useMemo(() => {
-    const to = going ?? picked;
+    const to = (going && s.raids.find((r) => r.id === hunt)?.hex) ?? going ?? picked;
     return to && !hexEquals(to, s.squad) && !blocked.has(hexKey(to)) ? C.wayTo(s.squad, to, blocked) : null;
-  }, [going, picked, s.squad, blocked]);
+  }, [going, hunt, picked, s.squad, s.raids, blocked]);
 
   const paint = (c: CanvasRenderingContext2D, now: number) => {
     c.drawImage(ground, BOUNDS.x, BOUNDS.y, BOUNDS.w, BOUNDS.h);
@@ -116,6 +121,11 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
       creature(c, FOES[r.foe].kind, { x: at.x, y: at.y + 24 - bob }, 52);
       badge(c, String(r.strength), at.x + 22, at.y - 22, RED, BONE, 13);
     }
+    // The light of the hour, and what came in this morning.
+    const light = [null, null, 'rgba(230,110,40,.13)', 'rgba(20,20,80,.3)'][s.step];
+    if (light) { c.fillStyle = light; c.fillRect(BOUNDS.x, BOUNDS.y, BOUNDS.w, BOUNDS.h); }
+    if (morning.current.day !== s.day) morning.current = { day: s.day, at: now };
+    for (const p of s.spots) if (p.state === 'held') { const n = C.pays(p); paid(c, hexToPixel(p.hex, SIZE), `+${n.food || n.wood}`, (now - morning.current.at) / 1500); }
     const squad = C.squadOf(s);
     const at = slide(slides.current, 'squad', hexToPixel(s.squad, SIZE));
     const moving = Math.hypot(at.x - hexToPixel(s.squad, SIZE).x, at.y - hexToPixel(s.squad, SIZE).y) > 3;
@@ -129,6 +139,7 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
 
   const tap = (h: Hex) => {
     setGoing(null);
+    setHunt(null);
     setTab('map');
     if (!C.HEXES.some((x) => hexEquals(x, h))) { setPicked(null); return; }
     // A second tap on the same hex walks there.
@@ -178,14 +189,17 @@ export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; st
           {tab === 'make' && <Make s={s} setS={setS} />}
           {tab === 'map' && (
             <>
-              <HexCard s={s} setS={setS} hex={picked ?? s.squad} route={route} />
-              <div className="frontier-row frontier-main">
-                {going ? <button type="button" onClick={() => setGoing(null)}>Stop</button>
+              <HexCard s={s} setS={setS} hex={picked ?? s.squad} route={route} meet={(r) => { setHunt(r.id); setGoing(r.hex); }} />
+              <div className="frontier-main">
+              <SquadLine s={s} />
+              <div className="frontier-row">
+                {going ? <button type="button" onClick={() => { setGoing(null); setHunt(null); }}>Stop</button>
                   : route && squad.length > 0 ? <button type="button" className="frontier-go" onClick={() => setGoing(picked)}>Walk there, {days(route.length - 1)}</button>
                     : here?.state === 'wild' && squad.length > 0 ? <button type="button" className="frontier-go" onClick={() => setS(C.enter(s))}>Fight</button> : null}
-                <button type="button" onClick={() => { setGoing(null); setS(C.wait(s)); }}>Wait</button>
-                {(C.atCamp(s) || here?.state === 'held') && <button type="button" onClick={() => { let n = s; do n = C.wait(n); while (n.step !== 0 && !n.fight && !n.over); setGoing(null); setS(n); }}>Rest to morning</button>}
+                <button type="button" title="A quarter of a day" onClick={() => { setGoing(null); setS(C.wait(s)); }}>Wait</button>
+                {(C.atCamp(s) || here?.state === 'held') && <button type="button" onClick={() => { let n = s; do n = C.wait(n); while (n.step !== 0 && !n.fight && !n.over); setGoing(null); setS(n); }}>Rest</button>}
                 {!C.atCamp(s) && !going && <button type="button" onClick={() => { setPicked(null); setGoing(C.CAMP); }}>Go home</button>}
+              </div>
               </div>
             </>
           )}
@@ -213,7 +227,7 @@ function days(steps: number): string {
 
 type Do = { s: C.Country; setS(s: C.Country): void };
 
-function HexCard({ s, setS, hex, route }: Do & { hex: Hex; route: Hex[] | null }) {
+function HexCard({ s, setS, hex, route, meet }: Do & { hex: Hex; route: Hex[] | null; meet(r: C.Raid): void }) {
   const [adding, setAdding] = useState(false);
   const land = C.landOf(hex);
   const p = s.spots.find((x) => hexEquals(x.hex, hex) && x.seen);
@@ -226,7 +240,6 @@ function HexCard({ s, setS, hex, route }: Do & { hex: Hex; route: Hex[] | null }
       <section className="frontier-card">
         <h2>{known ? C.BANDS[land] : 'Unknown ground'}</h2>
         <p>{s.blocked.includes(hexKey(hex)) && known ? 'Nobody gets through here.' : `${FOES[C.BAND_FOE[land]!].many} live this far out.`}{route || hexEquals(hex, s.squad) ? '' : ' There is no way there.'}</p>
-        <SquadLine s={s} />
       </section>
     );
   }
@@ -250,6 +263,7 @@ function HexCard({ s, setS, hex, route }: Do & { hex: Hex; route: Hex[] | null }
           {raid
             ? <Bar name={`${FOES[raid.foe].name} raid`} value={raid.strength} max={Math.max(20, raid.strength)} tone="bad" text={String(raid.strength)} />
             : <Bar name="A raid from here out" value={C.raidStrength(land, s.day)} max={20} tone="gold" text={String(C.raidStrength(land, s.day))} />}
+          {raid && C.squadOf(s).length > 0 && <button type="button" onClick={() => meet(raid)}>Meet the raid with the squad: {raid.pack.length} {raid.pack.length === 1 ? FOES[raid.foe].name : FOES[raid.foe].many}</button>}
           <div className="frontier-chips">
             {[...guards, ...coming].map((g) => (
               <button key={g.id} type="button" title="Send home" disabled={camp} onClick={() => setS(C.send(s, g.id, 'camp'))}>
@@ -274,7 +288,6 @@ function HexCard({ s, setS, hex, route }: Do & { hex: Hex; route: Hex[] | null }
           )}
         </>
       )}
-      <SquadLine s={s} />
     </section>
   );
 }

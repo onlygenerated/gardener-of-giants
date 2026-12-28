@@ -21,6 +21,14 @@ describe('the far country', () => {
     const lost = C.squadOf(s).reduce((n, p) => n + p.hp, 0) - C.squadOf(next).reduce((n, p) => n + p.hp, 0);
     expect(lost).toBe(said.taken.reduce((n, t) => n + t.n, 0));
   });
+  it('keeps time when raiders reach a camp with nobody in the squad', () => {
+    const s = C.newCountry(4);
+    s.people.forEach((p) => (p.at = 'camp'));
+    s.raids.push({ id: 99, hex: C.CAMP, foe: 'lynx', pack: ['lynx'], strength: 50, to: -1, path: [C.CAMP], wait: 0 });
+    let n = s;
+    for (let i = 0; i < C.RULES.stepsADay; i++) n = C.wait(n);
+    expect([n.day, n.step, n.raids.length]).toEqual([2, 0, 0]);
+  });
   it('sends raids that take an unguarded place and break on a guarded one', () => {
     const run = (walls: number) => {
       let s = C.newCountry(4);

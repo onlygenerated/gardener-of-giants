@@ -43,7 +43,8 @@
 .frontier-card { display: flex; flex-direction: column; gap: 5px; }
 .frontier-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .frontier-main { position: sticky; bottom: -8px; padding: 6px 0 4px; background: #f4e7c6; }
-.frontier-main button { flex: 1 1 auto; }
+.frontier-main > .frontier-row { margin-top: 5px; }
+.frontier-main button { flex: 1 1 auto; padding: 4px 9px; }
 .frontier button.frontier-go { background: #20222e; color: #fbeecb; }
 .frontier-face { display: inline-block; width: 40px; height: 40px; flex: none; }
 .frontier-face img { width: 100%; height: 100%; object-fit: contain; object-position: bottom; display: block; pointer-events: none; }
@@ -58,7 +59,7 @@
 .frontier-pay { display: flex; gap: 12px; align-items: center; }
 .frontier-squad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; border-top: 1.5px solid #b9aa85; padding-top: 5px; }
 .frontier-squad > div { text-align: center; font-size: 12px; }
-.frontier-squad .frontier-face { width: 34px; height: 34px; }
+.frontier-squad .frontier-face { width: 28px; height: 28px; }
 .frontier-squad span { display: block; }
 .frontier-squad .frontier-face { margin: 0 auto; }
 .frontier-squad .frontier-bar { gap: 3px; }

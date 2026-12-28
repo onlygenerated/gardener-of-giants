@@ -4,9 +4,9 @@ import type { KindId } from '../../fight/rules';
 const LINES: Record<'a' | 'b', { title: string; goal: string; lines: [KindId, string][] }> = {
   a: {
     title: 'The far country',
-    goal: 'Beat the living giant at the top of the map. On day 45 it gets up with 1.5x its health and walks to camp.',
+    goal: 'Beat the living giant at the top of the map. On day 45 it gets up with 1.25x its health and walks to camp.',
     lines: [
-      ['first', 'Tap a place, then walk the squad there and fight. Orchards and thickets pay you every morning.'],
+      ['first', 'Tap a place, then walk the squad there and fight. Orchards and thickets pay you every morning. Rest runs to the next morning.'],
       ['boar', 'Every stretch farther out has a tougher creature. What it drops makes the gear for the next one.'],
       ['mossLynx', 'Dens send raiders to what you hold. Going farther out wakes more of them.'],
       ['mason', 'Post guards and build walls, or meet raiders on the way. Whoever guards is not in the squad.'],

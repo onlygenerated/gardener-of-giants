@@ -70,7 +70,7 @@ export function Stat({ id, name, n, more }: { id: string; name: string; n: numbe
 }
 
 export interface Toast { id: number; text: string; tone: 'good' | 'bad' | 'plain' }
-/** News over the map: the newest three, each for a few seconds. */
+/** News over the map: the newest two, each for a few seconds. */
 export function Toasts({ news, onPick }: { news: Toast[]; onPick(id: number): void }) {
   const [gone, setGone] = useState(0);
   const last = news.at(-1)?.id ?? 0;
@@ -81,7 +81,7 @@ export function Toasts({ news, onPick }: { news: Toast[]; onPick(id: number): vo
   }, [last, gone]);
   return (
     <div className="frontier-toasts" role="status">
-      {news.filter((n, i) => n.id > gone && !news.some((m, j) => j > i && m.text === n.text)).slice(-3).map((n) => (
+      {news.filter((n, i) => n.id > gone && !news.some((m, j) => j > i && m.text === n.text)).slice(-2).map((n) => (
         <button key={n.id} type="button" className={`is-${n.tone}`} onClick={() => { onPick(n.id); setGone(n.id); }}>{n.text}</button>
       ))}
     </div>

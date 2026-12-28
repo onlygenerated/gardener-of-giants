@@ -271,6 +271,14 @@ export function giant(c: Ctx, at: Point, now: number) {
   c.restore();
 }
 
+/** What a place paid this morning, floating up. `age` runs from 0 to 1. */
+export function paid(c: Ctx, at: Point, text: string, age: number) {
+  if (age < 0 || age > 1) return;
+  c.globalAlpha = Math.min(1, (1 - age) * 2.5);
+  label(c, text, at.x, at.y - 24 - age * 30, 19, '#fff4c4');
+  c.globalAlpha = 1;
+}
+
 /** A stockade: one stake per wall, along the front of a hex. */
 export function stakes(c: Ctx, at: Point, n: number, max: number) {
   for (let i = 0; i < max; i++) {

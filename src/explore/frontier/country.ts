@@ -58,11 +58,11 @@ export const RULES = {
   /** Strength of a raid from each stretch, plus 1 for every so many days gone by. */
   raidStrength: [4, 8, 13, 19], raidGrows: 6,
   /** From here on raids grow by 1 every 3 days on top. */
-  hardFrom: 24,
+  hardFrom: 27,
   /** The day the living giant gets up and walks to camp. */
   giantWakes: 45,
   /** Its health once it is up, against finding it asleep. */
-  giantAwake: 1.5,
+  giantAwake: 1.25,
   /** Every won fight makes the squad 1 tougher, and every so many wins a person hits 1 harder. */
   toughest: 20, winsPerMight: 5, mightMost: 6,
   heal: 3, sight: 3,
@@ -317,7 +317,7 @@ function pass(s: Country) {
       if (found) Object.assign(r, found);
     }
     if (r.path.length > 1 && ++r.wait >= 2) { r.wait = 0; r.path = r.path.slice(1); r.hex = r.path[0]!; if (r.foe === 'giant') trample(s, r.hex); }
-    if (hexKey(r.hex) === hexKey(s.squad)) { meet(s, { raid: r.id }, r.pack); return; }
+    if (hexKey(r.hex) === hexKey(s.squad) && squadOf(s).length) { meet(s, { raid: r.id }, r.pack); return; }
     if (r.path.length <= 1) raidLands(s, r);
   }
   if (s.step >= RULES.stepsADay) { s.step = 0; dawn(s); }

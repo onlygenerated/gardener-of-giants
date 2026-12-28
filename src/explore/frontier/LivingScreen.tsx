@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { hexDistance, hexEquals, hexKey, hexToPixel, parseHexKey, type Hex, type Point } from '../../hex/hex';
-import { BONE, GOLD, INK, JADE, badge, bakeGround, boundsOf, creature, flag, hexPath, label, site, stakes } from './art';
+import { BONE, GOLD, INK, JADE, badge, bakeGround, boundsOf, creature, flag, hexPath, label, paid, site, stakes } from './art';
 import { Bar, Face, Icon, Over, Stat, Toasts } from './bits';
 import type { KindId } from '../../fight/rules';
 import { burstRing, growth, mark } from './growth';
@@ -73,6 +73,7 @@ export function LivingScreen({ seed, start, onNew, onSame }: { seed: number; sta
     if (canAct) for (const h of L.LAND) if (hexDistance(h, q.hex) <= 1 && L.level(s, h) > 0) { hexPath(c, px(h), SIZE * 0.9); c.strokeStyle = BONE; c.lineWidth = 4; c.stroke(); }
     if (!s.over) for (const k of s.marks) { const h = parseHexKey(k); mark(c, px(h), now, L.level(s, k) >= 3, L.guarded(s, h)); }
     s.bursts.forEach((k, i) => burstRing(c, px(parseHexKey(k)), (now - night.current.at - i * 130) / 650));
+    for (const p of s.sites) if (p.held && !L.choked(s, p) && s.day > 1) paid(c, px(p.hex), `+${PLACE[p.kind].n}`, (now - night.current.at - 500) / 1500);
     if (picked) { hexPath(c, px(picked), SIZE * 0.96); c.strokeStyle = INK; c.lineWidth = 6; c.stroke(); c.strokeStyle = GOLD; c.lineWidth = 3; c.stroke(); }
     const spread = new Map<string, number>();
     for (const x of s.squads) {
@@ -146,7 +147,7 @@ export function LivingScreen({ seed, start, onNew, onSame }: { seed: number; sta
                   <Face kind={WHO[x.id - 1]!} /><span>{NAMES[x.id - 1]}<small>{x.guarding ? 'Guarding' : `${x.left} ${x.left === 1 ? 'move' : 'moves'}`}</small></span>
                 </button>
               ))}
-              {s.squads.length < TUNE.squadsMost && <button type="button" disabled={s.food < TUNE.squadCost} onClick={() => { if (act(L.newSquad(s))) setWho(s.squads.length + 1); }}><span>New squad<small>{TUNE.squadCost} food</small></span></button>}
+              {s.squads.length < TUNE.squadsMost && <button type="button" disabled={s.food < TUNE.squadCost} onClick={() => { if (act(L.newSquad(s))) setWho(s.squads.length + 1); }}><span>New squad<small>{TUNE.squadCost} food, eats {TUNE.squadEats}</small></span></button>}
             </div>
             <div className="frontier-acts">
               {here && !here.held && <button type="button" className="frontier-go" disabled={!can(L.claim)} onClick={() => act(L.claim(s, q.id))}>Claim {PLACE[here.kind].name.toLowerCase()}<small>1 move</small></button>}
