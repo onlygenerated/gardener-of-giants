@@ -1,0 +1,8 @@
+/* A sandbox's styles are not scoped, so start every class with the sandbox's name. */
+.example {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px;
+}

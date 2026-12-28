@@ -29,9 +29,10 @@ The page opens the game: a camp with three people, and one big map under fog. It
 
 ### Test tools
 
-In the menu, **Test tools** adds the exact numbers, the hidden names, some shortcuts and buttons to the other screens. It is off on every load, unless the address has `?playtest`. The Lab has two more ways to play:
+In the menu, **Test tools** adds the exact numbers, the hidden names, some shortcuts and buttons to the other screens. It is off on every load, unless the address has `?playtest`. The Lab has more ways to play:
 
 - **Sandbox** (`/?lab=economy`) is the same game with nothing saved. `&seed=5` replays a game.
+- **Sandboxes** (`/?try=name`) are throwaway prototypes, one folder each in `src/explore/`, listed in the Lab by themselves. A folder needs an `index.tsx` whose default export is the screen, and an `about.json` with `title` and `line`.
 - **Old campaign** (`/?lab=campaign`) is the first version of the game, with the Hunter, the Brewer and the Mossback. It has its own save, which the game never touches. Everything under "Where it stands" below is about it.
 
 ### Compare map views

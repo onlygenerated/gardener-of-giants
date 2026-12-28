@@ -10,6 +10,7 @@ import { DEFAULT_LAB, LAB_SEEDS, fairLine, freshSeed, labFairMap, labMap, labSta
 import { HERO_KINDS, UNIT_KINDS, type KindId } from '../fight/rules';
 import { withoutFallen } from '../overworld/world';
 import { useKept, usePart, useWas } from '../notes/scene';
+import { SandboxList } from '../try/SandboxList';
 import { CorpseScreen } from './CorpseScreen';
 import { EconomyScreen } from './EconomyScreen';
 
@@ -146,6 +147,8 @@ export function LabScreen({ isDesktop, switcher, onCampaign }: Props) {
           </div>
           {note && <p className="setup-lead">{note}</p>}
           {note && fair && <p className="setup-lead">Seed {fair.map.seed}. {fairLine(fair)}</p>}
+          <h3>Sandboxes</h3>
+          <SandboxList />
           <h3>Map</h3>
           <div className="setup-presets lab-seedrow">
             <label className="lab-seedlabel">
