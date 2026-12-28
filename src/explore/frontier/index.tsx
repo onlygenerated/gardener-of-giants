@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CountryScreen } from './CountryScreen';
+import { LivingScreen } from './LivingScreen';
 import './frontier.css';
 
 /** ?try=frontier&way=b&seed=7 opens one land again. */
@@ -20,7 +21,7 @@ export default function Frontier() {
         </div>
         <button type="button" onClick={again}>Restart</button>
       </header>
-      {way === 'a' ? <CountryScreen key={`a${run.n}`} seed={run.seed} onNew={again} onSame={same} /> : null}
+      {way === 'a' ? <CountryScreen key={`a${run.n}`} seed={run.seed} onNew={again} onSame={same} /> : <LivingScreen key={`b${run.n}`} seed={run.seed} onNew={again} onSame={same} />}
     </main>
   );
 }

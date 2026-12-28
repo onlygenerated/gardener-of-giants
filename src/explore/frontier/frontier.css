@@ -122,3 +122,17 @@
 }
 @media (max-width: 480px) { .frontier-stat small { display: none; } }
 @media (prefers-reduced-motion: reduce) { .frontier * { animation-duration: 0.01s !important; } }
+
+/* B: the living land */
+.frontier-squads { display: grid; grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); gap: 5px; }
+.frontier-squads button { display: flex; align-items: center; justify-content: center; gap: 2px; padding: 2px 4px; font-size: 12px; text-align: left; }
+.frontier-squads button small, .frontier-acts button small { display: block; color: inherit; font-weight: 500; }
+.frontier-squads .frontier-face { width: 32px; height: 38px; }
+.frontier-squads button[aria-pressed='true'] { background: #ffbf46; color: #20222e; }
+.frontier-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 5px; }
+.frontier-acts button { padding: 4px 5px; font-size: 13px; }
+.frontier-acts small { font-size: 11px; }
+.frontier-info { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; min-height: 24px; }
+.frontier-tip { min-height: 20px; font-size: 13px; }
+.frontier-anger .frontier-bar > span { width: 118px; }
+.frontier-over button small { color: #5d553f; }
