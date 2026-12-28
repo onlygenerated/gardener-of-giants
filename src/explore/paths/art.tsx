@@ -201,7 +201,7 @@ export function Face({ who, hurt, in: put }: { who: PersonId; hurt?: boolean; in
   const [cloth, skin, hair] = LOOK[who];
   const hood = who === 'picker' || who === 'runaway' || who === 'climber';
   return (
-    <svg className={`paths-face${hurt ? ' is-hurt' : ''}`} viewBox="0 0 50 48" aria-hidden="true" {...(put ? { x: put.x, y: put.y, style: { width: put.size, height: put.size } } : {})}>
+    <svg className={put ? undefined : `paths-face${hurt ? ' is-hurt' : ''}`} viewBox="0 0 50 48" aria-hidden="true" {...(put ? { x: put.x, y: put.y, width: put.size, height: put.size } : {})}>
       <rect x="1" y="1" width="48" height="46" rx="9" fill="#efe0bd" />
       {P('M4 47 Q5 32 20 31 Q35 32 37 47Z', cloth, 1.6)}
       {hood && P('M8 28 Q6 7 20 6 Q34 7 32 28 Q26 34 20 33 Q13 34 8 28Z', cloth, 1.6)}
