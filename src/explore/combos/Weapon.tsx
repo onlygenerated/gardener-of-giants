@@ -1,2 +1,191 @@
-import type { Jump } from './shared';
-export function WeaponGame(_: { jump: Jump; onRestart(): void }) { return <p>Being built.</p>; }
+import { useState } from 'react';
+import { Art, face } from './art';
+import { CELLS } from './camp';
+import { Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
+import { ARMS, costOf, incoming, move, newArms, partDef, readyArms, settle, strike, take, toSecond, type ArmsRun, type Beat } from './weapon';
+
+const S = 50;
+
+export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void }) {
+  const [run, setRun] = useState<ArmsRun>(() => (jump.ready ? readyArms(jump.seed, jump.ready === 'wild') : newArms(jump.seed)));
+  const [held, setHeld] = useState<number | null>(null);
+  const [crossing, setCrossing] = useState(false);
+  const [last, setLast] = useState(0);
+  const play = usePlay<Beat>();
+  const { beat } = play;
+  const second = run.chapter === 2;
+  const idle = !play.playing && !run.over && !run.offer;
+  const left = run.foes.reduce((n, f) => n + f.hp, 0);
+
+  function hit(uid: number) {
+    if (!idle) return;
+    const s = strike(run, uid);
+    setHeld(null);
+    setLast(s.total);
+    play.start(s.beats, () => setRun((r) => settle(r, s)));
+  }
+  function tapSlot(i: number) {
+    if (play.playing || run.over) return;
+    const part = i < run.slots.length ? run.slots[i] : run.bag[i - run.slots.length];
+    if (held === null) return part ? setHeld(i) : undefined;
+    if (held !== i) setRun(move(run, held, i));
+    setHeld(null);
+  }
+
+  if (crossing) {
+    const ids = [...new Set([...run.slots, ...run.bag].filter((p) => p !== null))];
+    return (
+      <Crossing
+        title="Chapter two: one giant to a hex"
+        lead="Three giants, one at a time. Their hide takes 12 off every hit, and half of any poison wears off each turn. You start with 60 health."
+        rows={ids.map((id) => ({ icon: <Art id={id} />, name: partDef(id).name, text: partDef(id).does, later: partDef(id).later, laterText: partDef(id).laterText }))}
+        action="Start chapter two"
+        onGo={() => {
+          setRun(toSecond(run));
+          setLast(0);
+          setCrossing(false);
+        }}
+      />
+    );
+  }
+
+  const heldPart = held === null ? null : ((held < run.slots.length ? run.slots[held] : run.bag[held - run.slots.length]) ?? null);
+  const slot = (i: number, bag = false) => {
+    const id = bag ? run.bag[i - run.slots.length] : run.slots[i];
+    return (
+      <button key={i} type="button" className={`combos-slot${held === i ? ' is-held' : ''}${beat?.slot === i ? ' is-lit' : ''}`} onClick={() => tapSlot(i)} aria-label={id ? partDef(id).name : 'Empty'}>
+        {id ? <Art id={id} size={34} /> : null}
+        <span>{id ? partDef(id).name : held !== null ? 'Move here' : 'Empty'}</span>
+      </button>
+    );
+  };
+
+  return (
+    <div className="combos-game">
+      <div className="combos-main">
+        <Ladder label="This strike" value={beat ? beat.total : last} goal={Math.max(1, second || run.fight === ARMS.fights ? left : left || ARMS.waves[run.fight - 1]!.hp * ARMS.waves[run.fight - 1]!.n)} goalLabel="Health left here" best={run.best} bestLabel="Best strike" />
+        <div className="combos-board is-fight">
+          <svg viewBox="-204 -222 408 444" role="group" aria-label="The fight">
+            {CELLS.map((cell) => {
+              const { x, y } = spot(cell, S);
+              return <polygon key={cell} transform={`translate(${x} ${y})`} points={hexPoints(S - 2)} className="combos-ground" />;
+            })}
+            {run.foes.map((f) => {
+              const now = beat?.foes[f.uid] ?? f;
+              const { x, y } = spot(f.cell, S);
+              const struck = beat?.hits.filter((h) => h.uid === f.uid) ?? [];
+              const sum = struck.reduce((n, h) => n + h.n, 0);
+              const size = f.boss ? 78 : 62;
+              return (
+                <g key={f.uid} transform={`translate(${x} ${y})`} className={`combos-foe${now.hp <= 0 ? ' is-dead' : ''}${idle ? ' is-ready' : ''}`} onClick={() => hit(f.uid)} role="button" aria-label={`${f.name}, ${f.hp} health`}>
+                  <polygon points={hexPoints(S - 2)} />
+                  <g key={struck.length ? beat!.count : 'still'} className={struck.length ? 'combos-shake' : ''}>
+                    <image href={face(f.kind)} x={-size / 2} y={-size / 2 - 7} width={size} height={size} />
+                  </g>
+                  <rect x="-27" y="22" width="54" height="7" rx="3.5" fill="#f6f0e2" stroke="#2b2620" strokeWidth="1.5" />
+                  <rect x="-26" y="23" width={52 * Math.max(0, Math.min(1, now.hp / f.max))} height="5" rx="2.5" fill="#a8432a" />
+                  <text y="41" className="combos-hp">{brief(now.hp)}</text>
+                  {now.poison > 0 && now.hp > 0 && (
+                    <g transform="translate(24 -26)">
+                      <circle r="13" fill="#8d7aa8" stroke="#2b2620" strokeWidth="1.5" />
+                      <text y="4.500" className="combos-poison">{brief(now.poison)}</text>
+                    </g>
+                  )}
+                  {struck.length > 0 && (
+                    <text key={`p${beat!.count}-${beat!.slot}`} y="-22" className={`combos-pop${struck.some((h) => h.burn) ? ' is-burn' : ''}`}>
+                      {sum ? brief(sum) : 'Hide'}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+          {beat && (
+            <div className="combos-count">
+              {beat.times > 1 && <b>Drum {brief(beat.times)}x</b>} {beat.slot < 0 ? 'Poison' : `${beat.count} parts`}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="combos-side">
+        <div className="combos-status">
+          <b>{second ? `Giant ${run.fight} of ${ARMS.giants.length}` : `Fight ${run.fight} of ${ARMS.fights}`}</b>
+          <span className="combos-health" aria-label={`Health ${run.health} of ${run.most}`}>
+            <i>
+              <s style={{ width: `${(run.health / run.most) * 100}%` }} />
+            </i>
+            Health {run.health}
+          </span>
+          {run.bonus > 0 && <span>Hooks +{run.bonus} a hit</span>}
+        </div>
+        {!run.over && (
+          <div className="combos-weapon">
+            {run.slots.map((_, i) => slot(i))}
+          </div>
+        )}
+        {run.over ? (
+          <Ending
+            won={run.over === 'won'}
+            title={second ? (run.over === 'won' ? 'All three giants are down' : 'Your squad falls back') : run.over === 'won' ? 'The living giant falls' : 'Your squad falls back'}
+            text={`Best strike: ${big(run.best)}, with ${run.bestChain} parts going off.${!second && run.over === 'lost' ? ' You can still take this weapon into chapter two.' : ''}`}
+          >
+            {!second && (
+              <button type="button" className="combos-go" onClick={() => setCrossing(true)}>
+                On to chapter two
+              </button>
+            )}
+            <button type="button" onClick={onRestart}>
+              Restart
+            </button>
+          </Ending>
+        ) : play.playing ? (
+          <button type="button" onClick={play.finish}>
+            Skip to the total
+          </button>
+        ) : (
+          <>
+            {run.news && <p className="combos-news">{run.news}</p>}
+            {heldPart ? (
+              <>
+                <Card icon={<Art id={heldPart} />} name={partDef(heldPart).name} text={partDef(heldPart).does} later={partDef(heldPart).later} laterText={partDef(heldPart).laterText} />
+                <p className="combos-hint">Tap another slot to swap. Order matters: parts go off left to right.</p>
+              </>
+            ) : run.offer ? (
+              <>
+                <h2>Pick a part ({run.picks} to pick)</h2>
+                {run.offer.map((id) => {
+                  const d = partDef(id);
+                  return <Card key={id} icon={<Art id={id} />} name={d.name} text={d.does} later={second ? undefined : d.later} laterText={d.laterText} onPick={() => setRun(take(run, id))} />;
+                })}
+                <button type="button" onClick={() => setRun(take(run, null))}>
+                  Take none
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="combos-news">
+                  <b>Tap a creature to strike it.</b>
+                </p>
+                <div className="combos-status">
+                  <span>Their hits: {incoming(run)} a turn</span>
+                  {costOf(run) > 0 && <span className="is-bad">Your own parts: {costOf(run)} a turn</span>}
+                  {second && <span>Hide: {Math.max(...run.foes.map((f) => f.hide))} off each hit</span>}
+                </div>
+                <p className="combos-hint">Parts go off left to right. Tap a part to read it or move it.</p>
+              </>
+            )}
+            {(run.bag.length > 0 || (held !== null && held < run.slots.length)) && (
+              <>
+                <h2>Bag</h2>
+                <div className="combos-weapon">
+                  {run.bag.map((_, i) => slot(run.slots.length + i, true))}
+                  {held !== null && held < run.slots.length && slot(run.slots.length + run.bag.length, true)}
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
