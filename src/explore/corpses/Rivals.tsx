@@ -29,6 +29,8 @@ export function Rivals({ seed, onRestart }: { seed: number; onRestart(): void })
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  // Nothing in your turn is hidden or random, so all of it can be taken back.
+  const [before, setBefore] = useState<Game[]>([]);
   const cache = useRef([makeCache(), makeCache()]);
   const pops = useRef<Pop[]>([]);
   const seenAt = useRef(new Map<number, { x: number; y: number; way: Hex[] }>());
@@ -105,6 +107,7 @@ export function Rivals({ seed, onRestart }: { seed: number; onRestart(): void })
     if (typeof m === 'string') return setNote(m);
     if (!m) return;
     const g = run(game, mine.id, m);
+    setBefore([...before, game]);
     setGame(g);
     const me = g.units[mine.id]!;
     if (me.acted || (me.moved && me.dazed)) setWho(g.units.find((o) => o.crew === 0 && !o.acted && !(o.moved && o.dazed))?.id ?? mine.id);
@@ -113,6 +116,7 @@ export function Rivals({ seed, onRestart }: { seed: number; onRestart(): void })
   const endTurn = async () => {
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     let g = wake(game, 0);
+    setBefore([]);
     setAsking(false);
     setNote('');
     for (const crew of [1, 2]) {
@@ -346,6 +350,11 @@ export function Rivals({ seed, onRestart }: { seed: number; onRestart(): void })
                 Carries {load(mine)} of {KINDS[mine.kind].pack}, worth {packWorth(mine)}. Moves {reach(mine)}.
               </p>
             )}
+            <button type="button" disabled={!!busy || !before.length || game.over} onClick={() => {
+              setGame(before[before.length - 1]!);
+              setBefore(before.slice(0, -1));
+              setNote('');
+            }}>Undo</button>
             <button type="button" disabled={!!busy || game.talked || game.over} aria-pressed={asking} onClick={() => setAsking(!asking)}>Talk</button>
           </div>
           <div className="corpses-crew">
@@ -375,6 +384,7 @@ export function Rivals({ seed, onRestart }: { seed: number; onRestart(): void })
                   const cost = k === 'truce' ? RIVAL.truceCost[c]! : RIVAL.blameCost;
                   return (
                     <button key={k} type="button" disabled={game.points[0]! < cost || !!game[k][c]} onClick={() => {
+                      setBefore([...before, game]);
                       setGame(talk(game, c, k));
                       setAsking(false);
                     }}>{k === 'truce' ? 'Peace' : 'Turn on others'}, {cost}</button>

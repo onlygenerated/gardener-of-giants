@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { BODY_BOX, PART, PARTS, paintGiant, partAt, type PartId } from './giant';
 import { GOODS, GOOD_LIST, GoodIcon, GoodLines, drawGood, type Good } from './goods';
 import { beetle, cart, fern, fire, floats, ground, label, makeCache, person, rock, type Dress, type Float } from './paint';
-import { ROT, SPOIL, TRAITS, beetlesTonight, cutPlan, endDay, fresh, haul, kept, rotScore, rotStart, rotTonight, sum, topOf, workLeft, worthNow, type Hand, type RotGame, type Trait } from './rot';
+import { EVENTS, ROT, SPOIL, TRAITS, beetlesTonight, choose, cutPlan, endDay, fresh, haul, kept, rotScore, rotStart, rotTonight, sum, topOf, workLeft, worthNow, type Hand, type RotGame, type Trait } from './rot';
 import { Stage } from './Stage';
 import { Bar, Card, Shell } from './Shell';
 
@@ -43,7 +43,7 @@ export function Rot({ seed, onRestart }: { seed: number; onRestart(): void }) {
       const k = h.job.kind === 'cart' || h.job.kind === 'watch' ? h.job.kind : h.job.part;
       const n = (used[k] = (used[k] ?? 0) + 1) - 1;
       const at = h.job.kind === 'cart' ? CART : h.job.kind === 'watch' ? WATCH : PART[h.job.part].at;
-      const off = [[0, 0], [30, 6], [-30, 6], [15, -20], [-15, -20]][n]!;
+      const off = [[0, 0], [30, 6], [-30, 6], [15, -20], [-15, -20], [0, 26]][n]!;
       m.set(h.id, { x: at.x + off[0]!, y: at.y + off[1]! + (h.job.kind === 'cart' ? 24 : 10) });
     }
     return m;
@@ -293,7 +293,7 @@ export function Rot({ seed, onRestart }: { seed: number; onRestart(): void }) {
           <div className="corpses-row corpses-end">
             <p>{picked ? <><b>{TRAITS[picked.trait].name}.</b> {TRAITS[picked.trait].line}. {picked.job ? 'Tap a new place, or tap again to free.' : 'Tap a body part, the cart or the watch fire.'}</> : ready ? 'Everyone has a job.' : ''}</p>
             <button type="button" onClick={finishDay} disabled={!!night || game.over}>
-              {night ? 'Night...' : `End day${ready < 5 ? ` (${5 - ready} idle)` : ''}`}
+              {night ? 'Night...' : `End day${ready < game.hands.length ? ` (${game.hands.length - ready} idle)` : ''}`}
             </button>
           </div>
         </>
@@ -303,6 +303,24 @@ export function Rot({ seed, onRestart }: { seed: number; onRestart(): void }) {
         <Card title={`Night ${game.last.day}`} onClose={() => setReport(false)} action="Next day">
           <NightLines game={game} />
         </Card>
+      )}
+      {!report && game.event && (
+        <div className="corpses-veil">
+          <div className="corpses-card corpses-event" role="dialog" aria-label={EVENTS[game.event].title}>
+            <h2>{EVENTS[game.event].title}</h2>
+            <p>{EVENTS[game.event].text}</p>
+            {EVENTS[game.event].options.map((o, i) => (
+              <button key={o.label} type="button" disabled={!o.can(game)} onClick={() => {
+                const g = choose(game, i);
+                setGame(g);
+                setWho(g.hands.find((h) => !h.job)?.id ?? null);
+              }}>
+                {o.label}
+                <small>{o.line}</small>
+              </button>
+            ))}
+          </div>
+        </div>
       )}
       {game.over && report && (
         <Card title={score.total >= 200 ? 'A giant well used' : score.total >= 155 ? 'A good haul' : score.total >= 100 ? 'Some of it was saved' : 'The rot won'} onClose={onRestart} action="Play a new kill">

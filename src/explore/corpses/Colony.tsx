@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CAMP, ROLES, WARES, barter, breakGate, buy, cagePrice, canKnock, colonyStart, drug, eat, errand, hidden, hit, hitPower, knock, lead, lightSmoke, looksAt, npcAt, priceOf, recruit, seesMe, shady, smooth, steal, step, swap, throwStone, tile, unlock, up, wait, wayFor, workCage, type Colony as Game, type Npc, type Role, type Ware } from './colony';
+import { CAMP, ROLES, WARES, barter, breakGate, buy, cagePrice, canKnock, colonyStart, drug, eat, errand, giveUp, hidden, hit, inReach, hitPower, knock, lead, lightSmoke, looksAt, npcAt, priceOf, recruit, seesMe, shady, smooth, steal, step, swap, throwStone, tile, unlock, up, wait, wayFor, workCage, type Colony as Game, type Npc, type Role, type Ware } from './colony';
 import { GOODS, GOOD_LIST, GoodIcon, GoodLines, type Good, type Stock } from './goods';
 import { HEX, dist, hexPath, key, mix, same, toHex, toXY, type Hex } from './lib';
 import { cart, fern, fire, ground, label, makeCache, person, shadow, type Dress } from './paint';
@@ -174,9 +174,9 @@ export function Colony({ seed, onRestart }: { seed: number; onRestart(): void })
     if (same(h, game.me)) return commit(wait(game));
     const n = npcAt(game, h);
     const what = n ? n.id : t.g === 'cage' ? 'cage' : t.g === 'gate' && !game.gateOpen ? 'gate' : null;
+    // In a fight a tap on a foe is a blow, with no menu in the way.
+    if (n && game.alarm && ['guard', 'sergeant', 'captain'].includes(n.kind) && inReach(game, n)) return commit(hit(game, n.id));
     if (what !== null && dist(h, game.me) === 1) {
-      // In a fight a tap on a foe is a blow, with no menu in the way.
-      if (n && game.alarm && ['guard', 'sergeant', 'captain'].includes(n.kind)) return commit(hit(game, n.id));
       return setMenu(what);
     }
     const way = wayFor(game, h);
@@ -483,7 +483,9 @@ export function Colony({ seed, onRestart }: { seed: number; onRestart(): void })
             <button type="button" onClick={() => commit(wait(game))} disabled={busy}>Wait</button>
             <button type="button" aria-pressed={aiming} disabled={!game.items.stones || busy} onClick={() => setAiming(!aiming)}>Stone {game.items.stones}</button>
             {game.items.smoke > 0 && <button type="button" disabled={busy} onClick={() => commit(lightSmoke(game))}>Smoke {game.items.smoke}</button>}
-            {me.role === 'speaker' && game.suspicion > 0 && !game.alarm ? (
+            {me.role === 'speaker' && game.alarm && game.spin !== 'stolen' ? (
+              <button type="button" onClick={() => commit(giveUp(game))}>Give up half your goods</button>
+            ) : me.role === 'speaker' && game.suspicion > 0 && !game.alarm ? (
               <button type="button" disabled={(game.goods.food ?? 0) < 2} onClick={() => commit(smooth(game))}>Smooth it over, 2 food</button>
             ) : (
               <button type="button" disabled={(game.goods.food ?? 0) < 2 || me.hp >= ROLES[me.role].hp + game.hands || busy} onClick={() => commit(eat(game))}>Eat, 2 food</button>
@@ -536,6 +538,15 @@ function lineOf(g: Game, n: Npc): string {
   }
 }
 
+/** The least that covers the price: first what the trader craves, then the cheapest goods, then back out what is not needed. */
+function cheapest(g: Game, price: number, craving: boolean): Stock {
+  const o: Stock = {};
+  const order = GOOD_LIST.filter((k) => g.goods[k]).sort((a, b) => (craving ? Number(b === g.craves) - Number(a === g.craves) : 0) || GOODS[a].value - GOODS[b].value);
+  for (const k of order) while (barter(g, o, craving) < price && (o[k] ?? 0) < g.goods[k]!) o[k] = (o[k] ?? 0) + 1;
+  for (const k of order) while (o[k] && barter(g, { ...o, [k]: o[k]! - 1 }, craving) >= price) o[k] = o[k]! - 1;
+  return o;
+}
+
 function Offer({ game, ware, npc, onPay, onClose }: { game: Game; ware: Ware; npc?: Npc; onPay(s: Stock): void; onClose(): void }) {
   const [offer, setOffer] = useState<Stock>({});
   const price = priceOf(game, ware, npc);
@@ -562,7 +573,7 @@ function Offer({ game, ware, npc, onPay, onClose }: { game: Game; ware: Ware; np
       </ul>
       {all < price && <p className="is-bad">Everything you carry comes to {all}.{lead(game).role !== 'speaker' ? ' With the speaker in front it counts 1.5x.' : ''}</p>}
       {all >= price && lead(game).role !== 'speaker' && <p className="corpses-soft">With the speaker in front your goods count 1.5x.</p>}
-      <div className="corpses-row corpses-actions"><button type="button" disabled={now < price} onClick={() => onPay(offer)}>Shake on it</button></div>
+      <div className="corpses-row corpses-actions"><button type="button" disabled={all < price} onClick={() => setOffer(cheapest(game, price, craving))}>Fill it for me</button><button type="button" disabled={now < price} onClick={() => onPay(offer)}>Shake on it</button></div>
     </div>
   );
 }

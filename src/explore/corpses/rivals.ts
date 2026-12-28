@@ -76,16 +76,16 @@ export interface Say {
 
 const NEVER: Good[] = ['bone', 'quill', 'resin'];
 const FILL: Record<PartId, [Good, number][]> = {
-  head: [['pearl', 2], ['bone', 2]],
+  head: [['pearl', 1], ['bone', 2]],
   shoulders: [['quill', 2], ['food', 4], ['quill', 1]],
   chest: [['bone', 2], ['food', 4], ['bone', 3]],
   belly: [['food', 4], ['silk', 2], ['food', 5]],
   hips: [['silk', 2], ['hide', 4]],
   armL: [['hide', 3], ['bone', 1]],
   armR: [['hide', 3], ['bone', 1]],
-  legL: [['hide', 3], ['food', 4], ['bone', 2]],
+  legL: [['bone', 3], ['food', 4], ['quill', 1]],
   legR: [['hide', 3], ['food', 4], ['bone', 2]],
-  tail: [['resin', 2], ['hide', 2]],
+  tail: [['resin', 3], ['bone', 2]],
 };
 
 export function rivalsStart(seed: number): Rivals {
@@ -93,7 +93,7 @@ export function rivalsStart(seed: number): Rivals {
   const cells: Rivals['cells'] = {};
   const field: Rivals['field'] = {};
   const count: Partial<Record<PartId, number>> = {};
-  const wound = rng.pick(['legL', 'legR', 'armL', 'shoulders', 'hips'] as PartId[]);
+  const wound = rng.pick(['legR', 'armL', 'shoulders', 'hips', 'head'] as PartId[]);
   const heart: Hex = { q: 0, r: -1 };
   const bloat: Hex = { q: 0, r: 1 };
   for (let q = -4; q <= 4; q++) {
@@ -161,7 +161,7 @@ export function shoveStop(g: Rivals, u: Unit, foe: Unit): string | null {
 }
 export const shoveRange = (u: Unit) => (KINDS[u.kind].hook ? 2 : 1);
 export const canCut = (g: Rivals, u: Unit, c: Cell | undefined) =>
-  !!c && !!c.good && c.left > 0 && (c.cover > 0 || room(u) >= (c.good === 'heart' ? RIVAL.heartLoad : 1)) && !rotten(g, c);
+  !!c && !!c.good && c.left > 0 && (c.cover > 0 || (c.good === 'heart' || room(u) >= 1)) && !rotten(g, c);
 export const rotten = (g: Rivals, c: Cell) => c.until !== null && g.turn > c.until;
 
 const copy = (g: Rivals): Rivals => structuredClone(g);
@@ -222,6 +222,8 @@ export function play(was: Rivals, id: number, m: Move): { g: Rivals; say: Say[];
         } else {
           const small = GOODS[c.good!].value === 1;
           const n = Math.min(c.left, (small ? 2 : 1) * (c.good === 'heart' ? 1 : KINDS[u.kind].cut), c.good === 'heart' ? 1 : room(u));
+          // The heart fills both arms: whatever else they had is put down.
+          if (c.good === 'heart') drop(g, u);
           for (let i = 0; i < n; i++) u.pack.push(c.good!);
           c.left -= n;
           say.push({ h: c.h, text: `+${n}`, good: c.good! });
@@ -294,7 +296,8 @@ export function think(g: Rivals, id: number): Move {
   const offer = (s: number, m: Move) => {
     if (s > best.s) best = { s, m };
   };
-  const needHome = packWorth(u) > 0 && (room(u) <= 0 || home(u.h) / reach(u) >= left);
+  const bare = Object.values(g.cells).some((c) => c.good === 'heart' && c.left > 0 && !c.cover && spots.some((h) => dist(h, c.h) <= 1));
+  const needHome = !bare && packWorth(u) > 0 && (room(u) <= 0 || home(u.h) / reach(u) >= left);
   const carrying = u.pack.includes('heart');
   // Shoves: worth what gets dropped, and a lot more for a heart.
   for (const f of enemies) {
@@ -337,7 +340,7 @@ export function think(g: Rivals, id: number): Move {
   for (const c of Object.values(g.cells)) {
     if (!canCut(g, u, c)) continue;
     const small = GOODS[c.good!].value === 1;
-    const v = c.cover ? (c.cover === 1 ? 3 : 2.6) + (g.turn > 3 ? 3 : 0) : c.good === 'heart' ? 15 : GOODS[c.good!].value * Math.min(c.left, small ? 2 : 1);
+    const v = c.cover ? (c.cover === 1 ? 3 : 2.6) + (g.turn > 2 ? 4.5 : 1) : c.good === 'heart' ? 15 : GOODS[c.good!].value * Math.min(c.left, small ? 2 : 1);
     const near = spots.filter((h) => dist(h, c.h) <= 1).sort((a, b) => dist(a, c.h) - dist(b, c.h) || home(a) - home(b))[0];
     const mates = g.units.filter((o) => o.crew === u.crew && o.id !== u.id && dist(o.h, c.h) <= 1).length;
     if (near) offer(v - home(near) * 0.09 - mates * 0.3 + (same(near, c.h) ? 0.1 : 0), { go: near, act: { kind: 'cut', h: c.h } });
@@ -347,7 +350,7 @@ export function think(g: Rivals, id: number): Move {
       const turns = Math.ceil(way.d / reach(u));
       const path = wayTo(far2, c.h).filter((h) => spots.some((s) => same(s, h)));
       const go = path[path.length - 1];
-      if (go) offer((v - home(c.h) * 0.09) / (turns + 0.6), { go, act: null });
+      if (go) offer((v - home(c.h) * 0.09) / (turns + 0.35), { go, act: null });
     }
   }
   return best.m;

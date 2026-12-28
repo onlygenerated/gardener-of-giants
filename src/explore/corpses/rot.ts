@@ -67,6 +67,8 @@ export interface Hand {
   id: number;
   name: string;
   trait: Trait;
+  /** Borrowed hands leave after this day. */
+  until?: number;
   job: Job | null;
 }
 export interface Order {
@@ -102,7 +104,13 @@ export interface RotGame {
   burst: boolean;
   over: boolean;
   last: Night | null;
+  /** This morning's choice, until it is made. */
+  event: EventId | null;
+  deck: EventId[];
+  /** Changes for today only. */
+  today: { cart: number; beetles: number; calm: boolean };
 }
+export type EventId = 'wanderer' | 'smokers' | 'moths' | 'buyer' | 'river' | 'kid';
 
 const LAYERS: Record<PartId, [Good, number, number][]> = {
   head: [['pearl', 3, 2], ['bone', 5, 3]],
@@ -143,7 +151,8 @@ export function rotStart(seed: number): RotGame {
   return {
     seed, day: 1, weather, wound, parts,
     hands: traits.map((trait, id) => ({ id, name: names[id]!, trait, job: null })),
-    pile: {}, home: {}, burst: false, over: false, last: null,
+    pile: {}, home: {}, burst: false, over: false, last: null, event: null, today: { cart: 0, beetles: 0, calm: false },
+    deck: rng.shuffle(['wanderer', 'smokers', 'moths', 'buyer', 'river', 'kid'] as EventId[]),
     orders: rng.shuffle(ORDERS).slice(0, 3).map((o) => ({ ...o, done: false })),
   };
 }
@@ -170,15 +179,16 @@ export function rotTonight(g: RotGame, id: PartId): number {
   let n: number = ROT.weather[g.weather[g.day - 1]!] + around * ROT.spread + (cutting ? ROT.opened : 0);
   const mossy = g.hands.some((h) => h.job?.kind === 'moss' && h.trait === 'mosser' && (PART[id].near.includes(h.job.part) || PART[h.job.part].near.includes(id)));
   if (mossy) n /= 2;
+  if (g.today.calm) n /= 2;
   return Math.round(n);
 }
 export function beetlesTonight(g: RotGame): number {
   const ripe = Object.values(g.parts).filter((p) => p.rot > 25 && topOf(p) >= 0).length;
   const mess = Math.floor(sum(g.pile) / 12);
-  return Math.min(12, Math.floor(ripe * 0.7) + mess + Math.floor(g.day / 2));
+  return Math.max(0, Math.min(12, Math.floor(ripe * 0.7) + mess + Math.floor(g.day / 2)) + g.today.beetles);
 }
 export const kept = (g: RotGame) => g.hands.reduce((n, h) => n + (h.job?.kind === 'watch' ? (h.trait === 'warden' ? ROT.warden : ROT.watch) : 0), 0);
-export const haul = (g: RotGame) => g.hands.reduce((n, h) => n + (h.job?.kind === 'cart' ? (h.trait === 'carter' ? ROT.carter : ROT.cart) : 0), 0);
+export const haul = (g: RotGame) => g.hands.reduce((n, h) => n + (h.job?.kind === 'cart' ? (h.trait === 'carter' ? ROT.carter : ROT.cart) : 0), g.today.cart);
 export const sum = (s: Stock) => GOOD_LIST.reduce((n, k) => n + (s[k] ?? 0), 0);
 
 /** What people cutting one part today will bring down. */
@@ -292,6 +302,10 @@ export function endDay(was: RotGame): RotGame {
   build(g, night);
   g.last = night;
   g.day++;
+  g.today = { cart: 0, beetles: 0, calm: false };
+  g.hands = g.hands.filter((h) => h.until === undefined || h.until >= g.day);
+  // Something happens on the mornings of days 2, 4 and 6.
+  g.event = !g.over && g.day % 2 === 0 ? (g.deck.shift() ?? null) : null;
   for (const h of g.hands) {
     const j = h.job;
     if (j && (j.kind === 'cut' || j.kind === 'moss') && topOf(g.parts[j.part]) < 0) h.job = null;
@@ -310,4 +324,93 @@ export function rotScore(g: RotGame) {
   const orders = g.orders.reduce((n, o) => n + (o.done ? o.points : 0), 0);
   const goods = GOOD_LIST.reduce((n, k) => n + (g.home[k] ?? 0) * GOODS[k].value, 0);
   return { orders, goods, total: orders + goods };
+}
+
+export interface Happening {
+  title: string;
+  text: string;
+  options: { label: string; line: string; can(g: RotGame): boolean; run(g: RotGame): void }[];
+}
+const walkOn = { label: 'No, thanks', line: 'Nothing changes', can: () => true, run: () => {} };
+const spend = (g: RotGame, k: Good, n: number) => {
+  const here = Math.min(g.pile[k] ?? 0, n);
+  if (here) g.pile[k]! -= here;
+  if (n > here) g.home[k] = (g.home[k] ?? 0) - (n - here);
+};
+const has = (g: RotGame, k: Good, n: number) => (g.pile[k] ?? 0) + (g.home[k] ?? 0) >= n;
+export const EVENTS: Record<EventId, Happening> = {
+  wanderer: {
+    title: 'A wanderer at the fire',
+    text: '"I can cut. Feed me and I am yours for three days."',
+    options: [
+      { label: 'Take them on, 6 food', line: 'A sixth pair of hands for 3 days', can: (g) => has(g, 'food', 6), run: (g) => {
+        spend(g, 'food', 6);
+        const free = (Object.keys(TRAITS) as Trait[]).filter((t) => !g.hands.some((h) => h.trait === t) && t !== 'runner');
+        g.hands.push({ id: 9, name: 'Tansy', trait: free[g.seed % free.length] ?? 'butcher', job: null, until: g.day + 2 });
+      } },
+      walkOn,
+    ],
+  },
+  smokers: {
+    title: 'Dry wood nearby',
+    text: 'A storm has brought down an old cedar. Its smoke keeps rot away.',
+    options: [
+      { label: 'Burn it all today', line: 'All rot tonight is 0.5x', can: () => true, run: (g) => void (g.today.calm = true) },
+      { label: 'Ring the kill with embers', line: '5 fewer beetles tonight', can: () => true, run: (g) => void (g.today.beetles = -5) },
+    ],
+  },
+  moths: {
+    title: 'Pale moths on the head',
+    text: 'They drink from the eyes. Their dust is worth something, and it spreads rot.',
+    options: [
+      { label: 'Shoo them off', line: 'Nothing changes', can: () => true, run: () => {} },
+      { label: 'Let them settle', line: 'You gain 3 resin. The head gains 15 rot', can: () => true, run: (g) => {
+        give(g.pile, 'resin', 3);
+        g.parts.head.rot = Math.min(100, g.parts.head.rot + 15);
+      } },
+    ],
+  },
+  buyer: {
+    title: 'A buyer on the road',
+    text: '"Bone for silk. I have a boat waiting, so be quick."',
+    options: [
+      { label: 'Trade 5 bone for 4 silk', line: 'Straight to camp', can: (g) => has(g, 'bone', 5), run: (g) => {
+        spend(g, 'bone', 5);
+        give(g.home, 'silk', 4);
+      } },
+      { label: 'Trade 10 food for 4 silk', line: 'Straight to camp', can: (g) => has(g, 'food', 10), run: (g) => {
+        spend(g, 'food', 10);
+        give(g.home, 'silk', 4);
+      } },
+      walkOn,
+    ],
+  },
+  river: {
+    title: 'The stream is up',
+    text: 'High water could float a raft of goods home. It could also bring beetles up from the reeds.',
+    options: [
+      { label: 'Build a raft', line: '15 goods go home today without a carter, and 3 more beetles come tonight', can: () => true, run: (g) => {
+        g.today.cart = 15;
+        g.today.beetles = 3;
+      } },
+      { label: 'Stay clear of it', line: 'Nothing changes', can: () => true, run: () => {} },
+    ],
+  },
+  kid: {
+    title: 'A child from the hills',
+    text: '"My gran says you cut the belly low, and it goes down like a drum."',
+    options: [
+      { label: 'Drain the belly her way', line: 'It will not burst. The belly loses 20 rot', can: (g) => !g.burst, run: (g) => {
+        g.burst = true;
+        g.parts.belly.rot = Math.max(0, g.parts.belly.rot - 20);
+      } },
+      { label: 'Ask for moss instead', line: 'The chest loses 15 rot', can: () => true, run: (g) => void (g.parts.chest.rot = Math.max(0, g.parts.chest.rot - 15)) },
+    ],
+  },
+};
+export function choose(was: RotGame, i: number): RotGame {
+  const g = structuredClone(was);
+  if (g.event) EVENTS[g.event].options[i]!.run(g);
+  g.event = null;
+  return g;
 }

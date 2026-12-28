@@ -18,6 +18,13 @@ export const CAMP = {
   passPrice: 16,
   cagePrice: 38,
   standPrice: 2,
+  guard: 7,
+  captain: 15,
+  /** Guards who come running at the first alarm. */
+  more: 1,
+  sweep: 2,
+  dart: 3,
+  dartRange: 4,
 } as const;
 
 // '#' growth, '.' camp anyone may walk, ',' shut to visitors, 'm' moss (camp), 'n' moss (shut), 'D' curtain, 'L' locked gate, 'S' silk works
@@ -56,9 +63,9 @@ const hexOf = (col: number, row: number): Hex => ({ q: col, r: row - Math.floor(
 
 export type Role = 'scout' | 'speaker' | 'fighter';
 export const ROLES: Record<Role, { name: string; line: string; hit: number; hp: number }> = {
-  scout: { name: 'Scout', line: 'Guards grow suspicious at 0.5x. Knocks out from behind.', hit: 2, hp: 5 },
-  speaker: { name: 'Speaker', line: 'Your goods count 1.5x in a trade. Can smooth things over.', hit: 1, hp: 5 },
-  fighter: { name: 'Fighter', line: 'Hits for 3, and breaks gates.', hit: 3, hp: 9 },
+  scout: { name: 'Scout', line: 'Guards grow suspicious at 0.5x. Knocks out from behind. In a fight, darts foes 4 hexes away.', hit: 2, hp: 7 },
+  speaker: { name: 'Speaker', line: 'Your goods count 1.5x in a trade. Can smooth things over.', hit: 1, hp: 7 },
+  fighter: { name: 'Fighter', line: 'Hits for 3, and everyone else beside you for 2. Breaks gates.', hit: 3, hp: 13 },
 };
 export interface Mate {
   name: string;
@@ -132,13 +139,13 @@ export function colonyStart(seed: number): Colony {
   const put = (kind: Kind, name: string, route: Hex[], face: number, hp: number, more: Partial<Npc> = {}) =>
     npcs.push({ id: npcs.length, name, kind, h: route[0]!, face, route, leg: 0, wait: 0, hp, max: hp, state: 'up', price: null, bribed: false, go: null, ...more });
   const greedy = () => (rng() < 0.6 ? rng.int(6, 11) : null);
-  put('guard', names[0]!, [at(6, 6), at(6, 12), at(9, 13), at(3, 13), at(6, 12)], 3, 4, { price: greedy() });
-  put('guard', names[1]!, [at(2, 6), at(2, 10)], 3, 4, { price: greedy() });
-  put('guard', names[2]!, rng() < 0.5 ? [at(4, 1), at(4, 4), at(8, 4), at(8, 1)] : [at(8, 1), at(8, 4), at(4, 4), at(4, 1)], 3, 4, { price: greedy() });
-  put('guard', names[3]!, [at(9, 7), at(9, 10), at(11, 9)], 3, 4, { price: greedy() });
-  put('guard', names[4]!, [at(6, 17)], 3, 4, { price: rng.int(5, 8) });
-  put('sergeant', `Sergeant ${names[5]!}`, [at(11, 6)], 3, 6, { state: 'asleep' });
-  put('captain', 'Captain Vell', [at(6, 3)], 3, 9);
+  put('guard', names[0]!, [at(6, 6), at(6, 12), at(9, 13), at(3, 13), at(6, 12)], 3, CAMP.guard, { price: greedy() });
+  put('guard', names[1]!, [at(2, 6), at(2, 10)], 3, CAMP.guard, { price: greedy() });
+  put('guard', names[2]!, rng() < 0.5 ? [at(4, 1), at(4, 4), at(8, 4), at(8, 1)] : [at(8, 1), at(8, 4), at(4, 4), at(4, 1)], 3, CAMP.guard, { price: greedy() });
+  put('guard', names[3]!, [at(9, 7), at(9, 10), at(11, 9)], 3, CAMP.guard, { price: greedy() });
+  put('guard', names[4]!, [at(6, 17)], 3, CAMP.guard, { price: rng.int(5, 8) });
+  put('sergeant', `Sergeant ${names[5]!}`, [at(11, 6)], 3, CAMP.guard + 2, { state: 'asleep' });
+  put('captain', 'Captain Vell', [at(6, 3)], 3, CAMP.captain);
   put('trader', 'Oda, who trades', [at(3, 14)], 1, 1);
   put('cook', 'Bram, the cook', [at(9, 15)], 4, 1);
   put('hand', `${names[6]!}, a silk hand`, [at(7, 9)], 4, 1);
@@ -271,6 +278,12 @@ function raise(g: Colony, why: string) {
   g.standing = 0;
   say(g, `Alarm! ${why}`);
   for (const n of g.npcs) if (n.kind === 'sergeant' && n.state === 'asleep') n.state = 'up';
+  if (g.stats.alarms > 1) return;
+  const beds = Object.values(g.tiles).filter((t) => t.g === 'shut' && !npcAt(g, t.h) && dist(t.h, g.me) > 4).sort((a, b) => b.h.r - a.h.r);
+  for (let i = 0; i < CAMP.more && beds[i * 5]; i++) {
+    const h = beds[i * 5]!.h;
+    g.npcs.push({ id: g.npcs.length, name: ['Hask', 'Yorra'][i]!, kind: 'guard', h, face: 3, route: [h], leg: 0, wait: 0, hp: CAMP.guard, max: CAMP.guard, state: 'up', price: null, bribed: false, go: null });
+  }
 }
 function hurt(g: Colony, by: Npc) {
   const m = lead(g);
@@ -425,19 +438,37 @@ function takeKey(g: Colony) {
   say(g, 'You have the key to the silk works.');
 }
 export const steal = (was: Colony) => act(was, takeKey);
+function wound(g: Colony, n: Npc, d: number) {
+  n.hp -= d;
+  if (n.hp > 0) return say(g, `${lead(g).name} hits ${n.name} for ${d}.`);
+  n.state = 'gone';
+  g.stats.killed++;
+  say(g, `${n.name} falls.`);
+  if (n.kind === 'sergeant') takeKey(g);
+}
+/** Why a foe can't be hit from here, or null. The scout can throw darts once the alarm is up. */
+export const inReach = (g: Colony, n: Npc) =>
+  dist(n.h, g.me) === 1 || (g.alarm && lead(g).role === 'scout' && dist(n.h, g.me) <= CAMP.dartRange && sightLine(g, g.me, n.h));
 export const hit = (was: Colony, id: number) =>
   act(was, (g) => {
     const n = g.npcs[id]!;
     const surprise = !g.alarm && !(up(n) && looksAt(g, n, g.me));
-    const d = hitPower(g) * (surprise ? 2 : 1);
-    n.hp -= d;
-    if (n.hp <= 0) {
-      n.state = 'gone';
-      g.stats.killed++;
-      say(g, `${n.name} falls.`);
-      if (n.kind === 'sergeant') takeKey(g);
-    } else say(g, `${lead(g).name} hits ${n.name} for ${d}.`);
+    if (dist(n.h, g.me) > 1) wound(g, n, CAMP.dart);
+    else {
+      wound(g, n, hitPower(g) * (surprise ? 2 : 1));
+      if (lead(g).role === 'fighter' && g.alarm) for (const o of g.npcs) if (o.id !== id && isGuard(o) && up(o) && dist(o.h, g.me) === 1) wound(g, o, CAMP.sweep);
+    }
     if (!g.alarm && (n.hp > 0 || g.npcs.some((o) => isGuard(o) && up(o) && dist(o.h, g.me) <= 5 && sightLine(g, o.h, g.me)))) raise(g, 'The fight is heard all through the ribs.');
+  });
+/** The speaker's way out of a lost fight: half your goods, and they throw you out of the front. */
+export const giveUp = (was: Colony) =>
+  free(was, (g) => {
+    for (const k of GOOD_LIST) if (g.goods[k]) g.goods[k] = Math.floor(g.goods[k]! / 2);
+    g.alarm = false;
+    g.suspicion = 40;
+    g.me = Object.values(g.tiles).filter((t) => t.out && !t.moss && t.g !== 'wall').sort((a, b) => toXY(b.h).y - toXY(a.h).y)[2]!.h;
+    for (const n of g.npcs) n.go = null;
+    say(g, `${lead(g).name} throws down the bags. They take half of everything and march you outside.`);
   });
 const pay = (g: Colony, s: Stock) => {
   for (const k of GOOD_LIST) if (s[k]) g.goods[k] = (g.goods[k] ?? 0) - s[k]!;
