@@ -34,12 +34,19 @@ Phil approved this on Dec 26, 2026: the camp, people and big map tried out in th
 
 A card only talks about what is in its title. Everything else that happened gets a message of its own. (Phil, Dec 27, 2026.)
 
-- [ ] **A stop card** pauses the game for one event, with a button that goes to the place: a place overrun, someone leaving camp, a giant cleared. A walk or a wait it cut into goes on after "Carry on".
+- [ ] **A stop card** pauses the game for one event, with a button that goes to the place: a place overrun, someone leaving camp. A giant's is its reveal (below). A walk or a wait it cut into goes on after "Carry on".
 - [ ] **A banner** is a picture and a few words at the top of the screen, and a tap opens what it is about: hunger, creatures building up, worn tools, a new level, a visitor, a skill to choose, someone moving in, a place explored to the end, a finished item.
 - [ ] **Needs you** at camp keeps whatever is unsettled, with a count on the camp button.
 - [ ] **The Journal** has everything, by day.
 - [ ] News from inside a place waits until the result card closes. Then it shows one at a time, the most serious first. News while walking or waiting shows right away. What was settled in the meantime is only in the Journal.
 - [ ] Every event has one set place, in `src/econ/events.ts`. A new one without a place fails the tests.
+
+### The giant reveal
+
+Clearing a giant ends with seeing what it was.
+
+- [ ] When the heart creature falls, the squad says a few lines, then the view slowly zooms out (4 seconds) until the whole giant shows, with its name. A tap goes on at each step. Then the squad is back inside, to pick up what is left and walk out.
+- [ ] It plays for every giant, also when the squad goes by itself. The first one gets the longest talk, and later ones a line or two that suit that giant.
 
 ### Saving
 
@@ -50,7 +57,7 @@ A card only talks about what is in its title. Everything else that happened gets
 
 ### Story and journal
 
-- [ ] Short cards at a few moments, each once a game: a new camp, the first giant, and the first giant cleared. The people who are there speak, by name.
+- [ ] Short cards at a few moments, each once a game: a new camp and the first giant. The people who are there speak, by name.
 - [ ] The Journal lists what happened by day, the places found and the creatures seen, with the field notes of the old campaign.
 - **Open:** where the rest of the campaign's story goes: the first sightings inside a giant, the lookout's reveal, and an end to the first chapter.
 

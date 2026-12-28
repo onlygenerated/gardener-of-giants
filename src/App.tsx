@@ -8,6 +8,7 @@ import { EconomyScreen } from './ui/EconomyScreen';
 import { FightScreen } from './ui/FightScreen';
 import { LabScreen } from './ui/LabScreen';
 import { NotesMenu } from './ui/Notes';
+import { RevealTest } from './ui/RevealTest';
 import { useMediaQuery } from './ui/useMediaQuery';
 
 // The page opens the game: camp, its people and the big map, saved by itself (src/save/game.ts). Everything else is for
@@ -50,6 +51,7 @@ export function App({ store }: { store: GameStore }) {
     </nav>
   );
 
+  if (new URLSearchParams(window.location.search).has('reveal')) return <RevealTest isDesktop={isDesktop} />;
   if (screen === 'campaign') return <CampaignScreen isDesktop={isDesktop} screens={buttons(['game', 'lab'])} />;
   if (screen === 'fight') return <FightScreen isDesktop={isDesktop} switcher={switcher} />;
   if (screen === 'board') return <BoardScreen isDesktop={isDesktop} switcher={switcher} />;

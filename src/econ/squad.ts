@@ -526,7 +526,7 @@ export interface Ran {
 }
 
 /** The squad goes on without anyone watching, until it stops or `enough` says so. */
-export function runOn(s: Econ, enough: () => boolean = () => false): Ran {
+export function runOn(s: Econ, enough: (now: Econ) => boolean = () => false): Ran {
   const events: DungeonEvent[] = [];
   while (s.inside?.auto?.on) {
     const map = mapOf(s, placeInside(s));
@@ -548,7 +548,7 @@ export function runOn(s: Econ, enough: () => boolean = () => false): Ran {
       }
     }
     if (!s.inside) return { s, stop: 'lost', events };
-    if (enough()) break;
+    if (enough(s)) break;
   }
   return { s, stop: null, events };
 }

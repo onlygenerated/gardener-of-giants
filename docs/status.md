@@ -6,7 +6,8 @@
 |---|---|
 | Opens on the page, new game, game over when nobody is left | Built |
 | Saves by itself and comes back after a reload, inside places too | Built. `src/save/game.ts` |
-| Story cards: a new camp, the first giant, the first giant cleared | Built. `src/econ/story.ts` |
+| Story cards: a new camp, the first giant | Built. `src/econ/story.ts` |
+| [The giant reveal](mvp-prd.md#the-giant-reveal): the squad talks, then the view zooms out to the whole giant | Built. `src/ui/GiantReveal.tsx`, `?reveal` shows all six |
 | [Telling what happened](mvp-prd.md#telling-what-happened): stop cards, banners, Needs you, the Journal by day | Built. `src/econ/events.ts` has where each event shows |
 | Test tools in the menu, off by default | Built |
 | From the old campaign, no place yet | First sightings inside a giant (moving moss, rib ridge, heartbeat), the lookout's reveal and panorama, the garden's opening fights, the Brewer and the Spotter joining, the end of the first chapter, the balance log |

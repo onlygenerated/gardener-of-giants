@@ -12,8 +12,6 @@ export type Where = 'stop' | 'banner' | 'result' | 'journal';
 export const EVENTS = {
   overrun: 'stop',
   left: 'stop',
-  // The reveal of the whole giant is to take this card's place.
-  giant: 'stop',
   hungry: 'banner',
   infested: 'banner',
   worn: 'banner',
@@ -23,6 +21,8 @@ export const EVENTS = {
   joined: 'banner',
   explored: 'banner',
   made: 'banner',
+  // The reveal of the whole giant is its stop card (reveal.ts), shown inside, when the heart falls.
+  giant: 'result',
   lost: 'result',
   fell: 'result',
   cleared: 'result',

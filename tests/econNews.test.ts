@@ -103,10 +103,10 @@ describe('news', () => {
     expect([second.s.turn, second.s.stores, second.s.log]).toEqual([straight.turn, straight.stores, straight.log]);
   });
 
-  it('a giant has a stop card, and any other place only its result card', () => {
+  it('a cleared place has only its result card, a giant too: its stop card is the reveal inside', () => {
     const giant = worldOf(seed).places.find((p) => p.corpse !== undefined)!;
     const won = clearNow(at(seed, giant));
-    expect([nextNews(won)!.kind, nextNews(won)!.lines[0]]).toEqual(['giant', expect.stringMatching(/^It was a /)]);
+    expect(told(won)).toEqual([]);
     expect(told(clearNow(at(seed, quarry)))).toEqual([]);
   });
 

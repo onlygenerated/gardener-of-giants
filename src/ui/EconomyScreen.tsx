@@ -36,7 +36,9 @@ import { HexBoard, type CanvasLayers, type TapPoint } from './HexBoard';
 import { namedAt } from './canvas/names';
 import { addRun, averageOf, dayFrom, readRuns, type Run } from '../econ/runs';
 import { nextNews, resultLines, tellNews, waitDays, type News } from '../econ/news';
-import { linesOf, storyDue, STORY } from '../econ/story';
+import { linesOf, revealTalk, storyDue, STORY } from '../econ/story';
+import { isFirstGiant, revealDue, revealed } from '../econ/reveal';
+import { GiantReveal } from './GiantReveal';
 import { loadGame, saveGame, savePoint, type GameStore } from '../save/game';
 import { browserStore } from '../save/save';
 import { NotesMenu } from './Notes';
@@ -636,6 +638,7 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
     const danger = dangerOf(s, p);
     const got = haul(stay.now);
     const { auto } = stay;
+    const lookBack = revealDue(s) ? giantAt(s, p)! : null;
     const out = (end: Run['end'], turns: number, got: Amounts = {}, foods: string[] = []) => {
       const run: Run = { seed: s.seed, place: p.id, name: nameOf(s, p), giant: p.corpse !== undefined, turns, ms: visit.ms, end };
       // The record is of how long places take the player.
@@ -669,7 +672,8 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
           skip: () => {
             if (taking && leaderTurn(stay.now, map)) return take(), [];
             const until = performance.now() + SKIP_MS;
-            const r = runOn(s, () => taking || performance.now() > until);
+            // It stops to look back over a giant before it goes on.
+            const r = runOn(s, (now) => taking || revealDue(now) || performance.now() > until);
             if (r.stop === 'out') walkOut(r.s);
             else setS(r.s);
             if (r.stop === 'lost') out('lost', stay.acts);
@@ -704,6 +708,7 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
           onFightEnd={nothing}
           worth={WORTH}
           pilot={pilot}
+          held={!!lookBack}
           extra={auto && !pilot && <button type="button" className="squad-take squad-back" onClick={() => setS(handBack(s))}>Let the squad go on</button>}
           supplies={<Supplies s={s} onChange={setS} />}
           strip={
@@ -716,6 +721,20 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
             />
           }
         />
+        {lookBack && (
+          <GiantReveal
+            name={lookBack.name}
+            map={map}
+            seed={stay.now.corpse.seed}
+            isDesktop={isDesktop}
+            lines={revealTalk(lookBack.id, isFirstGiant(s)).map((text, i) => {
+              const squad = squadOf(s);
+              return { who: squad[i % squad.length], text };
+            })}
+            after={p.beyond !== undefined ? 'The way through is open.' : undefined}
+            onDone={() => setS((cur) => revealed(cur))}
+          />
+        )}
       </div>
     );
   }
