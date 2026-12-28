@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { Art, face } from './art';
 import { CELLS } from './camp';
 import { heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
-import { ARMS, costOf, incoming, move, newArms, partDef, readyArms, lateArms, settle, strike, take, toSecond, type ArmsRun, type Beat } from './weapon';
+import { ARMS, CARRIERS, canSwap, costOf, friendly, friendsBeside, friendTimes, grabbed, silent, swapCarriers, incoming, move, newArms, partDef, readyArms, lateArms, settle, strike, take, toSecond, type ArmsRun, type Beat } from './weapon';
 
 const S = 50;
 
 export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void }) {
   const [run, setRun] = useState<ArmsRun>(() => (jump.ready === 'late' ? lateArms(jump.seed) : jump.ready ? readyArms(jump.seed, jump.ready === 'wild') : newArms(jump.seed)));
   const [held, setHeld] = useState<number | null>(null);
+  const [heldCarrier, setHeldCarrier] = useState<number | null>(null);
   const [crossing, setCrossing] = useState(false);
   /** Chapter two as it began, to try it again. */
   const [begun, setBegun] = useState<ArmsRun | null>(() => (run.chapter === 2 ? run : null));
@@ -25,24 +26,37 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
     if (!idle) return;
     const s = strike(run, uid);
     setHeld(null);
+    setHeldCarrier(null);
     setLast(s.total);
     play.start(s.beats, () => setRun((r) => settle(r, s)));
   }
   function tapSlot(i: number) {
     if (play.playing || run.over) return;
+    setHeldCarrier(null);
     const part = i < run.slots.length ? run.slots[i] : run.bag[i - run.slots.length];
     if (held === null) return part ? setHeld(i) : undefined;
     if (held !== i) setRun(move(run, held, i));
     setHeld(null);
   }
 
+  const quiet = silent(run);
+  const taken = grabbed(run);
+  function tapCarrier(c: number) {
+    if (play.playing || run.over) return;
+    setHeld(null);
+    if (heldCarrier === null) return setHeldCarrier(c);
+    if (heldCarrier !== c && canSwap(run, heldCarrier, c)) setRun(swapCarriers(run, heldCarrier, c));
+    setHeldCarrier(null);
+  }
+
   if (crossing) {
+    const pairs = [0, 1, 2].filter((c) => friendly(run, c, c + 1)).length;
     const ids = [...new Set([...run.slots, ...run.bag].filter((p) => p !== null))];
     return (
       <Crossing
         title="Chapter two: one giant to a hex"
         lead="Three giants, one at a time. Their hide takes 12 off every hit, and half of any poison wears off each turn. You start with 60 health."
-        rows={ids.map((id) => ({ icon: <Art id={id} />, name: partDef(id).name, text: partDef(id).does, later: partDef(id).later, laterText: partDef(id).laterText }))}
+        rows={[...(pairs ? [{ icon: <img src={face('hunter')} width={44} height={44} alt="" />, name: 'Friends', note: pairs === 1 ? '1 pair' : `${pairs} pairs`, text: '', later: 'costs' as const, laterText: 'Giants grab one carrier every third strike. Friends beside them hold on, so their parts do nothing either, and friends will not be parted.' }] : []), ...ids.map((id) => ({ icon: <Art id={id} />, name: partDef(id).name, text: partDef(id).does, later: partDef(id).later, laterText: partDef(id).laterText }))]}
         action="Start chapter two"
         onGo={() => {
           const next = toSecond(run);
@@ -59,7 +73,7 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
   const slot = (i: number, bag = false) => {
     const id = bag ? run.bag[i - run.slots.length] : run.slots[i];
     return (
-      <button key={i} type="button" className={`combos-slot${held === i ? ' is-held' : ''}${beat?.slot === i ? ' is-lit' : ''}`} onClick={() => tapSlot(i)} aria-label={id ? partDef(id).name : 'Empty'}>
+      <button key={i} type="button" className={`combos-slot${held === i ? ' is-held' : ''}${beat?.slot === i ? ' is-lit' : ''}${!bag && quiet.includes(i % 4) ? ' is-quiet' : ''}`} onClick={() => tapSlot(i)} aria-label={id ? partDef(id).name : 'Empty'}>
         {!bag && <small>{i + 1}</small>}
         {id ? <Art id={id} size={34} /> : null}
         <span>{id ? partDef(id).name : held !== null ? 'Move here' : 'Empty'}</span>
@@ -127,6 +141,16 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
         </div>
         {!run.over && (
           <div className="combos-weapon">
+            {run.carriers.map((id, c) => (
+              <button key={id} type="button" className={`combos-carrier${heldCarrier === c ? ' is-held' : ''}${quiet.includes(c) ? ' is-quiet' : ''}`} onClick={() => tapCarrier(c)}>
+                <img src={face(id)} width={34} height={34} alt="" />
+                <span>
+                  <b>{CARRIERS[id]}</b>
+                  {taken === c ? 'Grabbed' : quiet.includes(c) ? 'Holding on' : friendsBeside(run, c).length ? `${Number(friendTimes(run, c).toFixed(1))}x` : '1x'}
+                </span>
+                {c < 3 && friendly(run, c, c + 1) && <em aria-label="friends" />}
+              </button>
+            ))}
             {run.slots.map((_, i) => slot(i))}
           </div>
         )}
@@ -158,7 +182,11 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
         ) : (
           <>
             {run.news && <p className="combos-news">{run.news}</p>}
-            {heldPart ? (
+            {heldCarrier !== null ? (
+              <p className="combos-hint">
+                {CARRIERS[run.carriers[heldCarrier]!]} carries the parts below them. Fight {ARMS.friendAfter} times beside someone and you are friends: your parts count {ARMS.friend[run.chapter - 1]}x for each friend beside you. {second ? 'Friends will not be parted now. ' : 'Tap someone else to swap places.'}
+              </p>
+            ) : heldPart ? (
               <>
                 <Card icon={<Art id={heldPart} />} name={partDef(heldPart).name} text={partDef(heldPart).does} later={partDef(heldPart).later} laterText={partDef(heldPart).laterText} />
                 <p className="combos-hint">Tap another slot to swap. Order matters: parts go off left to right.</p>
@@ -181,6 +209,7 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
                 </p>
                 <div className="combos-status">
                   <span>Their hits: {incoming(run)} a turn</span>
+                  {taken !== null && <span className="is-bad">{CARRIERS[run.carriers[taken]!]} is grabbed this strike</span>}
                   {costOf(run) > 0 && <span className="is-bad">Your own parts: {costOf(run)} a turn</span>}
                   {second && <span>Hide: {Math.max(...run.foes.map((f) => f.hide))} off each hit</span>}
                 </div>

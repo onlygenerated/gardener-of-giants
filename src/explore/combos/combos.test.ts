@@ -59,3 +59,20 @@ describe('standing together', () => {
     }
   });
 });
+
+describe('carriers', () => {
+  const run = weapon.newArms(1);
+  const foes: weapon.Foe[] = [{ uid: 1, cell: '0,0', hp: 100, max: 100, name: 'x', kind: 'boar', poison: 0, hide: 0, hit: 1 }];
+  const time = { 'hunter|mason': 2 };
+  it('makes parts count more between friends', () => {
+    expect(weapon.strike({ ...run, foes, slots: ['point'], time }, 1).total).toBe(8);
+  });
+  it('silences a grabbed carrier and the friends beside them, who cannot be parted', () => {
+    let r: weapon.ArmsRun = { ...run, chapter: 2, offer: null, foes, slots: ['point', 'point', 'point', 'point'], time, strikes: 1 };
+    while (weapon.grabbed(r) !== 0) r = { ...r, seed: r.seed + 1 };
+    expect(weapon.silent(r)).toEqual([0, 1]);
+    expect(weapon.strike(r, 1).total).toBe(10);
+    expect(weapon.canSwap(r, 1, 3)).toBe(false);
+    expect(weapon.canSwap(r, 2, 3)).toBe(true);
+  });
+});

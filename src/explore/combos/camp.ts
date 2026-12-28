@@ -21,14 +21,14 @@ export interface FindDef {
 export const FINDS: FindDef[] = [
   { id: 'moss', name: 'Moss bed', base: 4, does: 'Every find beside it grows 2.', later: 'helps', laterText: 'Its roots hold: nothing beside it is shaken loose.' },
   { id: 'grubs', name: 'Glow grubs', base: 3, does: 'Grows 2 for each different kind of find beside it.', later: 'fades', laterText: 'Growth stops counting at 500.' },
-  { id: 'puff', name: 'Puffcap', base: 1, does: 'Bursts, and sparks every find beside it.', later: 'costs', laterText: 'Loud: the giant shakes 2 more finds loose.' },
-  { id: 'larva', name: 'Doubling larva', base: 2, does: 'Doubles its own yield when another find sparks it. The fire alone does not.', later: 'costs', laterText: 'Hungry: eats the strongest find beside it after each volley.' },
+  { id: 'puff', name: 'Puffcap', base: 1, does: 'Bursts, and sparks every find beside it.', later: 'costs', laterText: 'Loud: the giant shakes 1 more find loose.' },
+  { id: 'larva', name: 'Doubling larva', base: 2, does: 'Doubles its own yield when another find sparks it. The fire alone does not.', later: 'costs', laterText: 'Hungry: eats the weakest find beside it after each volley.' },
   { id: 'jar', name: 'Fly jar', base: 4, does: 'Takes 1 from each find beside it and grows 4 for each.', later: 'fades', laterText: 'Growth stops counting at 500.' },
   { id: 'echo', name: 'Echo bone', base: 0, does: 'Adds the yields of every find beside it.', later: 'helps', laterText: 'Still adds every neighbor, and has no limit of its own.' },
   { id: 'gland', name: 'Bitter gland', base: 0, does: "Multiplies today's total by 1.5x.", later: 'fades', laterText: 'Only 1.2x against something that big.' },
   { id: 'root', name: 'Vein root', base: 3, does: 'Sparks the strongest find beside it.', later: 'helps', laterText: 'Works just as well.' },
   { id: 'spool', name: 'Pale silk spool', base: 2, does: 'Adds 3 more for every spark so far today.', later: 'costs', laterText: 'Pale silk steers for the other side: what it adds, the giant heals.' },
-  { id: 'moth', name: 'Ember moth', base: 3, does: 'Lights the fire again, once a day.', later: 'costs', laterText: 'Loud: the giant shakes 2 more finds loose.' },
+  { id: 'moth', name: 'Ember moth', base: 3, does: 'Lights the fire again, once a day.', later: 'costs', laterText: 'Loud: the giant shakes 1 more find loose.' },
   { id: 'pot', name: 'Marrow pot', base: 0, does: 'Whatever finds beside it add counts 2x. Two pots, 4x.', later: 'fades', laterText: 'Only 1.5x.' },
   { id: 'comb', name: "Queen's comb", base: 0, does: 'Finds beside it can spark 2 more times a day.', later: 'fades', laterText: 'Only 1 more spark.' },
   { id: 'mast', name: 'Siege mast', base: 300, does: 'Adds 300 more for each empty hex beside it.', later: 'helps', laterText: 'Made for this.', second: true },
@@ -66,7 +66,7 @@ export const CAMP = {
   giants: [
     { name: 'The Shambler', hp: 5000 },
     { name: 'The Tidewalker', hp: 9000 },
-    { name: 'The Crowned Ridge', hp: 15000 },
+    { name: 'The Crowned Ridge', hp: 14000 },
   ],
   most: 500,
 };
@@ -220,7 +220,7 @@ export const goalOf = (run: CampRun) => {
 
 const loudOf = (cells: Cells) => Object.values(cells).filter((f) => f.id === 'puff' || f.id === 'moth').length;
 /** How many finds the giant shakes loose after a volley. */
-export const shakenBy = (cells: Cells) => Math.max(0, 1 + 2 * loudOf(cells) - Object.values(cells).filter((f) => f.id === 'claw').length);
+export const shakenBy = (cells: Cells) => Math.max(0, 1 + loudOf(cells) - Object.values(cells).filter((f) => f.id === 'claw').length);
 
 /** After the dawn has played: the day's test, or the giant's answer, and the next offer. */
 export function settle(run: CampRun, d: Dawn): CampRun {
@@ -263,7 +263,7 @@ export function settle(run: CampRun, d: Dawn): CampRun {
   };
   for (const k of Object.keys(cells))
     if (cells[k]?.id === 'larva') {
-      const prey = beside(k).filter((n) => cells[n] && cells[n]!.id !== 'larva').sort((a, b) => cells[b]!.y - cells[a]!.y)[0];
+      const prey = beside(k).filter((n) => cells[n] && cells[n]!.id !== 'larva').sort((a, b) => cells[a]!.y - cells[b]!.y)[0];
       if (prey) {
         lose(prey, 'eaten');
         pay('Finds eaten by larvae', 1);

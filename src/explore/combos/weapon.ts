@@ -58,6 +58,9 @@ export const ARMS = {
   slots: [5, 5, 6, 6, 7, 7, 8],
   mostParts: 360,
   drumEvery: 6,
+  /** Fights side by side before two carriers are friends, and what each friend beside a carrier multiplies their parts by. */
+  friendAfter: 2,
+  friend: [1.5, 1.25],
   /** Creatures, their health and their hits, by fight. */
   waves: [
     { n: 3, hp: 8, hit: 1 },
@@ -66,16 +69,20 @@ export const ARMS = {
     { n: 6, hp: 34, hit: 2 },
     { n: 8, hp: 50, hit: 2 },
     { n: 9, hp: 85, hit: 2 },
-    { n: 10, hp: 130, hit: 2 },
+    { n: 10, hp: 150, hit: 2 },
   ],
-  mind: { hp: 2000, hit: 5 },
+  mind: { hp: 3000, hit: 5 },
   hide: 12,
   giants: [
     { name: 'The Shambler', leg: 260, body: 1100, hit: 4 },
-    { name: 'The Tidewalker', leg: 420, body: 2300, hit: 5 },
-    { name: 'The Crowned Ridge', leg: 600, body: 4500, hit: 6 },
+    { name: 'The Tidewalker', leg: 420, body: 1900, hit: 5 },
+    { name: 'The Crowned Ridge', leg: 600, body: 3400, hit: 6 },
   ],
 };
+
+/** Four people carry the weapon. Each holds the two parts below them: slots 1 and 5, 2 and 6, and so on. */
+export type CarrierId = 'hunter' | 'mason' | 'spotter' | 'brewer';
+export const CARRIERS: Record<CarrierId, string> = { hunter: 'Hunter', mason: 'Mason', spotter: 'Spotter', brewer: 'Brewer' };
 
 export interface ArmsRun {
   seed: number;
@@ -83,6 +90,9 @@ export interface ArmsRun {
   fight: number;
   slots: (PartId | null)[];
   bag: PartId[];
+  carriers: CarrierId[];
+  /** Fights side by side, by pair. */
+  time: Record<string, number>;
   foes: Foe[];
   health: number;
   most: number;
@@ -117,6 +127,31 @@ export interface Strike {
   bonus: number;
 }
 
+const pair = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+export const friendly = (run: ArmsRun, a: number, b: number) => (run.time[pair(run.carriers[a]!, run.carriers[b]!)] ?? 0) >= ARMS.friendAfter;
+/** Friends standing right beside a carrier. */
+export const friendsBeside = (run: ArmsRun, c: number) => [c - 1, c + 1].filter((o) => o >= 0 && o < 4 && friendly(run, c, o));
+export const friendTimes = (run: ArmsRun, c: number) => ARMS.friend[run.chapter - 1]! ** friendsBeside(run, c).length;
+/** In chapter two a giant grabs one carrier for every third strike. You see who before you strike. */
+export const grabbed = (run: ArmsRun): number | null => (run.chapter === 2 && !run.offer && !run.over && run.strikes % 3 === 1 ? Math.floor(createRng(run.seed * 13 + run.strikes)() * 4) : null);
+/** Carriers whose parts do nothing this strike: whoever is grabbed, and the friends who hold on to them. */
+export function silent(run: ArmsRun): number[] {
+  const c = grabbed(run);
+  return c === null ? [] : [c, ...friendsBeside(run, c)];
+}
+/** Against giants, friends will not be parted. */
+export function canSwap(run: ArmsRun, a: number, b: number): boolean {
+  if (run.chapter === 1) return true;
+  const next = swapCarriers(run, a, b);
+  const pairs = (r: ArmsRun) => [0, 1, 2].filter((c) => friendly(r, c, c + 1)).map((c) => pair(r.carriers[c]!, r.carriers[c + 1]!));
+  return pairs(run).every((p) => pairs(next).includes(p));
+}
+export function swapCarriers(run: ArmsRun, a: number, b: number): ArmsRun {
+  const carriers = [...run.carriers];
+  [carriers[a], carriers[b]] = [carriers[b]!, carriers[a]!];
+  return { ...run, carriers };
+}
+
 const apart = (a: string, b: string) => {
   const [q, r] = a.split(',').map(Number) as [number, number];
   const [x, y] = b.split(',').map(Number) as [number, number];
@@ -126,7 +161,9 @@ const apart = (a: string, b: string) => {
 export function strike(run: ArmsRun, target: number): Strike {
   const foes = run.foes.map((f) => ({ ...f }));
   const second = run.chapter === 2;
-  const parts = run.slots;
+  const quiet = silent(run);
+  const parts = run.slots.map((p, i) => (quiet.includes(i % 4) ? null : p));
+  const bond = [0, 1, 2, 3].map((c) => friendTimes(run, c));
   const has = (id: PartId) => parts.filter((p) => p === id).length;
   const live = () => foes.filter((f) => f.hp > 0);
   const nearest = (from: Foe, not: number[] = []) => live().filter((f) => !not.includes(f.uid)).sort((a, b) => apart(a.cell, from.cell) - apart(b.cell, from.cell) || a.hp - b.hp)[0];
@@ -178,15 +215,15 @@ export function strike(run: ArmsRun, target: number): Strike {
       count++;
       if (has('drum') && count % ARMS.drumEvery === 0) times *= 2;
       const all = [foe, ...live().filter((f) => f !== foe && apart(f.cell, foe.cell) === 1).sort((a, b) => a.hp - b.hp).slice(0, links)];
-      const x = lens;
+      const x = lens * (id === 'amber' ? 1 : bond[i % 4]!);
       if (id === 'amber') lens *= 2;
       else if (!['cord', 'split', 'spring', 'hook', 'puffShell', 'drum'].includes(id)) lens = 1;
       const hit = (n: number) => all.forEach((f) => hurt(f, (n + bonus) * x * times));
       if (id === 'point') hit(5);
       if (id === 'loose') for (let k = 0; k < 5; k++) hit(1);
       if (id === 'quill') hit(2 * count);
-      if (id === 'spore') all.forEach((f) => (f.poison += 3 * x));
-      if (id === 'rot') all.forEach((f) => (f.poison = Math.min(1e15, f.poison * 2 ** x)));
+      if (id === 'spore') all.forEach((f) => (f.poison += Math.round(3 * x)));
+      if (id === 'rot') all.forEach((f) => (f.poison = Math.min(1e15, Math.round(f.poison * 2 * x))));
       if (id === 'cord') links += 1;
       if (id === 'borer') {
         hit(20);
@@ -258,7 +295,7 @@ function foesFor(run: ArmsRun): Foe[] {
 }
 
 export function newArms(seed: number): ArmsRun {
-  const run: ArmsRun = { seed, chapter: 1, fight: 1, slots: ['point', 'spore', null, null, null], bag: [], foes: [], health: ARMS.health, most: ARMS.health, bonus: 0, offer: null, picks: 2, strikes: 0, best: 0, bestChain: 0, news: '', over: null, toll: {} };
+  const run: ArmsRun = { seed, chapter: 1, fight: 1, slots: ['point', 'spore', null, null, null], bag: [], carriers: ['hunter', 'mason', 'spotter', 'brewer'], time: {}, foes: [], health: ARMS.health, most: ARMS.health, bonus: 0, offer: null, picks: 2, strikes: 0, best: 0, bestChain: 0, news: '', over: null, toll: {} };
   return { ...run, foes: foesFor(run), offer: offerFor(run) };
 }
 
@@ -302,13 +339,25 @@ export function settle(run: ArmsRun, s: Strike): ArmsRun {
   }
   next.news = lost ? `You lost ${lost} health.` : '';
   if (next.health <= 0) return { ...next, over: 'lost' };
+  if (run.chapter === 2) {
+    const mates = silent(run).slice(1).flatMap((c) => [c, c + 4]).filter((i) => run.slots[i]).length;
+    if (mates) next.toll = { ...next.toll, 'Parts lost to friends holding on': (next.toll['Parts lost to friends holding on'] ?? 0) + mates };
+  }
   if (s.foes.length) return next;
+  if (run.chapter === 1) {
+    next.time = { ...run.time };
+    for (const c of [0, 1, 2]) {
+      const k = pair(run.carriers[c]!, run.carriers[c + 1]!);
+      next.time[k] = (next.time[k] ?? 0) + 1;
+    }
+  }
   const fights = run.chapter === 1 ? ARMS.fights : ARMS.giants.length;
   if (run.fight === fights) return { ...next, over: 'won' };
   next.fight = run.fight + 1;
   next.picks = 2;
   next.health = Math.min(run.most, next.health + ARMS.mend);
-  next.news = `Cleared. You mend ${next.health - Math.max(0, run.health - lost)} health.`;
+  const made = [0, 1, 2].filter((c) => friendly(next, c, c + 1) && !friendly(run, c, c + 1)).map((c) => `${CARRIERS[run.carriers[c]!]} and ${CARRIERS[run.carriers[c + 1]!]} are friends now.`);
+  next.news = [`Cleared. You mend ${next.health - Math.max(0, run.health - lost)} health.`, ...made].join(' ');
   if (run.chapter === 1) while (next.slots.length < ARMS.slots[next.fight - 1]!) next.slots = [...next.slots, null];
   return { ...next, foes: foesFor(next), offer: offerFor(next) };
 }
@@ -322,11 +371,11 @@ export function toSecond(run: ArmsRun): ArmsRun {
 
 export function readyArms(seed: number, wild: boolean): ArmsRun {
   const run = newArms(seed);
-  return toSecond({ ...run, bonus: wild ? 14 : 0, slots: wild ? ['cord', 'spore', 'rot', 'echoShell', 'loose', 'loose', 'spring', 'hook'] : ['point', 'ember', 'amber', 'quill', 'echoShell', 'drum'], bag: wild ? ['puffShell', 'split'] : ['echoShell', 'amber'] });
+  return toSecond({ ...run, time: wild ? { 'hunter|mason': 5, 'mason|spotter': 5, 'brewer|spotter': 5 } : {}, bonus: wild ? 8 : 0, slots: wild ? ['cord', 'spore', 'rot', 'echoShell', 'loose', 'loose', 'spring', 'hook'] : ['point', 'ember', 'amber', 'quill', 'echoShell', 'drum'], bag: wild ? ['puffShell', 'split'] : ['echoShell', 'amber', 'quill'] });
 }
 
 /** The last fight of chapter one with a weapon that has already broken the game. */
 export function lateArms(seed: number): ArmsRun {
-  const run: ArmsRun = { ...newArms(seed), fight: 7, slots: ['amber', 'echoShell', 'amber', 'echoShell', 'spring', 'drum', 'quill', null], bag: ['spore', 'hook'], picks: 1 };
+  const run: ArmsRun = { ...newArms(seed), fight: 7, time: { 'hunter|mason': 5, 'mason|spotter': 5, 'brewer|spotter': 5 }, slots: ['amber', 'echoShell', 'amber', 'echoShell', 'spring', 'drum', 'quill', null], bag: ['spore', 'hook'], picks: 1 };
   return { ...run, foes: foesFor(run), offer: offerFor(run) };
 }

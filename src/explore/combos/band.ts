@@ -83,7 +83,7 @@ export const BAND = {
   step: 2,
   friendAfter: 3,
   triangle: [2, 1.25],
-  friend: [2, 1.25],
+  friend: [2, 1.5],
   around: 3,
   alone: 8,
   waves: [
@@ -336,7 +336,7 @@ export function toSecond(run: BandRun): BandRun {
 
 export function readyBand(seed: number, wild: boolean): BandRun {
   const run = newBand(seed);
-  const ids: WhoId[] = wild ? ['hunter', 'mason', 'spotter', 'brewer', 'weaver', 'piper', 'potter', 'fisher'] : ['hunter', 'mason', 'spotter', 'brewer', 'drover', 'mapmaker', 'piper', 'lostGardener'];
+  const ids: WhoId[] = wild ? ['hunter', 'mason', 'spotter', 'brewer', 'weaver', 'piper', 'potter', 'mapmaker'] : ['hunter', 'mason', 'spotter', 'brewer', 'drover', 'mapmaker', 'piper', 'lostGardener'];
   const time: Record<string, number> = {};
   if (wild) for (const a of ids) for (const b of ids) if (a < b) time[pair(a, b)] = 5;
   return toSecond({ ...run, time, people: ids.map((id) => person(id, wild ? (id === 'potter' ? 8 : 0) : 4)) });
