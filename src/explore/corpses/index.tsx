@@ -1,4 +1,5 @@
 import { useState, type ComponentType } from 'react';
+import { Colony } from './Colony';
 import { newSeed } from './lib';
 import { Rivals } from './Rivals';
 import { Rot } from './Rot';
@@ -8,7 +9,7 @@ import './corpses.css';
 type Play = ComponentType<{ seed: number; onRestart(): void }>;
 const APPROACHES: { id: string; tab: string; title: string; play: Play; how: string[] }[] = [
   {
-    id: 'a', tab: 'A. Rot race', title: 'A fresh kill, going bad', play: Rot,
+    id: 'a', tab: 'A. Rot', title: 'A fresh kill, going bad', play: Rot,
     how: [
       'A giant died this morning, and you have seven days before it is worthless.',
       'Each day, give your five people jobs: cut a body part, pack it in moss to stop its rot, drive the cart, or keep watch.',
@@ -24,6 +25,16 @@ const APPROACHES: { id: string; tab: string; title: string; play: Play; how: str
       'Nobody can be shoved while a mate stands beside them, except by an Ox or a brute.',
       'The heart is worth 15, but three ribs cover it and its carrier is slow. Dotted lines show what rivals mean to do.',
       'The swollen belly can be burst from 2 hexes away. Everyone next to it drops their load.',
+    ],
+  },
+  {
+    id: 'c', tab: 'C. Camp', title: 'Somebody already lives here', play: Colony,
+    how: [
+      'The Red Wagon people live inside this old giant, and keep the Spindlings caged at its heart. Get them out. How is up to you.',
+      'Trade: visitors may walk the camp. Buy a pass from Oda, win people over, then buy the Spindlings from the captain.',
+      'Sneak: the back rooms are off limits. Red hexes are what guards can see. Moss hides you, stones draw guards away, and you can knock people out from behind.',
+      'Fight: whoever leads takes the hits, and everyone standing adds 1 damage. Doorways help.',
+      'Tap to walk, and tap a person to deal with them. Tap a face to change who leads, for free.',
     ],
   },
 ];

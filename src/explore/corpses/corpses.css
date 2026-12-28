@@ -79,3 +79,17 @@
 .corpses-race div > b { text-align: right; font-variant-numeric: tabular-nums; }
 .corpses-deal { flex-wrap: wrap; }
 .corpses-deal > b { width: 100%; }
+.corpses-grow { flex: 1; }
+.corpses .corpses-menu > button { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 10px; margin-top: 5px; text-align: left; }
+.corpses-menu small { font-weight: 500; text-align: right; line-height: 1.15; color: #6a604f; }
+.corpses-hp { display: block; width: 80%; height: 6px; border: 1px solid #6a604f; background: #ddcfae; }
+.corpses-hp u { display: block; height: 100%; background: #c2452f; transition: width 0.3s; }
+.corpses .corpses-lead { font-size: 13px; margin: 5px 0; min-height: 18px; }
+.corpses-tools { display: flex; gap: 4px; }
+.corpses .corpses-tools button { flex: 1 1 auto; min-width: 0; padding: 0 7px; font-size: 13px; }
+.corpses .corpses-tools button[aria-pressed='true'] { background: #2b2620; color: #fff3d8; }
+.corpses-log { height: 58px; overflow: hidden; margin-top: 5px; font-size: 13px; }
+.corpses .corpses-log p { margin: 0 0 2px; }
+.corpses .corpses-offer button { padding: 0; width: 44px; font-size: 20px; min-height: 38px; }
+.corpses-offer li b { min-width: 34px; text-align: center; }
+@media (min-width: 900px) { .corpses-log { height: 140px; font-size: 14px; } }
