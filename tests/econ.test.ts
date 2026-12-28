@@ -233,7 +233,7 @@ describe('outposts', () => {
     const crewed = { ...hungry, outposts: [site.at] };
     expect(keepersOf(crewed).get(site.id)).toBe('crew');
     expect(keepersOf(crewed).size).toBe(ECON.outpostCrew);
-    for (const x of yieldOf(crewed, site, 'crew')) expect(x.bonus).toBeCloseTo((x.most - x.base) / 2);
+    for (const x of yieldOf(crewed, site, 'crew')) expect(x.bonus).toBeCloseTo((mostOf(crewed, site)[x.id]! - x.base) / 2);
   });
 
   it('are joined to every cleared place by roads that end at a base or another road', () => {
@@ -449,13 +449,13 @@ describe('Keepers', () => {
 
   it('add to a default yield, up to double it', () => {
     const fair = { ...thicket, size: 1 };
-    expect(yieldOf(s, fair, undefined)).toEqual([{ id: 'wood', base: 2.5, bonus: 0, most: 5 }]);
+    expect(yieldOf(s, fair, undefined)).toEqual([{ id: 'wood', base: 2.5, bonus: 0 }]);
     const best = withA(guest('weaver'), { knack: ECON.attributeTop });
     expect(yieldOf(s, fair, best)[0]).toMatchObject({ base: 2.5, bonus: 2.5 });
     expect(yieldOf(s, fair, guest('weaver'))[0].bonus).toBeCloseTo(2);
     for (const p of [...home, near]) for (const g of GUESTS) for (const x of yieldOf(s, p, guest(g.id, p.id))) {
       expect(x.bonus).toBeGreaterThan(0);
-      expect(x.base + x.bonus).toBeLessThanOrEqual(x.most + 1e-9);
+      expect(x.base + x.bonus).toBeLessThanOrEqual(mostOf(s, p)[x.id]! + 1e-9);
     }
   });
 

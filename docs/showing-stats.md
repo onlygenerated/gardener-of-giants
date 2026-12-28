@@ -16,6 +16,10 @@ Rules 1 to 4 come from Phil's own feedback. Rules 5 to 10 were suggested to go w
 8. **Say it once.** If a bar shows what is missing, no line repeats it. Rules of the game, like how many turns are in a day, live in How camp works and not on every card.
 9. **One word and one rounding.** It is always health, not HP or hit points. Daily amounts round to the nearest half everywhere, and very small ones show 0.25. Numbers are written as decimals, never as fractions: "1.5", not "1½". Distances read "0.5 days", "1 day", "1.5 days", and time to clear "About 0.3 days".
 10. **A guess looks like a guess.** Show "Unknown" or a dashed shape in the same row the number will fill later. Never show a number the player has not earned.
+11. **Plain numbers for how many times.** Write "1.5x" or "0.75x" in all game text. Never "half as fast again", "twice as long" or "a quarter less". Dialogue is exempt.
+12. **A yield has no max.** A daily yield is one line with its number, "Stone 2.5", with no max and no bar. When choosing a Keeper it reads "2.5 → 4 (1.6x)": now, then with them, then how many times that is. Bonuses multiply and have no cap.
+
+Rules 11 and 12 come from Phil, Dec 27, 2026.
 
 ## Which form to use
 
@@ -24,7 +28,8 @@ Rules 1 to 4 come from Phil's own feedback. Rules 5 to 10 were suggested to go w
 | What you get or pay | A heading and one line for each resource |
 | A cost you are saving for | Stacked bars, with have/need at the end |
 | An amount against a limit | One bar, with the number beside it |
-| A daily yield | One bar for each resource, filled toward its max: the place's own part in green, its Keeper's in amber, then "2.5, max 5" |
+| A daily yield | One line for each resource: "Stone 2.5" |
+| What a new Keeper would change | One line for each resource: "Stone 2.5 → 4 (1.6x)" |
 | Up to about 20 whole things, like rations or beds | Slots: solid for what you have, dashed for what you could have |
 | A rating, like Wits or Reach | Dots, with the name |
 | Two things to weigh up, like danger and your strength | Two lines, one under the other, starting at the same edge |

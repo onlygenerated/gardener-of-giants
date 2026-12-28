@@ -191,11 +191,30 @@ export function loadsOf(s: Econ, squad = squadOf(s)): { who: Person; load: Weapo
 /** What one person carries, or would carry if they went along. */
 export const loadOf = (s: Econ, who: Person): WeaponDef[] => loadsOf(s, who.job === 'trip' ? squadOf(s) : [...squadOf(s), who]).find((x) => x.who.id === who.id)!.load;
 
+/** Why someone's gear cannot be changed now, or null when it can. Only the squad is ever out of reach of the stores. */
+export function gearBlock(s: Econ, id: string): string | null {
+  const who = s.people.find((x) => x.id === id);
+  if (!who) return 'Nobody by that name is here.';
+  return who.job !== 'trip' || atBase(s) ? null : 'The squad can change gear at camp or an outpost.';
+}
+/** Whether taking from `holder` for `id` would reach someone who is away from camp. */
+const outOfReach = (s: Econ, id: string, holder: Person | undefined) => !!holder && holder.id !== id && holder.job === 'trip' && !atCamp(s) && s.people.find((x) => x.id === id)?.job !== 'trip';
+/** Why someone cannot take a weapon now, or null when they can. */
+export function weaponBlock(s: Econ, id: string, weapon: string): string | null {
+  const holder = loadsOf(s).find((x) => x.load.some((w) => w.id === weapon))?.who;
+  return gearBlock(s, id) ?? (outOfReach(s, id, holder) ? `${holder!.name} carries it, and is away.` : null);
+}
+/** Why someone cannot wear an armor (null: plain clothes) now, or null when they can. */
+export function armorBlock(s: Econ, id: string, armor: string | null): string | null {
+  const giver = armor ? giverOf(s, id, armor) : undefined;
+  return gearBlock(s, id) ?? (outOfReach(s, id, giver) ? `${giver!.name} wears it, and is away.` : null);
+}
+
 /** Puts a weapon in someone's hand. A two-handed one empties both, and whoever had it picks again from what is left. */
 export function pickWeapon(s: Econ, id: string, weapon: string): Econ {
   const who = s.people.find((x) => x.id === id);
   const w = weaponDef(weapon);
-  if (!who || !atCamp(s) || !s.weapons.includes(weapon)) return s;
+  if (!who || weaponBlock(s, id, weapon) || !s.weapons.includes(weapon)) return s;
   const kept = loadOf(s, who).filter((x) => w.hand !== 'two' && x.hand !== 'two' && x.hand !== w.hand && x.id !== weapon);
   const picks = Object.fromEntries(Object.entries(s.picks).filter(([, ids]) => !ids.includes(weapon)));
   return { ...s, picks: { ...picks, [id]: [...kept.map((x) => x.id), weapon] } };
@@ -203,7 +222,7 @@ export function pickWeapon(s: Econ, id: string, weapon: string): Econ {
 /** Back to the strongest camp owns. */
 export function pickStrongest(s: Econ, id: string): Econ {
   const { [id]: _, ...picks } = s.picks;
-  return atCamp(s) ? { ...s, picks } : s;
+  return gearBlock(s, id) ? s : { ...s, picks };
 }
 /** Everything someone could hold in one hand, what camp owns first. */
 export const choicesFor = (s: Econ, hand: 'melee' | 'ranged'): WeaponDef[] =>
@@ -216,7 +235,7 @@ export const giverOf = (s: Econ, id: string, armor: string): Person | undefined 
   s.armor[id] === armor || spareArmor(s, armor) > 0 ? undefined : s.people.filter((x) => x.id !== id && s.armor[x.id] === armor).sort((a, b) => Number(a.job === 'trip') - Number(b.job === 'trip'))[0];
 /** Puts an armor on someone. With none to spare whoever wore one goes without. Null: plain clothes. */
 export function wear(s: Econ, id: string, armor: string | null): Econ {
-  if (!atCamp(s) || !s.people.some((x) => x.id === id) || (armor && !s.armors[armor])) return s;
+  if (armorBlock(s, id, armor) || (armor && !s.armors[armor])) return s;
   const giver = armor && giverOf(s, id, armor);
   const others = Object.fromEntries(Object.entries(s.armor).filter(([who]) => who !== id && who !== (giver && giver.id)));
   return { ...s, armor: armor ? { ...others, [id]: armor } : others };
@@ -664,20 +683,26 @@ const worthOf = (s: Econ, p: Place, who?: Person) => {
  * without one. The Keepers of a hungry camp add nothing, so they are left out. Outpost crews feed themselves.
  */
 export function keepersOf(s: Econ): Map<number, Keeper> {
-  const mine = new Map<number, Keeper>(s.people.flatMap((x) => (typeof x.job === 'number' && isCleared(s, worldOf(s.seed).places[x.job]) ? [[x.job, x] as const] : [])));
-  const crews = crewed(s, mine);
-  return isHungry(s) ? crews : new Map([...mine, ...crews]);
+  const mine = chosen(s);
+  const hired = crewed(s, mine);
+  return isHungry(s) ? hired : new Map([...mine, ...hired]);
 }
-function crewed(s: Econ, taken: Map<number, Keeper>): Map<number, Keeper> {
-  const out = new Map<number, Keeper>();
+/** The places each outpost's crew keeps, by the hex of the outpost: the nearest without a Keeper, in the order they were built. */
+function crews(s: Econ, taken: Map<number, Keeper>): Map<number, Place[]> {
+  const out = new Map<number, Place[]>();
   if (!s.outposts.length) return out;
-  const open = clearedPlaces(s).filter((p) => !taken.has(p.id) && !layerWaits(s, p));
+  let open = clearedPlaces(s).filter((p) => !taken.has(p.id) && !layerWaits(s, p));
   for (const o of s.outposts) {
-    const near = open.filter((p) => !out.has(p.id)).sort((a, b) => hexDistance(hexOf(a.at), hexOf(o)) - hexDistance(hexOf(b.at), hexOf(o)));
-    for (const p of near.slice(0, ECON.outpostCrew)) out.set(p.id, 'crew');
+    const near = open.sort((a, b) => hexDistance(hexOf(a.at), hexOf(o)) - hexDistance(hexOf(b.at), hexOf(o))).slice(0, ECON.outpostCrew);
+    out.set(o, near);
+    open = open.filter((p) => !near.includes(p));
   }
   return out;
 }
+const chosen = (s: Econ) => new Map<number, Keeper>(s.people.flatMap((x) => (typeof x.job === 'number' && isCleared(s, worldOf(s.seed).places[x.job]) ? [[x.job, x] as const] : [])));
+const crewed = (s: Econ, taken: Map<number, Keeper>) => new Map<number, Keeper>([...crews(s, taken).values()].flat().map((p) => [p.id, 'crew']));
+/** The places the crew of an outpost on this hex keeps, or would keep if one were built there now. */
+export const crewPlaces = (s: Econ, at: number): Place[] => crews(s.outposts.includes(at) ? s : { ...s, outposts: [...s.outposts, at] }, chosen(s)).get(at) ?? [];
 
 const needsTools = (p: Place) => !p.spot || !spotDef(p.spot).noTools;
 /** Worn tools cut what this place gives. */
@@ -685,21 +710,19 @@ export const isSlowed = (s: Econ, p: Place) => isWorn(s) && needsTools(p);
 
 export interface YieldRow {
   id: ResId;
-  /** With nobody there, what the Keeper adds to that, and what the best Keeper with sound tools would bring it to. */
+  /** With nobody there, and what the Keeper adds to that. */
   base: number;
   bonus: number;
-  most: number;
 }
 
 /** What a place gives a day as rich as it is now, before the stores' cap. */
 export function yieldOf(s: Econ, p: Place, keeper: Keeper | undefined): YieldRow[] {
-  const most = mostOf(s, p);
   const bonus = keeper ? bonusOf(s, p, keeper) : {};
   // Nothing comes up while a new layer waits to be cleared.
   const works = layerWaits(s, p) ? 0 : isSlowed(s, p) ? ECON.wornPay : 1;
   return (Object.entries(dailyOf(s, p)) as [ResId, number][]).map(([id, n]) => {
     const rich = richness(s, p, id);
-    return { id, base: n * rich * works, bonus: (bonus[id] ?? 0) * rich * works, most: most[id]! * rich };
+    return { id, base: n * rich * works, bonus: (bonus[id] ?? 0) * rich * works };
   });
 }
 
@@ -846,7 +869,7 @@ function endDay(s: Econ): Econ {
   if (next.hungry >= ECON.guestLeavesAfter && guest) next = note({ ...next, people: next.people.filter((x) => x !== guest), hungry: 1 }, `${guest.name} was hungry and left camp.`);
 
   next.tools = working(s, 'armorer') ? 100 : Math.max(0, s.tools - wearOf(s));
-  if (isWorn(next) && !isWorn(s)) next = note(next, 'The tools are worn. Cleared places give half until they are fixed.');
+  if (isWorn(next) && !isWorn(s)) next = note(next, `The tools are worn. Cleared places give ${ECON.wornPay}x until they are fixed.`);
 
   if (next.people.length < beds(next) && !short && next.stores.food >= next.people.length * ECON.eats) {
     next.waited += 1;

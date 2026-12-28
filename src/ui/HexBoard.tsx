@@ -9,6 +9,12 @@ import { useStage, usePart, useWas } from '../notes/scene';
 import { record } from '../notes/trail';
 import { board as boardTheme } from '../theme';
 
+/** Where on the board a tap landed, in board pixels, with the hex size and tilt they are in. */
+export interface TapPoint extends Point {
+  size: number;
+  tilt: number;
+}
+
 export interface HexBoardHandle {
   panBy(dx: number, dy: number): void;
   centerOn(h: Hex): void;
@@ -23,8 +29,8 @@ interface HexBoardProps {
   board: Board;
   hexSize: number;
   selected: Hex | null;
-  onTap(h: Hex): void;
-  onLongPress(h: Hex): void;
+  onTap(h: Hex, at?: TapPoint): void;
+  onLongPress(h: Hex, at?: TapPoint): void;
   /** What a hex holds, in words, for playtest notes. */
   describe?(h: Hex): string;
   /** Hide the hover highlight, while the board is not taking taps. */
@@ -276,12 +282,17 @@ export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, o
     centerOnPoint(project({ x: lookedAt.x * hexSize, y: lookedAt.y * hexSize }, tilt));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const hexAtClient = (clientX: number, clientY: number): Hex | null => {
+  const pointAtClient = (clientX: number, clientY: number): TapPoint | null => {
     const box = boxRef.current;
     if (!box) return null;
     const rect = box.getBoundingClientRect();
     const at = screenToBoard({ x: clientX - rect.left, y: clientY - rect.top }, pan.current);
-    const h = pixelToHex(unproject(at, tilt, zoom.current), hexSize);
+    return { ...unproject(at, tilt, zoom.current), size: hexSize, tilt };
+  };
+  const hexAtClient = (clientX: number, clientY: number): Hex | null => {
+    const at = pointAtClient(clientX, clientY);
+    if (!at) return null;
+    const h = pixelToHex(at, hexSize);
     return cellAt(board, h) ? h : null;
   };
 
@@ -359,7 +370,7 @@ export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, o
       const result = tracker.hold(performance.now());
       if (result.kind === 'longPress') {
         const h = hexAtClient(result.at.x, result.at.y);
-        if (h) handlers.current.onLongPress(h);
+        if (h) handlers.current.onLongPress(h, pointAtClient(result.at.x, result.at.y)!);
       }
     }, boardTheme.longPressMs + 10);
   };
@@ -414,8 +425,9 @@ export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, o
       const h = hexAtClient(result.at.x, result.at.y);
       if (!h) return;
       record(`${result.kind === 'tap' ? 'Tapped' : 'Long press on'} hex ${h.q},${h.r}`);
-      if (result.kind === 'tap') handlers.current.onTap(h);
-      else handlers.current.onLongPress(h);
+      const at = pointAtClient(result.at.x, result.at.y)!;
+      if (result.kind === 'tap') handlers.current.onTap(h, at);
+      else handlers.current.onLongPress(h, at);
     }
   };
 
@@ -424,7 +436,7 @@ export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, o
     // Right click on desktop shows details, like a long press on a phone. Touch long presses are handled above.
     if (pointerId.current !== null) return;
     const h = hexAtClient(e.clientX, e.clientY);
-    if (h) handlers.current.onLongPress(h);
+    if (h) handlers.current.onLongPress(h, pointAtClient(e.clientX, e.clientY)!);
   };
 
   // The painter: made once, handed the scene on every render; it draws only when something changed.

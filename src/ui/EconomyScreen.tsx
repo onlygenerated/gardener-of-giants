@@ -16,7 +16,7 @@ import { carried } from '../corpse/corpse';
 import { LAYOUT, hexOf, worldOf, type Place } from '../econ/world';
 import { FIRST, type Person } from '../econ/people';
 import { FIRST_ORDERS, answer, drive, handBack, runOn, sendIn, takeOver, type Orders } from '../econ/squad';
-import { hexKey, type Hex } from '../hex/hex';
+import { hexEquals, hexKey, type Hex } from '../hex/hex';
 import { freshSeed } from '../lab/lab';
 import { OVERWORLD } from '../overworld/map';
 import { useKept, usePart, usePaused, useStage, useWas } from '../notes/scene';
@@ -31,7 +31,8 @@ import { AskCard, OrdersCard, SquadHealth, WatchBar, type Speed } from './EconSq
 import { CorpseScreen, type Pilot } from './CorpseScreen';
 import { BuildScreen, CampFrame, CampHome, CampSub, FixSheet, RestSheet, Sheet, StoresScreen, type CampView } from './EconCamp';
 import { Find, InsideStrip, StoresStrip, Supplies, TestBox } from './EconStores';
-import { HexBoard, type CanvasLayers } from './HexBoard';
+import { HexBoard, type CanvasLayers, type TapPoint } from './HexBoard';
+import { namedAt } from './canvas/names';
 import { addRun, averageOf, dayFrom, readRuns, type Run } from '../econ/runs';
 import { linesOf, storyDue, STORY } from '../econ/story';
 import { loadGame, saveGame, savePoint, type GameStore } from '../save/game';
@@ -304,8 +305,11 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
     }
   };
   // A tap on a place says what is known of it. A tap on open ground walks there.
-  const onTap = (hex: Hex) => {
+  const onTap = (hex: Hex, at?: TapPoint) => {
     if (card || over) return;
+    // A place's name stands under its hex, on other ground, and opens it just the same.
+    const named = at && !places.some((v) => hexEquals(v.hex, hex)) ? namedAt(places, at, at.size, at.tilt) : undefined;
+    if (named) hex = named.hex;
     const i = LAYOUT.index(hex.q, hex.r);
     const p = world.places[world.placeAt[i]];
     if (p && (test || s.explored[i])) {
@@ -333,8 +337,9 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
       const cleared = known === 'cleared';
       out.push({
         hex: hexOf(p.at),
-        sprite: outpost ? 'camp' : giant ? (cleared ? giant.sprite : 'heart') : spotDef(p.spot!).sprite,
-        label: outpost ? 'Outpost' : vague ? '' : `${p.spot === 'garden' ? 'Garden' : titleOf(s, p)}${layerWaits(s, p) ? ` · ${depthDef(p)!.way}` : isOverrun(s, p) ? ' · overrun' : cleared ? ' ✓' : guess?.size && p.size !== 1 ? ` · ${guess.size.toLowerCase()}` : ''}`,
+        sprite: giant ? (cleared ? giant.sprite : 'heart') : spotDef(p.spot!).sprite,
+        outpost,
+        label: vague ? '' : `${p.spot === 'garden' ? 'Garden' : titleOf(s, p)}${layerWaits(s, p) ? ` · ${depthDef(p)!.way}` : isOverrun(s, p) ? ' · overrun' : cleared ? ' ✓' : guess?.size && p.size !== 1 ? ` · ${guess.size.toLowerCase()}` : ''}`,
         calling: false,
         unknown: vague,
         giant: !!giant && !cleared && !vague,
@@ -550,7 +555,7 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
           <div className="cs-buttons">
             {atBase(s) && (
               <button type="button" onClick={() => setSheet('rest')}>
-                <Glyph id="sun" size={20} /> Rest
+                <Glyph id="sun" size={20} /> Wait a day
               </button>
             )}
             {away && (
