@@ -15,7 +15,7 @@
   border-color: var(--c-inkFaint);
   background: var(--c-paperDeep);
 }
-.living button :is(b, small, span) {
+.living.living button:not(:disabled) :is(b, small, span) {
   color: inherit;
 }
 .living-top {
@@ -330,5 +330,55 @@
 @media (prefers-reduced-motion: reduce) {
   .living-title {
     animation: none;
+  }
+}
+
+/* B: the climb */
+.living-climb-dock {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 8px;
+}
+.living-meters {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 8px;
+  align-items: center;
+  font: 700 13px/1.2 var(--f-ui);
+}
+.living-bar {
+  height: 14px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--c-paperDeep);
+}
+.living-bar i {
+  display: block;
+  height: 100%;
+  background: var(--c-mossDeep);
+  transform-origin: left;
+}
+.living-bar i.is-low {
+  background: var(--c-danger);
+}
+.living .living-brace {
+  min-height: 76px;
+  font-size: 18px;
+  touch-action: none;
+}
+.living .living-brace.is-held,
+.living .living-brace.is-held:hover {
+  background: var(--c-ink);
+  color: var(--c-bone);
+}
+.living .living-brace.is-now {
+  background: var(--c-danger);
+  color: #fff;
+}
+@media (min-width: 900px) {
+  .living-climb-dock {
+    grid-template-columns: 1fr;
+    gap: 16px;
   }
 }

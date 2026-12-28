@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Climb } from './Climb';
 import { Inside } from './Inside';
 import './living.css';
 
@@ -26,7 +27,7 @@ export default function Living() {
           Restart
         </button>
       </header>
-      <Inside key={run} />
+      {way === 'a' ? <Inside key={run} /> : <Climb key={run} />}
     </main>
   );
 }
