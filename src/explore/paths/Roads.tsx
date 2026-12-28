@@ -4,7 +4,7 @@ import { Card, Line, Meter, num, type IconName } from './bits';
 import { ClimbFinale, ReinFinale, Scene, SiegeFinale } from './Finales';
 import { daysTo, walk } from './land';
 import {
-  DEAL, GOODS, PEOPLE, PLACES, ROADS, TRUST_NEEDED, WORKS, affords, blocked, canFace, chapterTwo, costOf, daily, dailyOf, daysLeft, eaten, isHurt, needs, newGame, nowOf, odds, rumors,
+  DEAL, GOODS, PEOPLE, PLACES, ROADS, TRUST_NEEDED, WORKS, affords, blocked, canFace, chapterTwo, costOf, daily, dailyOf, daysLeft, eaten, isHurt, lends, needs, newGame, nowOf, odds, rumors,
   speaks, step, strength, type Game, type Good, type PersonId, type Road, type Stock, type Work,
 } from './roads';
 import { meetingOf, nameOf, whoCan } from './meetings';
@@ -213,11 +213,12 @@ function RoadsSheet({ g, busy, act }: { g: Game; busy: boolean; act: Send }) {
             <h2><Icon of={ROAD[r].icon} />{ROAD[r].name}<span className="paths-helpers">{g.people.filter((p) => PEOPLE[p].road === r).map((p) => <Face key={p} who={p} hurt={isHurt(g, p)} />)}</span></h2>
             <p className="paths-hint">{heard[r]}</p>
             {needs(g, r).map((n) => <Meter key={n.label} name={n.label} have={Math.min(n.have, 99)} need={n.need} />)}
+            {lends(g, r).map((x) => <Line key={x.label} name={x.label} value={x.value} tone="good" />)}
             <button type="button" disabled={!ready || busy || !g.people.length} onClick={() => act({ t: 'face', road: r })}>{ROAD[r].go}</button>
           </section>
         );
       })}
-      <p className="paths-hint">Meeting it early gives you more turns, and saves the places in its way. This ends the chapter.</p>
+      <p className="paths-hint">Work on one road can help another. Meeting it early gives you more turns, and saves the places in its way. This ends the chapter.</p>
       <h3>Testing: skip to an ending with a fair kit</h3>
       <div className="paths-acts">{ROADS.map((r) => <button key={r} type="button" onClick={() => act({ t: 'test', road: r })}>{cap(r)}</button>)}</div>
     </div>

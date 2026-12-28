@@ -438,6 +438,29 @@ export function step(old: Game, a: Act): Game {
 
 export const canFace = (g: Game, r: Road): boolean => (r === 'fight' ? true : r === 'trade' ? g.rein : g.engines.filter((e) => e !== 'snare').length >= 2);
 
+/** What one road lends another, so a mixed camp is a plan too. */
+export function lends(g: Game, r: Road): { label: string; value: string }[] {
+  const guns = g.engines.filter((e) => e !== 'snare').length;
+  const snares = g.engines.length - guns;
+  const out: { label: string; value: string }[] = [];
+  if (r === 'fight') {
+    if (guns) out.push({ label: 'Engines fire first', value: `-${guns * GUN_OPENS} harness` });
+    if (snares) out.push({ label: 'Snares', value: `Still for ${snares} more turns` });
+    if (g.rein) out.push({ label: 'Silk rein as a rope', value: '+2 hearts' });
+  }
+  if (r === 'trade') {
+    if (snares) out.push({ label: 'Snares, unpicked', value: `+${snares} strands` });
+    if (g.weakSpot) out.push({ label: 'Knowing where it hurts', value: '1 less calm needed' });
+  }
+  if (r === 'siege') {
+    if (g.weakSpot || has(g, 'hunter')) out.push({ label: 'Aiming at the weak spot', value: '1.3x' });
+    if (g.trust >= TRUST_NEEDED) out.push({ label: 'The colonizers loosen its harness', value: 'Weaker' });
+  }
+  if (g.raided && r !== 'trade') out.push({ label: 'Their pens are broken', value: 'Weaker harness' });
+  return out;
+}
+export const GUN_OPENS = 50;
+
 /** What each road still needs, as filled bars. */
 /** Strong enough for the climb to go well. */
 const STRONG = 42;

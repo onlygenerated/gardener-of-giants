@@ -1,5 +1,5 @@
 import { createRng, type Rng } from '../../rng';
-import { TRUST_NEEDED, daysLeft, isHurt, speaks, strength, type Engine, type Game } from './roads';
+import { GUN_OPENS, TRUST_NEEDED, daysLeft, isHurt, speaks, strength, type Engine, type Game } from './roads';
 
 // The three ways chapter one ends, one for each road. Each is its own small game. Rules only.
 
@@ -21,7 +21,7 @@ export const STAGES = [
 export interface Climb {
   seed: number; round: number; rounds: number; stage: number; half: boolean; hearts: number; maxHearts: number;
   harness: number; maxHarness: number; grip: boolean; now: Move; next: Move; last: string; hit: number; hurt: boolean;
-  strength: number; weak: boolean; climbs: number; over: 'won' | 'lost' | null;
+  strength: number; weak: boolean; climbs: number; /** Turns the snares will still hold it. */ snares: number; over: 'won' | 'lost' | null;
 }
 const MIX: Record<number, [Move, number][]> = {
   0: [['stomp', 0.45], ['still', 0.4], ['shake', 0.15]],
@@ -37,10 +37,13 @@ function roll(rng: Rng, stage: number): Move {
 export function startClimb(g: Game): Climb {
   const rng = createRng(g.seed * 17 + g.day);
   const max = g.raided ? 400 : 570;
-  const hearts = g.people.filter((p) => !isHurt(g, p)).length + 2;
+  const hearts = g.people.filter((p) => !isHurt(g, p)).length + 2 + (g.rein ? 2 : 0);
+  const guns = g.engines.filter((e) => e !== 'snare').length;
+  const snares = g.engines.length - guns;
   return {
     seed: g.seed * 17 + g.day, round: 1, rounds: 11 + Math.min(4, Math.floor(daysLeft(g) / 3)), stage: 0, half: false, hearts, maxHearts: hearts,
-    harness: max, maxHarness: max, grip: false, now: roll(rng, 0), next: roll(rng, 1), last: 'It has not noticed you yet.', hit: 0, hurt: false,
+    harness: Math.max(60, max - guns * GUN_OPENS), maxHarness: max, grip: false, snares: Math.max(0, snares - 2), now: snares > 0 ? 'still' : roll(rng, 0), next: snares > 1 ? 'still' : roll(rng, 1),
+    last: guns ? `Your engines fire first: ${guns * GUN_OPENS} damage.` : 'It has not noticed you yet.', hit: 0, hurt: false,
     strength: Math.max(1, strength(g)), weak: g.weakSpot || g.people.includes('hunter'),
     climbs: g.people.includes('climber') && g.hooks ? 2 : g.people.includes('climber') || g.hooks ? 1 : 0.5, over: null,
   };
@@ -90,7 +93,8 @@ export function climbStep(old: Climb, act: 'climb' | 'strike' | 'hold'): Climb {
   }
   c.round++;
   c.now = c.next;
-  c.next = roll(rng, c.stage);
+  c.next = c.snares > 0 ? 'still' : roll(rng, c.stage);
+  if (c.snares > 0) c.snares--;
   if (c.hearts <= 0 || c.round > c.rounds) c.over = 'lost';
   return c;
 }
@@ -106,9 +110,9 @@ const pullOf = (rng: Rng) => (rng() < 0.5 ? -1 : 1) * (1 + Math.floor(rng() * 5)
 export function startRein(g: Game): Rein {
   const seed = g.seed * 23 + g.day;
   const rng = createRng(seed);
-  const strands = Math.min(6, 2 + (speaks(g) ? 1 : 0) + Math.max(0, Math.floor((g.trust - TRUST_NEEDED) / 2)));
+  const strands = Math.min(6, 2 + (speaks(g) ? 1 : 0) + Math.max(0, Math.floor((g.trust - TRUST_NEEDED) / 2)) + g.engines.filter((e) => e === 'snare').length);
   return {
-    seed, step: 1, steps: 10 + Math.min(3, Math.floor(daysLeft(g) / 4)), tension: 0, calm: 0, need: 10, streak: 0, strands, maxStrands: strands,
+    seed, step: 1, steps: 10 + Math.min(3, Math.floor(daysLeft(g) / 4)), tension: 0, calm: 0, need: g.weakSpot ? 9 : 10, streak: 0, strands, maxStrands: strands,
     leans: [0, 1, 2].map((i) => leanOf(rng, i)), hand: [pullOf(rng), pullOf(rng), -2, 2], swaps: g.people.includes('peddler') ? 2 : 1,
     last: 'The silk is over its horns. It lifts its head.', mood: 'tense', over: null,
   };
@@ -163,11 +167,11 @@ const HITS: Record<Gun['kind'], { base: number; reload: number } & Record<Aim, n
   thrower: { base: 20, reload: 3, legs: 0.8, shell: 1.6, harness: 0.6 },
 };
 export function startSiege(g: Game): Siege {
-  const harness = g.raided ? 330 : 460;
+  const harness = g.raided || g.trust >= TRUST_NEEDED ? 430 : 580;
   return {
     far: 10, guns: g.engines.filter((e): e is Gun['kind'] => e !== 'snare').map((kind) => ({ kind, wait: 0 })), snares: g.engines.filter((e) => e === 'snare').length,
     stuck: 0, kneel: 0, legs: 90, maxLegs: 90, shell: 150, maxShell: 150, harness, maxHarness: harness,
-    mult: (g.ledge ? 1.5 : 1) * (g.people.includes('gunner') ? 1.3 : 1), bolt: g.people.includes('smith') ? 1.5 : 1,
+    mult: (g.ledge ? 1.5 : 1) * (g.people.includes('gunner') ? 1.3 : 1) * (g.weakSpot || g.people.includes('hunter') ? 1.3 : 1), bolt: g.people.includes('smith') ? 1.5 : 1,
     last: 'There it is, over the far trees.', hit: 0, aim: null, turn: 1, over: null,
   };
 }
