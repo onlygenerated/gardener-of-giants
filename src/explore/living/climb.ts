@@ -232,7 +232,7 @@ export function startClimb(seed: number): Climb {
   foe('mite', 'leg', 4, 1);
   foe('mite', 'leg', legHolds - 5, 1);
   // The nerve behind the knee: off the way, and worth it.
-  foe('nerve', 'leg', -1, 2, -96, 262);
+  foe('nerve', 'leg', -1, 2, -60, 262);
   // The flank: gills that open and close.
   const rows = 6;
   for (let i = 0; i < rows; i++) {
