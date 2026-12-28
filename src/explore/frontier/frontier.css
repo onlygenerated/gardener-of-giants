@@ -1,4 +1,4 @@
-.frontier { height: 100%; display: flex; flex-direction: column; background: #1d2130; color: #20222e; font: 14px/1.35 var(--f-ui); overflow: hidden; }
+.frontier { position: relative; height: 100%; display: flex; flex-direction: column; background: #1d2130; color: #20222e; font: 14px/1.35 var(--f-ui); overflow: hidden; }
 .frontier button { font: 600 14px/1.1 var(--f-ui); min-height: 44px; min-width: 44px; padding: 4px 12px; border: 2px solid #20222e; border-radius: 8px; background: #fbeecb; color: #20222e; }
 .frontier button:active:not(:disabled) { transform: translateY(1px); }
 .frontier button:disabled { background: #d9ccaa; color: #7d7460; border-color: #9c917a; }
@@ -136,3 +136,7 @@
 .frontier-tip { min-height: 20px; font-size: 13px; }
 .frontier-anger .frontier-bar > span { width: 118px; }
 .frontier-over button small { color: #5d553f; }
+.frontier-help { display: grid; grid-template-columns: 44px 1fr; gap: 8px; align-items: center; }
+
+.frontier-shake::after { content: ''; position: absolute; left: 4%; right: 4%; top: 46%; height: 9px; border-radius: 50%; background: linear-gradient(90deg, transparent, #fff4d8 30%, #ffbf46 70%, transparent); transform: rotate(-32deg) scaleX(0); animation: frontier-slash 0.34s ease-out; pointer-events: none; }
+@keyframes frontier-slash { 0% { transform: rotate(-32deg) scaleX(0); opacity: 1; } 45% { transform: rotate(-32deg) scaleX(1.15); opacity: 1; } 100% { transform: rotate(-32deg) scaleX(1.25); opacity: 0; } }

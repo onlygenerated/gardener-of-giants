@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { hexEquals, hexKey, hexToPixel, type Hex, type Point } from '../../hex/hex';
 import { BONE, GOLD, INK, JADE, LANDS, RED, badge, bakeGround, boundsOf, creature, flag, giant, hexPath, label, site, stakes, trail } from './art';
-import { Bar, Face, Icon, Over, Stat, Toasts, personKind } from './bits';
+import { Bar, Face, GiantFace, Icon, Over, Stat, Toasts, personKind } from './bits';
 import * as C from './country';
 import { FightCard } from './FightCard';
 import { MapView, SIZE } from './MapView';
@@ -20,8 +20,8 @@ function slide(m: Slides, id: string, to: Point): Point {
   return p;
 }
 
-export function CountryScreen({ seed, onNew, onSame }: { seed: number; onNew(): void; onSame(): void }) {
-  const [s, setS] = useState(() => C.newCountry(seed));
+export function CountryScreen({ seed, start, onNew, onSame }: { seed: number; start?: C.Country; onNew(): void; onSame(): void }) {
+  const [s, setS] = useState(() => start ?? C.newCountry(seed));
   const [picked, setPicked] = useState<Hex | null>(null);
   const [going, setGoing] = useState<Hex | null>(null);
   const [tab, setTab] = useState<'map' | 'people' | 'make'>('map');
@@ -154,18 +154,18 @@ export function CountryScreen({ seed, onNew, onSame }: { seed: number; onNew(): 
       <div className="frontier-stage">
         <MapView bounds={BOUNDS} paint={paint} onTap={tap} label="The land around camp" focus={{ ...hexToPixel(eye.hex, SIZE), key: eye.key }} />
         <div className="frontier-raids">
-          {s.raids.map((r) => {
+          {[...s.raids].sort((a, b) => Number(isSafe(s, a)) - Number(isSafe(s, b)) || C.raidDays(a) - C.raidDays(b)).slice(0, 4).map((r) => {
             const stands = r.to === -1 ? C.holds(s, 'camp') : r.to >= 0 ? C.holds(s, r.to) : 0;
-            const safe = r.foe !== 'giant' && stands >= r.strength;
+            const safe = isSafe(s, r);
             return (
               <button key={r.id} type="button" className={safe ? 'is-safe' : 'is-bad'} onClick={() => { look(r.hex); setPicked(r.to >= 0 ? s.spots[r.to]!.hex : C.CAMP); setTab('map'); }}>
-                <Face kind={FOES[r.foe].kind} />
+                {r.foe === 'giant' ? <GiantFace /> : <Face kind={FOES[r.foe].kind} />}
                 <span><b>{r.to === -1 ? 'Camp' : r.to >= 0 ? C.nameOf(s.spots[r.to]!) : 'Turning'}, {C.raidDays(r)} {C.raidDays(r) === 1 ? 'day' : 'days'}</b><small>{r.foe === 'giant' ? 'Stop it' : safe ? `Holds: ${stands} against ${r.strength}` : `Falls: ${stands} against ${r.strength}`}</small></span>
               </button>
             );
           })}
         </div>
-        <Toasts news={s.news} onPick={(id) => { const h = s.news.find((n) => n.id === id)?.hex; if (h) look(h); }} />
+        <Toasts news={s.news.filter((n) => !n.raid)} onPick={(id) => { const h = s.news.find((n) => n.id === id)?.hex; if (h) look(h); }} />
       </div>
       <div className="frontier-side">
         <nav className="frontier-tabs">
@@ -204,6 +204,8 @@ export function CountryScreen({ seed, onNew, onSame }: { seed: number; onNew(): 
   );
 }
 
+const isSafe = (s: C.Country, r: C.Raid) => r.foe !== 'giant' && r.to >= -1 && C.holds(s, r.to < 0 ? 'camp' : r.to) >= r.strength;
+
 function days(steps: number): string {
   const d = Math.round((steps / RULES.stepsADay) * 4) / 4;
   return d === 1 ? '1 day' : `${d} days`;
@@ -235,7 +237,7 @@ function HexCard({ s, setS, hex, route }: Do & { hex: Hex; route: Hex[] | null }
     <section className="frontier-card">
       <h2>{camp ? 'Camp' : C.nameOf(p!)} <small>{C.BANDS[land]}</small></h2>
       {p?.state === 'wild' && <Pack pack={p.pack} />}
-      {p?.kind === 'giant' && p.state === 'wild' && <p>Beat it to win. It gets up on day {RULES.giantWakes} and walks to camp.</p>}
+      {p?.kind === 'giant' && p.state === 'wild' && <p>Beat it to win. It gets up on day {RULES.giantWakes} and walks to camp, with {RULES.giantAwake}x its health.</p>}
       {p?.kind === 'den' && p.state === 'wild' && <p>{p.awake ? `Next raid in ${Math.max(1, p.next - s.day)} days. Clear it to stop them.` : 'Asleep. It wakes when you go this far out, or later by itself.'}</p>}
       {p?.kind === 'ruin' && p.state === 'wild' && <p>Someone may be hiding here, and there are stores to take.</p>}
       {p?.state === 'done' && <p>Nothing is left here.</p>}
@@ -293,7 +295,7 @@ function Pack({ pack }: { pack: C.Foe[] }) {
     <div className="frontier-pack">
       {kinds.map((k) => (
         <div key={k}>
-          <Face kind={FOES[k].kind} />
+          {k === 'giant' ? <GiantFace /> : <Face kind={FOES[k].kind} />}
           <div><b>{pack.filter((x) => x === k).length} {pack.filter((x) => x === k).length === 1 ? FOES[k].name : FOES[k].many}</b><small>Health {FOES[k].hp}, hits for {FOES[k].hit}</small><p>{FOES[k].note}</p></div>
         </div>
       ))}
@@ -325,7 +327,7 @@ function People({ s, setS }: Do) {
           );
         })}
       </ul>
-      <button type="button" disabled={s.food < RULES.newcomer || s.people.length >= RULES.peopleMost} onClick={() => setS(C.recruit(s))}>Bring in a newcomer, {RULES.newcomer} food</button>
+      <button type="button" disabled={s.food < C.newcomerCost(s) || s.people.length >= RULES.peopleMost} onClick={() => setS(C.recruit(s))}>Bring in a newcomer, {C.newcomerCost(s)} food</button>
       <p>Everyone eats 1 food a day. Won fights make the squad tougher, guards stay as they are.</p>
     </section>
   );

@@ -1,4 +1,4 @@
-import { hexDistance, hexKey, hexesInRange, neighbors, parseHexKey, type Hex } from '../../hex/hex';
+import { DIRECTIONS, hexDistance, hexKey, hexesInRange, neighbors, parseHexKey, type Hex } from '../../hex/hex';
 import { createRng } from '../../rng';
 
 // Approach B, "The living land": pure rules. Every night the land grows on marked hexes, and the marks are shown a day
@@ -9,10 +9,10 @@ export const TUNE = {
   radius: 5, hearts: 3, moves: 3, squadsMost: 4, squadCost: 10, squadEats: 2, campFood: 2,
   stakesMost: 3, stakeCost: 2,
   /** Marks a night: this many, plus `perPlace` for each place held, `perHeart` for each heart burned, and 1 every `perDays` days. */
-  marks: 2, perPlace: 0.6, perHeart: 1, perDays: 10,
+  marks: 2, perPlace: 0.5, perHeart: 1, perDays: 10,
   heartCost: [8, 12, 16], fireCost: 2,
   /** The land wins at this many overgrown hexes. */
-  full: 48,
+  full: 52,
 };
 export type Kind = 'orchard' | 'thicket' | 'resin';
 export type Boon = 'axes' | 'boots' | 'stakes';
@@ -27,12 +27,19 @@ export const PLACE = {
   resin: { name: 'Resin tree', gives: 'resin', n: 2 },
 } as const;
 
+/** Each heart grows its own way, over the land nearer to it than to the others. */
+export type Temper = 'thorn' | 'spore' | 'root';
+export const TEMPERS: Record<Temper, { name: string; does: string }> = {
+  thorn: { name: 'Thorn heart', does: 'New growth on its side comes up at 2, not 1.' },
+  spore: { name: 'Spore heart', does: 'A burst on its side also lands 2 hexes away in all six directions.' },
+  root: { name: 'Root heart', does: 'Growth on its side comes up under a guard. Only stakes and cutting stop it.' },
+};
 export interface Site { id: number; hex: Hex; kind: Kind; held: boolean; stakes: number }
 export interface Squad { id: number; hex: Hex; left: number; guarding: boolean }
 export interface News { id: number; text: string; tone: 'good' | 'bad' | 'plain'; hex?: Hex }
 export interface Living {
   seed: number; roll: number; day: number; food: number; wood: number; resin: number;
-  rocks: string[]; sites: Site[]; hearts: { hex: Hex; burned: boolean }[]; growth: Record<string, number>; marks: string[];
+  rocks: string[]; sites: Site[]; hearts: { hex: Hex; burned: boolean; temper: Temper }[]; growth: Record<string, number>; marks: string[];
   squads: Squad[]; boons: Boon[]; /** A heart was burned and its gift is still to choose. */ gift: boolean;
   /** The hexes that burst last night, for the drawing. */ bursts: string[];
   news: News[]; nextId: number; overruns: number; over: null | 'won' | 'lost';
@@ -59,7 +66,8 @@ export function newLiving(seed: number): Living {
     // One heart on each third of the rim.
     const rim = LAND.filter((h) => hexDistance(h, HOME) === TUNE.radius).sort((a, b) => angle(a) - angle(b));
     const turn = Math.floor(rng() * 10);
-    const hearts = [0, 1, 2].map((i) => ({ hex: rim[(turn + i * 10 + Math.floor(rng() * 5) - 2 + 30) % 30]!, burned: false }));
+    const tempers = (['thorn', 'spore', 'root'] as Temper[]).map((t) => ({ t, o: rng() })).sort((a, b) => a.o - b.o).map((x) => x.t);
+    const hearts = [0, 1, 2].map((i) => ({ temper: tempers[i]!, hex: rim[(turn + i * 10 + Math.floor(rng() * 5) - 2 + 30) % 30]!, burned: false }));
     const taken = new Set([HOME, ...near(HOME), ...hearts.map((h) => h.hex)].map(hexKey));
     const sites: Site[] = [];
     const put = (kind: Kind, from: number, to: number) => {
@@ -81,7 +89,7 @@ export function newLiving(seed: number): Living {
     while (ring.length) ring = ring.flatMap(near).filter((n) => !shut.has(hexKey(n)) && !met.has(hexKey(n)) && met.add(hexKey(n)));
     if ([...sites, ...hearts].some((x) => !met.has(hexKey(x.hex)))) continue;
     const s: Living = {
-      seed, roll: seed * 7 + 3, day: 1, food: 8, wood: 4, resin: 0, rocks, sites, hearts, growth: {}, marks: [],
+      seed, roll: seed * 7 + 3, day: 1, food: 10, wood: 4, resin: 0, rocks, sites, hearts, growth: {}, marks: [],
       squads: [{ id: 1, hex: HOME, left: TUNE.moves, guarding: false }, { id: 2, hex: HOME, left: TUNE.moves, guarding: false }],
       boons: [], gift: false, bursts: [], news: [], nextId: 1, overruns: 0, over: null,
     };
@@ -95,6 +103,11 @@ const angle = (h: Hex) => Math.atan2(h.r + h.q / 2, h.q * 0.866);
 export const level = (s: Living, h: Hex | string) => s.growth[typeof h === 'string' ? h : hexKey(h)] ?? 0;
 export const siteAt = (s: Living, h: Hex) => s.sites.find((p) => hexKey(p.hex) === hexKey(h));
 export const heartAt = (s: Living, h: Hex) => s.hearts.find((p) => !p.burned && hexKey(p.hex) === hexKey(h));
+/** The heart a hex answers to: the nearest one. Once that is burned, the hex grows like any other. */
+export function temperOf(s: Living, h: Hex): Temper | null {
+  const heart = s.hearts.reduce((a, b) => (hexDistance(b.hex, h) < hexDistance(a.hex, h) ? b : a));
+  return heart.burned ? null : heart.temper;
+}
 const isRock = (s: Living, h: Hex) => s.rocks.includes(hexKey(h));
 const canGrow = (s: Living, h: Hex) => ON.has(hexKey(h)) && !isRock(s, h) && !heartAt(s, h);
 export const held = (s: Living) => s.sites.filter((p) => p.held);
@@ -107,7 +120,8 @@ export function marksFor(s: Living, places = held(s).length): number {
 }
 /** No growth lands here tonight. */
 export function guarded(s: Living, h: Hex): boolean {
-  return s.squads.some((q) => (q.guarding ? hexDistance(q.hex, h) <= 1 : hexKey(q.hex) === hexKey(h)) && !(hexKey(q.hex) === hexKey(HOME) && !q.guarding));
+  const deep = temperOf(s, h) === 'root';
+  return s.squads.some((q) => (q.guarding && !deep ? hexDistance(q.hex, h) <= 1 : hexKey(q.hex) === hexKey(h)) && !(hexKey(q.hex) === hexKey(HOME) && !q.guarding));
 }
 /** Growth of 2 or more next to a place stops what it pays. */
 export const choked = (s: Living, p: Site) => near(p.hex).some((n) => level(s, n) >= 2);
@@ -157,7 +171,7 @@ function grow(s: Living, h: Hex, met: Set<string>) {
     return;
   }
   if (level(s, h) >= 3) burst(s, h, met);
-  else s.growth[key] = level(s, h) + 1;
+  else s.growth[key] = level(s, h) + (level(s, h) === 0 && temperOf(s, h) === 'thorn' ? 2 : 1);
 }
 function burst(s: Living, h: Hex, met: Set<string>) {
   const key = hexKey(h);
@@ -165,6 +179,11 @@ function burst(s: Living, h: Hex, met: Set<string>) {
   met.add(key);
   s.bursts.push(key);
   for (const n of near(h)) grow(s, n, met);
+  if (temperOf(s, h) === 'spore') for (const d of DIRECTIONS) {
+    // What is thrown that far never sets off another burst.
+    const far = { q: h.q + d.q * 2, r: h.r + d.r * 2 };
+    if (level(s, far) < 3) grow(s, far, met);
+  }
 }
 
 export function endDay(s0: Living): Living {

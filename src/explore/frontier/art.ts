@@ -195,7 +195,7 @@ export function bakeGround(tiles: Tile[], b: { x: number; y: number; w: number; 
 export type Site = 'camp' | 'orchard' | 'thicket' | 'resin' | 'den' | 'ruin' | 'giant' | 'heart';
 
 /** A place, standing on the middle of its hex. */
-export function site(c: Ctx, kind: Site, at: Point, now: number, land = 0) {
+export function site(c: Ctx, kind: Site, at: Point, now: number, land = 0, color = RED) {
   c.save();
   c.translate(at.x, at.y);
   blob(c, 0, 11, 30, 13, 'rgba(20,16,30,.28)');
@@ -248,7 +248,7 @@ export function site(c: Ctx, kind: Site, at: Point, now: number, land = 0) {
       c.restore();
     }
     c.scale(s, s);
-    fillPath(c, 'M0 20Q-30 0 -19 -15Q-9 -25 0 -12Q9 -25 19 -15Q30 0 0 20Z', RED, INK, 2.6);
+    fillPath(c, 'M0 20Q-30 0 -19 -15Q-9 -25 0 -12Q9 -25 19 -15Q30 0 0 20Z', color, INK, 2.6);
     fillPath(c, 'M-9 -9H-3V-2H-9V4H0 M10 -9V-2H4V6', null, GOLD, 2.2);
   }
   c.restore();

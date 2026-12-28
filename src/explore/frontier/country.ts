@@ -7,7 +7,7 @@ import { createRng, type Rng } from '../../rng';
 // Everything that can be tuned is in RULES.
 
 export type Part = 'tusk' | 'hide' | 'venom' | 'shell';
-export type Foe = 'boar' | 'lynx' | 'snake' | 'beetle' | 'giant';
+export type Foe = 'boar' | 'lynx' | 'snake' | 'beetle' | 'puffcap' | 'deer' | 'giant';
 export type GearId = 'spears' | 'cloaks' | 'blades' | 'plates';
 
 type Move = 'hit' | 'heavy' | 'rest';
@@ -21,10 +21,17 @@ export const FOES: Record<Foe, FoeDef> = {
   lynx: { name: 'Lynx', many: 'Lynxes', kind: 'mossLynx', hp: 14, hit: 5, part: 'hide', shell: 0, moves: ['hit', 'rest'], verbs: { hit: 'Pounces', heavy: 'Pounces', rest: 'Hides' }, note: 'Goes for the last in line, and strikes before you in the first round. Hiding halves your damage.' },
   snake: { name: 'Vine snake', many: 'Vine snakes', kind: 'vineSnake', hp: 23, hit: 5, part: 'venom', shell: 0, moves: ['hit', 'rest', 'heavy'], verbs: { hit: 'Bites', heavy: 'Lunges', rest: 'Coils' }, note: 'A bite poisons: 1 health lost each step until they rest at a place you hold.' },
   beetle: { name: 'Glow beetle', many: 'Glow beetles', kind: 'glowBeetle', hp: 34, hit: 9, part: 'shell', shell: 5, moves: ['hit', 'rest', 'heavy'], verbs: { hit: 'Rams', heavy: 'Crushes', rest: 'Closes up' }, note: 'Its shell stops 5 damage each round, and 10 when it closes up.' },
+  puffcap: { name: 'Puffcap', many: 'Puffcaps', kind: 'puffcap', hp: 10, hit: 2, part: 'venom', shell: 0, moves: ['hit', 'rest'], verbs: { hit: 'Puffs', heavy: 'Puffs', rest: 'Swells' }, note: 'It bursts when it falls: 5 damage to whoever is in front. Guard when you finish it.' },
+  deer: { name: 'Hollow deer', many: 'Hollow deer', kind: 'deer', hp: 24, hit: 6, part: 'hide', shell: 0, moves: ['rest', 'hit'], verbs: { hit: 'Kicks', heavy: 'Kicks', rest: 'Calls' }, note: 'When it calls, the most hurt of the others gets 12 health back.' },
   giant: { name: 'Living giant', many: 'Living giants', kind: 'orchid', hp: 160, hit: 10, part: 'shell', shell: 0, moves: ['hit', 'heavy', 'rest'], verbs: { hit: 'Swings', heavy: 'Stomps', rest: 'Draws breath' }, note: 'A stomp hits everyone. While it draws breath you do 2x damage.' },
 };
 /** The creature of each stretch of land, nearest first. */
 export const BAND_FOE: Foe[] = ['boar', 'lynx', 'snake', 'beetle'];
+/** Who else may be in a pack out there. */
+const COMPANY: Foe[][] = [['boar'], ['boar', 'puffcap'], ['lynx', 'puffcap'], ['snake', 'deer', 'deer']];
+/** A puffcap's burst, and a hollow deer's call. */
+const BURST = 5;
+export const CALL = 12;
 export const BANDS = ['Home ground', 'The Fringe', 'The Dark Wood', 'The Red Country'];
 
 export const PARTS: { id: Part; name: string }[] = [
@@ -41,7 +48,7 @@ export const RULES = {
   cols: 11, rows: 16, stepsADay: 4,
   /** The last step from camp that belongs to each stretch. */
   bandEnds: [3, 6, 10],
-  squadMost: 4, peopleMost: 10, wallsMost: 3, wallCost: 4, wallStrength: 3, newcomer: 14,
+  squadMost: 4, peopleMost: 10, wallsMost: 3, wallCost: 4, wallStrength: 3, newcomer: 12, /** Each one after the fifth costs this much more. */ newcomerMore: 4,
   /** A garden at camp. */
   campFood: 3,
   /** The first day each stretch's dens wake by themselves. Entering that stretch wakes them at once. */
@@ -54,6 +61,8 @@ export const RULES = {
   hardFrom: 24,
   /** The day the living giant gets up and walks to camp. */
   giantWakes: 45,
+  /** Its health once it is up, against finding it asleep. */
+  giantAwake: 1.5,
   /** Every won fight makes the squad 1 tougher, and every so many wins a person hits 1 harder. */
   toughest: 20, winsPerMight: 5, mightMost: 6,
   heal: 3, sight: 3,
@@ -65,7 +74,7 @@ export interface Spot { id: number; hex: Hex; kind: PlaceKind; land: number; pac
 export interface Raid { id: number; hex: Hex; foe: Foe; pack: Foe[]; strength: number; to: number; path: Hex[]; wait: number }
 export interface Foeman { foe: Foe; hp: number; max: number; turn: number }
 export interface Fight { where: { spot: number } | { raid: number }; foes: Foeman[]; round: number; line: string[]; log: string[]; hits: { who: string; n: number }[]; over: null | 'won' }
-export interface News { id: number; text: string; tone: 'good' | 'bad' | 'plain'; hex?: Hex }
+export interface News { id: number; text: string; tone: 'good' | 'bad' | 'plain'; hex?: Hex; /** Shown on the map as a raid, so it needs no message there. */ raid?: boolean }
 export interface Country {
   seed: number; day: number; step: number; food: number; wood: number; parts: Record<Part, number>; gear: GearId[];
   people: Person[]; squad: Hex; facing: number; spots: Spot[]; raids: Raid[]; seen: string[]; deepest: number;
@@ -112,7 +121,7 @@ function packFor(kind: PlaceKind, land: number, rng: Rng): Foe[] {
   const own = BAND_FOE[land]!;
   const n = [1, 2, 2, 2][land]! + (kind === 'den' ? 1 : 0) + (land === 0 && rng() < 0.4 ? 1 : 0);
   const pack: Foe[] = Array.from({ length: n }, () => own);
-  if (land > 0 && rng() < 0.6) pack.push(BAND_FOE[land - 1]!);
+  if (land > 0 && rng() < 0.6) pack.push(COMPANY[land]![Math.floor(rng() * COMPANY[land]!.length)]!);
   return pack;
 }
 
@@ -173,8 +182,8 @@ export function holds(s: Country, id: number | 'camp'): number {
   return people + (id === 'camp' ? 4 : s.spots[id]!.walls * RULES.wallStrength);
 }
 export function pays(p: Spot): { food: number; wood: number } {
-  if (p.kind === 'orchard') return { food: [4, 6, 8, 11][p.land]!, wood: 0 };
-  if (p.kind === 'thicket') return { food: 0, wood: [3, 4, 6, 8][p.land]! };
+  if (p.kind === 'orchard') return { food: [3, 4, 6, 8][p.land]!, wood: 0 };
+  if (p.kind === 'thicket') return { food: 0, wood: [2, 3, 4, 6][p.land]! };
   return { food: 0, wood: 0 };
 }
 export function income(s: Country) {
@@ -214,6 +223,7 @@ function sendRaid(s: Country, den: Spot) {
   const pack: Foe[] = Array.from({ length: [2, 3, 2, 2][land]! + (s.day > 24 ? 1 : 0) }, () => foe);
   s.raids.push({ id: s.nextId++, hex: den.hex, foe, pack, strength, to: best.to, path: best.path, wait: 0 });
   say(s, `${FOES[foe].many} left their den for ${best.to < 0 ? 'camp' : `your ${nameOf(s.spots[best.to]!).toLowerCase()}`}.`, 'bad', den.hex);
+  s.news.at(-1)!.raid = true;
 }
 export function nameOf(p: Spot): string {
   if (p.kind === 'den') return `${FOES[p.pack[0]!].name} den`;
@@ -378,10 +388,11 @@ function join(s: Country): Person | null {
   s.people.push(p);
   return p;
 }
+export const newcomerCost = (s: Country) => RULES.newcomer + Math.max(0, s.people.length - 5) * RULES.newcomerMore;
 export function recruit(s0: Country): Country {
-  if (s0.food < RULES.newcomer || s0.people.length >= RULES.peopleMost) return s0;
+  if (s0.food < newcomerCost(s0) || s0.people.length >= RULES.peopleMost) return s0;
   const s = copy(s0);
-  s.food -= RULES.newcomer;
+  s.food -= newcomerCost(s0);
   const p = join(s);
   if (p) say(s, `${p.name} came to live at camp.`, 'good', CAMP);
   return s;
@@ -392,7 +403,8 @@ export function recruit(s0: Country): Country {
 function meet(s: Country, where: Fight['where'], pack: Foe[]) {
   const line = squadOf(s).sort((a, b) => b.hp - a.hp).map((p) => p.id);
   if (!line.length) return;
-  const foes = pack.map((foe, i): Foeman => ({ foe, hp: FOES[foe].hp, max: FOES[foe].hp, turn: foe === 'giant' ? 0 : i }));
+  const hp = (foe: Foe) => FOES[foe].hp * (foe === 'giant' && 'raid' in where ? RULES.giantAwake : 1);
+  const foes = pack.map((foe, i): Foeman => ({ foe, hp: hp(foe), max: hp(foe), turn: foe === 'giant' ? 0 : i }));
   s.fight = { where, foes, round: 1, line, log: [], hits: [], over: null };
 }
 /** Goes in: the squad has to stand on the place. */
@@ -443,6 +455,12 @@ export function forecast(s: Country, act: Act, target: number) {
     const hit = foe.foe === 'giant' && move === 'heavy' ? up : foe.foe === 'lynx' ? up.slice(-1) : up.slice(0, 1);
     for (const p of hit) { hp.set(p.id, hp.get(p.id)! - n); taken.push({ who: p.id, n, poison: foe.foe === 'snake', first }); }
   });
+  // Bursts come last, on whoever is in front by then.
+  for (const i of dead) if (f.foes[i]!.foe === 'puffcap') {
+    const p = line.find((x) => (hp.get(x.id) ?? 0) > 0);
+    const n = Math.max(1, (act === 'guard' ? Math.ceil(BURST / 2) : BURST) - softer(s));
+    if (p) { hp.set(p.id, hp.get(p.id)! - n); taken.push({ who: p.id, n, poison: false, first: false }); }
+  }
   return { dealt, dead, taken, falls: line.filter((p) => (hp.get(p.id) ?? 0) <= 0).map((p) => p.id) };
 }
 
@@ -462,6 +480,10 @@ export function act(s0: Country, what: Act, target: number): Country {
     wound(s, p, t.n);
   }
   f.line = f.line.filter((id) => s.people.some((p) => p.id === id));
+  for (const x of f.foes) if (x.foe === 'deer' && x.hp > 0 && moveOf(x) === 'rest') {
+    const hurt = f.foes.filter((y) => y !== x && y.hp > 0 && y.hp < y.max).sort((a, b) => b.max - b.hp - (a.max - a.hp))[0];
+    if (hurt) hurt.hp = Math.min(hurt.max, hurt.hp + CALL);
+  }
   f.foes.forEach((x) => x.turn++);
   f.round++;
   if (!f.line.length) {

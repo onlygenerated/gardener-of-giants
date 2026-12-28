@@ -9,11 +9,12 @@ import { MapView, SIZE } from './MapView';
 
 const { TUNE, PLACE } = L;
 const BOUNDS = boundsOf(L.LAND);
+const HEART: Record<L.Temper, string> = { thorn: '#d63a36', spore: '#ef9a34', root: '#8c5ad8' };
 const WHO: KindId[] = ['hunter', 'brewer', 'spotter', 'mason'];
-const NAMES = ['Ansa\'s squad', 'Bram\'s squad', 'Cleo\'s squad', 'Dov\'s squad'];
+const NAMES = ['Ansa', 'Bram', 'Cleo', 'Dov'];
 
-export function LivingScreen({ seed, onNew, onSame }: { seed: number; onNew(): void; onSame(): void }) {
-  const [s, setNow] = useState(() => L.newLiving(seed));
+export function LivingScreen({ seed, start, onNew, onSame }: { seed: number; start?: L.Living; onNew(): void; onSame(): void }) {
+  const [s, setNow] = useState(() => start ?? L.newLiving(seed));
   const [past, setPast] = useState<L.Living[]>([]);
   const [who, setWho] = useState(1);
   const [picked, setPicked] = useState<Hex | null>(null);
@@ -63,11 +64,11 @@ export function LivingScreen({ seed, onNew, onSame }: { seed: number; onNew(): v
         c.globalAlpha = 1;
         if (p.held) { flag(c, at, now); stakes(c, at, p.stakes, TUNE.stakesMost); if (L.choked(s, p)) label(c, 'Choked', at.x, at.y - 30, 13, GOLD); }
       }
-      if (heart) site(c, 'heart', at, now);
+      if (heart) { site(c, 'heart', at, now, 0, HEART[heart.temper]); label(c, L.TEMPERS[heart.temper].name.replace(' heart', ''), at.x, at.y + 28, 13); }
       let was = shown.current.get(key);
       // At night each ring outward comes up a little later.
       if (!was || was.level !== lv) { was = { level: lv, at: was ? now + Math.min(1, (now - night.current.at) < 60 ? 1 : 0) * 220 : now }; shown.current.set(key, was); }
-      if (lv > 0) growth(c, at, lv, now, Math.max(0.35, Math.min(1, (now - was.at) / 420)), h.q * 1.3 + h.r * 2.1 + 20);
+      if (lv > 0) growth(c, at, lv, now, Math.max(0.35, Math.min(1, (now - was.at) / 420)), h.q * 1.3 + h.r * 2.1 + 20, L.temperOf(s, h));
     }
     if (canAct) for (const h of L.LAND) if (hexDistance(h, q.hex) <= 1 && L.level(s, h) > 0) { hexPath(c, px(h), SIZE * 0.9); c.strokeStyle = BONE; c.lineWidth = 4; c.stroke(); }
     if (!s.over) for (const k of s.marks) { const h = parseHexKey(k); mark(c, px(h), now, L.level(s, k) >= 3, L.guarded(s, h)); }
@@ -206,11 +207,13 @@ function Info({ s, hex }: { s: L.Living; hex: Hex | null }) {
   const heart = L.heartAt(s, hex);
   const lv = L.level(s, hex);
   const marked = s.marks.includes(hexKey(hex));
-  const name = heart ? 'Heart' : p ? PLACE[p.kind].name : s.rocks.includes(hexKey(hex)) ? 'Rock' : hexEquals(hex, L.HOME) ? 'Camp' : 'Open ground';
+  const temper = L.temperOf(s, hex);
+  const name = heart ? L.TEMPERS[heart.temper].name : p ? PLACE[p.kind].name : s.rocks.includes(hexKey(hex)) ? 'Rock' : hexEquals(hex, L.HOME) ? 'Camp' : 'Open ground';
   return (
     <div className="frontier-info">
       <b>{name}</b>
       {p && <span><Icon id={PLACE[p.kind].gives} /> {PLACE[p.kind].gives[0]!.toUpperCase()}{PLACE[p.kind].gives.slice(1)} {PLACE[p.kind].n} a day{p.held && L.choked(s, p) ? ', choked: pays nothing' : ''}</span>}
+      {temper && (heart || lv > 0) && <span>{heart ? '' : `${L.TEMPERS[temper].name}: `}{L.TEMPERS[temper].does}</span>}
       {heart && <span>Stand next to it with {L.heartCost(s)} resin to burn it</span>}
       {s.rocks.includes(hexKey(hex)) && <span>Nothing grows or walks here</span>}
       {lv > 0 && <span>Growth {lv}/3</span>}

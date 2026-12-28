@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bar, Face, personKind, Icon } from './bits';
+import { Bar, Face, GiantFace, personKind, Icon } from './bits';
 import * as C from './country';
 import { LANDS } from './art';
 
@@ -35,7 +35,7 @@ export function FightCard({ s, setS }: { s: C.Country; setS(s: C.Country): void 
             <button key={i} type="button" disabled={x.hp <= 0 || !!f.over} className={`${i === target && !f.over ? 'is-aim' : ''} ${x.hp <= 0 ? 'is-down' : ''}`} onClick={() => setAim(i)}>
               {x.hp > 0 && <span className={`frontier-intent ${m.n ? '' : 'is-rest'}`}>{m.text}{m.n > 0 && <b> {m.n}</b>}</span>}
               <span key={f.round} className={n ? 'frontier-shake' : ''}>
-                <Face kind={FOES[x.foe].kind} className={x.foe === 'giant' ? 'is-giant' : ''} />
+                {x.foe === 'giant' ? <GiantFace className="is-giant" /> : <Face kind={FOES[x.foe].kind} />}
                 {n > 0 && <i className="frontier-pop">{n}</i>}
               </span>
               <b>{FOES[x.foe].name}</b>

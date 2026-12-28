@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { GUEST_KINDS, type KindId } from '../../fight/rules';
-import { creatureURL } from './art';
+import { creatureURL, giant } from './art';
 
 const faces = new Map<KindId, string>();
 /** A creature or a person, standing. */
@@ -14,6 +14,20 @@ export function Face({ kind, className = '' }: { kind: KindId; className?: strin
     return () => { on = false; };
   }, [kind]);
   return <span className={`frontier-face ${className}`}>{url && <img src={url} alt="" draggable={false} />}</span>;
+}
+let giantURL = '';
+/** The living giant, as it stands on the map. */
+export function GiantFace({ className = '' }: { className?: string }) {
+  if (!giantURL) {
+    const image = document.createElement('canvas');
+    image.width = 620;
+    image.height = 420;
+    const c = image.getContext('2d')!;
+    c.scale(3, 3);
+    giant(c, { x: 103, y: 98 }, 500);
+    giantURL = image.toDataURL();
+  }
+  return <span className={`frontier-face ${className}`}><img src={giantURL} alt="" draggable={false} /></span>;
 }
 export function personKind(name: string): KindId {
   let n = 0;
@@ -67,7 +81,7 @@ export function Toasts({ news, onPick }: { news: Toast[]; onPick(id: number): vo
   }, [last, gone]);
   return (
     <div className="frontier-toasts" role="status">
-      {news.filter((n) => n.id > gone).slice(-3).map((n) => (
+      {news.filter((n, i) => n.id > gone && !news.some((m, j) => j > i && m.text === n.text)).slice(-3).map((n) => (
         <button key={n.id} type="button" className={`is-${n.tone}`} onClick={() => { onPick(n.id); setGone(n.id); }}>{n.text}</button>
       ))}
     </div>

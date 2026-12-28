@@ -1,17 +1,20 @@
 import type { Point } from '../../hex/hex';
 import { BONE, GOLD, INK, JADE, RED, blob, fillPath, hexPath } from './art';
+import type { Temper } from './living';
 import { SIZE } from './MapView';
 
 type Ctx = CanvasRenderingContext2D;
-const COLORS = [
-  { floor: '#6d3f7d', leaf: '#8e3b7f', tip: '#e7576a' },
-  { floor: '#7a2c5e', leaf: '#a82a5c', tip: '#ffbf46' },
-  { floor: '#5e123b', leaf: '#c2313c', tip: '#ffbf46' },
-];
+/** By the heart it answers to, then by how full the hex is. */
+const COLORS: Record<Temper | 'plain', { floor: string; leaf: string; tip: string }[]> = {
+  thorn: [{ floor: '#8a2f4e', leaf: '#a8324e', tip: '#ffbf46' }, { floor: '#7c1e40', leaf: '#c2313c', tip: '#ffbf46' }, { floor: '#5e0f2c', leaf: '#d63a36', tip: '#ffe08a' }],
+  spore: [{ floor: '#a26a2c', leaf: '#c07a2a', tip: '#fff2b0' }, { floor: '#94531f', leaf: '#de8a2c', tip: '#fff2b0' }, { floor: '#6e3512', leaf: '#ef9a34', tip: '#fffbe0' }],
+  root: [{ floor: '#5a4596', leaf: '#6d4bab', tip: '#58d6c5' }, { floor: '#46318a', leaf: '#7a4fc4', tip: '#58d6c5' }, { floor: '#2c1c66', leaf: '#8c5ad8', tip: '#9ff5e6' }],
+  plain: [{ floor: '#6d5f6d', leaf: '#7f6a7d', tip: '#e5c9b0' }, { floor: '#5f4c5e', leaf: '#8c6a84', tip: '#e5c9b0' }, { floor: '#483447', leaf: '#99708f', tip: '#f3dcc0' }],
+};
 
 /** The land's growth on one hex: 1 sprouts, 2 fronds, 3 a thicket with eyes in it. `size` runs from 0 to 1 as it comes up. */
-export function growth(c: Ctx, at: Point, level: number, now: number, size: number, salt: number) {
-  const look = COLORS[Math.min(3, level) - 1]!;
+export function growth(c: Ctx, at: Point, level: number, now: number, size: number, salt: number, temper: Temper | null) {
+  const look = COLORS[temper ?? 'plain'][Math.min(3, level) - 1]!;
   hexPath(c, at, SIZE * (0.8 + 0.18 * size));
   c.globalAlpha = 0.5 + level * 0.14;
   c.fillStyle = look.floor;
