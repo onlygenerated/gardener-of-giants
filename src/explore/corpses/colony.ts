@@ -432,7 +432,7 @@ export const step = (was: Colony, to: Hex) =>
       delete g.crates[key(to)];
       say(g, `You empty a crate: ${GOOD_LIST.filter((k) => c[k]).map((k) => `${c[k]} ${GOODS[k].name.toLowerCase()}`).join(', ')}.`);
     }
-    if (g.spin !== 'none' && tile(g, to)!.out && to.r + Math.floor(to.q / 2) >= 20) {
+    if (g.spin !== 'none' && tile(g, to)!.out) {
       const s = g.stats;
       const how = g.spin === 'bought' ? 'trade' : s.alarms || s.killed ? (g.items.pass || s.bribes ? 'mixed' : 'fight') : s.bribes || g.items.pass ? 'mixed' : 'sneak';
       g.over = { won: true, how };
@@ -582,6 +582,9 @@ export const unlock = (was: Colony) =>
 export const workCage = (was: Colony) =>
   act(was, (g) => {
     g.cage--;
+    // A pass lets you look, not cut.
+    const eye = g.npcs.find((n) => seesMe(g, n));
+    if (eye && !shady(g)) noise(g, CAMP.near + CAMP.calm, `${eye.name}: "Hands off that cage!"`);
     if (g.cage > 0) return say(g, 'You cut at the cage.');
     g.spin = 'stolen';
     say(g, 'The cage gives. The Spindlings pour out and follow you. Get back outside!');
