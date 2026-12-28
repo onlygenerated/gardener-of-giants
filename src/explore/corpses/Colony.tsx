@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CAMP, ROLES, WARES, barter, breakGate, buy, cagePrice, canKnock, colonyStart, drug, eat, errand, giveUp, hidden, hit, inReach, hitPower, knock, lead, lightSmoke, looksAt, npcAt, priceOf, recruit, seesMe, shady, smooth, steal, step, swap, throwStone, tile, unlock, up, wait, wayFor, workCage, type Colony as Game, type Npc, type Role, type Ware } from './colony';
 import { GOODS, GOOD_LIST, GoodIcon, GoodLines, type Good, type Stock } from './goods';
 import { HEX, dist, hexPath, key, mix, same, toHex, toXY, type Hex } from './lib';
-import { cart, fern, fire, ground, label, makeCache, person, shadow, type Dress } from './paint';
+import { cart, fern, fire, floats, ground, label, makeCache, person, shadow, type Dress, type Float } from './paint';
 import { Face } from './Rot';
 import { Bar, Card, Shell } from './Shell';
 import { Stage } from './Stage';
@@ -135,7 +135,16 @@ export function Colony({ seed, onRestart }: { seed: number; onRestart(): void })
   const after = useRef<number | 'cage' | 'gate' | null>(null);
   const shake = useRef(0);
 
+  const sparks = useRef<Float[]>([]);
   const commit = (g: Game) => {
+    // Every loss or gain of health since the last turn floats up where it happened.
+    const born = performance.now();
+    sparks.current = sparks.current.filter((f) => born - f.born < 1600);
+    const pop = (h: Hex, n: number, i = 0) => n && sparks.current.push({ x: toXY(h).x + i * 14, y: toXY(h).y - 18, text: n > 0 ? `+${n}` : `${n}`, color: n > 0 ? '#c9f0a0' : '#ff8a66', born: born + i * 120 });
+    for (const n of g.npcs) if (game.npcs[n.id] && n.h.q !== 99) pop(n.h, n.hp - game.npcs[n.id]!.hp);
+    g.team.forEach((m, i) => pop(g.me, m.hp - game.team[i]!.hp, i));
+    if (g.suspicion > game.suspicion && !g.alarm) sparks.current.push({ ...toXY(g.me), y: toXY(g.me).y - 34, text: `Seen, +${g.suspicion - game.suspicion}`, color: '#ffd36b', born });
+    if (g.alarm && !game.alarm) sparks.current.push({ ...toXY(g.me), y: toXY(g.me).y - 50, text: 'Alarm!', color: '#ff6a4a', born });
     if (g.team.reduce((n, m) => n + m.hp, 0) < game.team.reduce((n, m) => n + m.hp, 0)) shake.current = performance.now();
     setGame(g);
   };
@@ -397,6 +406,7 @@ export function Colony({ seed, onRestart }: { seed: number; onRestart(): void })
         },
       });
       acts.sort((a, b) => a.y - b.y).forEach((a) => a.go());
+      floats(ctx, sparks.current, performance.now(), 18);
       if (game.haze) {
         for (let i = 0; i < 40; i++) {
           ctx.fillStyle = 'rgba(214,214,206,0.16)';
@@ -431,7 +441,7 @@ export function Colony({ seed, onRestart }: { seed: number; onRestart(): void })
           </div>
         </>
       }
-      stage={<Stage draw={draw} box={BOX} minScale={0.86} focus={focus} onTap={tap} label="A camp built inside a dead giant" />}
+      stage={<Stage draw={draw} box={BOX} minScale={window.innerWidth >= 900 ? 1.2 : 0.86} focus={focus} onTap={tap} label="A camp built inside a dead giant" />}
       float={
         trade ? (
           <Offer key={trade.ware} game={game} ware={trade.ware} npc={trade.id === undefined ? undefined : game.npcs[trade.id]} onClose={() => setTrade(null)} onPay={(s) => {
@@ -572,6 +582,7 @@ function Offer({ game, ware, npc, onPay, onClose }: { game: Game; ware: Ware; np
         ))}
       </ul>
       {all < price && <p className="is-bad">Everything you carry comes to {all}.{lead(game).role !== 'speaker' ? ' With the speaker in front it counts 1.5x.' : ''}</p>}
+      {all < price && ware === 'cage' && <p className="corpses-soft">Crates in the back rooms hold more, and each point of standing takes {CAMP.standPrice} off. The cook could use a favor.</p>}
       {all >= price && lead(game).role !== 'speaker' && <p className="corpses-soft">With the speaker in front your goods count 1.5x.</p>}
       <div className="corpses-row corpses-actions"><button type="button" disabled={all < price} onClick={() => setOffer(cheapest(game, price, craving))}>Fill it for me</button><button type="button" disabled={now < price} onClick={() => onPay(offer)}>Shake on it</button></div>
     </div>

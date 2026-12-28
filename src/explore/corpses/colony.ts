@@ -12,6 +12,7 @@ export const CAMP = {
   lose: 9,
   breakNoise: 55,
   body: 40,
+  corpse: 100,
   cageWork: 3,
   smoke: 5,
   throw: 6,
@@ -89,6 +90,8 @@ export interface Npc {
   price: number | null;
   bribed: boolean;
   go: Hex | null;
+  /** A body somebody has already raised a cry over. */
+  found?: boolean;
 }
 export interface Colony {
   seed: number;
@@ -342,12 +345,16 @@ function pass(g: Colony) {
 
   for (const n of g.npcs) {
     if (!up(n) || !isGuard(n) || n.bribed) continue;
-    const found = g.npcs.find((b) => (b.state === 'down') && dist(n.h, b.h) <= 4 && looksAt(g, n, b.h) && !(tile(g, b.h)?.moss && dist(n.h, b.h) > 1));
+    const found = g.npcs.find((b) => body(b) && !b.found && b.h.q !== 99 && dist(n.h, b.h) <= 4 && looksAt(g, n, b.h) && !(tile(g, b.h)?.moss && dist(n.h, b.h) > 1));
     if (found) {
-      found.state = 'up';
-      found.hp = found.max;
-      say(g, `${n.name} finds ${found.name} and shakes them awake.`);
-      noise(g, CAMP.body, 'They know somebody is here.');
+      const dead = found.state === 'gone';
+      if (dead) found.found = true;
+      else {
+        found.state = 'up';
+        found.hp = found.max;
+      }
+      say(g, dead ? `${n.name} finds ${found.name}, dead.` : `${n.name} finds ${found.name} and shakes them awake.`);
+      noise(g, dead ? CAMP.corpse : CAMP.body, 'They know somebody is here.');
     }
   }
   const eyes = g.npcs.filter((n) => seesMe(g, n));
