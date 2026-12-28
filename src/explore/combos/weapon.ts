@@ -21,8 +21,8 @@ export interface PartDef {
 export const PARTS: PartDef[] = [
   { id: 'point', name: 'Bone point', does: 'Hits for 5.', later: 'fades', laterText: 'Giant hide takes 12 off every hit.' },
   { id: 'loose', name: 'Loose teeth', does: 'Hits 5 times for 1.', later: 'fades', laterText: 'Giant hide takes 12 off every hit.' },
-  { id: 'spore', name: 'Spore sac', does: 'Adds 3 poison. Poison hurts after every strike.', later: 'costs', laterText: 'Its spores follow you: you lose 1 health a turn.' },
-  { id: 'rot', name: 'Rot gland', does: "Doubles the target's poison.", later: 'costs', laterText: 'Its spores follow you: you lose 1 health a turn.' },
+  { id: 'spore', name: 'Spore sac', does: 'Adds 3 poison. Poison hurts after every strike.', later: 'costs', laterText: 'Its spores follow you: you lose 2 health a turn.' },
+  { id: 'rot', name: 'Rot gland', does: "Doubles the target's poison.", later: 'costs', laterText: 'Its spores follow you: you lose 2 health a turn.' },
   { id: 'ember', name: 'Ember tooth', does: "Hits for 3, then the target's poison burns it and everything beside it.", later: 'helps', laterText: 'Burns straight through hide.' },
   { id: 'echoShell', name: 'Echo shell', does: 'The part to its left goes off again.', later: 'helps', laterText: 'Works just as well.' },
   { id: 'amber', name: 'Amber lens', does: 'The next part counts 2x.', later: 'helps', laterText: 'One big hit is what hide fears most.' },
@@ -30,7 +30,7 @@ export const PARTS: PartDef[] = [
   { id: 'cord', name: 'Pale silk cord', does: 'Parts after it also hit one creature beside the target.', later: 'costs', laterText: 'Silk pulls both ways: the giant yanks you for 3 after each strike.' },
   { id: 'split', name: 'Splitting edge', does: 'Damage left over from a kill carries on to the next creature.', later: 'fades', laterText: 'Few things left to kill.', one: true },
   { id: 'spring', name: 'Heart spring', does: 'Every kill sets the whole weapon off again.', later: 'fades', laterText: 'Few things left to kill.' },
-  { id: 'hook', name: 'Marrow hook', does: 'Every kill adds 2 to all your hits, for good.', later: 'costs', laterText: 'The giants smell the kills: they hit 2 harder for each hook.' },
+  { id: 'hook', name: 'Marrow hook', does: 'Every kill adds 2 to all your hits, for good.', later: 'costs', laterText: 'The giants smell the kills: they hit 3 harder for each hook.' },
   { id: 'puffShell', name: 'Puff shell', does: 'When a creature dies, its poison jumps to everything beside it.', later: 'fades', laterText: 'Few things left to kill.', one: true },
   { id: 'drum', name: 'Skin drum', does: 'Every 6th part that goes off doubles your damage for the rest of the strike.', later: 'helps', laterText: 'Still doubles, if your strike is long enough.', one: true },
   { id: 'borer', name: 'Hide borer', does: 'Hits for 20 and takes 4 hide off for good.', later: 'helps', laterText: 'Made for this.', second: true },
@@ -285,9 +285,9 @@ export function move(run: ArmsRun, a: number, b: number): ArmsRun {
 export function costOf(run: ArmsRun): number {
   if (run.chapter === 1) return 0;
   const own = (id: PartId) => run.slots.filter((p) => p === id).length;
-  return (own('spore') + own('rot')) + 3 * own('cord');
+  return 2 * (own('spore') + own('rot')) + 3 * own('cord');
 }
-export const incoming = (run: ArmsRun, foes = run.foes) => foes.reduce((n, f) => n + f.hit, 0) + (run.chapter === 2 && foes.length ? 2 * run.slots.filter((p) => p === 'hook').length : 0);
+export const incoming = (run: ArmsRun, foes = run.foes) => foes.reduce((n, f) => n + f.hit, 0) + (run.chapter === 2 && foes.length ? 3 * run.slots.filter((p) => p === 'hook').length : 0);
 
 export function settle(run: ArmsRun, s: Strike): ArmsRun {
   const next: ArmsRun = { ...run, foes: s.foes, bonus: s.bonus, strikes: run.strikes + 1, best: Math.max(run.best, s.total), bestChain: Math.max(run.bestChain, s.count) };
@@ -296,9 +296,9 @@ export function settle(run: ArmsRun, s: Strike): ArmsRun {
   if (run.chapter === 2) {
     const own = (id: PartId) => run.slots.filter((p) => p === id).length;
     const pay = (why: string, n: number) => n > 0 && (next.toll = { ...next.toll, [why]: (next.toll[why] ?? 0) + n });
-    pay('Health lost to your own spores', own('spore') + own('rot'));
+    pay('Health lost to your own spores', 2 * (own('spore') + own('rot')));
     pay('Health lost to pale silk cords', 3 * own('cord'));
-    if (s.foes.length) pay('Health lost to marrow hooks', 2 * own('hook'));
+    if (s.foes.length) pay('Health lost to marrow hooks', 3 * own('hook'));
   }
   next.news = lost ? `You lost ${lost} health.` : '';
   if (next.health <= 0) return { ...next, over: 'lost' };
