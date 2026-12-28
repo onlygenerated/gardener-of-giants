@@ -154,6 +154,7 @@ export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
         {run.over ? (
           <Ending
             won={run.over === 'won'}
+            toll={second ? run.toll : undefined}
             title={second ? (run.over === 'won' ? 'The giants are down' : folk.length ? 'The giants reached your camp' : 'Everyone is down') : run.over === 'won' ? 'The living giant falls' : 'Everyone is down'}
             text={`Best turn: ${big(run.best)}, with someone counting ${times(run.bestTimes)}.${!second && run.over === 'lost' ? ' You can still take these people into chapter two.' : ''}`}
           >

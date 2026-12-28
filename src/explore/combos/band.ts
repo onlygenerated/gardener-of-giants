@@ -117,6 +117,8 @@ export interface BandRun {
   best: number;
   bestTimes: number;
   turns: number;
+  /** What your own chapter one choices have cost you in chapter two, by reason. */
+  toll: Record<string, number>;
   news: string;
   over: 'won' | 'lost' | null;
 }
@@ -242,7 +244,7 @@ function offerFor(run: BandRun): WhoId[] {
 const person = (id: WhoId, more = 0): Person => ({ id, cell: '0,5', hp: whoDef(id).hp, more });
 
 export function newBand(seed: number): BandRun {
-  return begin({ seed, chapter: 1, fight: 1, turn: 1, people: (['hunter', 'mason', 'spotter', 'brewer'] as WhoId[]).map((id) => person(id)), foes: [], time: {}, moves: 0, stomps: [], offer: null, best: 0, bestTimes: 1, turns: 0, over: null, news: 'Move people side by side, then act. Each one beside another counts for more.' });
+  return begin({ seed, chapter: 1, fight: 1, turn: 1, people: (['hunter', 'mason', 'spotter', 'brewer'] as WhoId[]).map((id) => person(id)), foes: [], time: {}, moves: 0, stomps: [], offer: null, best: 0, bestTimes: 1, turns: 0, over: null, toll: {}, news: 'Move people side by side, then act. Each one beside another counts for more.' });
 }
 export const join = (run: BandRun, id: WhoId | null): BandRun => begin({ ...run, news: '', people: id ? [...run.people, person(id)] : run.people });
 
@@ -253,11 +255,12 @@ export function canStep(run: BandRun, id: WhoId, cell: string): boolean {
   const p = run.people.find((x) => x.id === id);
   return !!p && p.hp > 0 && field.has(cell) && run.moves >= costOf(run, p, cell) && apart(p.cell, cell) <= BAND.step && !up(run).some((o) => o.cell === cell) && !run.foes.some((f) => f.cell === cell);
 }
-export const step = (run: BandRun, id: WhoId, cell: string): BandRun => (canStep(run, id, cell) ? { ...run, moves: run.moves - costOf(run, run.people.find((p) => p.id === id)!, cell), people: run.people.map((p) => (p.id === id ? { ...p, cell } : p)) } : run);
+export const step = (run: BandRun, id: WhoId, cell: string): BandRun => (canStep(run, id, cell) ? { ...run, moves: run.moves - costOf(run, run.people.find((p) => p.id === id)!, cell), toll: costOf(run, run.people.find((p) => p.id === id)!, cell) > 1 ? { ...run.toll, 'Extra moves to leave friends': (run.toll['Extra moves to leave friends'] ?? 0) + 1 } : run.toll, people: run.people.map((p) => (p.id === id ? { ...p, cell } : p)) } : run);
 
 export function settle(run: BandRun, t: Turn): BandRun {
   const next: BandRun = { ...run, foes: t.foes.map((f) => ({ ...f })), people: run.people.map((p) => ({ ...p, grief: false })), time: { ...run.time }, best: Math.max(run.best, t.total), bestTimes: Math.max(run.bestTimes, t.topTimes), turns: run.turns + 1, turn: run.turn + 1 };
   const bits: string[] = [];
+  const pay = (why: string, n: number) => n > 0 && (next.toll = { ...next.toll, [why]: (next.toll[why] ?? 0) + n });
   const standing = up(run);
   for (let i = 0; i < standing.length; i++)
     for (let j = i + 1; j < standing.length; j++)
@@ -289,6 +292,7 @@ export function settle(run: BandRun, t: Turn): BandRun {
     if (run.chapter === 2) {
       const sad = up(next).filter((o) => friends(run, o.id, id));
       for (const o of sad) o.grief = true;
+      pay('Turns missed in grief', sad.length);
       if (sad.length) bits.push(`${sad.map((o) => whoDef(o.id).name).join(', ')} will miss a turn.`);
     }
   };
@@ -296,6 +300,7 @@ export function settle(run: BandRun, t: Turn): BandRun {
   if (run.stomps.length) {
     const under = stomped(run);
     const caught = up(next).filter((p) => under.has(p.cell));
+    pay('Times a stomp caught someone', caught.length);
     if (caught.length) bits.push(caught.length === 1 ? 'The stomp caught 1 of you.' : `The stomp caught ${caught.length} of you.`);
     for (const p of caught) hurt(p.id, BAND.stomp);
   }
@@ -325,7 +330,7 @@ export function settle(run: BandRun, t: Turn): BandRun {
 }
 
 export function toSecond(run: BandRun): BandRun {
-  const next: BandRun = { ...run, chapter: 2, fight: 1, over: null, best: 0, bestTimes: 1, turns: 0, news: '' };
+  const next: BandRun = { ...run, chapter: 2, fight: 1, over: null, best: 0, bestTimes: 1, turns: 0, news: '', toll: {} };
   return begin(next);
 }
 

@@ -133,6 +133,7 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
         {run.over ? (
           <Ending
             won={run.over === 'won'}
+            toll={second ? run.toll : undefined}
             title={second ? (run.over === 'won' ? 'All three giants are down' : 'Your squad falls back') : run.over === 'won' ? 'The living giant falls' : 'Your squad falls back'}
             text={`Best strike: ${big(run.best)}, with ${run.bestChain} parts going off.${!second && run.over === 'lost' ? ' You can still take this weapon into chapter two.' : ''}`}
           >

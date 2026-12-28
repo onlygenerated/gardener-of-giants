@@ -141,7 +141,9 @@
 .combos-person td:last-child { text-align: right; font-weight: 600; }
 .combos-person .is-sum td { border-top: 1.5px solid var(--c-ink); }
 @media (min-width: 900px) { .combos-board.is-field > svg, .combos-board > svg { height: 100%; } }
-.combos-board::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s; background: radial-gradient(circle at 50% 50%, #ffb84700 35%, #f08a3cbb 100%); }
+.combos-main { position: relative; isolation: isolate; overflow: hidden; }
+.combos-ending h3 { margin: 4px 0 0; font-size: 14px; }
+.combos-board::before { content: ''; position: absolute; inset: -110px 0 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.4s; background: radial-gradient(circle at 50% 50%, #ffb84700 35%, #f08a3cbb 100%); }
 .combos-board.is-hot::before { opacity: 0.55; }
 .combos-board.is-wild::before { opacity: 1; }
 .combos-board.is-wild > svg { animation: combos-quake 0.18s linear infinite; }

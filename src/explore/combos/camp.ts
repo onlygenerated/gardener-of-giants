@@ -161,6 +161,8 @@ export interface CampRun {
   days: number[];
   giant: number;
   giantHp: number;
+  /** What your own chapter one choices have cost you in chapter two, by reason. */
+  toll: Record<string, number>;
   news: string;
   over: 'won' | 'lost' | null;
 }
@@ -179,7 +181,7 @@ function offerFor(run: CampRun, salt = 0): FindId[] {
 
 export function newCamp(seed: number): CampRun {
   const run: CampRun = {
-    seed, chapter: 1, day: 1, next: 3, offer: null, hand: null, looks: 2, best: 0, days: [], giant: 0, giantHp: 0, over: null,
+    seed, chapter: 1, day: 1, next: 3, offer: null, hand: null, looks: 2, best: 0, days: [], giant: 0, giantHp: 0, over: null, toll: {},
     cells: { '0,-1': { uid: 1, id: 'moss', y: 4 }, '1,-1': { uid: 2, id: 'grubs', y: 3 } },
     news: 'Pick a find, then tap a hex to place it. Tap two hexes to swap them.',
   };
@@ -245,6 +247,8 @@ export function settle(run: CampRun, d: Dawn): CampRun {
   const giant = CAMP.giants[run.giant]!;
   const hp = Math.min(giant.hp, run.giantHp + d.healed) - d.total;
   const bits: string[] = [];
+  const pay = (why: string, n: number) => n > 0 && (next.toll = { ...next.toll, [why]: (next.toll[why] ?? 0) + n });
+  pay('Health pale silk gave the giants', d.healed);
   if (d.healed) bits.push('Pale silk healed the giant.');
   if (hp <= 0) {
     if (run.giant === CAMP.giants.length - 1) return { ...next, giantHp: 0, news: '', over: 'won' };
@@ -260,12 +264,17 @@ export function settle(run: CampRun, d: Dawn): CampRun {
   for (const k of Object.keys(cells))
     if (cells[k]?.id === 'larva') {
       const prey = beside(k).filter((n) => cells[n] && cells[n]!.id !== 'larva').sort((a, b) => cells[b]!.y - cells[a]!.y)[0];
-      if (prey) lose(prey, 'eaten');
+      if (prey) {
+        lose(prey, 'eaten');
+        pay('Finds eaten by larvae', 1);
+      }
     }
   const rng = createRng(run.seed * 31 + run.day * 7 + 5);
   for (let n = shakenBy(d.cells); n > 0; n--) {
     const loose = Object.keys(cells).filter((k) => !beside(k).some((x) => cells[x]?.id === 'moss'));
-    if (loose.length) lose(loose[Math.floor(rng() * loose.length)]!, 'shaken loose');
+    if (!loose.length) break;
+    lose(loose[Math.floor(rng() * loose.length)]!, 'shaken loose');
+    if (n > 1) pay('Extra finds shaken loose by noise', 1);
   }
   next.cells = cells;
   next.news = bits.join(' ');
@@ -275,7 +284,7 @@ export function settle(run: CampRun, d: Dawn): CampRun {
 }
 
 export const toSecond = (run: CampRun): CampRun => {
-  const next: CampRun = { ...run, chapter: 2, day: 1, over: null, hand: null, looks: 2, giant: 0, giantHp: CAMP.giants[0]!.hp, best: 0, days: [], news: 'Rearrange, then fire the first volley.' };
+  const next: CampRun = { ...run, chapter: 2, day: 1, over: null, hand: null, looks: 2, giant: 0, giantHp: CAMP.giants[0]!.hp, best: 0, days: [], toll: {}, news: 'Rearrange, then fire the first volley.' };
   return { ...next, offer: offerFor(next) };
 };
 

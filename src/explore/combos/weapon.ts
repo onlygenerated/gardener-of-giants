@@ -94,6 +94,8 @@ export interface ArmsRun {
   strikes: number;
   best: number;
   bestChain: number;
+  /** What your own chapter one choices have cost you in chapter two, by reason. */
+  toll: Record<string, number>;
   news: string;
   over: 'won' | 'lost' | null;
 }
@@ -256,7 +258,7 @@ function foesFor(run: ArmsRun): Foe[] {
 }
 
 export function newArms(seed: number): ArmsRun {
-  const run: ArmsRun = { seed, chapter: 1, fight: 1, slots: ['point', 'spore', null, null, null], bag: [], foes: [], health: ARMS.health, most: ARMS.health, bonus: 0, offer: null, picks: 2, strikes: 0, best: 0, bestChain: 0, news: '', over: null };
+  const run: ArmsRun = { seed, chapter: 1, fight: 1, slots: ['point', 'spore', null, null, null], bag: [], foes: [], health: ARMS.health, most: ARMS.health, bonus: 0, offer: null, picks: 2, strikes: 0, best: 0, bestChain: 0, news: '', over: null, toll: {} };
   return { ...run, foes: foesFor(run), offer: offerFor(run) };
 }
 
@@ -291,6 +293,13 @@ export function settle(run: ArmsRun, s: Strike): ArmsRun {
   const next: ArmsRun = { ...run, foes: s.foes, bonus: s.bonus, strikes: run.strikes + 1, best: Math.max(run.best, s.total), bestChain: Math.max(run.bestChain, s.count) };
   const lost = incoming(run, s.foes) + costOf(run);
   next.health = Math.max(0, run.health - lost);
+  if (run.chapter === 2) {
+    const own = (id: PartId) => run.slots.filter((p) => p === id).length;
+    const pay = (why: string, n: number) => n > 0 && (next.toll = { ...next.toll, [why]: (next.toll[why] ?? 0) + n });
+    pay('Health lost to your own spores', own('spore') + own('rot'));
+    pay('Health lost to pale silk cords', 3 * own('cord'));
+    if (s.foes.length) pay('Health lost to marrow hooks', 2 * own('hook'));
+  }
   next.news = lost ? `You lost ${lost} health.` : '';
   if (next.health <= 0) return { ...next, over: 'lost' };
   if (s.foes.length) return next;
@@ -307,7 +316,7 @@ export function settle(run: ArmsRun, s: Strike): ArmsRun {
 export function toSecond(run: ArmsRun): ArmsRun {
   const slots = [...run.slots];
   while (slots.length < 8) slots.push(null);
-  const next: ArmsRun = { ...run, chapter: 2, fight: 1, slots, foes: [], health: 60, most: 60, over: null, best: 0, bestChain: 0, strikes: 0, picks: 2, news: '' };
+  const next: ArmsRun = { ...run, chapter: 2, fight: 1, slots, foes: [], health: 60, most: 60, over: null, best: 0, bestChain: 0, strikes: 0, picks: 2, news: '', toll: {} };
   return { ...next, foes: foesFor(next), offer: offerFor(next) };
 }
 

@@ -57,15 +57,17 @@ export function usePlay<T>() {
 export function Ladder({ label, value, goal, goalLabel, best, bestLabel }: { label: string; value: number; goal: number; goalLabel: string; best?: number; bestLabel?: string }) {
   const top = Math.max(Math.ceil(Math.log10(Math.max(goal, 10))) + 1, Math.ceil(Math.log10(Math.max(value, best ?? 1, 1)) + 0.3), 4);
   const at = (n: number) => `${Math.min(100, (Math.log10(Math.max(1, n)) / top) * 100)}%`;
-  const over = value >= goal;
+  const over = goal > 1 && value >= goal;
   return (
     <div className={`combos-ladder${over ? ' is-over' : ''}`}>
       <div className="combos-ladder-head">
         <span>{label}</span>
         <strong key={Math.floor(Math.log10(Math.max(1, value)))}>{big(value)}</strong>
-        <span className="combos-goal">
-          {goalLabel} <b>{big(goal)}</b>
-        </span>
+        {goal > 1 && (
+          <span className="combos-goal">
+            {goalLabel} <b>{big(goal)}</b>
+          </span>
+        )}
       </div>
       <div className="combos-track" aria-hidden="true">
         <i style={{ width: at(value) }} />
@@ -74,7 +76,7 @@ export function Ladder({ label, value, goal, goalLabel, best, bestLabel }: { lab
             {top <= 9 || i % 2 ? brief(10 ** (i + 1)) : ''}
           </u>
         ))}
-        <em style={{ left: at(goal) }} />
+        {goal > 1 && <em style={{ left: at(goal) }} />}
       </div>
       {best !== undefined && (
         <div className="combos-best">
@@ -155,11 +157,25 @@ export function Crossing({ title, lead, rows, action, onGo }: { title: string; l
   );
 }
 
-export function Ending({ won, title, text, children }: { won: boolean; title: string; text: string; children: ReactNode }) {
+export function Ending({ won, title, text, toll, children }: { won: boolean; title: string; text: string; toll?: Record<string, number>; children: ReactNode }) {
   return (
     <div className={`combos-ending${won ? ' is-won' : ''}`}>
       <h2>{title}</h2>
       <p>{text}</p>
+      {toll && (
+        <>
+          <h3>What your choices cost you</h3>
+          <ul className="combos-rules">
+            {Object.entries(toll).map(([why, n]) => (
+              <li key={why}>
+                <b>{why}</b>
+                <span>{big(n)}</span>
+              </li>
+            ))}
+            {!Object.keys(toll).length && <li>Nothing</li>}
+          </ul>
+        </>
+      )}
       <div className="combos-row">{children}</div>
     </div>
   );

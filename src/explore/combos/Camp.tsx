@@ -124,6 +124,7 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
         {run.over ? (
           <Ending
             won={run.over === 'won'}
+            toll={second ? run.toll : undefined}
             title={second ? (run.over === 'won' ? 'All three giants are down' : 'The giants got through') : run.over === 'won' ? 'The living giant falls' : 'The living giant walks on'}
             text={second ? `Volleys used: ${run.days.length}. Best volley: ${big(run.best)}.` : run.over === 'won' ? `Day 10 added up to ${big(run.days.at(-1)!)}. That is ${big(run.days.at(-1)! / goal)}x what you needed.` : `Day 10 added up to ${big(run.days.at(-1)!)} and it took ${big(goal)}. You can still take this camp into chapter two.`}
           >
