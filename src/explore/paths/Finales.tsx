@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { EngineArt, Face, Giant } from './art';
 import { Hearts, Meter } from './bits';
 import {
-  LIMIT, MOVES, STAGES, blow, climbStep, climbTo, danger, reinStep, reinSwap, siegeStep, startClimb, startRein, startSiege, volley, type Aim, type Climb,
+  LIMIT, MOVES, RIDER, STAGES, blow, climbStep, climbTo, danger, reinStep, reinSwap, siegeStep, startClimb, startRein, startSiege, volley, type Aim, type Climb,
 } from './finals';
 import type { Game } from './roads';
 
@@ -140,6 +140,7 @@ export function SiegeFinale({ game, done }: { game: Game; done: Done }) {
           </g>
           {s.hit > 0 && <g key={s.turn}><path className="paths-shot" d="M46 196 Q130 40 236 110" /><Hit n={s.hit} x={236 - near * 30} y={110} id={s.turn} /></g>}
         </Scene>
+        <div className="paths-telegraph"><div><small>Its rider</small><b>{RIDER[s.now].name}</b><small>{RIDER[s.now].line}</small></div><div><small>Then</small><b>{RIDER[s.next].name}</b></div></div>
         <div className="paths-engines">{s.guns.map((g, i) => <div key={i}><EngineArt kind={g.kind} loaded={!g.wait} /><small>{g.wait ? `Ready in ${g.wait}` : 'Loaded'}</small></div>)}</div>
       </div>
       <div className="paths-desk">
@@ -150,7 +151,7 @@ export function SiegeFinale({ game, done }: { game: Game; done: Done }) {
         <Meter icon="day" name="Steps to camp" have={s.far} need={10} tone="warm" />
         {s.over ? <Over won={s.over === 'won'} text={s.over === 'won' ? 'The harness bursts. It folds its legs, one at a time, and does not get up.' : 'It steps over the engines as if they were twigs.'} done={done} />
           : <>
-            <div className="paths-acts">{aim('legs', 'Legs', 'Breaks: it kneels, 1.5x')}{aim('shell', 'Shell', 'Opens: harness 1.5x')}{aim('harness', 'Harness', s.shell ? 'Shell in the way, 0.3x' : 'Wide open')}</div>
+            <div className="paths-acts">{aim('legs', 'Legs', 'Breaks: it kneels, 1.5x')}{aim('shell', 'Shell', 'Opens: harness 1.5x')}{aim('harness', 'Harness', s.shell ? 'Shell in the way, 0.3x' : RIDER[s.now].mult === 1 ? 'Wide open' : `Wide open, ${RIDER[s.now].mult}x`)}</div>
             <div className="paths-acts is-two">
               <button type="button" onClick={() => set(siegeStep(s, 'wait'))}>Hold fire</button>
               <button type="button" disabled={!s.snares || s.stuck > 0} onClick={() => set(siegeStep(s, 'snare'))}>Spring a snare, {s.snares} left</button>

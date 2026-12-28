@@ -64,7 +64,7 @@ export function Growth({ ground, n, quiet }: { ground: Ground; n: number; quiet:
   }
 }
 
-export type SpotKind = PlaceKind | 'grove' | 'bones';
+export type SpotKind = PlaceKind | 'grove' | 'bones' | 'standing';
 
 /** A place's picture, drawn around 0,0 about 40 across. */
 export function PlaceArt({ kind }: { kind: SpotKind }): ReactNode {
@@ -83,6 +83,8 @@ export function PlaceArt({ kind }: { kind: SpotKind }): ReactNode {
       return <>{P('M-20 10 Q-18 -6 -6 -10 Q10 -14 20 10Z', '#7f9467', 1.4)}{[-10, -3, 4, 11].map((x, i) => <path key={x} d={`M${x} 10 Q${x - 7} -${10 + (i % 3)} ${x + 3} -${17 - i}`} fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" />)}{[-10, -3, 4, 11].map((x, i) => <path key={-x - 50} d={`M${x} 10 Q${x - 7} -${10 + (i % 3)} ${x + 3} -${17 - i}`} fill="none" stroke="#f3ecdc" strokeWidth="2.8" strokeLinecap="round" />)}</>;
     case 'bones':
       return <>{P('M-16 8 Q-14 -8 0 -9 Q12 -8 12 2 L17 5 L11 9 L-2 8Z', '#f3ecdc', 1.4)}<circle cx="2" cy="0" r="3" fill={INK} /><path d="M12 -5 Q18 -10 15 -16 M-8 -7 Q-16 -11 -14 -17" fill="none" stroke={INK} strokeWidth="4" strokeLinecap="round" /><path d="M12 -5 Q18 -10 15 -16 M-8 -7 Q-16 -11 -14 -17" fill="none" stroke="#e4d8bd" strokeWidth="2" strokeLinecap="round" /></>;
+    case 'standing':
+      return <>{P('M-9 11 L-11 -10 Q-7 -20 3 -19 Q10 -16 9 -4 L11 11Z', '#b7b3a4', 1.5)}{P('M-19 11 L-17 2 L-11 1 L-10 11Z', '#9b9789', 1)}<path d="M-4 -11 L4 -12 M0 -12 L0 3 M-5 -4 L5 -5 M-4 4 Q0 0 4 4" stroke="#a8432a" strokeWidth="1.9" fill="none" strokeLinecap="round" /></>;
     case 'ruins':
       return <>{P('M-17 10 L-17 -8 L-12 -8 L-12 -12 L-7 -12 L-7 10Z', '#c4b79d', 1.2)}{P('M6 10 L6 -14 L11 -14 L11 -6 L17 -6 L17 10Z', '#b3a68c', 1.2)}<path d="M-9 -11 Q0 2 8 -13 M-9 -6 Q0 8 8 -7 M-4 -5 L-3 3 M3 -5 L2 3" fill="none" stroke="#fffdf4" strokeWidth="1.4" /></>;
     case 'traders':

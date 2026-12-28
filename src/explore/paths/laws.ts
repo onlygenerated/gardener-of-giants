@@ -48,7 +48,7 @@ export const IN: Record<Group, LawId[]> = {
   giant: ['resin', 'stone', 'iron', 'silk'],
 };
 
-export type SiteKind = 'orchard' | 'quarry' | 'vein' | 'grove' | 'ruins' | 'den' | 'traveler' | 'bones';
+export type SiteKind = 'orchard' | 'quarry' | 'vein' | 'grove' | 'ruins' | 'den' | 'traveler' | 'bones' | 'standing';
 export const SITES: Record<SiteKind, { name: string; line: string; ware?: Ware }> = {
   orchard: { name: 'Orchard', line: 'Fruit trees gone wild.', ware: 'food' },
   quarry: { name: 'Quarry', line: 'Loose stone, good for throwing.', ware: 'stone' },
@@ -58,7 +58,10 @@ export const SITES: Record<SiteKind, { name: string; line: string; ware?: Ware }
   den: { name: 'Den', line: 'Something breathes in there. Its horns would frighten a giant.' },
   traveler: { name: 'Traveler', line: 'They have lived here for years, and seen things.' },
   bones: { name: 'Old bones', line: 'A giant died here once. Something killed it.' },
+  standing: { name: 'Standing stone', line: 'Smooth, tall and bare. It is waiting for someone who knows a law.' },
 };
+/** What a law carved into a standing stone becomes. */
+export const CARVED: Record<Group, string> = { land: 'Every place gives 2x', beasts: 'A clean win gives 6 pairs of horns', folk: 'Your people throw 2x', giant: 'What hurts the giant does 10x' };
 export const BASE = 4;
 export type Way = 'fire' | 'drums' | 'night' | 'rush';
 export const WAYS: Record<Way, { name: string; cost?: [Ware, number]; days: number }> = {
@@ -71,7 +74,7 @@ export const WAYS: Record<Way, { name: string; cost?: [Ware, number]; days: numb
 export interface Site { id: number; kind: SiteKind; hex: number; visits: number; lost: boolean; /** A den is empty until this day. */ back: number }
 export interface Seen { day: number; text: string; group?: Group; tone?: 'good' | 'bad' }
 export interface World {
-  seed: number; land: Land; sites: Site[]; truth: Record<Group, LawId>; out: LawId[]; named: Partial<Record<Group, number>>; spoiled: Group[];
+  seed: number; land: Land; sites: Site[]; truth: Record<Group, LawId>; out: LawId[]; named: Partial<Record<Group, number>>; spoiled: Group[]; /** Laws cut into standing stones, which makes them stronger. */ carved: Group[];
   day: number; giant: number; squad: number; seen: boolean[]; stock: Record<Ware, number>; crew: number; /** Days people are back from being hurt. */ hurt: number[];
   trophies: number; streak: { site: number; n: number }; log: Seen[]; pops: { id: number; hex: number; text: string; bad?: boolean }[]; popId: number;
   trip: { route: number[]; site: number; way?: Way } | null; wait: number;
@@ -81,9 +84,9 @@ export interface Volley { good: Ammo; parts: { name: string; value: string; tota
 export type Do =
   | { t: 'go'; hex: number; site: number; way?: Way } | { t: 'gather'; site: number } | { t: 'hunt'; site: number; way: Way } | { t: 'rest' } | { t: 'tick' }
   | { t: 'practice' } | { t: 'throw'; good: Ammo } | { t: 'name'; law: LawId } | { t: 'send' } | { t: 'feast' }
-  | { t: 'face' } | { t: 'fire'; good: Ammo } | { t: 'end' } | { t: 'again' } | { t: 'test' };
+  | { t: 'carve'; group: Group } | { t: 'face' } | { t: 'fire'; good: Ammo } | { t: 'end' } | { t: 'again' } | { t: 'test' };
 
-export const HEALTH = 6000;
+export const HEALTH = 9000;
 export const CROWD = 8;
 
 export function newWorld(seed: number): World {
@@ -95,7 +98,7 @@ export function newWorld(seed: number): World {
     sites.push({ id: sites.length, kind, hex, visits: 0, lost: false, back: 0 });
   };
   add('orchard', 1, 2); add('quarry', 1, 3); add('grove', 1, 3); add('den', 2, 3); add('traveler', 2, 3); add('bones', 2, 4);
-  add('vein', 2, 4); add('ruins', 2, 4); add('den', 3, 5); add('traveler', 3, 5); add('orchard', 3, 5); add('traveler', 4, 6);
+  add('vein', 2, 4); add('ruins', 2, 4); add('den', 3, 5); add('traveler', 3, 5); add('orchard', 3, 5); add('traveler', 4, 6); add('standing', 3, 4); add('standing', 5, 7);
   // Around the bones there is one of each thing to throw, so that old blood can always be used.
   const bones = sites[5];
   for (const kind of shuffled(rng, ['quarry', 'vein', 'grove', 'ruins'] as SiteKind[])) {
@@ -104,7 +107,7 @@ export function newWorld(seed: number): World {
   }
   const truth = Object.fromEntries(GROUPS.map((g) => [g, pick(rng, IN[g])])) as World['truth'];
   const w: World = {
-    seed, land, sites, truth, out: [], named: {}, spoiled: [], day: 1, giant: Math.max(0, land.path.length - 20), squad: land.camp, seen: land.ground.map(() => false),
+    seed, land, sites, truth, out: [], named: {}, spoiled: [], carved: [], day: 1, giant: Math.max(0, land.path.length - 20), squad: land.camp, seen: land.ground.map(() => false),
     stock: { food: 10, stone: 2, iron: 2, resin: 2, silk: 2 }, crew: 3, hurt: [], trophies: 0, streak: { site: -1, n: 0 },
     log: [{ day: 1, text: 'The rules you know do not hold here.' }], pops: [], popId: 1, trip: null, wait: 0, health: HEALTH, maxHealth: HEALTH, volleys: [], facing: false, end: null,
   };
@@ -149,8 +152,8 @@ export function volleyOf(w: World, good: Ammo): Volley {
   let total = amount;
   parts.push({ name: `${amount} ${good} thrown`, value: String(amount), total });
   const by = (name: string, x: number) => { total *= x; parts.push({ name, value: `${x >= 10 ? Math.round(x) : Math.round(x * 10) / 10}x`, total }); };
-  by(w.truth.giant === good ? LAWS[good].name : 'Nothing special', w.truth.giant === good ? 5 : 1);
-  by(LAWS[w.truth.folk].name, folk(w.truth.folk, able(w), w.stock.food));
+  by(w.truth.giant === good ? LAWS[good].name : 'Nothing special', w.truth.giant === good ? (w.carved.includes('giant') ? 10 : 5) : 1);
+  by(LAWS[w.truth.folk].name, folk(w.truth.folk, able(w), w.stock.food) * (w.carved.includes('folk') ? 2 : 1));
   by(`${w.trophies} pairs of horns`, scare(w));
   for (const g of GROUPS) if (w.named[g]) by(`Named: ${LAWS[w.truth[g]].name}`, w.named[g]!);
   return { good, parts, total: Math.round(total) };
@@ -187,7 +190,7 @@ function gather(w: World, s: Site) {
   const ware = SITES[s.kind].ware!;
   const x = pays(w, w.truth.land, s, w.day);
   rule(w, 'land', (l) => pays(w, l, s, w.day) === x);
-  const n = BASE * x;
+  const n = BASE * x * (w.carved.includes('land') ? 2 : 1);
   w.stock[ware] += n;
   w.streak = { site: s.id, n: w.streak.site === s.id ? w.streak.n + 1 : 1 };
   s.visits++;
@@ -202,9 +205,10 @@ function hunt(w: World, s: Site, way: Way) {
   s.back = w.day + 3;
   s.visits++;
   if (right) {
-    w.trophies += 3;
-    pop(w, s.hex, '+3 pairs of horns');
-    say(w, `${LAWS[way].name}. Three pairs of horns, and nobody hurt.`, 'beasts', 'good');
+    const n = w.carved.includes('beasts') ? 6 : 3;
+    w.trophies += n;
+    pop(w, s.hex, `+${n} pairs of horns`);
+    say(w, `${LAWS[way].name}. ${n} pairs of horns, and nobody hurt.`, 'beasts', 'good');
   } else {
     w.trophies += 1;
     if (able(w) > 1) w.hurt.push(w.day + 4);
@@ -292,6 +296,14 @@ export function turn(old: World, a: Do): World {
       }
       break;
     }
+    case 'carve':
+      if (here?.kind !== 'standing' || here.visits || here.lost || !w.named[a.group] || w.carved.includes(a.group)) return old;
+      here.visits = 1;
+      w.carved.push(a.group);
+      pop(w, here.hex, 'Carved');
+      say(w, `You cut "${LAWS[w.truth[a.group]].name}" into the stone, and felt it take. ${CARVED[a.group]}.`, a.group, 'good');
+      day(w);
+      break;
     case 'send': if (w.crew > 1) { w.crew--; w.hurt = w.hurt.filter((d) => d > w.day).slice(0, w.crew - 1); say(w, 'You sent one person away with food for the road.'); } break;
     case 'feast': w.stock.food = 0; say(w, 'You gave all the food away. Everyone looks at you.'); break;
     case 'face': w.facing = true; break;

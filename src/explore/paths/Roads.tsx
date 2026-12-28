@@ -4,10 +4,13 @@ import { Card, Line, Meter, num, type IconName } from './bits';
 import { ClimbFinale, ReinFinale, Scene, SiegeFinale } from './Finales';
 import { daysTo, walk } from './land';
 import {
-  DEAL, GOODS, PEOPLE, PLACES, ROADS, TRUST_NEEDED, WORKS, affords, blocked, canFace, chapterTwo, costOf, daily, dailyOf, daysLeft, eaten, isHurt, lends, needs, newGame, nowOf, odds, rumors,
+  DEAL, GOODS, PEOPLE, PLACES, ROADS, RUN_FROM, TRUST_NEEDED, WORKS, affords, blocked, canFace, chapterTwo, costOf, daily, dailyOf, daysLeft, eaten, isHurt, lends, needs, newGame, nowOf, odds, rumors,
   speaks, step, strength, type Game, type Good, type PersonId, type Road, type Stock, type Work,
 } from './roads';
 import { meetingOf, nameOf, whoCan } from './meetings';
+import { BeastArt } from './Beasts';
+import { NATURE, NATURES, canWatch, possible, prizeNow, type Nature } from './natures';
+import { BEASTS, MOODS, ROUNDS, TRICKS, canTrick, hitFor, safeWith, type Blow } from './skirmish';
 import { Valley, type Mark } from './Valley';
 
 export const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -19,6 +22,7 @@ const ROAD: Record<Road, { name: string; line: string; go: string; icon: IconNam
 const WORK: Record<Work, { name: string; line: string; road: Road | null }> = {
   weapon: { name: 'Better weapons', line: 'More strength', road: null },
   hooks: { name: 'Hooks and rope', line: 'A way up the giant', road: 'fight' },
+  signal: { name: 'Signal fire', line: 'A colonizer scout comes to camp for 1 deal', road: 'trade' },
   rein: { name: 'Silk rein', line: 'Steers a giant', road: 'trade' },
   ballista: { name: 'Ballista', line: 'Fires every 2 turns, best on the harness', road: 'siege' },
   thrower: { name: 'Stone thrower', line: 'Fires every 3 turns, best on the shell', road: 'siege' },
@@ -52,7 +56,7 @@ export function Roads({ seed }: { seed: number }) {
   const [picked, setPicked] = useState<number | null>(null);
   const [heard, setHeard] = useState(false);
   const [chosen, setChosen] = useState<PersonId[]>([]);
-  const busy = !!g.trip;
+  const busy = !!g.trip || !!g.skirmish;
 
   useEffect(() => {
     if (!g.trip) return;
@@ -124,6 +128,7 @@ export function Roads({ seed }: { seed: number }) {
           <button type="button" disabled={chosen.length < g.offer.take} onClick={() => { act({ t: 'join', who: chosen }); setChosen([]); }}>{g.offer.take === 2 ? 'Set out with them' : 'Take them in'}</button>
         </Card>
       )}
+      {g.skirmish && <SkirmishCard key={g.skirmish.place * 100 + g.day} g={g} act={act} />}
       {heard && !g.offer && !g.arrived && g.meeting !== null && (
         <Card title={meetingOf(g.meeting).title}>
           <p>{meetingOf(g.meeting).text}</p>
@@ -156,7 +161,7 @@ function PlaceSheet({ g, id, busy, go, act }: { g: Game; id: number; busy: boole
   const onPath = g.land.path.slice(g.giant).indexOf(p.hex);
   const fight = (
     <><Meter icon="danger" name="Danger" have={p.danger} need={top} tone="bad" text={String(p.danger)} /><Meter icon="strength" name="Your strength" have={strength(g)} need={top} tone="good" text={String(strength(g))} />
-      {o === 'hurt' && <p className="paths-warn">You would win, but someone gets hurt for 4 days.</p>}{o === 'no' && <p className="paths-warn">Too dangerous for now.</p>}</>
+      <Line icon="law" name="The fight looks" value={{ clean: strength(g) >= p.danger * RUN_FROM ? 'Easy, they will run' : 'Fair', hurt: 'Hard', no: 'Very hard' }[o]} tone={o === 'clean' ? 'good' : 'bad'} /></>
   );
   if (p.lost) return <><h2>{k.name}</h2><p className="paths-warn">{p.kind === 'traders' && g.raided ? 'Empty tents. The pens are open.' : 'Trampled by the giant.'}</p></>;
   return (
@@ -170,7 +175,7 @@ function PlaceSheet({ g, id, busy, go, act }: { g: Game; id: number; busy: boole
           {here && g.deals > 0 ? (
             <>
               <h3>Deals left today: {g.deals}</h3>
-              {p.wants!.map((w) => <div key={w} className="paths-deal"><span><Icon of={w} />{DEAL} {w}</span><button type="button" disabled={g.stock[w] < DEAL} onClick={() => act({ t: 'deal', give: w, get: 'trust' })}>+{speaks(g) ? 2 : 1} trust</button><button type="button" disabled={g.stock[w] < DEAL} onClick={() => act({ t: 'deal', give: w, get: 'silk' })}>+{g.people.includes('picker') ? 3 : 2} silk</button></div>)}
+              <Deals g={g} wants={p.wants!} act={act} />
             </>
           ) : (
             <>
@@ -181,7 +186,7 @@ function PlaceSheet({ g, id, busy, go, act }: { g: Game; id: number; busy: boole
           )}
           <h3>Or break in</h3>{fight}
           <Line icon="silk" name="Silk" value="+6" /><Line icon="giant" name="Giant's harness" value="Weaker" /><Line icon="trust" name="All trust" value="Lost for good" tone="bad" />
-          <button type="button" disabled={busy || o === 'no'} onClick={() => act({ t: 'go', place: id, act: 'raid' })}>{here ? 'Raid, 1 day' : go('Raid')}</button>
+          <button type="button" disabled={busy} onClick={() => act({ t: 'go', place: id, act: 'raid' })}>{here ? 'Raid, 1 day' : go('Raid')}</button>
         </>
       ) : p.done ? (
         <>{k.daily ? <Goods title="Every day" of={dailyOf(g, p)} /> : <p className="paths-hint">Nothing more here.</p>}{!here && <button type="button" disabled={busy} onClick={() => act({ t: 'walk', hex: p.hex })}>{go('Walk there')}</button>}</>
@@ -195,8 +200,8 @@ function PlaceSheet({ g, id, busy, go, act }: { g: Game; id: number; busy: boole
           {p.kind === 'wreck' && <Line icon="wood" name="Engines cost" value="Half" />}
           {p.kind === 'ledge' && <Line icon="strength" name="Engines hit" value="1.5x" />}
           {p.person && <PersonLine g={g} who={p.person} />}
-          <button type="button" className="paths-main" disabled={busy || o === 'no'} onClick={() => act({ t: 'go', place: id, act: 'go' })}>{go(p.kind === 'traveler' ? 'Go and ask' : p.danger ? 'Go and fight' : 'Go')}</button>
-          {o === 'hurt' && <button type="button" disabled={busy} onClick={() => act({ t: 'go', place: id, act: 'go', care: true })}>Wear it down, 1 more day, nobody hurt</button>}
+          <button type="button" className="paths-main" disabled={busy} onClick={() => act({ t: 'go', place: id, act: 'go' })}>{go(p.kind === 'traveler' ? 'Go and ask' : p.danger ? 'Go and fight' : 'Go')}</button>
+          {p.danger > 0 && strength(g) < p.danger * RUN_FROM && <button type="button" disabled={busy} onClick={() => act({ t: 'go', place: id, act: 'go', care: true })}>Harry it first, 1 more day, half its health</button>}
         </>
       )}
     </>
@@ -207,6 +212,7 @@ function RoadsSheet({ g, busy, act }: { g: Game; busy: boolean; act: Send }) {
   const heard = rumors(g);
   return (
     <div className="paths-roads">
+      <NatureSheet g={g} busy={busy} act={act} />
       {ROADS.map((r) => {
         const ready = canFace(g, r);
         return (
@@ -231,6 +237,7 @@ function CampSheet({ g, act }: { g: Game; act: Send }) {
     <>
       {g.engines.length > 0 && <div className="paths-engines is-flat">{g.engines.map((e, i) => <EngineArt key={i} kind={e} />)}</div>}
       <Line icon="strength" name="Weapons made" value={g.weapons} />
+      {g.scout && g.deals > 0 && <div className="paths-scout"><h3>The colonizer scout will make 1 deal</h3><Deals g={g} wants={g.places.find((p) => p.kind === 'traders')!.wants!} act={act} /></div>}
       {WORKS.map((w) => {
         const c = costOf(g, w);
         const why = blocked(g, w);
@@ -257,6 +264,60 @@ function EndCard({ g, again }: { g: Game; again(): void }) {
       <h3>Chapter two starts easier</h3>{next.good.map((t) => <p key={t} className="paths-carry is-good">{t}</p>)}
       <h3>And harder</h3>{next.bad.map((t) => <p key={t} className="paths-carry is-bad">{t}</p>)}
       <button type="button" onClick={again}>Play the ending again</button>
+    </Card>
+  );
+}
+
+function Deals({ g, wants, act }: { g: Game; wants: Good[]; act: Send }) {
+  return <>{wants.map((w) => <div key={w} className="paths-deal"><span><Icon of={w} />{DEAL} {w}</span><button type="button" disabled={g.stock[w] < DEAL} onClick={() => act({ t: 'deal', give: w, get: 'trust' })}>+{speaks(g) ? 2 : 1} trust</button><button type="button" disabled={g.stock[w] < DEAL} onClick={() => act({ t: 'deal', give: w, get: 'silk' })}>+{g.people.includes('picker') ? 3 : 2} silk</button></div>)}</>;
+}
+
+function NatureSheet({ g, busy, act }: { g: Game; busy: boolean; act: Send }) {
+  const [on, setOn] = useState<Nature | null>(null);
+  const left = possible(g);
+  const done = g.prize > 1 || g.lostBet;
+  return (
+    <section className="paths-group">
+      <header><h2>What kind of giant is it?</h2><span className={`paths-badge${g.lostBet ? ' is-bad' : ''}`}>{g.prize > 1 ? `Named, ${g.prize}x` : g.lostBet ? 'Bet lost' : `Worth ${prizeNow(g)}x`}</span></header>
+      <p className="paths-hint">{done ? 'This is what it is, as far as you know.' : 'One of these is true. Travelers, colonizers and bones rule some out. Name it early for a bigger prize on the last day.'}</p>
+      {NATURES.map((n) => {
+        const out = !left.includes(n);
+        return <button key={n} type="button" className={`paths-law${out ? ' is-out' : ''}${left.length === 1 && !out ? ' is-true' : ''}`} aria-pressed={on === n} disabled={out || busy || done} onClick={() => setOn(on === n ? null : n)}><b>{NATURE[n].name}</b>{!out && <small>{NATURE[n].line}</small>}</button>;
+      })}
+      {on && !done && left.includes(on) && <>{left.length > 1 && <p className="paths-warn">If you are wrong, you lose 2 days and the prize.</p>}<button type="button" onClick={() => { act({ t: 'name', nature: on }); setOn(null); }}>Name it: {NATURE[on].name}, {prizeNow(g)}x</button></>}
+      {left.length > 1 && <button type="button" disabled={busy || !canWatch(g)} onClick={() => act({ t: 'watch' })}>{canWatch(g) ? 'Watch it, 1 day' : 'Watch it from within 2 hexes'}</button>}
+    </section>
+  );
+}
+
+function SkirmishCard({ g, act }: { g: Game; act: Send }) {
+  const f = g.skirmish!;
+  const blow = (b: Blow) => act({ t: 'blow', blow: b });
+  const risk = (b: Blow) => f.now === 'charge' && !safeWith(b) && hitFor(g, f, b) < f.health;
+  const note = (b: Blow) => <>{hitFor(g, f, b) > 0 && <small>{hitFor(g, f, b)} damage</small>}{risk(b) && <small className="is-bad">1 hurt</small>}</>;
+  return (
+    <Card title={BEASTS[f.beast].name}>
+      <div className={`paths-arena is-${f.over ?? f.now}`}>
+        <Scene dusk={f.beast === 'moth'}>
+          <g key={f.round} className={f.hit ? 'paths-flinch' : ''}><g className="paths-beast" transform="translate(200 84) scale(1.15)"><BeastArt of={f.beast} /></g></g>
+          <g key={`s${f.round}`} className={f.ouch ? 'paths-flinch' : ''}>{g.people.slice(0, 4).map((p, i) => <Face key={p} who={p} in={{ x: 34 + (i % 2) * 40, y: 116 + Math.floor(i / 2) * 42, size: 40 }} />)}</g>
+          {f.hit > 0 && <g key={`h${f.round}`} className="paths-hit" style={{ transformOrigin: '290px 130px' }}><path d="M290 92 l10 24 l24 -12 l-10 24 l24 10 l-26 8 l6 24 l-22 -12 l-14 20 l-5 -24 l-26 3 l16 -19 l-20 -16 l26 -2Z" fill="#f2c14e" stroke="#a8432a" strokeWidth="2.4" /><text x="290" y="142" className="paths-hit-n">{f.hit}</text></g>}
+        </Scene>
+        {!f.over && <div className="paths-telegraph"><div><small>Now</small><b>{MOODS[f.now].name}</b><small>{MOODS[f.now].line}</small></div><div><small>Then</small><b>{f.stun > 0 ? MOODS.open.name : MOODS[f.next].name}</b></div></div>}
+      </div>
+      <p className="paths-said">{f.last}</p>
+      <div><Meter icon="danger" name="Its health" have={f.health} need={f.max} tone="bad" /><Meter icon="day" name="Turns left" have={Math.max(0, ROUNDS - f.round + 1)} need={ROUNDS} tone="warm" /></div>
+      {f.over ? <button type="button" onClick={() => act({ t: 'settle' })}>{f.over === 'won' ? 'Take what is here' : 'Go'}</button> : (
+        <>
+          <div className="paths-acts">
+            <button type="button" className="paths-act" onClick={() => blow({ t: 'strike' })}><span>Strike</span>{note({ t: 'strike' })}</button>
+            <button type="button" className="paths-act" onClick={() => blow({ t: 'brace' })}><span>Brace</span><small>Stops a charge, then it is off guard</small></button>
+            <button type="button" className="paths-act" onClick={() => blow({ t: 'leave' })}><span>Back away</span><small>Keep everyone whole</small></button>
+          </div>
+          <h3>One trick each, once a fight</h3>
+          <div className="paths-tricks">{g.people.map((p) => <button key={p} type="button" disabled={!canTrick(g, f, p)} onClick={() => blow({ t: 'trick', who: p })}><Face who={p} hurt={isHurt(g, p)} /><span><b>{TRICKS[p].name}</b><small>{TRICKS[p].line}</small>{canTrick(g, f, p) && note({ t: 'trick', who: p })}</span></button>)}</div>
+        </>
+      )}
     </Card>
   );
 }

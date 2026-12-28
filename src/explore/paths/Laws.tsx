@@ -4,7 +4,7 @@ import { Card, Climbing, Line, Meter, big, num } from './bits';
 import { Scene } from './Finales';
 import { dist, walk } from './land';
 import {
-  AMMO, ASK, BASE, GROUPS, IN, LAWS, SITES, VOLLEYS, WARES, WAYS, able, afterwards, betFor, folk, giantAt, left, nearBones, newWorld, open, pays, scare, tripTo, turn,
+  AMMO, ASK, BASE, CARVED, GROUPS, IN, LAWS, SITES, VOLLEYS, WARES, WAYS, able, afterwards, betFor, folk, giantAt, left, nearBones, newWorld, open, pays, scare, tripTo, turn,
   type Ammo, type Do, type Group, type LawId, type Site, type Way, type World,
 } from './laws';
 import type { PersonId } from './roads';
@@ -29,8 +29,8 @@ export function Laws({ seed }: { seed: number }) {
   }, [w, busy]);
   const pick = useCallback((h: number) => { setPicked(h); setTab('place'); }, []);
   const marks: Mark[] = useMemo(() => w.sites.map((s) => ({
-    id: s.id, hex: s.hex, kind: s.kind, label: s.kind === 'grove' ? 'Resin' : SITES[s.kind].name, lost: s.lost,
-    spent: (s.kind === 'traveler' || s.kind === 'bones') && s.visits > 0 || (s.kind === 'den' && s.back > w.day),
+    id: s.id, hex: s.hex, kind: s.kind, label: s.kind === 'standing' ? 'Stone' : s.kind === 'grove' ? 'Resin' : SITES[s.kind].name, lost: s.lost,
+    spent: (s.kind === 'traveler' || s.kind === 'bones' || s.kind === 'standing') && s.visits > 0 || (s.kind === 'den' && s.back > w.day),
   })), [w.sites, w.day]);
   const site = picked === null ? undefined : w.sites.find((s) => s.hex === picked && w.seen[s.hex]);
   const last = w.log[w.log.length - 1];
@@ -64,7 +64,7 @@ export function Laws({ seed }: { seed: number }) {
         <Card title="Chapter one, in a strange land" wide>
           <div className="paths-opening"><Scene dusk><g transform="translate(90 26)"><Giant /></g></Scene></div>
           <p>The giant reaches camp in {left(w)} days, and nothing you own would scratch it. But this land breaks the rules you know. Four strange laws hold here, and nobody will tell you which.</p>
-          <p>Try things and see what they do. Name a law while you are still unsure and it pays more. Then stack them all into three great throws.</p>
+          <p>Try things and see what they do. Name a law while you are still unsure and it pays more. Carve the ones you know into standing stones and they grow. Then stack them all into three great throws.</p>
           <button type="button" onClick={() => setHeard(true)}>Start looking</button>
         </Card>
       )}
@@ -90,7 +90,7 @@ function SiteSheet({ w, hex, site, busy, act }: { w: World; hex: number; site?: 
       {kind.ware && (
         <>
           <h3>{laws.length > 1 ? `On day ${w.day + d} it would give, if the law is` : `On day ${w.day + d} it gives`}</h3>
-          {laws.map((l) => { const x = pays(w, l, site, w.day + d); return <Line key={l} icon={kind.ware} name={LAWS[l].name} value={`+${num(BASE * x)}`} tone={x > 1 ? 'good' : undefined} />; })}
+          {laws.map((l) => { const x = pays(w, l, site, w.day + d); return <Line key={l} icon={kind.ware} name={LAWS[l].name} value={`+${num(BASE * x * (w.carved.includes('land') ? 2 : 1))}`} tone={x > 1 ? 'good' : undefined} />; })}
           <button type="button" className="paths-main" disabled={busy} onClick={() => act(here ? { t: 'gather', site: site.id } : { t: 'go', hex, site: site.id })}>{here ? 'Gather again' : 'Go and gather'}, {days(d)}</button>
         </>
       )}
@@ -104,13 +104,23 @@ function SiteSheet({ w, hex, site, busy, act }: { w: World; hex: number; site?: 
             const total = d + WAYS[k].days;
             return <div key={k} className="paths-deal"><span>{c && <Icon of={c[0]} />}{c ? `${c[1]} ${c[0]}` : days(total)}</span><small className={state === 'Clean win' ? 'is-good' : state === 'Wrong way' ? 'is-bad' : ''}>{state}</small><button type="button" disabled={busy || (!!c && w.stock[c[0]] < c[1])} onClick={() => act(here ? { t: 'hunt', site: site.id, way: k } : { t: 'go', hex, site: site.id, way: k })}>{WAYS[k].name}, {days(total)}</button></div>;
           })}
-          <Line icon="trophy" name="The right way" value="+3 pairs of horns" tone="good" /><Line icon="trophy" name="A wrong way" value="+1 pair, 1 hurt" tone="bad" />
+          <Line icon="trophy" name="The right way" value={`+${w.carved.includes('beasts') ? 6 : 3} pairs of horns`} tone="good" /><Line icon="trophy" name="A wrong way" value="+1 pair, 1 hurt" tone="bad" />
         </>
       ))}
       {(site.kind === 'traveler' || site.kind === 'bones') && (site.visits ? <p className="paths-hint">Nothing more to learn here.</p> : (
         <>
           {site.kind === 'traveler' ? <><Line icon="people" name="People" value="+1" /><Line icon="law" name="Laws ruled out" value="1" /></> : <Line icon="law" name="Giant laws ruled out" value="2" />}
           <button type="button" className="paths-main" disabled={busy} onClick={() => act({ t: 'go', hex, site: site.id })}>{site.kind === 'traveler' ? 'Go and talk' : 'Go and look'}, {days(d)}</button>
+        </>
+      ))}
+      {site.kind === 'standing' && (site.visits ? <p className="paths-hint">This stone has its law now.</p> : (
+        <>
+          <h3>Carve a law you have named, and it grows</h3>
+          {GROUPS.map((g) => {
+            const ok = !!w.named[g] && !w.carved.includes(g);
+            return <button key={g} type="button" className="paths-law" disabled={busy || !here || !ok} onClick={() => act({ t: 'carve', group: g })}><b>{w.named[g] ? LAWS[w.truth[g]].name : ASK[g].title}</b><small>{w.carved.includes(g) ? 'Already carved' : w.named[g] ? `${CARVED[g]}, 1 day` : 'Not named yet'}</small></button>;
+          })}
+          {!here && <button type="button" className="paths-main" disabled={busy} onClick={() => act({ t: 'go', hex, site: site.id })}>Walk there, {days(d)}</button>}
         </>
       ))}
       {shot}
@@ -187,8 +197,8 @@ function Forecast({ w, busy, act }: { w: World; busy: boolean; act: Send }) {
   const giant = open(w, 'giant');
   const crew = open(w, 'folk');
   const known = giant.length === 1 && crew.length === 1;
-  const g = giant.length === 1 ? (giant[0] === good ? 5 : 1) : giant.includes(good) ? null : 1;
-  const f = crew.length === 1 ? folk(crew[0], able(w), w.stock.food) : null;
+  const g = giant.length === 1 ? (giant[0] === good ? (w.carved.includes('giant') ? 10 : 5) : 1) : giant.includes(good) ? null : 1;
+  const f = crew.length === 1 ? folk(crew[0], able(w), w.stock.food) * (w.carved.includes('folk') ? 2 : 1) : null;
   let total = Math.floor(w.stock[good]) * scare(w) * (g ?? 1) * (f ?? able(w));
   for (const x of GROUPS) total *= w.named[x] ?? 1;
   return (
@@ -240,7 +250,7 @@ function VolleyFinale({ w, act }: { w: World; act: Send }) {
         <p className="paths-said">{playing ? 'Everything you have, all at once.' : !v ? 'It fills the valley from side to side. Three throws.' : down ? (all >= w.maxHealth * 3 ? 'It does not fall so much as stop being there.' : 'It folds its legs and does not get up.') : over ? 'The dust clears, and it is still walking.' : `${big(v.total)} damage. It keeps coming.`}</p>
         <Meter icon="giant" name="The giant" have={before} need={w.maxHealth} tone="bad" text={big(before)} />
         <Meter icon="day" name="Throws left" have={VOLLEYS - w.volleys.length} need={VOLLEYS} tone="warm" />
-        {!over && !playing && <div className="paths-ammo">{AMMO.map((a) => <button key={a} type="button" disabled={w.stock[a] < 1} onClick={() => { act({ t: 'fire', good: a }); setShown(0); }}><Icon of={a} /><b>{Math.floor(w.stock[a])}</b><small>{open(w, 'giant').includes(a) ? (open(w, 'giant').length === 1 ? '5x' : `Throw ${a}`) : '1x'}</small></button>)}</div>}
+        {!over && !playing && <div className="paths-ammo">{AMMO.map((a) => <button key={a} type="button" disabled={w.stock[a] < 1} onClick={() => { act({ t: 'fire', good: a }); setShown(0); }}><Icon of={a} /><b>{Math.floor(w.stock[a])}</b><small>{open(w, 'giant').includes(a) ? (open(w, 'giant').length === 1 ? (w.carved.includes('giant') ? '10x' : '5x') : `Throw ${a}`) : '1x'}</small></button>)}</div>}
         {!over && !playing && <p className="paths-hint">Each throw uses all of one thing.</p>}
         {over && w.end === null && <div className="paths-over">{down && <Line icon="strength" name="More than you needed" value={`${num(all / w.maxHealth)}x`} tone="good" />}<button type="button" onClick={() => act({ t: 'end' })}>{down ? 'What comes next' : 'Go on'}</button></div>}
       </div>

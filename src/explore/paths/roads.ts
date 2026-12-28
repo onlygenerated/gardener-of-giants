@@ -1,5 +1,7 @@
 import { createRng, type Rng } from '../../rng';
 import { meetingOf, MEETINGS, whoCan } from './meetings';
+import { clue, possible, prizeNow, canWatch, NATURES, type Nature } from './natures';
+import { exchange, startSkirmish, type Blow, type Skirmish } from './skirmish';
 import { compass, daysTo, dist, findSpot, makeLand, pick, shuffled, walk, type Land } from './land';
 
 // Approach A, three roads: the rules. Every world makes one road easy, one fair and one hard, through what lies on the map
@@ -57,7 +59,7 @@ export interface Place {
   wants?: Good[];
 }
 
-export type Work = 'weapon' | 'hooks' | 'ballista' | 'thrower' | 'snare' | 'rein';
+export type Work = 'weapon' | 'hooks' | 'ballista' | 'thrower' | 'snare' | 'rein' | 'signal';
 export type Engine = 'ballista' | 'thrower' | 'snare';
 
 export interface Log { day: number; text: string; tone?: 'good' | 'bad' }
@@ -98,6 +100,16 @@ export interface Game {
   /** Things to float up over the map. */
   pops: { id: number; hex: number; text: string; bad?: boolean; burst?: boolean }[];
   popId: number;
+  /** The fight going on at a place, if any. */
+  skirmish: Skirmish | null;
+  /** What kind of giant it is, what it has been shown not to be, and what naming it was worth. */
+  nature: Nature;
+  notNature: Nature[];
+  prize: number;
+  lostBet: boolean;
+  /** A colonizer scout came to the signal fire, and the last day one did. */
+  scout: boolean;
+  signaled: number;
   final: Road | null;
   /** The giant is beside camp, so it has to be faced now. */
   arrived: boolean;
@@ -112,6 +124,10 @@ export type Act =
   | { t: 'tick' }
   | { t: 'work'; work: Work }
   | { t: 'deal'; give: Good; get: 'trust' | 'silk' }
+  | { t: 'blow'; blow: Blow }
+  | { t: 'settle' }
+  | { t: 'watch' }
+  | { t: 'name'; nature: Nature }
   | { t: 'answer'; choice: number }
   | { t: 'face'; road: Road }
   | { t: 'end'; won: boolean }
@@ -128,7 +144,7 @@ export function newGame(seed: number): Game {
   const places: Place[] = [];
   const add = (kind: PlaceKind, from: number, to: number, danger: number, more: Partial<Place> = {}) => {
     const hex = findSpot(rng, land, [land.camp, ...places.map((p) => p.hex)], from, to);
-    places.push({ id: places.length, kind, hex, danger, done: false, lost: false, ...more });
+    places.push({ id: places.length, kind, hex, danger: danger >= 5 ? Math.round(danger * 1.35) : danger, done: false, lost: false, ...more });
   };
   const all = shuffled(rng, Object.keys(PEOPLE) as PersonId[]);
   const ofRoad = (r: Road) => all.filter((p) => PEOPLE[p].road === r);
@@ -171,7 +187,8 @@ export function newGame(seed: number): Game {
     people: [], hurt: {}, deck, offer: { from: first, take: 2 },
     ahead: [...shuffled(rng, MEETINGS.map((_, i) => i)).slice(0, 2), -1, ...shuffled(rng, MEETINGS.map((_, i) => i)).slice(2, 3)], meeting: null,
     weapons: 0, lessons: 0, blade: false, weakSpot: false, hooks: false, plans: false, ledge: false, engines: [],
-    trust: t === 0 ? 1 : 0, raided: false, rein: false, deals: 0, trip: null, log: [], pops: [], popId: 1, final: null, arrived: false, end: null,
+    trust: t === 0 ? 1 : 0, raided: false, rein: false, deals: 0, trip: null, log: [], pops: [], popId: 1, skirmish: null,
+    nature: pick(rng, NATURES), notNature: [], prize: 1, lostBet: false, scout: false, signaled: -9, final: null, arrived: false, end: null,
   };
   look(g);
   return g;
@@ -205,7 +222,9 @@ export function nowOf(g: Game, p: Place): Stock {
   if (n.silk && has(g, 'picker')) n.silk += 1;
   return n;
 }
-/** Below this share of the danger the squad will not go in. Between it and 1 it wins, but someone is hurt. */
+/** How a fight there is likely to go. */
+/** This many times its danger, and what lives there runs. */
+export const RUN_FROM = 2;
 export const HURT_FROM = 0.65;
 export type Odds = 'clean' | 'hurt' | 'no';
 export const odds = (g: Game, danger: number): Odds =>
@@ -215,20 +234,27 @@ export const speaks = (g: Game) => has(g, 'picker') || has(g, 'runaway');
 export const TRUST_NEEDED = 7;
 export const DEAL = 3;
 
-export const WORKS: Work[] = ['weapon', 'hooks', 'rein', 'ballista', 'thrower', 'snare'];
+export const WORKS: Work[] = ['weapon', 'hooks', 'signal', 'rein', 'ballista', 'thrower', 'snare'];
 export function costOf(g: Game, w: Work): Stock {
   const half = has(g, 'carpenter') || g.plans ? 1 : 2;
   switch (w) {
     case 'weapon': return { iron: 2 + Math.floor(g.weapons / 2), wood: 1 };
     case 'hooks': return { wood: 4, silk: 3 };
+    case 'signal': return { wood: 3 };
     case 'rein': return { silk: 5 };
-    case 'ballista': return { wood: 4 * half, iron: 2 * half };
-    case 'thrower': return { wood: 3 * half, stone: 4 * half };
+    case 'ballista': return { wood: 5 * half, iron: 2 * half };
+    case 'thrower': return { wood: 4 * half, stone: 5 * half };
     case 'snare': return { wood: 2 * half, silk: 1 * half };
   }
 }
 export function blocked(g: Game, w: Work): string | null {
   if (w === 'hooks' && (g.hooks || has(g, 'climber'))) return 'You already have a way up';
+  if (w === 'signal') {
+    if (g.raided || !g.places.some((p) => p.kind === 'traders' && !p.lost)) return 'Nobody is left to answer it';
+    if (g.scout && g.deals > 0) return 'Their scout is here, above';
+    if (g.day - g.signaled < 3) return `Again on day ${g.signaled + 3}`;
+    return null;
+  }
   if (w === 'rein' && g.rein) return 'You have it';
   if (w === 'rein' && g.trust < TRUST_NEEDED) return `Needs trust ${TRUST_NEEDED}`;
   if (w !== 'weapon' && w !== 'hooks' && w !== 'rein' && g.engines.length >= 6) return 'No crew for more than 6';
@@ -274,16 +300,16 @@ function dayPasses(g: Game) {
   }
 }
 
-function hurtSomeone(g: Game, rng: Rng) {
+function hurtSomeone(g: Game, rng: Rng): PersonId | null {
   const up = g.people.filter((p) => !isHurt(g, p));
-  if (!up.length) return;
+  if (!up.length) return null;
   const who = pick(rng, up);
   g.hurt[who] = g.day + 4;
   say(g, `The ${PEOPLE[who].name} is hurt, back in 4 days.`, 'bad');
+  return who;
 }
 
 function reach(g: Game, p: Place, act: 'go' | 'raid', care = false) {
-  const rng = createRng(g.seed * 31 + g.day * 977 + p.id);
   const name = PLACES[p.kind].name;
   if (p.lost) return say(g, `The ${name.toLowerCase()} is gone, pressed flat into the mud.`, 'bad');
   if (p.kind === 'traders' && act === 'go') {
@@ -293,17 +319,29 @@ function reach(g: Game, p: Place, act: 'go' | 'raid', care = false) {
       g.trust += 1;
       pop(g, p.hex, '+1 trust');
       say(g, 'The colonizers put down their spears and look at what you carry.');
+      learn(g, 'They talk about the giant.');
     }
     g.deals = has(g, 'peddler') ? 3 : 2;
     return;
   }
-  const o = odds(g, p.danger);
-  if (o === 'no') return say(g, `Too dangerous. The squad turned back from the ${name.toLowerCase()}.`, 'bad');
+  // Far weaker beasts simply run.
+  if (p.danger && strength(g) < p.danger * RUN_FROM) {
+    g.skirmish = startSkirmish(g, p.id, act, care);
+    return;
+  }
   if (p.danger) {
     g.pops = [...g.pops, { id: g.popId++, hex: p.hex, text: '', burst: true }];
-    say(g, `Won the fight at the ${name.toLowerCase()}.`, 'good');
-    if (o === 'hurt' && !care) hurtSomeone(g, rng);
+    say(g, `What lived at the ${name.toLowerCase()} ran from you.`, 'good');
   }
+  award(g, p);
+}
+
+const learn = (g: Game, from: string) => {
+  const c = clue(g);
+  if (c) say(g, `${from} ${c}`, 'good');
+};
+
+function award(g: Game, p: Place) {
   if (p.kind === 'traders') {
     g.raided = true;
     g.trust = 0;
@@ -322,6 +360,7 @@ function reach(g: Game, p: Place, act: 'go' | 'raid', care = false) {
     g.blade = true;
     g.weakSpot = true;
     say(g, 'A blade cut from its rib, 4 strength. And now you know where a giant is soft.', 'good');
+    learn(g, 'Bones tell you more.');
   }
   if (p.kind === 'hooks') { g.hooks = true; say(g, 'Hooks and rope. A way up a walking giant.', 'good'); }
   if (p.kind === 'wreck') { g.plans = true; say(g, 'You drew every joint of it. Engines now cost half.', 'good'); }
@@ -330,6 +369,7 @@ function reach(g: Game, p: Place, act: 'go' | 'raid', care = false) {
     g.people.push(p.person);
     pop(g, p.hex, `${PEOPLE[p.person].name} joins`);
     say(g, `The ${PEOPLE[p.person].name} joined you.`, 'good');
+    learn(g, 'They have watched the giant.');
   }
 }
 
@@ -344,17 +384,17 @@ export function step(old: Game, a: Act): Game {
       break;
     case 'go': {
       const p = g.places[a.place];
-      g.deals = 0;
+      g.deals = 0; g.scout = false;
       g.trip = { route: walk(g.squad, p.hex), place: a.place, act: a.act, care: a.care };
       break;
     }
     case 'walk':
       if (a.hex === g.squad) return old;
-      g.deals = 0;
+      g.deals = 0; g.scout = false;
       g.trip = { route: walk(g.squad, a.hex), place: -1, act: 'go' };
       break;
     case 'rest':
-      g.deals = 0;
+      g.deals = 0; g.scout = false;
       dayPasses(g);
       break;
     case 'tick': {
@@ -379,6 +419,7 @@ export function step(old: Game, a: Act): Game {
       if (a.work === 'weapon') g.weapons++;
       else if (a.work === 'hooks') g.hooks = true;
       else if (a.work === 'rein') g.rein = true;
+      else if (a.work === 'signal') { g.scout = true; g.signaled = g.day; g.deals = 1; if (!g.trust) g.trust = 1; say(g, 'Smoke goes up. Before noon a colonizer scout stands at the edge of camp, looking at your stores.'); }
       else g.engines.push(a.work);
       break;
     }
@@ -393,6 +434,41 @@ export function step(old: Game, a: Act): Game {
       } else gain(g, { silk: 2 + (has(g, 'picker') ? 1 : 0) }, g.squad);
       break;
     }
+    case 'blow':
+      exchange(g, a.blow, hurtSomeone);
+      break;
+    case 'settle': {
+      const f = g.skirmish;
+      if (!f?.over) return old;
+      g.skirmish = null;
+      const p = g.places[f.place];
+      if (f.over === 'won') {
+        say(g, `Won the fight at the ${PLACES[p.kind].name.toLowerCase()}.`, 'good');
+        award(g, p);
+      } else say(g, `Pulled back from the ${PLACES[p.kind].name.toLowerCase()}.`, 'bad');
+      break;
+    }
+    case 'watch':
+      if (!canWatch(g)) return old;
+      learn(g, 'You lie in the grass and watch it go by.');
+      dayPasses(g);
+      break;
+    case 'name':
+      if (g.prize > 1 || g.lostBet || !possible(g).includes(a.nature)) return old;
+      if (a.nature === g.nature) {
+        g.prize = prizeNow(g);
+        g.notNature = NATURES.filter((n) => n !== g.nature);
+        pop(g, g.squad, `Named, ${g.prize}x`);
+        say(g, `You were right about it. ${g.prize}x on the last day.`, 'good');
+      } else {
+        g.lostBet = true;
+        g.notNature.push(a.nature);
+        dayPasses(g);
+        if (!g.arrived) dayPasses(g);
+        pop(g, g.squad, 'Wrong, 2 days lost', true);
+        say(g, 'You were wrong about it. Two days gone, and the bet with them.', 'bad');
+      }
+      break;
     case 'answer': {
       if (g.meeting === null) return old;
       const m = meetingOf(g.meeting);
@@ -422,6 +498,7 @@ export function step(old: Game, a: Act): Game {
       if (g.people.length < 5 && !has(g, 'lookout')) g.people.push('lookout');
       g.offer = null;
       g.meeting = null;
+      g.skirmish = null;
       g.weapons = Math.max(g.weapons, 4);
       g.lessons = Math.max(g.lessons, 3);
       if (a.road === 'fight') g.weakSpot = true;
@@ -431,7 +508,7 @@ export function step(old: Game, a: Act): Game {
       break;
   }
   // A meeting waits until the squad stands still and nobody else is asking for something.
-  if (!g.trip && !g.offer && !g.arrived && !g.final && !g.end && g.meeting === null && g.ahead.length && g.day >= 3 + (4 - g.ahead.length) * 4 && g.deals <= 0) {
+  if (!g.trip && !g.skirmish && !g.offer && !g.arrived && !g.final && !g.end && g.meeting === null && g.ahead.length && g.day >= 3 + (4 - g.ahead.length) * 4 && g.deals <= 0) {
     g.meeting = g.ahead.shift()!;
   }
   return g;
@@ -444,6 +521,7 @@ export function lends(g: Game, r: Road): { label: string; value: string }[] {
   const guns = g.engines.filter((e) => e !== 'snare').length;
   const snares = g.engines.length - guns;
   const out: { label: string; value: string }[] = [];
+  if (g.prize > 1) out.push(r === 'trade' ? { label: 'Named its nature', value: `Calm needed, ${g.prize}x less` } : { label: 'Named its nature', value: `Damage ${g.prize}x` });
   if (r === 'fight') {
     if (guns) out.push({ label: 'Engines fire first', value: `-${guns * GUN_OPENS} harness` });
     if (snares) out.push({ label: 'Snares', value: `Still for ${snares} more turns` });

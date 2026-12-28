@@ -150,3 +150,9 @@
 .paths-gives { display: flex; flex-direction: column; align-items: flex-end; text-align: right; max-width: 48%; } .paths-choose button { min-height: 52px; padding-left: 12px; } .paths-choose button:has(.paths-face) { padding-left: 6px; }
 .paths-sheet > .paths-main { position: sticky; bottom: -8px; z-index: 1; box-shadow: 0 -8px 10px var(--c-panel); }
 .paths-helpers { display: flex; gap: 5px; margin-left: auto; } .paths-helpers .paths-face { width: 30px; height: 29px; }
+.paths-arena { position: relative; height: 210px; border: 1.4px solid var(--c-ink); border-radius: 9px; overflow: hidden; flex: none; } .paths-arena .paths-telegraph { max-width: 62%; }
+.paths-beast { transform-box: fill-box; } .is-charge .paths-beast { animation: paths-lunge 1s ease-in-out infinite; } @keyframes paths-lunge { 50% { translate: -10px 2px; } } .is-curl .paths-beast { opacity: .85; filter: saturate(.55); } .is-open .paths-beast { animation: paths-bob 1.4s ease-in-out infinite; } .is-won .paths-beast { transition: .6s; opacity: .25; translate: 60px 20px; }
+.paths-flinch { animation: paths-shake .4s; }
+.paths-tricks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .paths-tricks button { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 4px; text-align: left; line-height: 1.15; } .paths-tricks .paths-face { width: 34px; height: 33px; } .paths-tricks span { display: flex; flex-direction: column; min-width: 0; font-size: 13px; } .paths-tricks small { font-size: 11.5px; }
+.paths-card:has(.paths-arena) { gap: 6px; padding: 12px; margin: auto; } .paths-card .paths-said { font-size: 15px; min-height: 2.5em; }
+.paths-scout { padding: 4px 10px 8px; border: 1.5px solid var(--c-ink); border-radius: 9px; }
