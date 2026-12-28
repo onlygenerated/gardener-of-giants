@@ -81,21 +81,21 @@ export interface FoeInfo {
 export const FOES: Record<FoeKind, FoeInfo> = {
   beetle: {
     name: 'Latchhorn',
-    health: 12,
+    health: 14,
     does: 'Its shell stops all but 1 damage from the front. It grabs whoever it reaches and squeezes.',
     beat: 'Hit it from behind, burn or poison it. Knocking it back frees whoever it holds.',
     glyph: '#f0a52c',
   },
   moth: {
     name: 'Duskwing',
-    health: 8,
+    health: 11,
     does: 'Flies in a straight line over your people and leaves poison dust on every hex it crosses.',
     beat: 'It cannot resist a flame. Light a fire near it and it flies in. Dust explodes when lit.',
     glyph: '#ff6a9a',
   },
   heron: {
     name: 'Stiltlance',
-    health: 9,
+    health: 11,
     does: 'Keeps its distance, marks a line of 4 hexes, then spears everyone on it a round later.',
     beat: 'Step off the red line. Stand next to it and it has to hop away instead. Fire on the ground cannot reach it.',
     glyph: '#58d6c9',
@@ -109,7 +109,7 @@ export const FOES: Record<FoeKind, FoeInfo> = {
   },
   hare: {
     name: 'Echo hare',
-    health: 9,
+    health: 13,
     does: 'Takes every step you take, the opposite way. Throws back whatever last hurt it.',
     beat: 'Walk so that it walks into fire. Poison and fire hurt it without giving it anything to throw.',
     glyph: '#b48cff',

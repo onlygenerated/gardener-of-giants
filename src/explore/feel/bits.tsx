@@ -88,6 +88,5 @@ export function Roll({ value }: { value: number }) {
 }
 
 export function actText(act: Act, bonus: number): string {
-  const parts = [`${act.damage + (act.id === 'pot' ? 0 : bonus)} damage`, `reach ${act.range}`];
-  return parts.join(', ');
+  return `Hits ${act.damage + (act.id === 'pot' ? 0 : bonus)}, reach ${act.range}`;
 }

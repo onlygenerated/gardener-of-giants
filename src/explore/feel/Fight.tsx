@@ -105,6 +105,8 @@ export function FightHud({ stage, view, onEnd, onLeave }: { stage: Stage; view: 
     stage.onTap = tap;
   });
   useEffect(() => {
+    // For checks while developing: the build leaves this out.
+    if (import.meta.env.DEV) Object.assign(window, { feelFight: view });
     view.onChange = again;
     view.onTurn = (who, round) => setBanner({ text: who === 'you' ? `Round ${round}` : 'Their turn', id: performance.now() });
   }, [view, again]);
