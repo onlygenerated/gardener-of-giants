@@ -3,6 +3,7 @@ import { hexDistance, hexKey, parseHexKey, type Hex } from '../../hex/hex';
 import { Face, Icon, actText } from './bits';
 import { FIGHT, FOES, HEROES, type FoeKind, type HeroKind } from './data';
 import { alive, endTurn, fromFront, heldBy, heroAct, heroMove, reach, standFor, unitAt, type Ev, type Fight, type Unit } from './rules';
+import { setSound, soundOn } from './sound';
 import { BOARD, FightView, Stage } from './stage';
 
 /** The controls laid over a fight. The stage may be this screen's own or a map's that has flown in close. */
@@ -47,6 +48,7 @@ export function FightHud({ stage, view, onEnd, onLeave }: { stage: Stage; view: 
 
   const finishTurn = useCallback(() => {
     setArmed(0);
+    setCard(null);
     setHint('');
     play(endTurn(f), () => {
       const next = alive(f, 'hero')[0];
@@ -161,12 +163,20 @@ export function FightHud({ stage, view, onEnd, onLeave }: { stage: Stage; view: 
   return (
     <div className="feel-hud">
       <div className="feel-foes">
+        <div>
         {foes.map((u) => (
           <button type="button" key={u.id} className="feel-foe" aria-label={`About the ${u.name}`} aria-pressed={card === u.kind} onClick={() => setCard(card === u.kind ? null : (u.kind as FoeKind))}>
             <Face kind={u.kind} size={38} />
             <span>{view.figures.get(u.id)?.hp ?? u.hp}</span>
           </button>
         ))}
+        </div>
+        <button type="button" className="feel-speed" aria-pressed={soundOn()} onClick={() => {
+          setSound(!soundOn());
+          again();
+        }}>
+          {soundOn() ? 'Sound on' : 'Sound off'}
+        </button>
         <button type="button" className="feel-speed" aria-pressed={fast} onClick={() => {
           view.speed = fast ? 1 : 2;
           setFast(!fast);

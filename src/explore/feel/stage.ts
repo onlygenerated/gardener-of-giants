@@ -1,6 +1,7 @@
 import { hexKey, hexToPixel, parseHexKey, pixelToHex, type Hex, type Point } from '../../hex/hex';
 import { drawFigure, drawMound } from './art';
 import { AREAS, FOES, HEROES, type FoeKind, type HeroKind } from './data';
+import { hear } from './sound';
 import type { Ev, Fight, Tile, Unit } from './rules';
 
 // Draws the fight and the overland on one canvas. Positions are in hex sizes: 1 is the distance from a hex's center to
@@ -282,6 +283,7 @@ export class FightView {
 
   /** Starts one event and answers how long to wait before the next, in ms. */
   private start(e: Ev): number {
+    hear(e);
     const f = 'id' in e ? this.figures.get(e.id) : undefined;
     switch (e.t) {
       case 'turn':
