@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { face } from './art';
 import { BAND, FIELD, act, actsOf, apart, canStep, costOf, friends, join, mates, movesFor, newBand, reachOf, readyBand, lateBand, settle, step, stomped, toSecond, up, whoDef, worth, type BandRun, type Beat, type WhoId } from './band';
-import { Shout, heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
+import { Steps, Shout, heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, toBoard, usePlay, type Jump } from './shared';
 
 const S = 50;
 const place = (cell: string) => {
@@ -26,6 +26,8 @@ export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
   const folk = up(run);
   const chosen = held ? folk.find((p) => p.id === held) : undefined;
   const danger = stomped(run);
+  const first = !second && run.fight === 1 && run.turn === 1 && !run.over;
+  const inReach = chosen ? run.foes.filter((f) => apart(f.cell, chosen.cell) <= reachOf(run, chosen)).map((f) => f.uid) : [];
 
   function go() {
     setHeld(null);
@@ -95,7 +97,7 @@ export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
               const struck = beat?.hits.find((h) => h.uid === f.uid);
               const size = f.giant || f.still ? 80 : 58;
               return (
-                <g key={f.uid} transform={`translate(${x} ${y})`} className={`combos-foe${hp <= 0 ? ' is-dead' : ''}`} onClick={() => tap(f.cell)} role="img" aria-label={`${f.name}, ${hp} health`}>
+                <g key={f.uid} transform={`translate(${x} ${y})`} className={`combos-foe${hp <= 0 ? ' is-dead' : ''}${inReach.includes(f.uid) ? ' is-reached' : ''}`} onClick={() => tap(f.cell)} role="img" aria-label={`${f.name}, ${hp} health`}>
                   <polygon points={hexPoints(S - 2)} />
                   <g key={struck ? beat!.count : 'still'} className={struck ? 'combos-shake' : ''}>
                     <image href={face(f.kind)} x={-size / 2} y={-size / 2 - 7} width={size} height={size} />
@@ -183,7 +185,7 @@ export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
             <h2>Fight won. Who joins you?</h2>
             {run.offer.map((id) => {
               const d = whoDef(id);
-              return <Card key={id} icon={<Face id={id} />} name={d.name} note={`hit ${d.hit}, reach ${d.reach}, health ${d.hp}`} text={d.does} later={second ? undefined : d.later} laterText={d.laterText} onPick={() => setRun(join(run, id))} />;
+              return <Card key={id} icon={<Face id={id} />} name={d.name} note={`hit ${d.hit}, reach ${d.reach}, health ${d.hp}`} text={d.does} later={second ? undefined : d.later} laterText={d.laterText} onPick={() => { setRun(join(run, id)); toBoard(); }} />;
             })}
             <button type="button" onClick={() => setRun(join(run, null))}>
               Nobody
@@ -191,9 +193,10 @@ export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
           </>
         ) : (
           <>
+            {first && <Steps at={held ? 1 : run.moves ? 0 : 2} steps={['Tap one of your people', 'Tap a light hex. Put them beside each other, 3 moves a turn', 'Act. Everyone hits the nearest creature, then the creatures move']} />}
             <div className="combos-row">
               <button type="button" className="combos-go" style={{ flex: 3 }} onClick={go}>
-                Act: {big(plan.total)}
+                {plan.total ? `Act: ${big(plan.total)}` : 'Act (nobody in reach)'}
               </button>
               <button
                 type="button"
@@ -239,7 +242,7 @@ export function BandGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
                     </tr>
                   </tbody>
                 </table>
-                <p className="combos-hint">Friends: {mates(run, chosen).filter((o) => friends(run, o.id, chosen.id)).map((o) => whoDef(o.id).name).join(', ') || 'none beside them'}. Tap a light hex to move.</p>
+                <p className="combos-hint">Friends: {mates(run, chosen).filter((o) => friends(run, o.id, chosen.id)).map((o) => whoDef(o.id).name).join(', ') || 'none beside them'}. {inReach.length ? 'Creatures in reach have a red edge. ' : 'No creature is in reach. '}Tap a light hex to move.</p>
               </div>
             ) : (
               <ul className="combos-rules">

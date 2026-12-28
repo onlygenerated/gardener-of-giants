@@ -5,7 +5,7 @@ import { CELLS, beside, type Later } from './camp';
 // Approach B: one weapon made of parts in a row. A strike runs the parts left to right, and parts set off other parts,
 // poison, and the creatures beside the one you hit. No drawing here, so it can be tested.
 
-export type PartId = 'point' | 'spore' | 'ember' | 'rot' | 'echoShell' | 'amber' | 'quill' | 'cord' | 'split' | 'spring' | 'hook' | 'puffShell' | 'loose' | 'drum' | 'borer' | 'ram';
+export type PartId = 'point' | 'spore' | 'ember' | 'rot' | 'echoShell' | 'amber' | 'quill' | 'cord' | 'split' | 'spring' | 'hook' | 'puffShell' | 'loose' | 'drum' | 'wound' | 'rib' | 'light' | 'numb' | 'borer' | 'ram';
 
 export interface PartDef {
   id: PartId;
@@ -33,6 +33,10 @@ export const PARTS: PartDef[] = [
   { id: 'hook', name: 'Marrow hook', does: 'Every kill adds 2 to all your hits, for good.', later: 'costs', laterText: 'The giants smell the kills: they hit 3 harder for each hook.' },
   { id: 'puffShell', name: 'Puff shell', does: 'When a creature dies, its poison jumps to everything beside it.', later: 'fades', laterText: 'Few things left to kill.', one: true },
   { id: 'drum', name: 'Skin drum', does: 'Every 6th part that goes off doubles your damage for the rest of the strike.', later: 'helps', laterText: 'Still doubles, if your strike is long enough.', one: true },
+  { id: 'wound', name: 'Wound drinker', does: 'Hits for the health you have lost.', later: 'helps', laterText: 'You have more health to lose, so it hits harder.' },
+  { id: 'rib', name: 'Long rib', does: 'Hits every creature for 2.', later: 'fades', laterText: 'Giant hide takes 12 off every hit.' },
+  { id: 'light', name: 'Light shaft', does: 'Your damage counts 1.5x for every empty slot.', later: 'helps', laterText: 'Fewer, bigger hits are what hide fears.', one: true },
+  { id: 'numb', name: 'Numbing gland', does: 'The target does not hit back this turn.', later: 'helps', laterText: 'Giants hit hard, so this saves more.' },
   { id: 'borer', name: 'Hide borer', does: 'Hits for 20 and takes 4 hide off for good.', later: 'helps', laterText: 'Made for this.', second: true },
   { id: 'ram', name: 'Siege ram', does: 'Hits for 90. Only the first time each strike.', later: 'helps', laterText: 'Made for this.', second: true },
 ];
@@ -48,6 +52,8 @@ export interface Foe {
   poison: number;
   hide: number;
   hit: number;
+  /** Does not hit back this turn. */
+  numb?: boolean;
   boss?: boolean;
 }
 
@@ -76,7 +82,7 @@ export const ARMS = {
   giants: [
     { name: 'The Shambler', leg: 260, body: 1100, hit: 4 },
     { name: 'The Tidewalker', leg: 420, body: 1900, hit: 5 },
-    { name: 'The Crowned Ridge', leg: 600, body: 3400, hit: 6 },
+    { name: 'The Crowned Ridge', leg: 600, body: 3000, hit: 6 },
   ],
 };
 
@@ -171,7 +177,7 @@ export function strike(run: ArmsRun, target: number): Strike {
   let bonus = run.bonus;
   let total = 0;
   let count = 0;
-  let times = 1;
+  let times = has('light') ? 1.5 ** run.slots.filter((p) => p === null).length : 1;
   let again = 0;
   let rammed = false;
   let hits: Beat['hits'] = [];
@@ -217,10 +223,13 @@ export function strike(run: ArmsRun, target: number): Strike {
       const all = [foe, ...live().filter((f) => f !== foe && apart(f.cell, foe.cell) === 1).sort((a, b) => a.hp - b.hp).slice(0, links)];
       const x = lens * (id === 'amber' ? 1 : bond[i % 4]!);
       if (id === 'amber') lens *= 2;
-      else if (!['cord', 'split', 'spring', 'hook', 'puffShell', 'drum'].includes(id)) lens = 1;
+      else if (!['cord', 'split', 'spring', 'hook', 'puffShell', 'drum', 'light', 'numb'].includes(id)) lens = 1;
       const hit = (n: number) => all.forEach((f) => hurt(f, (n + bonus) * x * times));
       if (id === 'point') hit(5);
       if (id === 'loose') for (let k = 0; k < 5; k++) hit(1);
+      if (id === 'wound') hit(run.most - run.health);
+      if (id === 'rib') live().forEach((f) => hurt(f, (2 + bonus) * x * times));
+      if (id === 'numb') all.forEach((f) => (f.numb = true));
       if (id === 'quill') hit(2 * count);
       if (id === 'spore') all.forEach((f) => (f.poison += Math.round(3 * x)));
       if (id === 'rot') all.forEach((f) => (f.poison = Math.min(1e15, Math.round(f.poison * 2 * x))));
@@ -257,10 +266,18 @@ export function strike(run: ArmsRun, target: number): Strike {
   return { beats, total, count, foes: foes.filter((f) => f.hp > 0), bonus };
 }
 
+/** What this world does not have. Each new game leans a different way. */
+export function missing(seed: number): PartId[] {
+  const rng = createRng(seed * 19 + 5);
+  const pool = PARTS.filter((p) => !p.second && !['point', 'spore'].includes(p.id)).map((p) => p.id);
+  return [1, 2, 3, 4, 5].map(() => pool.splice(Math.floor(rng() * pool.length), 1)[0]!);
+}
+
 function offerFor(run: ArmsRun): PartId[] {
   const rng = createRng(run.seed * 7717 + run.chapter * 503 + run.fight * 89 + run.picks * 7919);
   const own = [...run.slots, ...run.bag];
-  const pool = PARTS.filter((p) => !(p.one && own.includes(p.id)) && (run.chapter === 2 ? p.second || p.later === 'helps' : !p.second)).map((p) => p.id);
+  const gone = missing(run.seed);
+  const pool = PARTS.filter((p) => !gone.includes(p.id) && !(p.one && own.includes(p.id)) && (run.chapter === 2 ? p.second || p.later === 'helps' : !p.second)).map((p) => p.id);
   const out: PartId[] = run.chapter === 2 ? [run.fight % 2 ? 'borer' : 'ram'] : [];
   while (out.length < 3) {
     const id = pool[Math.floor(rng() * pool.length)]!;
@@ -324,10 +341,10 @@ export function costOf(run: ArmsRun): number {
   const own = (id: PartId) => run.slots.filter((p) => p === id).length;
   return 2 * (own('spore') + own('rot')) + 3 * own('cord');
 }
-export const incoming = (run: ArmsRun, foes = run.foes) => foes.reduce((n, f) => n + f.hit, 0) + (run.chapter === 2 && foes.length ? 3 * run.slots.filter((p) => p === 'hook').length : 0);
+export const incoming = (run: ArmsRun, foes = run.foes) => foes.reduce((n, f) => n + (f.numb ? 0 : f.hit), 0) + (run.chapter === 2 && foes.length ? 3 * run.slots.filter((p) => p === 'hook').length : 0);
 
 export function settle(run: ArmsRun, s: Strike): ArmsRun {
-  const next: ArmsRun = { ...run, foes: s.foes, bonus: s.bonus, strikes: run.strikes + 1, best: Math.max(run.best, s.total), bestChain: Math.max(run.bestChain, s.count) };
+  const next: ArmsRun = { ...run, foes: s.foes.map((f) => ({ ...f, numb: false })), bonus: s.bonus, strikes: run.strikes + 1, best: Math.max(run.best, s.total), bestChain: Math.max(run.bestChain, s.count) };
   const lost = incoming(run, s.foes) + costOf(run);
   next.health = Math.max(0, run.health - lost);
   if (run.chapter === 2) {
@@ -371,7 +388,7 @@ export function toSecond(run: ArmsRun): ArmsRun {
 
 export function readyArms(seed: number, wild: boolean): ArmsRun {
   const run = newArms(seed);
-  return toSecond({ ...run, time: wild ? { 'hunter|mason': 5, 'mason|spotter': 5, 'brewer|spotter': 5 } : {}, bonus: wild ? 8 : 0, slots: wild ? ['cord', 'spore', 'rot', 'echoShell', 'loose', 'loose', 'spring', 'hook'] : ['point', 'ember', 'amber', 'quill', 'echoShell', 'drum'], bag: wild ? ['puffShell', 'split'] : ['echoShell', 'amber', 'quill'] });
+  return toSecond({ ...run, time: wild ? { 'hunter|mason': 5, 'mason|spotter': 5, 'brewer|spotter': 5 } : {}, bonus: wild ? 8 : 4, slots: wild ? ['cord', 'spore', 'rot', 'echoShell', 'loose', 'loose', 'spring', 'hook'] : ['point', 'ember', 'amber', 'quill', 'echoShell', 'drum'], bag: wild ? ['puffShell', 'split'] : ['echoShell', 'amber', 'quill'] });
 }
 
 /** The last fight of chapter one with a weapon that has already broken the game. */

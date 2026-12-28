@@ -6,7 +6,7 @@ import { DIRECTIONS } from '../../hex/hex';
 // Approach C: people whose strength comes from who stands beside them. You move a few of them each turn, then everyone acts.
 // No drawing here, so it can be tested.
 
-export type WhoId = 'hunter' | 'mason' | 'spotter' | 'brewer' | 'piper' | 'weaver' | 'drover' | 'mapmaker' | 'potter' | 'lostGardener' | 'fisher';
+export type WhoId = 'hunter' | 'mason' | 'spotter' | 'brewer' | 'piper' | 'weaver' | 'drover' | 'mapmaker' | 'potter' | 'lostGardener' | 'fisher' | 'carver' | 'forager' | 'tanner' | 'silkPicker';
 
 export interface WhoDef {
   id: WhoId;
@@ -31,6 +31,10 @@ export const PEOPLE: WhoDef[] = [
   { id: 'potter', name: 'Potter', hit: 1, reach: 2, hp: 9, does: 'Hits 1 harder for good after each turn with 3 or more beside them.', later: 'fades', laterText: 'Hard to keep 3 beside them.' },
   { id: 'lostGardener', name: 'Gardener', hit: 1, reach: 2, hp: 9, does: 'Whoever is beside them when a fight ends hits 2 harder for good.', later: 'helps', laterText: 'What they taught stays.' },
   { id: 'fisher', name: 'Fisher', hit: 2, reach: 2, hp: 10, does: 'Hits everything within reach.', later: 'fades', laterText: 'Only one or two big targets.' },
+  { id: 'carver', name: 'Carver', hit: 2, reach: 2, hp: 9, does: 'Everyone in an unbroken straight row of 3 or more with them counts 4x.', later: 'helps', laterText: 'A row is easier to pull out of a stomp than a crowd.' },
+  { id: 'forager', name: 'Forager', hit: 2, reach: 3, hp: 9, does: 'Everyone with nobody beside them counts 5x.', later: 'helps', laterText: 'Standing apart is what giants teach you.' },
+  { id: 'tanner', name: 'Tanner', hit: 3, reach: 1, hp: 16, does: 'Counts 3x for each creature beside them.', later: 'fades', laterText: 'Only one or two creatures to stand beside.' },
+  { id: 'silkPicker', name: 'Runner', hit: 2, reach: 2, hp: 9, does: 'Moving them is free.', later: 'helps', laterText: 'Always out from under the foot.' },
 ];
 export const whoDef = (id: WhoId) => PEOPLE.find((p) => p.id === id)!;
 
@@ -128,6 +132,19 @@ export const friends = (run: BandRun, a: WhoId, b: WhoId) => a === 'weaver' || b
 export const up = (run: BandRun) => run.people.filter((p) => p.hp > 0);
 export const mates = (run: BandRun, p: Person) => up(run).filter((o) => o.id !== p.id && apart(o.cell, p.cell) === 1);
 
+/** Whether someone stands in an unbroken straight row of 3 or more with the carver. */
+function inRow(run: BandRun, p: Person): boolean {
+  const carver = up(run).find((o) => o.id === 'carver');
+  if (!carver) return false;
+  const taken = new Set(up(run).map((o) => o.cell));
+  const [q, r] = carver.cell.split(',').map(Number) as [number, number];
+  return DIRECTIONS.slice(0, 3).some((d) => {
+    const row = [carver.cell];
+    for (const way of [1, -1]) for (let i = way; taken.has(`${q + d.q * i},${r + d.r * i}`); i += way) row.push(`${q + d.q * i},${r + d.r * i}`);
+    return row.length >= 3 && row.includes(p.cell);
+  });
+}
+
 /** What someone's place is worth: each reason and what it multiplies by. */
 export function worth(run: BandRun, p: Person): { times: number; why: { text: string; times: number }[] } {
   const by = run.chapter - 1;
@@ -140,6 +157,10 @@ export function worth(run: BandRun, p: Person): { times: number; why: { text: st
   const close = m.filter((o) => friends(run, p.id, o.id)).length;
   if (close) why.push({ text: close === 1 ? '1 friend beside them' : `${close} friends beside them`, times: BAND.friend[by]! ** close });
   if (p.id === 'drover' && !m.length) why.push({ text: 'Nobody beside them', times: BAND.alone });
+  if (!m.length && up(run).some((o) => o.id === 'forager')) why.push({ text: 'Alone, with the Forager', times: 5 });
+  if (inRow(run, p)) why.push({ text: 'In the Carver\'s row', times: 4 });
+  const foes = p.id === 'tanner' ? run.foes.filter((f) => apart(f.cell, p.cell) === 1).length : 0;
+  if (foes) why.push({ text: `${foes} creatures beside them`, times: 3 ** foes });
   return { times: why.reduce((n, w) => n * w.times, 1), why };
 }
 export const reachOf = (run: BandRun, p: Person) => whoDef(p.id).reach + mates(run, p).filter((o) => o.id === 'spotter').length;
@@ -244,12 +265,12 @@ function offerFor(run: BandRun): WhoId[] {
 const person = (id: WhoId, more = 0): Person => ({ id, cell: '0,5', hp: whoDef(id).hp, more });
 
 export function newBand(seed: number): BandRun {
-  return begin({ seed, chapter: 1, fight: 1, turn: 1, people: (['hunter', 'mason', 'spotter', 'brewer'] as WhoId[]).map((id) => person(id)), foes: [], time: {}, moves: 0, stomps: [], offer: null, best: 0, bestTimes: 1, turns: 0, over: null, toll: {}, news: 'Move people side by side, then act. Each one beside another counts for more.' });
+  return begin({ seed, chapter: 1, fight: 1, turn: 1, people: (['hunter', 'mason', 'spotter', 'brewer'] as WhoId[]).map((id) => person(id)), foes: [], time: {}, moves: 0, stomps: [], offer: null, best: 0, bestTimes: 1, turns: 0, over: null, toll: {}, news: '' });
 }
 export const join = (run: BandRun, id: WhoId | null): BandRun => begin({ ...run, news: '', people: id ? [...run.people, person(id)] : run.people });
 
 /** In chapter two, leaving a friend's side takes 2 moves. */
-export const costOf = (run: BandRun, p: Person, cell: string) => (run.chapter === 2 && mates(run, p).some((o) => friends(run, p.id, o.id) && apart(o.cell, cell) > 1) ? 2 : 1);
+export const costOf = (run: BandRun, p: Person, cell: string) => (p.id === 'silkPicker' ? 0 : run.chapter === 2 && mates(run, p).some((o) => friends(run, p.id, o.id) && apart(o.cell, cell) > 1) ? 2 : 1);
 
 export function canStep(run: BandRun, id: WhoId, cell: string): boolean {
   const p = run.people.find((x) => x.id === id);

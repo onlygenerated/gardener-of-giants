@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Art, face } from './art';
 import { CELLS } from './camp';
-import { Shout, heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
-import { ARMS, CARRIERS, canSwap, costOf, friendly, friendsBeside, friendTimes, grabbed, silent, swapCarriers, incoming, move, newArms, partDef, readyArms, lateArms, settle, strike, take, toSecond, type ArmsRun, type Beat } from './weapon';
+import { Steps, Shout, heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, toBoard, usePlay, type Jump } from './shared';
+import { ARMS, CARRIERS, canSwap, costOf, friendly, friendsBeside, friendTimes, grabbed, silent, swapCarriers, incoming, move, newArms, partDef, readyArms, lateArms, missing, settle, strike, take, toSecond, type ArmsRun, type Beat } from './weapon';
 
 const S = 50;
 
@@ -18,6 +18,7 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
   const { beat } = play;
   const second = run.chapter === 2;
   const idle = !play.playing && !run.over && !run.offer;
+  const first = !second && run.fight === 1 && run.strikes === 0 && !run.over;
   // Between strikes the ladder shows the most this weapon could do to anyone here.
   const most = idle ? Math.max(...run.foes.map((f) => strike(run, f.uid).total)) : last;
   const left = run.foes.reduce((n, f) => n + f.hp, 0);
@@ -140,8 +141,9 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
           </span>
           {run.bonus > 0 && <span>Hooks +{run.bonus} a hit</span>}
         </div>
+        {first && <Steps at={run.offer ? 0 : play.playing ? 2 : 1} steps={['Pick 2 parts for your weapon', 'Tap a creature. Your parts go off in order, 1 to 8', 'Whoever is left hits back']} />}
         {!run.over && (
-          <div className="combos-weapon">
+          <div className="combos-weapon" style={{ order: run.offer ? 1 : 0 }}>
             {run.carriers.map((id, c) => (
               <button key={id} type="button" className={`combos-carrier${heldCarrier === c ? ' is-held' : ''}${quiet.includes(c) ? ' is-quiet' : ''}`} onClick={() => tapCarrier(c)}>
                 <img src={face(id)} width={34} height={34} alt="" />
@@ -197,8 +199,9 @@ export function WeaponGame({ jump, onRestart }: { jump: Jump; onRestart(): void 
                 <h2>Pick a part ({run.picks} to pick)</h2>
                 {run.offer.map((id) => {
                   const d = partDef(id);
-                  return <Card key={id} icon={<Art id={id} />} name={d.name} text={d.does} later={second ? undefined : d.later} laterText={d.laterText} onPick={() => setRun(take(run, id))} />;
+                  return <Card key={id} icon={<Art id={id} />} name={d.name} text={d.does} later={second ? undefined : d.later} laterText={d.laterText} onPick={() => { setRun(take(run, id)); if (run.picks === 1) toBoard(); }} />;
                 })}
+                {first && <p className="combos-hint">This world has no {missing(run.seed).map((id) => partDef(id).name.toLowerCase()).join(', ')}.</p>}
                 <button type="button" onClick={() => setRun(take(run, null))}>
                   Take none
                 </button>

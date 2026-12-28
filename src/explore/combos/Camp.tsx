@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Art, ArtLayers } from './art';
-import { CAMP, CELLS, FIRE, dawn, drop, findDef, goalOf, lookAgain, newCamp, pick, place, readyCamp, lateCamp, settle, shakenBy, swap, toSecond, type CampRun, type Dawn, type FindId, type Pulse } from './camp';
-import { Shout, heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, usePlay, type Jump } from './shared';
+import { CAMP, CELLS, FIRE, dawn, drop, findDef, goalOf, lookAgain, missing, newCamp, pick, place, readyCamp, lateCamp, settle, shakenBy, swap, toSecond, type CampRun, type Dawn, type FindId, type Pulse } from './camp';
+import { Steps, Shout, heat, Card, Crossing, Ending, Ladder, big, brief, hexPoints, spot, toBoard, usePlay, type Jump } from './shared';
 
 const S = 50;
 const PASSIVE: FindId[] = ['echo', 'gland', 'pot', 'comb'];
@@ -18,9 +18,12 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
   const { day: testDay, goal } = goalOf(run);
   const giant = CAMP.giants[run.giant]!;
   const beat = play.beat;
+  const first = !second && run.day === 1 && !run.over;
   // While you arrange things, the ladder shows what this camp would add up to.
   const arranging = !play.playing && !run.offer && !run.hand && !run.over;
   const guess = arranging ? dawn(run.cells, second) : null;
+  // Finds the fire does not reach, once you can still do something about it.
+  const asleep = guess ? Object.keys(run.cells).filter((k) => !guess.pulses.some((x) => x.cell === k) && !['pot', 'comb'].includes(run.cells[k]!.id)) : [];
   const total = beat ? beat.total : (guess?.total ?? last?.total ?? 0);
 
   function light() {
@@ -82,7 +85,7 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
               const warm = !lit && play.trail.some((t) => t.cell === cell);
               const open = !f && cell !== FIRE && (run.hand !== null || held !== null);
               return (
-                <g key={cell} transform={`translate(${x} ${y})`} className={`combos-hex${lit ? ' is-lit' : ''}${warm ? ' is-warm' : ''}${open ? ' is-open' : ''}${held === cell ? ' is-held' : ''}${cell === FIRE ? ' is-fire' : ''}`} onClick={() => tap(cell)} role="button" aria-label={cell === FIRE ? 'Fire' : f ? `${findDef(f.id).name}, yield ${f.y}` : 'Empty hex'}>
+                <g key={cell} transform={`translate(${x} ${y})`} className={`combos-hex${lit ? ' is-lit' : ''}${warm ? ' is-warm' : ''}${asleep.includes(cell) ? ' is-asleep' : ''}${open ? ' is-open' : ''}${held === cell ? ' is-held' : ''}${cell === FIRE ? ' is-fire' : ''}`} onClick={() => tap(cell)} role="button" aria-label={cell === FIRE ? 'Fire' : f ? `${findDef(f.id).name}, yield ${f.y}` : 'Empty hex'}>
                   <polygon points={hexPoints(S - 2)} />
                   {cell === FIRE && (
                     <g transform="translate(-26 -28) scale(1.1)">
@@ -126,6 +129,7 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
           {second && <span>Giant {run.giant + 1} of {CAMP.giants.length}</span>}
           {second && <span className={shakenBy(run.cells) > 1 ? 'is-bad' : ''}>Shaken loose: {shakenBy(run.cells)}</span>}
         </div>
+        {first && <Steps at={run.offer ? 0 : run.hand ? 1 : play.playing ? 3 : 2} steps={['Pick a find. The first days give two', 'Place it. The fire sparks only what touches it', 'Light the fire, and watch the finds set each other off']} />}
         {run.over ? (
           <Ending
             won={run.over === 'won'}
@@ -154,11 +158,12 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
         ) : run.offer ? (
           <>
             {run.news && <p className="combos-news">{run.news}</p>}
-            <h2>Pick a find</h2>
+            <h2>Pick a find{run.extra ? ' (2 today)' : ''}</h2>
             {run.offer.map((id) => {
               const d = findDef(id);
-              return <Card key={id} icon={<Art id={id} />} name={d.name} note={d.base ? `yield ${d.base}` : undefined} text={d.does} later={second ? undefined : d.later} laterText={d.laterText} disabled={full} onPick={() => { setRun(pick(run, id)); setHeld(null); }} />;
+              return <Card key={id} icon={<Art id={id} />} name={d.name} note={d.base ? `yield ${d.base}` : undefined} text={d.does} later={second ? undefined : d.later} laterText={d.laterText} disabled={full} onPick={() => { setRun(pick(run, id)); setHeld(null); toBoard(); }} />;
             })}
+            {first && <p className="combos-hint">This world has no {missing(run.seed).map((id) => findDef(id).name.toLowerCase()).join(', ')}.</p>}
             <div className="combos-row">
               <button type="button" disabled={!run.looks} onClick={() => setRun(lookAgain(run))}>
                 Look again ({run.looks})
@@ -180,6 +185,7 @@ export function CampGame({ jump, onRestart }: { jump: Jump; onRestart(): void })
                 <button type="button" className="combos-go" onClick={light}>
                   {second ? 'Fire the volley' : 'Light the fire'}: {big(total)}
                 </button>
+                {asleep.length > 0 && !held && <p className="combos-stompnote">Greyed finds get no spark. Put them beside the fire, or beside a find that sparks others.</p>}
                 {info && held ? (
                   <>
                     <Card icon={<Art id={info.id} />} name={findDef(info.id).name} note={PASSIVE.includes(info.id) ? undefined : `yield ${big(info.y)}`} text={findDef(info.id).does} later={findDef(info.id).later} laterText={findDef(info.id).laterText} />

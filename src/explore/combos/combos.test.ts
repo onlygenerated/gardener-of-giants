@@ -76,3 +76,35 @@ describe('carriers', () => {
     expect(weapon.canSwap(r, 2, 3)).toBe(true);
   });
 });
+
+describe('finds and parts that change the game', () => {
+  const find = (id: camp.FindId, y: number, uid = 1) => ({ uid, id, y });
+  it('doubles a hermit only when nothing is beside it', () => {
+    expect(camp.dawn({ '0,-1': find('hermit', 3) }).total).toBe(6);
+    expect(camp.dawn({ '0,-1': find('hermit', 3), '1,-1': find('comb', 0, 2) }).total).toBe(3);
+  });
+  it('feeds the rot heap 3x what you throw out', () => {
+    const run = { ...camp.newCamp(1), cells: { '0,-1': find('heap', 3), '0,1': find('grubs', 10, 2) } };
+    expect(camp.drop(run, '0,1').cells).toEqual({ '0,-1': find('heap', 33) });
+  });
+  it('never offers what a world does not have', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      expect(camp.newCamp(seed).offer!.some((id) => camp.missing(seed).includes(id))).toBe(false);
+      expect(weapon.newArms(seed).offer!.some((id) => weapon.missing(seed).includes(id))).toBe(false);
+    }
+  });
+  it('counts empty slots for a light shaft, and quiets a numbed creature', () => {
+    const foes: weapon.Foe[] = [{ uid: 1, cell: '0,0', hp: 100, max: 100, name: 'x', kind: 'boar', poison: 0, hide: 0, hit: 3 }];
+    const run = { ...weapon.newArms(1), foes, slots: ['light', 'numb', 'point', null, null] as weapon.ArmsRun['slots'] };
+    const s = weapon.strike(run, 1);
+    expect(s.total).toBe(11);
+    expect(weapon.incoming(run, s.foes)).toBe(0);
+  });
+  it('counts a row with the carver, and people alone with the forager', () => {
+    const run = band.newBand(1);
+    const who = (id: band.WhoId, cell: string): band.Person => ({ id, cell, hp: 9, more: 0 });
+    const row = { ...run, people: [who('carver', '2,1'), who('hunter', '2,2'), who('brewer', '2,3'), who('forager', '0,0')] };
+    expect(band.worth(row, row.people[1]!).times).toBe(8);
+    expect(band.worth(row, row.people[3]!).times).toBe(5);
+  });
+});

@@ -27,14 +27,16 @@ export const spot = (cell: string, s: number) => {
   return { x: 1.5 * s * q, y: Math.sqrt(3) * s * (r + q / 2) };
 };
 
+/** Brings the board and the total back into view on a phone. */
+export const toBoard = () => document.querySelector('.combos-way:not([hidden]) .combos-game')?.scrollTo({ top: 0, behavior: 'smooth' });
+
 /** Steps through a list of beats. Slow at first, then faster, so a long chain still ends in a few seconds. */
 export function usePlay<T extends { total: number }>() {
   const [state, set] = useState<{ beats: T[]; at: number; need: number } | null>(null);
   const done = useRef<() => void>(() => {});
   const start = useCallback((beats: T[], need: number, then: () => void) => {
     done.current = then;
-    // Bring the board and the total back into view.
-    document.querySelector('.combos-way:not([hidden]) .combos-game')?.scrollTo({ top: 0, behavior: 'smooth' });
+    toBoard();
     set({ beats, at: 0, need });
   }, []);
   const finish = useCallback(() => {
@@ -180,6 +182,19 @@ export function Crossing({ title, lead, rows, action, onGo }: { title: string; l
         {action}
       </button>
     </div>
+  );
+}
+
+/** The first turn, one step at a time. */
+export function Steps({ steps, at }: { steps: string[]; at: number }) {
+  return (
+    <ol className="combos-steps">
+      {steps.map((s, i) => (
+        <li key={s} className={i === at ? 'is-now' : i < at ? 'is-done' : ''}>
+          {s}
+        </li>
+      ))}
+    </ol>
   );
 }
 

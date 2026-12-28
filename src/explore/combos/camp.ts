@@ -5,7 +5,7 @@ import { DIRECTIONS } from '../../hex/hex';
 // beside it, and finds spark, grow and multiply each other from there. No drawing here, so it can be tested.
 
 export type Later = 'fades' | 'costs' | 'helps';
-export type FindId = 'moss' | 'grubs' | 'puff' | 'larva' | 'jar' | 'echo' | 'gland' | 'root' | 'spool' | 'moth' | 'pot' | 'comb' | 'mast' | 'claw' | 'lens';
+export type FindId = 'moss' | 'grubs' | 'puff' | 'larva' | 'jar' | 'echo' | 'gland' | 'root' | 'spool' | 'moth' | 'pot' | 'comb' | 'hermit' | 'heap' | 'shard' | 'mast' | 'claw' | 'lens';
 
 export interface FindDef {
   id: FindId;
@@ -31,6 +31,9 @@ export const FINDS: FindDef[] = [
   { id: 'moth', name: 'Ember moth', base: 3, does: 'Lights the fire again, once a day.', later: 'costs', laterText: 'Loud: the giant shakes 1 more find loose.' },
   { id: 'pot', name: 'Marrow pot', base: 0, does: 'Whatever finds beside it add counts 2x. Two pots, 4x.', later: 'fades', laterText: 'Only 1.5x.' },
   { id: 'comb', name: "Queen's comb", base: 0, does: 'Finds beside it can spark 2 more times a day.', later: 'fades', laterText: 'Only 1 more spark.' },
+  { id: 'hermit', name: 'Hermit shell', base: 3, does: 'Doubles its yield each time it sparks with nothing beside it but the fire.', later: 'fades', laterText: 'Growth stops counting at 500.' },
+  { id: 'heap', name: 'Rot heap', base: 3, does: 'Takes 3x the yield of any find you throw out.', later: 'helps', laterText: 'Also feeds on whatever a giant shakes loose.' },
+  { id: 'shard', name: 'Singing shard', base: 3, does: 'Adds its yield once for every shard in camp, then every shard grows 1 for each shard.', later: 'fades', laterText: 'Each shard still stops at 500.' },
   { id: 'mast', name: 'Siege mast', base: 300, does: 'Adds 300 more for each empty hex beside it.', later: 'helps', laterText: 'Made for this.', second: true },
   { id: 'claw', name: 'Anchor claw', base: 200, does: 'One less find is shaken loose after each volley.', later: 'helps', laterText: 'Made for this.', second: true },
   { id: 'lens', name: 'Far lens', base: 100, does: 'Finds beside it count up to 2,000 instead of 500.', later: 'helps', laterText: 'Made for this.', second: true },
@@ -56,8 +59,10 @@ export const beside = (cell: string): string[] => {
 
 export const CAMP = {
   days: 10,
+  /** Days that give two finds. */
+  richDays: 4,
   /** What a day has to add up to, by day. The last is the living giant. */
-  goals: { 3: 60, 6: 500, 10: 5000 } as Record<number, number>,
+  goals: { 3: 100, 6: 800, 10: 8000 } as Record<number, number>,
   sparks: 3,
   sparks2: 2,
   cap: 500,
@@ -115,6 +120,7 @@ export function dawn(cells: Cells, second = false): Dawn {
     let add = 0;
     let by: number | undefined;
     if (f.id === 'larva' && from !== FIRE) f.y *= 2;
+    if (f.id === 'hermit' && !sides.length) f.y *= 2;
     if (f.id === 'grubs') f.y += 2 * new Set(sides.map((n) => now[n]!.id)).size;
     if (f.id === 'jar')
       for (const n of sides)
@@ -125,7 +131,11 @@ export function dawn(cells: Cells, second = false): Dawn {
     if (f.id === 'moss') for (const n of sides) if (!['echo', 'gland', 'pot', 'comb'].includes(now[n]!.id)) now[n]!.y += 2;
 
     if (f.id === 'echo') add = sides.reduce((n, k) => n + worth(k), 0) * times;
-    else if (f.id === 'gland') {
+    else if (f.id === 'shard') {
+      const all = Object.values(now).filter((x) => x.id === 'shard');
+      add = worth(cell) * all.length * times;
+      for (const x of all) x.y += all.length;
+    } else if (f.id === 'gland') {
       by = second ? 1.2 : 1.5;
       add = total * (by - 1);
     } else if (f.id === 'spool') add = (worth(cell) + 3 * pulses.length) * times;
@@ -157,6 +167,8 @@ export interface CampRun {
   /** Picked and not placed yet. */
   hand: FindId | null;
   looks: number;
+  /** Finds still to pick today after this one. The first days give two. */
+  extra: number;
   best: number;
   days: number[];
   giant: number;
@@ -167,9 +179,19 @@ export interface CampRun {
   over: 'won' | 'lost' | null;
 }
 
+/** What this world does not have. Each new game leans a different way. */
+export function missing(seed: number): FindId[] {
+  const rng = createRng(seed * 17 + 3);
+  const pool = FINDS.filter((f) => !f.second && !['moss', 'grubs'].includes(f.id)).map((f) => f.id);
+  return [1, 2, 3, 4].map(() => pool.splice(Math.floor(rng() * pool.length), 1)[0]!);
+}
+
 function offerFor(run: CampRun, salt = 0): FindId[] {
   const rng = createRng(run.seed * 7919 + run.chapter * 977 + run.day * 101 + salt * 13);
-  const pool = FINDS.filter((f) => (f.second ? run.chapter === 2 : run.chapter === 1 || f.later !== 'costs')).map((f) => f.id);
+  const gone = missing(run.seed);
+  const pool = FINDS.filter((f) => !gone.includes(f.id) && (f.second ? run.chapter === 2 : run.chapter === 1 || f.later !== 'costs')).map((f) => f.id);
+  // Shards want company, so owning one makes more turn up.
+  if (Object.values(run.cells).some((f) => f.id === 'shard')) pool.push('shard', 'shard', 'shard');
   const out: FindId[] = [];
   if (run.chapter === 2) out.push((['mast', 'claw', 'lens'] as FindId[])[Math.floor(rng() * 3)]!);
   while (out.length < 3) {
@@ -181,9 +203,9 @@ function offerFor(run: CampRun, salt = 0): FindId[] {
 
 export function newCamp(seed: number): CampRun {
   const run: CampRun = {
-    seed, chapter: 1, day: 1, next: 3, offer: null, hand: null, looks: 2, best: 0, days: [], giant: 0, giantHp: 0, over: null, toll: {},
+    seed, chapter: 1, day: 1, next: 3, offer: null, hand: null, looks: 2, extra: 1, best: 0, days: [], giant: 0, giantHp: 0, over: null, toll: {},
     cells: { '0,-1': { uid: 1, id: 'moss', y: 4 }, '1,-1': { uid: 2, id: 'grubs', y: 3 } },
-    news: 'Pick a find, then tap a hex to place it. Tap two hexes to swap them.',
+    news: '',
   };
   return { ...run, offer: offerFor(run) };
 }
@@ -193,7 +215,8 @@ export const pick = (run: CampRun, id: FindId): CampRun => ({ ...run, offer: nul
 
 export function place(run: CampRun, cell: string): CampRun {
   if (!run.hand || cell === FIRE || run.cells[cell]) return run;
-  return { ...run, hand: null, next: run.next + 1, cells: { ...run.cells, [cell]: { uid: run.next, id: run.hand, y: findDef(run.hand).base } } };
+  const next: CampRun = { ...run, hand: null, next: run.next + 1, extra: Math.max(0, run.extra - 1), cells: { ...run.cells, [cell]: { uid: run.next, id: run.hand, y: findDef(run.hand).base } } };
+  return run.extra ? { ...next, offer: offerFor(next, 50) } : next;
 }
 
 export function swap(run: CampRun, a: string, b: string): CampRun {
@@ -207,9 +230,17 @@ export function swap(run: CampRun, a: string, b: string): CampRun {
   return { ...run, cells };
 }
 
+/** A rot heap takes what leaves camp. The strongest heap gets it. */
+function feedHeap(cells: Cells, gone: Find) {
+  const k = Object.keys(cells).filter((c) => cells[c]!.id === 'heap').sort((a, b) => cells[b]!.y - cells[a]!.y)[0];
+  if (k) cells[k] = { ...cells[k]!, y: cells[k]!.y + 3 * gone.y };
+}
+
 export const drop = (run: CampRun, cell: string): CampRun => {
   const cells = { ...run.cells };
+  const gone = cells[cell];
   delete cells[cell];
+  if (gone) feedHeap(cells, gone);
   return { ...run, cells };
 };
 
@@ -241,6 +272,7 @@ export function settle(run: CampRun, d: Dawn): CampRun {
     }
     if (run.day === CAMP.days) return { ...next, over: d.total >= CAMP.goals[CAMP.days]! ? 'won' : 'lost' };
     next.day = run.day + 1;
+    next.extra = next.day <= CAMP.richDays ? 1 : 0;
     return { ...next, offer: offerFor(next) };
   }
 
@@ -259,7 +291,9 @@ export function settle(run: CampRun, d: Dawn): CampRun {
   const cells = { ...d.cells };
   const lose = (k: string, how: string) => {
     bits.push(`${findDef(cells[k]!.id).name} ${how}.`);
+    const gone = cells[k]!;
     delete cells[k];
+    feedHeap(cells, gone);
   };
   for (const k of Object.keys(cells))
     if (cells[k]?.id === 'larva') {
@@ -284,7 +318,7 @@ export function settle(run: CampRun, d: Dawn): CampRun {
 }
 
 export const toSecond = (run: CampRun): CampRun => {
-  const next: CampRun = { ...run, chapter: 2, day: 1, over: null, hand: null, looks: 2, giant: 0, giantHp: CAMP.giants[0]!.hp, best: 0, days: [], toll: {}, news: 'Rearrange, then fire the first volley.' };
+  const next: CampRun = { ...run, chapter: 2, day: 1, extra: 0, over: null, hand: null, looks: 2, giant: 0, giantHp: CAMP.giants[0]!.hp, best: 0, days: [], toll: {}, news: 'Rearrange, then fire the first volley.' };
   return { ...next, offer: offerFor(next) };
 };
 
@@ -299,7 +333,7 @@ export function readyCamp(seed: number, wild: boolean): CampRun {
 
 /** Day 9 of chapter one with a camp that has already broken the game. */
 export function lateCamp(seed: number): CampRun {
-  const run: CampRun = { ...newCamp(seed), day: 9, next: 50, news: 'Two days left. Pick a find, move things about and see how high it goes.' };
+  const run: CampRun = { ...newCamp(seed), day: 9, extra: 0, next: 50, news: 'Two days left. Pick a find, move things about and see how high it goes.' };
   const list: [string, FindId, number][] = [['2,0', 'pot', 0], ['0,1', 'root', 12], ['2,-2', 'gland', 0], ['0,-1', 'grubs', 60], ['1,-2', 'spool', 8], ['-1,0', 'moth', 9], ['2,-1', 'larva', 64], ['1,1', 'larva', 32], ['1,0', 'puff', 1], ['1,-1', 'puff', 1]];
   const next = { ...run, cells: Object.fromEntries(list.map(([k, id, y], i) => [k, { uid: i + 1, id, y }])) };
   return { ...next, offer: offerFor(next) };

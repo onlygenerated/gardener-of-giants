@@ -171,3 +171,11 @@
 @media (max-width: 359px) { .combos-sound { display: none; } }
 @media (min-width: 900px) { .combos-shout b, .combos-shout.is-end b { font-size: 76px; } .combos-shout span { font-size: 22px; } .combos-sound { margin-left: auto; } }
 @media (max-width: 370px) { .combos-carrier img { display: none; } }
+.combos-steps { margin: 0; padding: 8px 10px; list-style: none; counter-reset: step; display: grid; gap: 4px; background: #fbf6e9; border-radius: 9px; border: 1px solid var(--c-inkFaint); }
+.combos-steps li { counter-increment: step; display: flex; gap: 8px; color: var(--c-inkSoft); }
+.combos-steps li::before { content: counter(step) '.'; font-weight: 700; }
+.combos-steps li.is-now { color: var(--c-ink); font-weight: 700; }
+.combos-steps li.is-done { opacity: 0.55; text-decoration: line-through; }
+.combos-hex.is-asleep > polygon { fill: #cfc9b8; stroke-dasharray: 5 5; }
+.combos-hex.is-asleep .combos-find { opacity: 0.45; }
+.combos-foe.is-reached > polygon { stroke: var(--c-danger); stroke-width: 6; }
