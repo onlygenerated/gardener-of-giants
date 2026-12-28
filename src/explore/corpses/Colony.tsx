@@ -144,6 +144,18 @@ export function Colony({ seed, onRestart }: { seed: number; onRestart(): void })
     const pop = (h: Hex, n: number, i = 0) => n && sparks.current.push({ x: toXY(h).x + i * 14, y: toXY(h).y - 18, text: n > 0 ? `+${n}` : `${n}`, color: n > 0 ? '#c9f0a0' : '#ff8a66', born: born + i * 120 });
     for (const n of g.npcs) if (game.npcs[n.id] && n.h.q !== 99) pop(n.h, n.hp - game.npcs[n.id]!.hp);
     g.team.forEach((m, i) => pop(g.me, m.hp - game.team[i]!.hp, i));
+    // Whoever strikes jumps at the one they hit, and eases back.
+    const lunge = (id: number | string, to: Hex) => {
+      const p = spots.current.get(id);
+      const q = toXY(to);
+      if (!p) return;
+      const far = Math.max(1, Math.hypot(q.x - p.x, q.y - p.y));
+      p.x += ((q.x - p.x) / far) * 24;
+      p.y += ((q.y - p.y) / far) * 24;
+    };
+    const struck = g.npcs.find((n) => game.npcs[n.id] && n.hp < game.npcs[n.id]!.hp);
+    if (struck) lunge('me', struck.h);
+    if (g.team.some((m, i) => m.hp < game.team[i]!.hp)) for (const n of g.npcs) if (up(n) && n.max > 1 && dist(n.h, g.me) === 1) lunge(n.id, g.me);
     if (g.suspicion > game.suspicion && !g.alarm) sparks.current.push({ ...toXY(g.me), y: toXY(g.me).y - 34, text: `Seen, +${g.suspicion - game.suspicion}`, color: '#ffd36b', born });
     if (g.alarm && !game.alarm) sparks.current.push({ ...toXY(g.me), y: toXY(g.me).y - 50, text: 'Alarm!', color: '#ff6a4a', born });
     if (g.team.reduce((n, m) => n + m.hp, 0) < game.team.reduce((n, m) => n + m.hp, 0)) shake.current = performance.now();

@@ -93,7 +93,11 @@ export function Rivals({ seed, onRestart }: { seed: number; onRestart(): void })
   const run = (g: Game, id: number, m: Move) => {
     const r = play(g, id, m);
     const s = seenAt.current.get(id);
-    if (s) s.way = r.path.slice(1);
+    if (s) {
+      s.way = r.path.slice(1);
+      // A shove is a jump at the other person, who slides away from it.
+      if (m.act?.kind === 'shove') s.way.push(g.units[m.act.id]!.h, r.g.units[id]!.h);
+    }
     show(r.say);
     return r.g;
   };
