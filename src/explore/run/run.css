@@ -51,7 +51,7 @@
 .run-pop .is-calm { color: #6b5690; }
 @keyframes run-pop { from { transform: translate(-50%, 8px) scale(0.7); } to { transform: translate(-50%, -8px); } }
 .run-tools { margin-top: 2px; }
-.run-plan { display: flex; align-items: center; gap: 5px; margin: 0 0 8px; font: 15px/1.2 var(--f-ui); }
+.run-plan { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0 0 8px; font: 15px/1.2 var(--f-ui); }
 .run-more { display: flex; flex-flow: row wrap; gap: 8px 14px; }
 .run-more .cs-plain { display: inline-flex; align-items: center; gap: 6px; }
 .run-mark { flex: none; }

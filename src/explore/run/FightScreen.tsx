@@ -59,6 +59,7 @@ export function FightScreen({ s, onChange, onClose }: { s: RunEcon; onChange(nex
       setAfter({ harm: t.harm, calm: t.calm, said: '', fell: [...f.fell.map((id) => s.people.find((x) => x.id === id)?.name ?? '').filter(Boolean), ...names] });
     }
     onChange(next);
+    top.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const done = useRef(strikeBack);
   done.current = strikeBack;
@@ -255,8 +256,10 @@ export function FightScreen({ s, onChange, onClose }: { s: RunEcon; onChange(nex
         </div>
         <div className="cs-foot">
           <p className="run-plan">
-            This row: <b>{plan.harm}</b> harm, <b>{plan.calm}</b> calm a strike
-            {plan.over && <Tag>The most it can take</Tag>}
+            <span>
+              This row: <b>{plan.harm}</b> harm, <b>{plan.calm}</b> calm
+            </span>
+            {plan.over && <Tag>Its limit a strike</Tag>}
             {plan.blow < 1 && <Tag>Its blow {plan.blow}x</Tag>}
           </p>
           <div className="cs-buttons">

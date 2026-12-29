@@ -16,7 +16,7 @@ import { DepthBars,KeeperFocus } from '../../ui/EconDepth';
 import { Face } from '../../ui/EconPeople';
 import { TestBox,ToolBar } from '../../ui/EconStores';
 import { HealthBar,Lines,Tag,type Line } from '../../ui/Stats';
-import { findsIn,type RunEcon } from './giant';
+import { findsIn, isHushed, type RunEcon } from './giant';
 
 // The economy sandbox's place cards: what is known from afar, the entrance, and a cleared place with its outpost. The
 // player's part speaks in the advisor's words. Exact numbers and hidden names are only in the playtest view's boxes.
@@ -220,7 +220,7 @@ interface Props {
 /** Parts for the row that lie in it. */
 const Finds = ({ s, p }: { s: Econ; p: Place }) => {
   const n = findsIn(s as RunEcon, p);
-  return n && knownOf(s, p) !== 'unknown' && knownOf(s, p) !== 'unseen' ? <Lines lines={[{ glyph: 'star', name: 'Giant parts for your row', value: n }]} /> : null;
+  return n && knownOf(s, p) !== 'unknown' && knownOf(s, p) !== 'unseen' ? <Lines lines={[{ glyph: 'star', name: isHushed(s) ? 'Things nobody can name' : 'Giant parts for your row', value: n }]} /> : null;
 };
 
 export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, onChange, onSend, onOutpost, onRest, onPeople }: Props) {

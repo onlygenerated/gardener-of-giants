@@ -363,7 +363,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
       const cleared = known === 'cleared';
       out.push({
         hex: hexOf(p.at),
-        sprite: giant ? (cleared ? giant.sprite : 'heart') : spotDef(p.spot!).sprite,
+        sprite: giant ? (cleared ? giant.sprite : hushed ? 'hill' : 'heart') : spotDef(p.spot!).sprite,
         outpost,
         label: vague ? '' : quiet(`${p.spot === 'garden' ? 'Garden' : titleOf(s, p)}${layerWaits(s, p) ? ` · ${depthDef(p)!.way}` : isOverrun(s, p) ? ' · overrun' : cleared ? ' ✓' : guess?.size && p.size !== 1 ? ` · ${guess.size.toLowerCase()}` : ''}`),
         calling: false,
