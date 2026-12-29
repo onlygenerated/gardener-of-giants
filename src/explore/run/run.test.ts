@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { turn, walkTo } from '../../../tests/econBot';
+import { worldOf } from '../../econ/world';
+import { playRun, type Style } from './bot';
+import { FIGHT, strike, type Foe } from './fight';
+import { RUN, daysToCamp, doStrike, endTry, follow, isAwake, isHushed, newRun, setHold, setRow, startTry, toldNews, type RunEcon } from './giant';
+import { hush } from './hush';
+import { P, PARTS, WAYS, offered } from './parts';
+import { rest } from './rules';
+import { read, write } from './store';
+
+const walker = { turn, walkTo };
+const foe: Foe = { health: 1000, most: 1000, calm: 0, need: 1000, poison: 0, nature: null, weak: null };
+const waited = (days: number, seed = 3) => {
+  let s = newRun(seed);
+  for (let i = 0; i < days; i++) s = follow(rest(s, 1));
+  return s;
+};
+/** The giant stands at camp. */
+const arrived = (seed = 3): RunEcon => {
+  let s = waited(RUN.wakeDay, seed);
+  while (!s.run.arrived && !s.run.over) s = follow(rest({ ...s, stores: { ...s.stores, food: 50 } }, 1));
+  while (s.run.news.length) s = toldNews(s);
+  return s;
+};
+
+describe('the parts', () => {
+  it('are 20, with 8 on each map and some of every way', () => {
+    expect(PARTS).toHaveLength(20);
+    for (let seed = 1; seed < 60; seed++) {
+      const here = offered(seed);
+      expect(new Set(here).size).toBe(8);
+      for (const way of WAYS) expect(PARTS.some((p) => p.way === way && here.includes(p.id))).toBe(true);
+    }
+  });
+  it('set each other off from left to right', () => {
+    const one = (parts: ('point' | 'borer' | 'echo')[], bond = 1) => strike(foe, [{ who: 'a', parts, bond }], 0).harm;
+    expect(one(['borer', 'point'])).toBe(P.borer + P.point + P.borerAdds);
+    expect(one(['point', 'borer'])).toBe(P.point + P.borer);
+    expect(one(['point', 'echo'])).toBe(P.point * 2);
+    expect(one(['point', 'point'], FIGHT.friend)).toBe(Math.round(P.point * FIGHT.friend) * 2);
+  });
+  it('count double against a weakness, and plain weapons barely scratch', () => {
+    expect(strike({ ...foe, weak: 'machine' }, [{ machine: 'ballista' }], 0).harm).toBe(P.ballista * 2);
+    expect(strike(foe, [{ who: 'a', parts: [null, null], bond: 1 }], 0).harm).toBe(FIGHT.scratch * 2);
+  });
+});
+
+describe('the giant', () => {
+  it('wakes on day 25 at the latest, and nobody names it before', () => {
+    const before = waited(RUN.wakeDay - 2);
+    expect(isAwake(before)).toBe(false);
+    expect(isHushed(before)).toBe(true);
+    const after = waited(RUN.wakeDay);
+    expect(isAwake(after)).toBe(true);
+    expect(isHushed(after)).toBe(false);
+    expect(Math.round(daysToCamp(after))).toBeGreaterThanOrEqual(RUN.walkDays - 1);
+  });
+  it('comes to camp, and the run is lost when it cannot be stopped', () => {
+    let s = arrived();
+    expect(s.at).toBe(worldOf(s.seed).camp);
+    s = startTry(s, s.people.map((x) => x.id));
+    while (!s.run.over) s = doStrike(s);
+    expect(s.run.over).toMatchObject({ won: false, camp: true });
+  });
+  it('is down at 0 health, and steered away when its calm is full', () => {
+    const s = arrived();
+    const team = s.people.map((x) => x.id).slice(0, 3);
+    const hurt = startTry({ ...s, run: { ...s.run, health: 3 } }, team);
+    expect(doStrike(hurt).run.over).toMatchObject({ won: true, how: 'down' });
+    const calm = startTry(setHold({ ...s, run: { ...s.run, calm: 1499, kind: 'mossback' } }, { [team[0]]: ['cord', null] }), team);
+    expect(doStrike(calm).run.over).toMatchObject({ won: true, how: 'steered', way: 'silk' });
+  });
+  it('keeps the harm from a try', () => {
+    const s = arrived();
+    let t: RunEcon = { ...s, run: { ...s.run, arrived: false, kind: 'mossback' as const, path: Array(400).fill(s.at) }, outposts: [s.at] };
+    t = startTry(t, [s.people[0].id]);
+    t = { ...t, run: { ...t.run, hold: { [s.people[0].id]: ['teeth', 'point'] } } };
+    t = doStrike(setRow(t, t.run.fight!.row));
+    const { health } = t.run;
+    expect(health).toBeLessThan(RUN.health);
+    expect(endTry(t).run.health).toBe(health);
+  });
+});
+
+it('hushes the word giant', () => {
+  for (const x of ['Unknown giant', 'A dead giant.', 'Giant parts', "A giant's own rib", 'opened a corpse']) expect(hush(x)).not.toMatch(/giant|corpse/i);
+});
+
+it('is saved and read back', () => {
+  const s = waited(28);
+  expect(read(write({ s, orders: {} as never, told: ['x'] }))?.s).toEqual(s);
+});
+
+describe('whole runs', () => {
+  const styles: Style[] = [{ early: true }, { only: 'fight', early: false }, { only: 'silk', early: true }, { only: 'machine', early: false }];
+  it.each(styles)('end in a win or a loss: %o', (style) => {
+    for (const seed of [4, 11]) expect(playRun(seed, style, walker).run.over).not.toBeNull();
+  }, 60_000);
+});
