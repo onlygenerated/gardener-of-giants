@@ -7,7 +7,7 @@ import { fightHere, remember, standing } from './choices/visit';
 import { judge } from './choices/verdict';
 import { at } from './econAt';
 
-const end = (won: boolean): End => ({ won, fell: 0, kept: 10, camp: false, tries: 0, took: 0 });
+const end = (won: boolean): End => ({ won, fell: 0, kept: 10, camp: false, spare: 0, tries: 0, took: 0 });
 /** A choice between two options on 40 maps, by the share of its luck that each wins on a map. */
 const made = (share: (map: number) => [number, number]): Tried[] =>
   Array.from({ length: 40 }, (_, seed) => ({ seed, care: 'careful', choice: 'where', facts: { side: seed % 2 ? 'odd' : 'even', noise: seed % 7 }, ends: share(seed).map((n) => Array.from({ length: LUCKS }, (_, i) => end(i / LUCKS < n))) }));

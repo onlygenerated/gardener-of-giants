@@ -3,9 +3,10 @@ import { turn, walkTo } from '../../../tests/econBot';
 import { worldOf } from '../../econ/world';
 import { playRun, type Style } from './bot';
 import { FIGHT, strike, type Foe } from './fight';
-import { RUN, daysToCamp, doStrike, endTry, follow, isAwake, isHushed, newRun, setHold, setRow, startTry, toldNews, type RunEcon } from './giant';
+import { RUN, daysToCamp, doStrike, endTry, follow, isAwake, isHushed, newRun, setHold, setRow, startPart, startTry, stopLine, toldNews, type RunEcon } from './giant';
 import { hush } from './hush';
-import { P, PARTS, WAYS, offered } from './parts';
+import { P, PARTS, WAYS, offered, type PartId } from './parts';
+import { giveRole, lineRate, onRole, speedOf } from './roles';
 import { rest } from './rules';
 import { read, write } from './store';
 
@@ -90,6 +91,51 @@ it('hushes the word giant', () => {
 it('is saved and read back', () => {
   const s = waited(28);
   expect(read(write({ s, orders: {} as never, told: ['x'] }))?.s).toEqual(s);
+});
+
+describe('the roles', () => {
+  const camp = (): RunEcon => {
+    const s = waited(3);
+    return { ...s, stores: { ...s.stores, bone: 40, stone: 40 }, run: { ...s.run, named: s.turn, parts: { point: 1 } } };
+  };
+  /** The first of them goes out, and this many of the rest carve bone. */
+  const carvers = (n: number) => {
+    const s = camp();
+    const home = { ...s, people: s.people.map((x, i) => ({ ...x, job: i ? ('free' as const) : ('trip' as const) })) };
+    return home.people.slice(1, 1 + n).reduce((a, x) => giveRole(a, x.id, 'carver'), home);
+  };
+  it('take any number of people, and their speeds add up', () => {
+    const two = carvers(2);
+    expect(onRole(two, 'fight')).toHaveLength(2);
+    expect(lineRate(two, 'fight')).toBeGreaterThan(lineRate(carvers(1), 'fight'));
+    expect(lineRate(two, 'fight')).toBeCloseTo(onRole(two, 'fight').reduce((n, x) => n + speedOf(x, 'fight'), 0));
+  });
+  it('go on making the part chosen, and train as they work', () => {
+    let s = startPart(carvers(1), 'point');
+    expect(s.stores.bone).toBe(40 - RUN.make.fight.bone!);
+    for (let i = 0; i < 12; i++) s = follow(rest({ ...s, stores: { ...s.stores, food: 50 } }, 1));
+    expect(s.run.parts.point).toBeGreaterThan(3);
+    expect(onRole(s, 'fight')[0].training?.strength).toBeDefined();
+  });
+  it('never leave the squad empty, and give back what a stopped line held', () => {
+    const alone = carvers(0);
+    expect(giveRole(alone, alone.people[0].id, 'carver')).toBe(alone);
+    const s = carvers(1);
+    expect(stopLine(startPart(s, 'point'), 'fight').stores).toEqual(s.stores);
+  });
+});
+
+describe('matching sets', () => {
+  const row = (parts: PartId[]) => strike(foe, [{ who: 'a', parts, bond: 1 }], 0);
+  it('count 2x from 3 of a way side by side', () => {
+    expect(row(['point', 'point']).harm).toBe(P.point * 2);
+    expect(row(['point', 'point', 'point']).harm).toBe(P.point * 3 * FIGHT.setTimes);
+    expect(row(['point', 'point', 'cord', 'point']).harm).toBe(P.point * 3);
+  });
+  it('counts an Echo shell as a fight part and a Winding crank as a machine', () => {
+    expect(row(['point', 'echo', 'point']).set[0]).toEqual([true, true, true]);
+    expect(row(['crank', 'ballista', 'thrower']).set[0]).toEqual([true, true, true]);
+  });
 });
 
 describe('whole runs', () => {

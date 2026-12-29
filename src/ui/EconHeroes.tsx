@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, useContext } from 'react';
 import { useKept } from '../notes/scene';
 import { armorById } from '../camp/items';
 import { ECON } from '../econ/data';
@@ -11,7 +11,7 @@ import { UNIT_KINDS, type KindId } from '../fight/rules';
 import { ENTRY_KINDS, FIELD_NOTES } from '../story/story';
 import { BuildTabs, CostBars, Sheet, type CampView } from './EconCamp';
 import { GOOD_GLYPH, Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
-import { CAMP_JOBS, JobWork } from './EconJobs';
+import { CAMP_JOBS, JobWork, SharedJobs } from './EconJobs';
 import { Face, MoveSheet, StatDots, jobName } from './EconPeople';
 import { HeroIcon } from './HeroIcon';
 import { useMapView } from './MapView';
@@ -41,6 +41,7 @@ interface Props {
 // ---- 6. One person ----
 
 export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
+  const shared = useContext(SharedJobs);
   const [slot, setSlot] = useKept<Slot | null>('hero.slot', null);
   const [moving, setMoving] = useKept('hero.moving', false);
   const load = loadOf(s, who);
@@ -84,7 +85,7 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
       <h3>Job</h3>
       <button type="button" className="cs-card cs-slot" onClick={() => setMoving(true)}>
         <span className="cs-slot-text">
-          <strong>{who.id === s.lead ? 'Leads the squad' : jobName(s, who)}</strong>
+          <strong>{who.id === s.lead ? 'Leads the squad' : jobName(s, who, shared)}</strong>
         </span>
         <small className="cs-soft">Change</small>
         <Glyph id="next" className="is-soft" />

@@ -6,7 +6,7 @@ import { WAYS } from '../../src/explore/run/parts';
 import { drawHere, oddsBy } from './odds';
 import { HABITS, walkerOf, type Care } from './player';
 import { realRun, runWith, sampled, summary, type Ending } from './sample';
-import { judge, type Verdict } from './verdict';
+import { judge, worthOf, type Verdict } from './verdict';
 
 // What tools/choices.mjs can hand to its workers, and what it does with the answers.
 
@@ -19,7 +19,7 @@ const CARES: Care[] = ['careful', 'careless'];
 const MAPS = 100;
 /** The earlier comparison: these maps, and these ways to play the giant. */
 const EARLIER = 60;
-const PLANS: Record<string, Style> = { 'mix, from outposts': { early: true }, 'mix, at camp': { early: false }, 'mix, camp prepares': { early: true, awake: 'prepare' }, 'fight only': { early: true, only: 'fight' }, 'silk only': { early: true, only: 'silk' }, 'machines only': { early: true, only: 'machine' } };
+const PLANS: Record<string, Style> = { 'mix, from outposts': { early: true }, 'mix, at camp': { early: false }, 'mix, camp prepares': { early: true, awake: 'prepare' }, 'mostly Bone carvers': { early: true, spare: 'fight' }, 'mostly Silk weavers': { early: true, spare: 'silk' }, 'mostly Engineers': { early: true, spare: 'machine' } };
 /** before: the first script, sure to win. sure: the new players, sure to win. risk: the new players with the odds. */
 const LUCK = [1, 2, 3];
 
@@ -78,7 +78,8 @@ export async function main(args: string[], spread: Spread, save: Save) {
     for (const care of CARES) {
       const mine = tried.filter((t) => t.choice === c.id && t.care === care);
       show(care, judge(c.id, mine));
-      if (c.id === 'where' || c.id === 'way') more(c.options.map((o) => o.name), mine);
+      if (c.id === 'role') roles(c.options.map((o) => o.name), mine);
+      if (c.id === 'where' || c.id === 'role') more(c.options.map((o) => o.name), mine);
     }
   }
 }
@@ -87,6 +88,15 @@ function show(care: Care, v: Verdict) {
   console.log(`  ${care}: ${v.label.toUpperCase()}. Best over all: ${v.best}, ahead by ${v.ahead.toFixed(3)} of the next (give or take ${(2 * v.aheadUnsure).toFixed(3)}) and ${v.drop.toFixed(3)} of the worst (${(2 * v.dropUnsure).toFixed(3)}). It matters on ${pct(v.matters).trim()} of ${v.maps} maps (never came up on ${v.lost}). Picking by map adds ${v.byMap.toFixed(3)} (give or take ${(2 * v.byMapUnsure).toFixed(3)}).`);
   for (const o of v.options) console.log(`    ${o.name.padEnd(10)} won ${pct(o.wins)}, ${o.fell.toFixed(2)} fell, ${o.kept.toFixed(1)} places kept, best or as good on ${pct(o.best)} of maps`);
   for (const t of v.tips.slice(0, 3)) console.log(`    tipped by "${t.fact}" (adds ${t.adds.toFixed(3)}): ${t.groups.map((g) => `${g.is} (${g.maps} maps): ${g.pick} [${g.wins.map((x) => pct(x).trim()).join(' ')}]`).join('; ')}`);
+}
+
+/** How many people camp had to spare, and how often each option did better than every other. */
+function roles(names: string[], mine: Tried[]) {
+  const tried = mine.filter((t) => t.ends);
+  const counts = tried.map((t) => mean(t.ends!.flat().map((e) => e.spare))).sort((a, b) => a - b);
+  console.log(`    people in roles at the end: middle ${counts[Math.floor(counts.length / 2)].toFixed(1)}, from ${counts[0].toFixed(1)} to ${counts.at(-1)!.toFixed(1)}`);
+  const worths = tried.map((t) => t.ends!.map((ends) => mean(ends.map(worthOf))));
+  console.log(`    strictly best on: ${names.map((n, o) => `${n} ${pct(mean(worths.map((w) => Number(w.every((x, i) => i === o || w[o] > x))))).trim()}`).join(', ')}`);
 }
 
 /** What stands behind the choices about the giant itself: whether an outpost ever got to try it, and what a win came from. */

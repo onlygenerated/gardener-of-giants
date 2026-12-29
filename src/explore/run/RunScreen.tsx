@@ -44,6 +44,8 @@ import { CraftScreen } from './Craft';
 import { EndScreen } from './EndScreen';
 import { FightScreen } from './FightScreen';
 import { GiantPage } from './GiantPage';
+import { useRoles } from './Roles';
+import { SharedJobs } from '../../ui/EconJobs';
 import { Land } from './Land';
 import { PartRow,days as daysText } from './Bits';
 import { VisitorSheet } from './Visitor';
@@ -350,6 +352,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   const board = useMemo(() => withGround(world.board, roadHexes.flat().map((h) => [h, 'meadow'] as const)), [world, roadHexes]);
   const strength = strengthOf(s);
   const quiet = (text: string) => (hushed ? hush(text) : text);
+  const roles = useRoles(s, hushed, setS);
   const places = useMemo(() => {
     const out: PlaceView[] = [{ hex: hexOf(world.camp), sprite: 'camp', label: 'Camp', calling: false }];
     for (const p of world.places) {
@@ -764,7 +767,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
       )}
       {card?.kind === 'done' && doneCard(card.place, card.before)}
       </MapShell>
-      {campScreen}
+      <SharedJobs.Provider value={roles}>{campScreen}</SharedJobs.Provider>
       {sheet === 'rest' && <RestSheet s={s} onRest={restFor} onClose={() => setSheet(null)} />}
       {facing && <FightScreen s={s} onChange={setS} onClose={() => setTrying(false)} />}
       {sheet === 'visitor' && s.visitor && <VisitorSheet s={s} onChange={setS} onClose={() => setSheet(null)} />}

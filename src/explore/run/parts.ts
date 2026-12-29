@@ -24,7 +24,7 @@ export interface PartDef {
 
 /** The parts' own numbers. `does` below is written from them. */
 export const P = {
-  point: 16, teeth: 3, teethTimes: 4, borer: 4, borerAdds: 3, spore: 7, rot: 2, ember: 2, wound: 1.5,
+  point: 24, teeth: 5, teethTimes: 4, borer: 6, borerAdds: 4, spore: 9, rot: 2, ember: 2, wound: 2,
   cord: 9, bell: 2, bellFirst: 3, amber: 2, amberMost: 4, pearl: 4, pearlBeside: 7, thread: 0.3, veil: 4, veilBlow: 0.5, drumEvery: 4, drum: 1.5, quill: 2, quillAdds: 3,
   crank: 1, ballista: 60, thrower: 20, throwerEach: 6, snare: 20, snareTimes: 1.25,
 };

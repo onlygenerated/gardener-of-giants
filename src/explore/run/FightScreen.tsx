@@ -148,8 +148,9 @@ export function FightScreen({ s, onChange, onClose }: { s: RunEcon; onChange(nex
           </button>
           <span className="run-hold">
             {hold.map((id, n) => (
-              <button key={n} type="button" className={`run-slot${id ? ` is-${partDef(id).way}` : ''}${now?.block === i && now.slot === n ? ' is-lit' : ''}`} aria-label={id ? partDef(id).name : 'Empty hand'} onClick={() => !play && setSlot({ who: key, slot: n })}>
+              <button key={n} type="button" className={`run-slot${id ? ` is-${partDef(id).way}` : ''}${plan.set[i]?.[n] ? ' is-set' : ''}${now?.block === i && now.slot === n ? ' is-lit' : ''}`} aria-label={id ? `${partDef(id).name}${plan.set[i]?.[n] ? `, in a matching set: ${FIGHT.setTimes}x` : ''}` : 'Empty hand'} onClick={() => !play && setSlot({ who: key, slot: n })}>
                 {id ? <Mark id={id} size={34} /> : <Glyph id="hand" size={20} className="is-soft" />}
+                {plan.set[i]?.[n] && <span className="run-set">{FIGHT.setTimes}x</span>}
                 {now?.block === i && now.slot === n && <Pop key={play!.i} b={now} />}
               </button>
             ))}
@@ -173,6 +174,7 @@ export function FightScreen({ s, onChange, onClose }: { s: RunEcon; onChange(nex
         </button>
         <span className="run-machine">
           <Figure kind={MACHINE_KIND[m.id]} unit={30} pose={{ side: 'us', strike: now?.block === i ? 0.7 : 0 }} />
+          {plan.set[i]?.[0] && <span className="run-set">{FIGHT.setTimes}x</span>}
           {now?.block === i && <Pop key={play!.i} b={now} />}
         </span>
       </div>
@@ -223,6 +225,7 @@ export function FightScreen({ s, onChange, onClose }: { s: RunEcon; onChange(nex
             </p>
           )}
           <h3>{fight ? 'The row, left to right' : `Your row: ${team.length} of ${most} people`}</h3>
+          <p className="cs-soft">{plan.set.some((x) => x.includes(true)) ? `Matching set on: those parts do ${FIGHT.setTimes}x` : `${FIGHT.set} or more parts of one kind side by side do ${FIGHT.setTimes}x`}</p>
           <div className="run-row">{row.map((key, i) => (isMachineKey(key) ? machine(key, i) : person(key, i)))}</div>
           {picked && isMachineKey(picked) && <p className="cs-soft">{partDef(s.run.machines[Number(picked.slice(1))].id).does}.</p>}
           {picked ? (

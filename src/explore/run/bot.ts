@@ -1,11 +1,12 @@
 import { ECON, amountsText } from '../../econ/data';
 import { dayOf, giveJob, isOver, rest, personOn, squadOf, atCamp, outpostBlock, buildOutpost, type Econ } from './rules';
-import type { CampJob } from '../../econ/people';
+import { CAMP_JOB_USES, type CampJob } from '../../econ/people';
 import { worldOf } from '../../econ/world';
-import { buildMachine, buyPart, canBuildMachine, canBuyPart, canStart, doStrike, endTry, follow, hasCounter, isAwake, isHushed, newRun, nearsIn, outpostsNear, plans, readyAt, startPart, startTry, teamMost, teamPool, toldNews, tryBlock, type RunEcon } from './giant';
+import { buildMachine, buyPart, canBuildMachine, canBuyPart, canStart, doStrike, endTry, follow, hasCounter, isAwake, isHushed, newRun, nearsIn, outpostsNear, plans, readyAt, startPart, startTry, stopLine, teamMost, teamPool, toldNews, tryBlock, type RunEcon } from './giant';
 import { isMachineKey, reorder, strongest, suggest, usePlan, type Plan } from './plan';
 import { createRng } from '../../rng';
-import { offered, partDef, type PartId, type Way } from './parts';
+import { WAYS, isMachine, offered, partDef, type PartId, type Way } from './parts';
+import { giveRole, onRole, roleFor } from './roles';
 
 // A scripted player of a whole run. The camp and the map are played by the game's own scripted player, which is handed in
 // (tests/econBot.ts), and this adds what a run has on top: jobs, parts, machines and tries. It wins every place it goes
@@ -18,6 +19,8 @@ export interface Style {
   early: boolean;
   /** Fills the four camp jobs. */
   jobs?: boolean;
+  /** Which role gets most of the spare people: the way it makes, or an even split, which is the usual. */
+  spare?: Way | 'even';
   /** The camp job it fills before the others. */
   first?: CampJob;
   /** How the parts stand in the row: as suggested, or the same parts shuffled, or in the order camp found them. */
@@ -36,24 +39,58 @@ export interface Walker {
   shop?(s: Econ): Econ;
 }
 
+/** Makes roles of whoever is spare: not out, without a camp job, and not the one left to keep a place. */
+function share(s: RunEcon, favor: Way | 'even'): RunEcon {
+  const others = WAYS.filter((w) => w !== favor);
+  const order = favor === 'even' ? WAYS.map((_, i) => WAYS[(i + s.seed) % 3]) : [favor, favor, others[s.seed % 2], favor, favor, others[1 - (s.seed % 2)]];
+  for (;;) {
+    const spare = s.people.filter((x) => x.job === 'free' || typeof x.job === 'number');
+    if (spare.length < 2) return s;
+    const way = order[WAYS.reduce((n, w) => n + onRole(s, w).length, 0) % order.length];
+    const { uses, id } = roleFor(way);
+    s = giveRole(s, spare.reduce((a, b) => (b.attributes[uses] > a.attributes[uses] ? b : a)).id, id);
+  }
+}
+
+/** A line makes whichever of its kinds camp has fewest of, and stops when there is enough of each. */
+function lines(s: RunEcon, only?: Way): RunEcon {
+  for (const way of WAYS) {
+    if (!onRole(s, way).length || (only && way !== only)) continue;
+    const kinds = offered(s.seed).filter((id) => !isMachine(id) && partDef(id).way === way && (s.run.parts[id] ?? 0) > 0);
+    const pick = kinds.filter((id) => (s.run.parts[id] ?? 0) < ENOUGH).sort((a, b) => (s.run.parts[a] ?? 0) - (s.run.parts[b] ?? 0))[0];
+    s = pick ? startPart(s, pick) : stopLine(s, way);
+  }
+  return s;
+}
+const ENOUGH = 5;
+
 const JOBS: Record<string, CampJob[]> = { any: ['crafter', 'trader', 'ranger', 'armorer'], machine: ['armorer', 'trader', 'crafter', 'ranger'] };
+
+/** Fills camp jobs, each with whoever at home is best at it. */
+function man(s: RunEcon, jobs: CampJob[]): RunEcon {
+  for (const job of jobs) {
+    const home = s.people.filter((x) => x.job === 'free' || typeof x.job === 'number');
+    // Someone has to feed camp.
+    if (personOn(s, job) || home.length < 2) continue;
+    const use = CAMP_JOB_USES[job];
+    s = giveJob(s, home.reduce((a, b) => (b.attributes[use] > a.attributes[use] ? b : a)).id, job) as RunEcon;
+  }
+  return s;
+}
 
 function manage(s: RunEcon, style: Style): RunEcon {
   while (s.run.news.length) s = toldNews(s);
   if (style.jobs !== false && !isHushed(s)) {
-    const jobs = JOBS[style.only ?? 'any'] ?? JOBS.any;
-    for (const job of style.first ? [style.first, ...jobs.filter((x) => x !== style.first)] : jobs) {
-      const home = s.people.filter((x) => x.job !== 'trip' && (x.job === 'free' || typeof x.job === 'number'));
-      // Someone has to feed camp.
-      if (personOn(s, job) || home.length < 2) continue;
-      const use = ({ crafter: 'knack', trader: 'wits', ranger: 'agility', armorer: 'strength' } as const)[job];
-      s = giveJob(s, home.reduce((a, b) => (b.attributes[use] > a.attributes[use] ? b : a)).id, job) as RunEcon;
-    }
+    const all = JOBS[style.only ?? 'any'] ?? JOBS.any;
+    let jobs = style.first ? [style.first, ...all.filter((x) => x !== style.first)] : all;
+    // Told which role to favor, it mans the roles first: whoever is not out, but for one to feed camp. Else the camp jobs
+    // come first and the roles get who is left.
+    s = style.spare ? man(lines(share(s, style.spare), style.only), jobs) : lines(share(man(s, jobs), 'even'), style.only);
   }
   const mine = (id: PartId) => !style.only || partDef(id).way === style.only;
   if (canBuyPart(s)) s = buyPart(s);
   if (!s.run.work && (hasCounter(s) || style.only)) {
-    const pick = offered(s.seed).filter((id) => mine(id) && canStart(s, id)).sort((a, b) => (s.run.parts[a] ?? 0) - (s.run.parts[b] ?? 0))[0];
+    const pick = offered(s.seed).filter((id) => mine(id) && !onRole(s, partDef(id).way).length && canStart(s, id)).sort((a, b) => (s.run.parts[a] ?? 0) - (s.run.parts[b] ?? 0))[0];
     if (pick) s = startPart(s, pick);
   }
   if ((!style.only || style.only === 'machine') && !isHushed(s)) {

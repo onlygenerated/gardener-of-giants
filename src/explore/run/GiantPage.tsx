@@ -14,6 +14,8 @@ import {
 import { hexDistance } from '../../hex/hex';
 import { atBase, atCamp, canPay, nameOf, personOn, squadOf } from './rules';
 import { Mark } from './Mark';
+import { RoleWork } from './Roles';
+import { ROLES, onRole } from './roles';
 import { partDef, type PartId } from './parts';
 import { strongest, suggest } from './plan';
 
@@ -171,7 +173,21 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap }: { s: RunEcon;
         done={hasCounter(s)}
         text={hasCounter(s) ? `Its gift is gone, and its blows do ${RUN.counterBlow}x` : `Studied ${studied.length} of ${RUN.studies} kinds of part. ${work ? 'Busy making a part' : next ? `Next: ${partDef(next).name.toLowerCase()}` : 'Needs a kind camp has not found yet'}`}
       />
-      <Job s={s} job="armorer" title="Armorer: machines" glyph="tools" onPeople={onPeople} text={`Machines are built at ${Math.round(buildRate(s) * 100) / 100}x`} />
+      <h3>Making parts</h3>
+      {ROLES.map((r) => (
+        <div key={r.id} className={`cs-card cs-slot cs-holding${onRole(s, r.way).length ? '' : ' is-locked'}`}>
+          <span className="cs-slot-text">
+            <strong>
+              {r.name}: {WAY_WORDS[r.way].toLowerCase()}
+            </strong>
+            <small>{onRole(s, r.way).map((x) => x.name).join(', ') || 'Nobody'}</small>
+          </span>
+          <button type="button" className="cs-plain" onClick={onPeople}>
+            Choose who
+          </button>
+          <RoleWork s={s} role={r} onChange={onChange} />
+        </div>
+      ))}
       <h3>Machines</h3>
       {!plans(s).length && <p className="cs-soft">No plans yet. They turn up where it is dangerous.</p>}
       {s.run.machines.map((m, i) => (
@@ -202,7 +218,7 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap }: { s: RunEcon;
       {mine.map((id) => (
         <PartRow key={id} s={s} id={id}>
           <button type="button" className="cs-plain" disabled={!canStart(s, id)} onClick={() => onChange(startPart(s, id))}>
-            Make
+            {s.run.lines[partDef(id).way]?.part === id ? 'Making' : 'Make'}
           </button>
         </PartRow>
       ))}
@@ -218,7 +234,7 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap }: { s: RunEcon;
       ) : (
         mine.length > 0 && (
           <div className="cs-card">
-            {!personOn(s, 'crafter') && <p className="cs-soft">Making a part takes a Crafter.</p>}
+            {!personOn(s, 'crafter') && <p className="cs-soft">A role makes its own kind of part. A Crafter can make any part alone, but slowly.</p>}
             {[...new Set(mine.map((id) => partDef(id).way))].map((way) => (
               <div key={way}>
                 <small>What a {way} part is made of{canPay(s, RUN.make[way]) ? '' : ', not in the stores yet'}</small>

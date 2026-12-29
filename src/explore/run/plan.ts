@@ -46,6 +46,13 @@ export function suggest(s: RunEcon, team: string[], machines: string[], only?: W
   const planOf = (r: string[], p: (PartId | null)[]): Plan => ({ row: r, hold: { ...others, ...Object.fromEntries(team.map((id, i) => [id, [p[i * 2], p[i * 2 + 1]]])) } });
   const score = (p: Plan) => worthOf({ ...s, run: { ...s.run, fight: null, hold: p.hold } }, p.row);
   let best = score(planOf(row, parts));
+  // Single swaps seldom build a matching set from nothing, so it also starts from the parts laid out by way.
+  for (const order of [['machine', 'fight', 'silk'], ['machine', 'silk', 'fight']] as Way[][]) {
+    const rank = (id: PartId | null) => (id ? order.indexOf(partDef(id).way) : order.length);
+    const sorted = [...all].sort((a, b) => rank(a) - rank(b));
+    const now = score(planOf(row, sorted));
+    if (now > best) [parts, best] = [sorted, now];
+  }
   for (let n = 0; n < tries; n++) {
     const [r, p] = [[...row], [...parts]];
     if (rng() < 0.3 && r.length > 1) {

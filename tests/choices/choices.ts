@@ -1,4 +1,5 @@
-import { WAYS, type Way } from '../../src/explore/run/parts';
+import type { Way } from '../../src/explore/run/parts';
+import { ROLES, onRole } from '../../src/explore/run/roles';
 import { playOn, type Style } from '../../src/explore/run/bot';
 import { NATURES, RUN, isAwake, isHushed, newRun, outpostsNear, partsOwned, plans, tryBlock, weakOf, type RunEcon } from '../../src/explore/run/giant';
 import { isOver, strengthOf } from '../../src/econ/economy';
@@ -27,7 +28,7 @@ export interface Choice {
 const canTry = (s: RunEcon) => s.run.arrived || (outpostsNear(s).length > 0 && !tryBlock(s));
 export const CHOICES: Choice[] = [
   { id: 'where', name: 'Attack from an outpost, or wait at camp', at: isAwake, options: [{ name: 'outpost', style: { early: true } }, { name: 'camp', style: { early: false } }] },
-  { id: 'way', name: 'Fight, silk, machines or a mix', at: (s) => !isHushed(s), options: [...WAYS.map((only) => ({ name: only, style: { early: true, only } })), { name: 'mix', style: { early: true } }] },
+  { id: 'role', name: 'Which role gets most of your spare people', at: (s) => !isHushed(s), options: [...ROLES.map((r) => ({ name: r.id, style: { early: true, spare: r.way } })), { name: 'even', style: { early: true, spare: 'even' as const } }] },
   { id: 'order', name: 'The order of the parts', at: canTry, options: (['suggested', 'random', 'found'] as const).map((order) => ({ name: order, style: { early: true, order } })) },
   { id: 'job', name: 'Which camp job to fill first', at: (s) => !isHushed(s), options: (['crafter', 'trader', 'ranger', 'armorer'] as const).map((first) => ({ name: first, style: { early: true, first } })) },
   { id: 'awake', name: 'Once it wakes, explore one more place or prepare', at: isAwake, options: [{ name: 'one more', style: { early: true, awake: 'prepare' }, oneMore: true }, { name: 'prepare', style: { early: true, awake: 'prepare' } }] },
@@ -43,6 +44,8 @@ export interface End {
   fell: number;
   kept: number;
   camp: boolean;
+  /** People in the three roles at the end. */
+  spare: number;
   /** Which way did most of it. */
   way?: Way;
   /** Tries from an outpost since the choice, and the share of the giant they took: the bar they got further with. */
@@ -59,6 +62,9 @@ export interface Tried {
   facts: Record<string, string | number>;
 }
 
+/** People beyond a squad of three, the four camp jobs and one Keeper. */
+export const spareOf = (s: RunEcon) => Math.max(0, s.people.length - 3 - 4 - 1);
+
 function factsOf(s: RunEcon): Tried['facts'] {
   const count = (way: string) => offered(s.seed).filter((id) => partDef(id).way === way).reduce((n, id) => n + partsOwned(s, id), 0);
   const most = (a: 'strength' | 'agility' | 'knack' | 'wits') => Math.max(...s.people.map((x) => x.attributes[a]));
@@ -67,6 +73,7 @@ function factsOf(s: RunEcon): Tried['facts'] {
     'the giant is': NATURES[s.run.kind].nature,
     'the giant is weak to': weakOf(s.seed),
     'people in camp': s.people.length,
+    'people to spare': spareOf(s),
     'fight parts found': count('fight'),
     'silk parts found': count('silk'),
     'machine plans known': plans(s).length,
@@ -96,7 +103,7 @@ export function tryChoice(seed: number, care: Care, id: string): Tried {
         const won = !!s.run.over?.won;
         const early = s.run.tries.slice(at.run.tries.length).filter((t) => !t.camp);
         const took = Math.max(...(['harm', 'calm'] as const).map((k) => early.reduce((n, t) => n + t[k], 0) / (k === 'harm' ? RUN.health : RUN.need)));
-        return { won, fell: s.fallen.length - at.fallen.length, kept: won ? Object.keys(s.holdings).length : 0, camp: !!s.run.over?.camp, way: s.run.over?.way, tries: early.length, took };
+        return { spare: ROLES.reduce((n, r) => n + onRole(s, r.way).length, 0), won, fell: s.fallen.length - at.fallen.length, kept: won ? Object.keys(s.holdings).length : 0, camp: !!s.run.over?.camp, way: s.run.over?.way, tries: early.length, took };
       }),
     );
     return { seed, care, choice: id, ends, facts: factsOf(at) };

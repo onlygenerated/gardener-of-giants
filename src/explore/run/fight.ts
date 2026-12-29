@@ -46,6 +46,8 @@ export interface Strike {
   by: Record<Way, number>;
   /** The giant's next blow does this much of itself. */
   blow: number;
+  /** The hands in a matching set (setsIn). */
+  set: boolean[][];
 }
 
 export const FIGHT = {
@@ -58,7 +60,22 @@ export const FIGHT = {
   mostParts: 200,
   /** The most one strike can take off its health, or add to its calm, as a share of the whole bar. */
   most: 0.4,
+  /** A matching set: this many parts of one way side by side, and what each of them then counts. */
+  set: 3,
+  setTimes: 2,
 };
+
+/** Which hands in the row are in a matching set, by block and then slot. An empty hand breaks a set. */
+export function setsIn(row: Block[]): boolean[][] {
+  const out = row.map((b) => ('machine' in b ? [false] : b.parts.map(() => false)));
+  const hands = row.flatMap((b, block) => ('machine' in b ? [{ id: b.machine as PartId | null, block, slot: 0 }] : b.parts.map((id, slot) => ({ id, block, slot }))));
+  const ways = hands.map((x) => (x.id ? partDef(x.id).way : null));
+  for (let from = 0, to = 0; from < hands.length; from = to) {
+    for (to = from + 1; to < hands.length && ways[to] === ways[from]; ) to++;
+    if (ways[from] && to - from >= FIGHT.set) for (const x of hands.slice(from, to)) out[x.block][x.slot] = true;
+  }
+  return out;
+}
 
 /** The calm it takes now. The weaker the giant, the less: down to half. */
 export const needNow = (f: Pick<Foe, 'health' | 'most' | 'need'>, health = f.health) => Math.ceil(f.need * (0.5 + (0.5 * Math.max(0, health)) / f.most));
@@ -74,6 +91,7 @@ interface Slot {
 export function strike(foe: Foe, row: Block[], lost: number): Strike {
   const slots: Slot[] = row.flatMap((b, block): Slot[] => ('machine' in b ? [{ id: b.machine, block, slot: 0, bond: 1 }] : b.parts.map((id, slot) => ({ id, block, slot, bond: b.bond }))));
   const beats: Beat[] = [];
+  const set = setsIn(row);
   const by: Record<Way, number> = { fight: 0, silk: 0, machine: 0 };
   const hide = foe.nature === 'hide' ? FIGHT.hide : 0;
   // One drum is enough: a second one adds nothing but its place in the count.
@@ -91,7 +109,7 @@ export function strike(foe: Foe, row: Block[], lost: number): Strike {
     count++;
     if (drums && count % P.drumEvery === 0) times *= P.drum;
     const way = id ? partDef(id).way : 'fight';
-    const x = bond * times * (id && foe.weak === way ? FIGHT.weak : 1) * (id === 'amber' ? 1 : lens);
+    const x = bond * times * (id && foe.weak === way ? FIGHT.weak : 1) * (id === 'amber' ? 1 : lens) * (set[slots[at].block][slots[at].slot] ? FIGHT.setTimes : 1);
     if (id === 'amber') lens = Math.min(P.amberMost, lens * P.amber);
     else lens = 1;
     let harm = 0;
@@ -150,7 +168,7 @@ export function strike(foe: Foe, row: Block[], lost: number): Strike {
   // A row can go far past what a giant feels at once.
   const harm = Math.min(harmed, Math.round(foe.most * FIGHT.most));
   const calm = Math.min(calmed, Math.round(foe.need * FIGHT.most));
-  return { beats, harm, calm, over: harm < harmed || calm < calmed, poison, count, by, blow };
+  return { beats, harm, calm, over: harm < harmed || calm < calmed, poison, count, by, blow, set };
 }
 
 /** The giant after a strike. */

@@ -1,6 +1,6 @@
 import { ECON, amountsText, type Cost, type ResId } from '../../econ/data';
 import {
-  atBase, atCamp, canPay, clearedPlaces, dayOf, elapse, healthNow, hexLine, isCleared, isOver, leavePerson, nameOf, newEcon, personOn, rest, squadOf, working, type Econ,
+  atBase, atCamp, canPay, clearedPlaces, dayOf, elapse, healthNow, hexLine, isCleared, isHungry, isOver, leavePerson, nameOf, newEcon, personOn, rest, squadOf, working, type Econ,
 } from './rules';
 import { armorOf, leave } from '../../econ/inside';
 import { hexOf, spotOnPage, worldOf, type Place } from '../../econ/world';
@@ -9,6 +9,7 @@ import { createRng } from '../../rng';
 import type { Person } from '../../econ/people';
 import { FIGHT, isBeaten, strike, struck, type Block, type Foe, type Strike } from './fight';
 import { MACHINES, WAYS, findAt, isMachine, leanOf, offered, partDef, type MachineId, type PartId, type Way } from './parts';
+import { lineRate, onRole, roleFor, trainRoles } from './roles';
 
 // The living giant's side of a run, kept beside the game's own state: when it wakes, the way it walks to camp and what it
 // tramples, the parts and machines set against it, what four jobs at camp learn about it, and each try to stop it.
@@ -62,13 +63,19 @@ export const RUN = {
   /** Kinds to study for the counter, and what it does to the giant's blows. */
   studies: 4,
   counterBlow: 0.5,
-  /** What each point of the Armorer's Strength adds to how fast machines are built. */
+  /** What each point of an Engineer's Wits adds to how fast machines are built. */
   buildMore: 0.15,
   /** Days ahead the Ranger sees with 1 Agility, and for each point more. A day on the job adds one more. */
   ranger: { first: 2, more: 1.5 },
   price: { everyday: 10, part: 4 },
 };
 
+/** What the people in one role are making. The materials of the part in hand are taken when it is begun. */
+export interface Line {
+  part: PartId;
+  worked: number;
+  paid: boolean;
+}
 export interface Machine {
   id: MachineId;
   /** The hex of the base it stands at. */
@@ -141,6 +148,8 @@ export interface Run {
   /** The Crafter's: a part being made, how far along, the kinds studied, and how far the next one is. */
   work: PartId | null;
   worked: number;
+  /** The roles', one for each way. */
+  lines: Partial<Record<Way, Line>>;
   studied: PartId[];
   studying: number;
   /** How far the Trader is with the weakness, and days the Ranger has watched. */
@@ -160,7 +169,7 @@ export const newRun = (seed: number): RunEcon => ({
   ...newEcon(seed),
   run: {
     kind: KINDS[Math.floor(createRng(seed * 41 + 17)() * KINDS.length)], path: [], done: 0, arrived: false, health: RUN.health, calm: 0, poison: 0, by: { fight: 0, silk: 0, machine: 0 }, tries: [], again: 0, fight: null, day: 1,
-    parts: {}, finds: [], searched: [], hold: {}, line: [], bonds: {}, machines: [], work: null, worked: 0, studied: [], studying: 0, heard: 0, watched: 0, bought: -1, trampled: [], news: [], over: null,
+    parts: {}, finds: [], searched: [], hold: {}, line: [], bonds: {}, machines: [], work: null, worked: 0, lines: {}, studied: [], studying: 0, heard: 0, watched: 0, bought: -1, trampled: [], news: [], over: null,
   },
 });
 
@@ -334,9 +343,64 @@ export function buyPart(s: RunEcon): RunEcon {
   return log(change(gain(spend(s, cost), id), { bought: s.visits }), `Bought: ${partDef(id).name} for ${amountsText(cost)}.`);
 }
 
-/** The Crafter starts on a part of a kind camp has seen. What it is made of is taken now. */
-export const canStart = (s: RunEcon, id: PartId) => !s.run.work && !!personOn(s, 'crafter') && partsOwned(s, id) > 0 && !isMachine(id) && canPay(s, RUN.make[partDef(id).way]);
-export const startPart = (s: RunEcon, id: PartId): RunEcon => (canStart(s, id) ? change(spend(s, RUN.make[partDef(id).way]), { work: id, worked: 0 }) : s);
+/**
+ * Making a part of a kind camp has seen. With people in the role for its way it goes to their line, which goes on making
+ * it until it is stopped. Else the Crafter makes one. What it is made of is taken when it is begun.
+ */
+export function canStart(s: RunEcon, id: PartId): boolean {
+  if (isMachine(id) || partsOwned(s, id) < 1) return false;
+  const { way } = partDef(id);
+  if (!onRole(s, way).length) return !s.run.work && !!personOn(s, 'crafter') && canPay(s, RUN.make[way]);
+  const line = s.run.lines[way];
+  // Changing what a line makes costs nothing: every part of a way is made of the same.
+  return line?.part !== id && (!!line?.paid || canPay(s, RUN.make[way]));
+}
+export function startPart(s: RunEcon, id: PartId): RunEcon {
+  if (!canStart(s, id)) return s;
+  const { way } = partDef(id);
+  if (!onRole(s, way).length) return change(spend(s, RUN.make[way]), { work: id, worked: 0 });
+  const line = s.run.lines[way];
+  const paid = line?.paid ? s : spend(s, RUN.make[way]);
+  return change(paid, { lines: { ...s.run.lines, [way]: { part: id, worked: line?.worked ?? 0, paid: true } } });
+}
+/** Stops a line, and puts back what the part in hand was made of. */
+export function stopLine(s: RunEcon, way: Way): RunEcon {
+  const line = s.run.lines[way];
+  if (!line) return s;
+  const { [way]: _, ...lines } = s.run.lines;
+  const stores = { ...s.stores };
+  if (line.paid) for (const [r, n] of Object.entries(RUN.make[way]) as [ResId, number][]) stores[r] += n;
+  return change({ ...s, stores }, { lines });
+}
+
+/** A day of each line. */
+function makeLines(s: RunEcon): RunEcon {
+  for (const way of WAYS) {
+    let line = s.run.lines[way];
+    const work = lineRate(s, way);
+    if (!line || !work) continue;
+    if (!line.paid) {
+      if (!canPay(s, RUN.make[way])) continue;
+      s = spend(s, RUN.make[way]);
+      line = { ...line, paid: true, worked: 0 };
+    }
+    let worked = line.worked + work;
+    let paid = true;
+    let made = 0;
+    while (paid && worked >= 1) {
+      s = gain(s, line.part);
+      made++;
+      worked -= 1;
+      paid = canPay(s, RUN.make[way]);
+      if (paid) s = spend(s, RUN.make[way]);
+    }
+    if (made) s = log(s, `The ${roleFor(way).name.toLowerCase()}s made ${made} ${partDef(line.part).name.toLowerCase()}.`);
+    s = change(s, { lines: { ...s.run.lines, [way]: { ...line, worked: paid ? worked : 0, paid } } });
+  }
+  return s;
+}
+/** Whether a role has something to work on. */
+export const roleBusy = (s: RunEcon, way: Way) => !!s.run.lines[way]?.paid || (way === 'machine' && s.run.machines.some((m) => m.left > 0));
 
 export const roomAt = (s: RunEcon, base: number) => (base === worldOf(s.seed).camp ? RUN.room.camp : RUN.room.outpost) - s.run.machines.filter((m) => m.at === base).length;
 export const canBuildMachine = (s: RunEcon, id: MachineId) => atBase(s) && !s.run.arrived && partsOwned(s, id) > 0 && roomAt(s, s.at) > 0 && canPay(s, RUN.machine[id].cost);
@@ -344,7 +408,7 @@ export function buildMachine(s: RunEcon, id: MachineId): RunEcon {
   if (!canBuildMachine(s, id)) return s;
   return log(change(spend(s, RUN.machine[id].cost), { machines: [...s.run.machines, { id, at: s.at, left: RUN.machine[id].days }] }), `Work on a ${partDef(id).name.toLowerCase()} began.`);
 }
-export const buildRate = (s: RunEcon) => 1 + (working(s, 'armorer')?.attributes.strength ?? 0) * RUN.buildMore;
+export const buildRate = (s: RunEcon) => 1 + (isHungry(s) ? 0 : onRole(s, 'machine').reduce((n, x) => n + x.attributes.wits * RUN.buildMore, 0));
 
 // ---- the days ----
 
@@ -352,10 +416,12 @@ export const buildRate = (s: RunEcon) => 1 + (working(s, 'armorer')?.attributes.
 export const nextStudy = (s: RunEcon): PartId | null => (hasCounter(s) ? null : (offered(s.seed).find((id) => partsOwned(s, id) > 0 && !s.run.studied.includes(id)) ?? null));
 
 function day(s: RunEcon): RunEcon {
+  s = trainRoles(s, (way) => roleBusy(s, way));
   const rate = buildRate(s);
   const ready = s.run.machines.filter((m) => m.left > 0 && m.left <= rate);
   s = change(s, { machines: s.run.machines.map((m) => ({ ...m, left: Math.max(0, m.left - rate) })) });
   for (const m of ready) s = log(s, `The ${partDef(m.id).name.toLowerCase()} is ready.`);
+  s = makeLines(s);
   const crafter = working(s, 'crafter');
   if (crafter && s.run.work) {
     const worked = s.run.worked + crafter.attributes.knack * RUN.makeRate;
