@@ -35,6 +35,10 @@ In the menu, **Test tools** adds the exact numbers, the hidden names, some short
 - **Sandboxes** (`/?try=name`) are throwaway prototypes, one folder each in `src/explore/`, listed in the Lab by themselves. A folder needs an `index.tsx` whose default export is the screen, and an `about.json` with `title` and `line`.
 - **Old campaign** (`/?lab=campaign`) is the first version of the game, with the Hunter, the Brewer and the Mossback. It has its own save, which the game never touches. Everything under "Where it stands" below is about it.
 
+### Test whether the run's choices are real
+
+`npm run choices` plays the full run sandbox (`/?try=run`) with scripted players on 100 maps and takes about 12 minutes on 4 cores; `npm run choices -- 20` uses 20 maps. At each of five choices it copies the game, plays every option to the end 20 times with other luck, and calls the choice **Real** (the best option changes by map), **One right answer** or **No difference**. The same maps give the same answers every time. Visits to places are drawn from `tests/choices/odds.json`, 4,398 visits that were really fought. After a change to fights, people or gear, fight them again with `npm run choices -- odds` (about half an hour). The rules for the labels are in `tests/choices/verdict.ts`, and the careful and the careless player are in `tests/choices/player.ts`. It finds choices that do nothing. Whether one is fun is for a person to say.
+
 ### Compare map views
 
 Open `/?lab=camera&view=3q` on the development server to try the three-quarter camera in an unsaved Lab run. Tap **Top** to look straight down or **¾** to tilt the map again. The same switch is available in the campaign, Board and Fight.

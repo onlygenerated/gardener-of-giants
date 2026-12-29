@@ -3,7 +3,8 @@ import { dayOf, giveJob, isOver, rest, personOn, squadOf, atCamp, outpostBlock, 
 import type { CampJob } from '../../econ/people';
 import { worldOf } from '../../econ/world';
 import { buildMachine, buyPart, canBuildMachine, canBuyPart, canStart, doStrike, endTry, follow, hasCounter, isAwake, isHushed, newRun, nearsIn, outpostsNear, plans, readyAt, startPart, startTry, teamMost, teamPool, toldNews, tryBlock, type RunEcon } from './giant';
-import { reorder, strongest, suggest, usePlan } from './plan';
+import { isMachineKey, reorder, strongest, suggest, usePlan, type Plan } from './plan';
+import { createRng } from '../../rng';
 import { offered, partDef, type PartId, type Way } from './parts';
 
 // A scripted player of a whole run. The camp and the map are played by the game's own scripted player, which is handed in
@@ -17,10 +18,22 @@ export interface Style {
   early: boolean;
   /** Fills the four camp jobs. */
   jobs?: boolean;
+  /** The camp job it fills before the others. */
+  first?: CampJob;
+  /** How the parts stand in the row: as suggested, or the same parts shuffled, or in the order camp found them. */
+  order?: 'suggested' | 'random' | 'found';
+  /** Small changes it tries when it looks for a good row, if not as many as the button does. */
+  looks?: number;
+  /** Goes on with a try at an outpost after someone fell. */
+  stubborn?: boolean;
+  /** Once the giant is awake: goes on exploring, or stays at camp to prepare. */
+  awake?: 'explore' | 'prepare';
 }
 export interface Walker {
   turn(s: Econ): Econ;
   walkTo(s: Econ, to: number): Econ;
+  /** What camp builds and makes with what it has. */
+  shop?(s: Econ): Econ;
 }
 
 const JOBS: Record<string, CampJob[]> = { any: ['crafter', 'trader', 'ranger', 'armorer'], machine: ['armorer', 'trader', 'crafter', 'ranger'] };
@@ -28,7 +41,8 @@ const JOBS: Record<string, CampJob[]> = { any: ['crafter', 'trader', 'ranger', '
 function manage(s: RunEcon, style: Style): RunEcon {
   while (s.run.news.length) s = toldNews(s);
   if (style.jobs !== false && !isHushed(s)) {
-    for (const job of JOBS[style.only ?? 'any'] ?? JOBS.any) {
+    const jobs = JOBS[style.only ?? 'any'] ?? JOBS.any;
+    for (const job of style.first ? [style.first, ...jobs.filter((x) => x !== style.first)] : jobs) {
       const home = s.people.filter((x) => x.job !== 'trip' && (x.job === 'free' || typeof x.job === 'number'));
       // Someone has to feed camp.
       if (personOn(s, job) || home.length < 2) continue;
@@ -49,27 +63,47 @@ function manage(s: RunEcon, style: Style): RunEcon {
   return s;
 }
 
+/** The same people with the same parts, not in a chosen order: shuffled, or both as camp got them. Machines stay where they were built, on the left, unless all is shuffled. */
+function unordered(s: RunEcon, plan: Plan, team: string[], order: 'random' | 'found'): Plan {
+  const parts = team.flatMap((id) => plan.hold[id]);
+  let row = [...plan.row.filter(isMachineKey), ...team];
+  if (order === 'found') {
+    const kinds = offered(s.seed);
+    parts.sort((a, b) => (a ? kinds.indexOf(a) : 99) - (b ? kinds.indexOf(b) : 99));
+  } else {
+    const rng = createRng(s.seed * 61 + s.turn);
+    const mix = <T>(all: T[]): T[] => all.map((x) => [rng(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+    parts.splice(0, parts.length, ...mix(parts));
+    row = mix(row);
+  }
+  return { row, hold: { ...plan.hold, ...Object.fromEntries(team.map((id, i) => [id, [parts[i * 2], parts[i * 2 + 1]]])) } };
+}
+
 export function fightOut(s: RunEcon, style: Style): RunEcon {
   const camp = s.run.arrived;
   const team = strongest(s, teamPool(s, camp), teamMost(s, camp));
   const machines = style.only && style.only !== 'machine' ? [] : readyAt(s, s.at).map((m) => `m${m.i}`);
-  const plan = suggest(s, team, machines, style.only);
+  const suggested = suggest(s, team, machines, style.only, style.looks);
+  const order = style.order ?? 'suggested';
+  const plan = order === 'suggested' ? suggested : unordered(s, suggested, team, order);
   s = startTry({ ...s, run: { ...s.run, hold: plan.hold } }, team);
   if (!s.run.fight) return s;
   s = usePlan(s, plan);
   while (s.run.fight && !s.run.over) {
-    s = reorder(s);
+    if (order === 'suggested') s = reorder(s, style.looks && Math.round(style.looks / 5));
     s = doStrike(s);
     // Nobody is thrown away at an outpost.
-    if (s.run.fight && !camp && s.run.fight.fell.length) s = endTry(s);
+    if (s.run.fight && !camp && !style.stubborn && s.run.fight.fell.length) s = endTry(s);
   }
   return s;
 }
 
 /** Plays a whole run, and says how it went. */
-export function playRun(seed: number, style: Style, walker: Walker): RunEcon {
-  let s = newRun(seed);
-  for (let n = 0; n < 900 && !s.run.over && !isOver(s); n++) {
+export const playRun = (seed: number, style: Style, walker: Walker): RunEcon => playOn(newRun(seed), style, walker);
+
+/** Plays on from here to the end, or until something is so, before the player does anything about it. */
+export function playOn(s: RunEcon, style: Style, walker: Walker, until: (s: RunEcon) => boolean = () => false): RunEcon {
+  for (let n = 0; n < 900 && !s.run.over && !isOver(s) && !until(s); n++) {
     s = manage(s, style);
     if (s.run.arrived) {
       s = fightOut(s, style);
@@ -96,6 +130,12 @@ export function playRun(seed: number, style: Style, walker: Walker): RunEcon {
           continue;
         }
       }
+    }
+    if (style.awake === 'prepare' && isAwake(s)) {
+      const home = atCamp(s) ? s : follow(walker.walkTo(s, worldOf(s.seed).camp));
+      s = atCamp(home) ? follow(rest(walker.shop?.(home) ?? home, 1)) : follow(rest(home, 1));
+      if (home === s) s = follow(walker.turn(s));
+      continue;
     }
     const next = walker.turn(s);
     s = follow(next);

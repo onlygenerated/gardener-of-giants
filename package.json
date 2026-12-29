@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run --testTimeout=20000",
+    "choices": "node tools/choices.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

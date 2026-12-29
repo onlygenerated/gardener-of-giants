@@ -26,8 +26,8 @@ export function walkTo(s: Econ, to: number): Econ {
 
 /** Turns there and back through a giant's own map, as a planner that knows the way to the heart takes them and picks up what it sees. A little over the average. */
 export const GIANT_TURNS = 160;
-const turnsIn = (s: Econ, p: Place) => (p.corpse === undefined ? guessTurns(s, p) : GIANT_TURNS);
-const strongEnough = (s: Econ, p: Place) => strengthOf(s) >= dangerOf(s, p);
+export const turnsIn = (s: Econ, p: Place) => (p.corpse === undefined ? guessTurns(s, p) : GIANT_TURNS);
+export const strongEnough = (s: Econ, p: Place) => strengthOf(s) >= dangerOf(s, p);
 
 /** The share of a place that a planner carries out when it picks up what it sees (econWalk.ts, over 40 random maps). */
 const CARRIED = { near: 0.95, wild: 0.81, giant: { own: 0.72, silk: 0.8, other: 0.55 } };
@@ -47,7 +47,7 @@ function carry(s: Econ, p: Place): Econ {
 }
 
 /** Clears where the squad stands. Nothing is really fought here: the turns pass, and the squad wins what it is strong enough for. */
-function clear(s: Econ): Econ {
+export function clear(s: Econ): Econ {
   const p = placeHere(s)!;
   return win(carry(elapse(s, turnsIn(s, p)), p), p);
 }
@@ -81,8 +81,18 @@ const seen = (s: Econ, p: Place) => s.explored[p.at] === 1;
 const focused = (s: Econ): Econ =>
   worldOf(s.seed).places.filter((p) => hasFocus(s, p)).reduce((n, p) => setFocus(n, p, depthOf(n, p).infested >= ECON.depth.warnAt || layerWaits(n, p) ? 'guard' : depthOf(n, p).focus === 'guard' && depthOf(n, p).infested > 0 ? 'guard' : 'explore'), s);
 
+/** What another scripted player does its own way (tests/choices). Left out, this one plays as it always has. */
+export interface Manner {
+  /** Goes into the place it stands at, in place of the sure win. */
+  clear?: (s: Econ) => Econ;
+  /** Whether it dares to go into a place. */
+  dares?: (s: Econ, p: Place) => boolean;
+  /** Places it stays away from for now, also when nothing else is left. */
+  shuns?: (s: Econ, p: Place) => boolean;
+}
+
 /** One decision: a clear, an outpost, a look past the fog, or a day at camp. */
-export function turn(s: Econ): Econ {
+export function turn(s: Econ, { clear: goIn = clear, dares = strongEnough, shuns = () => false }: Manner = {}): Econ {
   s = focused(fillPlaces(shop(s)));
   const steps = (i: number) => route(s, i);
   const fits = (p: Place) => {
@@ -97,13 +107,13 @@ export function turn(s: Econ): Econ {
     const home = walkTo(s, worldOf(s.seed).camp);
     if (home.at === worldOf(s.seed).camp) return shop(home);
   }
-  const open = worldOf(s.seed).places.filter((p) => seen(s, p) && needsClearing(s, p) && strongEnough(s, p));
+  const open = worldOf(s.seed).places.filter((p) => seen(s, p) && needsClearing(s, p) && dares(s, p) && !shuns(s, p));
   const near = open.map((p) => ({ p, d: steps(p.at)?.length ?? 999 })).sort((a, b) => (b.p.corpse !== undefined ? 1 : 0) - (a.p.corpse !== undefined ? 1 : 0) || a.d - b.d);
   for (const { p } of near.slice(0, 6)) {
     const there = fits(p);
     if (there) {
-      const done = clear(there);
-      return outpostBlock(done) === null && homeField(done).dist[done.at] >= 9 ? buildOutpost(done) : done;
+      const done = goIn(there);
+      return done.at === there.at && isCleared(done, p) && outpostBlock(done) === null && homeField(done).dist[done.at] >= 9 ? buildOutpost(done) : done;
     }
   }
   // An outpost on a cleared place far from any base.
@@ -133,10 +143,10 @@ export function turn(s: Econ): Econ {
   }
   // Nothing safe is left in reach and waiting builds nothing more: take the least dangerous place there is.
   if (!ORDER.some((b) => inSight(s, b))) {
-    const bold = worldOf(s.seed).places.filter((p) => seen(s, p) && needsClearing(s, p)).sort((a, b) => dangerOf(s, a) - dangerOf(s, b));
+    const bold = worldOf(s.seed).places.filter((p) => seen(s, p) && needsClearing(s, p) && !shuns(s, p)).sort((a, b) => dangerOf(s, a) - dangerOf(s, b));
     for (const p of bold.slice(0, 4)) {
       const there = fits(p);
-      if (there) return clear(there);
+      if (there) return goIn(there);
     }
   }
   const home = walkTo(s, worldOf(s.seed).camp);
