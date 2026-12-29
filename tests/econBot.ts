@@ -58,13 +58,13 @@ const ORDER: BuildingId[] = ['workshop', 'rack', 'forge', 'hut'];
 const inSight = (s: Econ, b: BuildingId) =>
   !!nextLevel(s, b) && Object.entries(nextLevel(s, b)!.cost).every(([r, n]) => (s.stores[r as ResId] >= n || !!income(s)[r as ResId]) && capOf(s, r as ResId) >= n);
 
-export function shop(s: Econ): Econ {
+export function shop(s: Econ, order: BuildingId[] = ORDER, first?: BuildingId): Econ {
   if (!atCamp(s)) return s;
   if (s.tools < 70 && canRepair(s)) s = repair(s);
   s = makeTools(s);
   for (let pass = 0; pass < 3; pass++) {
     // The least built first. One that waits for a giant part camp has never had does not hold up the others.
-    const id = ORDER.filter((b) => inSight(s, b)).sort((a, b) => s.built[a] - s.built[b])[0];
+    const id = order.filter((b) => inSight(s, b)).sort((a, b) => Number(b === first) - Number(a === first) || s.built[a] - s.built[b])[0];
     if (id) s = build(s, id);
     // Only what makes the squad stronger than it is.
     for (const w of WEAPONS) {
@@ -89,11 +89,13 @@ export interface Manner {
   dares?: (s: Econ, p: Place) => boolean;
   /** Places it stays away from for now, also when nothing else is left. */
   shuns?: (s: Econ, p: Place) => boolean;
+  /** Builds and makes, in place of the usual way. */
+  shop?: (s: Econ) => Econ;
 }
 
 /** One decision: a clear, an outpost, a look past the fog, or a day at camp. */
-export function turn(s: Econ, { clear: goIn = clear, dares = strongEnough, shuns = () => false }: Manner = {}): Econ {
-  s = focused(fillPlaces(shop(s)));
+export function turn(s: Econ, { clear: goIn = clear, dares = strongEnough, shuns = () => false, shop: buys = shop }: Manner = {}): Econ {
+  s = focused(fillPlaces(buys(s)));
   const steps = (i: number) => route(s, i);
   const fits = (p: Place) => {
     if (!steps(p.at)) return null;
@@ -105,7 +107,7 @@ export function turn(s: Econ, { clear: goIn = clear, dares = strongEnough, shuns
   const arm = WEAPONS.some((w) => forgeMakes(s, w) && !s.weapons.includes(w.id) && canPay(s, w.cost!) && strengthOf({ ...s, weapons: [...s.weapons, w.id] }) > strengthOf(s));
   if (!atCamp(s) && (arm || (forge && canPay(s, forge.cost)))) {
     const home = walkTo(s, worldOf(s.seed).camp);
-    if (home.at === worldOf(s.seed).camp) return shop(home);
+    if (home.at === worldOf(s.seed).camp) return buys(home);
   }
   const open = worldOf(s.seed).places.filter((p) => seen(s, p) && needsClearing(s, p) && dares(s, p) && !shuns(s, p));
   const near = open.map((p) => ({ p, d: steps(p.at)?.length ?? 999 })).sort((a, b) => (b.p.corpse !== undefined ? 1 : 0) - (a.p.corpse !== undefined ? 1 : 0) || a.d - b.d);
@@ -127,7 +129,7 @@ export function turn(s: Econ, { clear: goIn = clear, dares = strongEnough, shuns
   // Once the valley is cleared, wait at camp for the first buildings.
   if (Object.keys(s.holdings).length >= 5 && ORDER.slice(0, 3).some((b) => !s.built[b])) {
     const home = walkTo(s, worldOf(s.seed).camp);
-    if (home.at === worldOf(s.seed).camp) return rest(shop(home), 1);
+    if (home.at === worldOf(s.seed).camp) return rest(buys(home), 1);
   }
   // The edge of what is known, nearest first.
   const edges: number[] = [];
@@ -150,6 +152,6 @@ export function turn(s: Econ, { clear: goIn = clear, dares = strongEnough, shuns
     }
   }
   const home = walkTo(s, worldOf(s.seed).camp);
-  return home.at === worldOf(s.seed).camp ? rest(shop(home), 1) : rest(home, 1);
+  return home.at === worldOf(s.seed).camp ? rest(buys(home), 1) : rest(home, 1);
 }
 

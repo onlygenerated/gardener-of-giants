@@ -10,6 +10,7 @@ import type { Person } from '../../econ/people';
 import { FIGHT, isBeaten, strike, struck, type Block, type Foe, type Strike } from './fight';
 import { MACHINES, WAYS, findAt, isMachine, leanOf, offered, partDef, type MachineId, type PartId, type Way } from './parts';
 import { lineRate, onRole, roleFor, trainRoles } from './roles';
+import { ROOMY } from './roomy';
 
 // The living giant's side of a run, kept beside the game's own state: when it wakes, the way it walks to camp and what it
 // tramples, the parts and machines set against it, what four jobs at camp learn about it, and each try to stop it.
@@ -37,8 +38,8 @@ export const RUN = {
   /** People in a team: from an outpost, and at camp before the guest hut's levels. */
   team: { outpost: 3, camp: 5 },
   strikes: { outpost: 3, camp: 5 },
-  health: 1800,
-  need: 1500,
+  health: 7200,
+  need: 6000,
   /** What a blow does where it falls, and what everyone else up close takes. */
   blow: { outpost: 5, camp: 6, near: 1 },
   /** Turns a try takes, and turns until the next one can start. */
@@ -167,6 +168,7 @@ export interface RunEcon extends Econ {
 
 export const newRun = (seed: number): RunEcon => ({
   ...newEcon(seed),
+  tune: ROOMY,
   run: {
     kind: KINDS[Math.floor(createRng(seed * 41 + 17)() * KINDS.length)], path: [], done: 0, arrived: false, health: RUN.health, calm: 0, poison: 0, by: { fight: 0, silk: 0, machine: 0 }, tries: [], again: 0, fight: null, day: 1,
     parts: {}, finds: [], searched: [], hold: {}, line: [], bonds: {}, machines: [], work: null, worked: 0, lines: {}, studied: [], studying: 0, heard: 0, watched: 0, bought: -1, trampled: [], news: [], over: null,
@@ -193,8 +195,16 @@ export const weakOf = (seed: number): Way => {
   const rng = createRng(seed * 17 + 401);
   return rng() < 0.5 ? leanOf(seed) : WAYS[Math.floor(rng() * 3)];
 };
+/** Before anyone knows the weakness: the two ways it may be, the true one among them. */
+export const hintOf = (seed: number): Way[] => {
+  const wrong = WAYS.filter((w) => w !== weakOf(seed));
+  const out = wrong[Math.floor(createRng(seed * 29 + 77)() * wrong.length)];
+  return WAYS.filter((w) => w !== out);
+};
+/** What the kind it is weak to counts for: more for each person in the role that makes it. */
+export const weakTimes = (s: RunEcon) => FIGHT.weak + FIGHT.helper * onRole(s, weakOf(s.seed)).length;
 export const foeOf = (s: RunEcon): Foe => ({
-  health: s.run.health, most: RUN.health, calm: s.run.calm, need: RUN.need, poison: s.run.poison, nature: hasCounter(s) ? null : natureOf(s).nature, weak: knowsWeak(s) ? weakOf(s.seed) : null,
+  health: s.run.health, most: RUN.health, calm: s.run.calm, need: RUN.need, poison: s.run.poison, nature: hasCounter(s) ? null : natureOf(s).nature, weak: knowsWeak(s) ? weakOf(s.seed) : null, weakTimes: weakTimes(s),
 });
 
 // ---- its walk ----
@@ -437,7 +447,7 @@ function day(s: RunEcon): RunEcon {
   const trader = working(s, 'trader');
   if (trader && !isHushed(s) && !knowsWeak(s)) {
     s = change(s, { heard: Math.min(1, s.run.heard + trader.attributes.wits * RUN.learnRate) });
-    if (knowsWeak(s)) s = tell(s, 'Its weakness', `${trader.name} heard it on the road, from three people who never met.`, `${WAY_WORDS[weakOf(s.seed)]} do 2x to this giant.`);
+    if (knowsWeak(s)) s = tell(s, 'Its weakness', `${trader.name} heard it on the road, from three people who never met.`, `${WAY_WORDS[weakOf(s.seed)]} do ${FIGHT.weak}x to this giant, and ${FIGHT.helper}x more for each ${roleFor(weakOf(s.seed)).name}.`);
   }
   if (isAwake(s)) {
     if (working(s, 'ranger')) s = change(s, { watched: s.run.watched + 1 });

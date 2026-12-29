@@ -8,7 +8,7 @@ import { MACHINE_KIND } from './Land';
 import { Mark } from './Mark';
 import { FIGHT, strike, struck, type Beat } from './fight';
 import {
-  WAY_WORDS, blocksOf, blowOn, carriedKinds, doStrike, endTry, foeOf, give, holdOf, isClose, isFriends, isMachineKey, knowsWeak, natureOf, readyAt, setHold, setRow, spare, startTry, teamMost, teamPool, turnParts, weakOf, type RunEcon,
+  WAY_WORDS, blocksOf, blowOn, carriedKinds, doStrike, endTry, foeOf, give, holdOf, isClose, isFriends, isMachineKey, knowsWeak, natureOf, readyAt, setHold, setRow, spare, startTry, teamMost, teamPool, turnParts, weakOf, weakTimes, type RunEcon,
 } from './giant';
 import { partDef } from './parts';
 import { reorder, strongest, suggest } from './plan';
@@ -215,7 +215,7 @@ export function FightScreen({ s, onChange, onClose }: { s: RunEcon; onChange(nex
           <GiantBars foe={foe} health={shown.health} calm={shown.calm} />
           </div>
           <p className="run-facts">
-            {natureText(s, does)}.{knowsWeak(s) && ` ${WAY_WORDS[weakOf(s.seed)]} do 2x.`}
+            {natureText(s, does)}.{knowsWeak(s) && ` ${WAY_WORDS[weakOf(s.seed)]} do ${weakTimes(s)}x.`}
             {foe.poison > 0 && ` Poison: ${foe.poison}.`}
           </p>
           {fight?.said && !play && <p className="run-said">{fight.said}</p>}

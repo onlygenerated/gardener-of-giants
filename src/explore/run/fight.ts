@@ -17,6 +17,8 @@ export interface Foe {
   nature: NatureId | null;
   /** The kind of part it is weak to, once the Trader has learned it. */
   weak: Way | null;
+  /** How many times over that kind counts. */
+  weakTimes?: number;
 }
 
 export interface Beat {
@@ -55,6 +57,8 @@ export const FIGHT = {
   scratch: 1,
   friend: 1.25,
   weak: 2,
+  /** What each person in the role that suits the giant adds to that. */
+  helper: 0.75,
   /** Hide, for the giant that has it: taken off every hit. */
   hide: 2,
   mostParts: 200,
@@ -109,7 +113,7 @@ export function strike(foe: Foe, row: Block[], lost: number): Strike {
     count++;
     if (drums && count % P.drumEvery === 0) times *= P.drum;
     const way = id ? partDef(id).way : 'fight';
-    const x = bond * times * (id && foe.weak === way ? FIGHT.weak : 1) * (id === 'amber' ? 1 : lens) * (set[slots[at].block][slots[at].slot] ? FIGHT.setTimes : 1);
+    const x = bond * times * (id && foe.weak === way ? (foe.weakTimes ?? FIGHT.weak) : 1) * (id === 'amber' ? 1 : lens) * (set[slots[at].block][slots[at].slot] ? FIGHT.setTimes : 1);
     if (id === 'amber') lens = Math.min(P.amberMost, lens * P.amber);
     else lens = 1;
     let harm = 0;
@@ -158,7 +162,7 @@ export function strike(foe: Foe, row: Block[], lost: number): Strike {
   };
   slots.forEach((x, i) => goOff(i, x));
   if (poison) {
-    const harm = Math.round(poison * (foe.weak === 'fight' ? FIGHT.weak : 1));
+    const harm = Math.round(poison * (foe.weak === 'fight' ? (foe.weakTimes ?? FIGHT.weak) : 1));
     harmed += harm;
     by.fight += harm / foe.most;
     // Half of it wears off after every strike.

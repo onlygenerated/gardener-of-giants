@@ -9,13 +9,13 @@ import { GiantBars, PartRow, days, natureText } from './Bits';
 import { Figure } from './Figure';
 import { FIGHT } from './fight';
 import {
-  RUN, WAY_WORDS, buildMachine, buildRate, canBuildMachine, canStart, carriedKinds, daysToCamp, foeOf, giantHex, hasCounter, isAwake, isHushed, knowsWeak, natureOf, nearsIn, nextStudy, outpostsNear, partsOwned, plans, readyAt, roomAt, seesAhead, startPart, strikeNow, teamMost, tryBlock, wakesIn, weakOf, type RunEcon,
+  RUN, WAY_WORDS, buildMachine, buildRate, canBuildMachine, canStart, carriedKinds, daysToCamp, foeOf, giantHex, hasCounter, hintOf, isAwake, isHushed, knowsWeak, natureOf, nearsIn, nextStudy, outpostsNear, partsOwned, plans, readyAt, roomAt, seesAhead, startPart, strikeNow, teamMost, tryBlock, wakesIn, weakOf, weakTimes, type RunEcon,
 } from './giant';
 import { hexDistance } from '../../hex/hex';
 import { atBase, atCamp, canPay, nameOf, personOn, squadOf } from './rules';
 import { Mark } from './Mark';
 import { RoleWork } from './Roles';
-import { ROLES, onRole } from './roles';
+import { ROLES, onRole, roleFor } from './roles';
 import { partDef, type PartId } from './parts';
 import { strongest, suggest } from './plan';
 
@@ -96,7 +96,7 @@ function Status({ s, onTry, onMap }: { s: RunEcon; onTry(): void; onMap(): void 
   const lines: Line[] = [
     { glyph: 'sun', name: 'Reaches camp in', value: days(daysToCamp(s)) },
     { glyph: 'eye', name: natureText(s, does) },
-    { glyph: 'target', name: 'Weak to', value: knowsWeak(s) ? `${WAY_WORDS[weakOf(s.seed)]}, ${FIGHT.weak}x` : 'Unknown' },
+    { glyph: 'target', name: 'Weak to', value: knowsWeak(s) ? `${WAY_WORDS[weakOf(s.seed)]}, ${weakTimes(s)}x` : `${hintOf(s.seed).map((w) => WAY_WORDS[w].toLowerCase()).join(' or ')}?` },
     ...near.map((o): Line => ({ glyph: 'tabCamp', name: `In reach of the outpost at ${placeName(s, o)}` })),
     ...coming.map(({ o, n }): Line => ({ glyph: 'tabCamp', name: `Comes near ${placeName(s, o)} in`, value: days(n!) })),
   ];
@@ -162,7 +162,7 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap }: { s: RunEcon;
       <Forecast s={s} />
       <h3>Learning about it</h3>
       <Job s={s} job="ranger" title="Ranger: its way" glyph="eye" onPeople={onPeople} text={!sees ? 'Says where it goes, from 2 days ahead up to the whole way' : !awake ? `Will see ${Number.isFinite(sees) ? `${days(sees)} ahead` : 'its whole way'} once it walks` : Number.isFinite(sees) ? `Sees ${days(sees)} ahead, and more every day` : 'Knows its whole way'} />
-      <Job s={s} job="trader" title="Trader: its weakness" glyph="swap" onPeople={onPeople} share={heard} done={knowsWeak(s)} text={knowsWeak(s) ? `${WAY_WORDS[weakOf(s.seed)]} do ${FIGHT.weak}x` : `Asks around until one kind of part does ${FIGHT.weak}x`} />
+      <Job s={s} job="trader" title="Trader: its weakness" glyph="swap" onPeople={onPeople} share={heard} done={knowsWeak(s)} text={knowsWeak(s) ? `${WAY_WORDS[weakOf(s.seed)]} do ${weakTimes(s)}x` : `Asks around until one kind of part does ${FIGHT.weak}x`} />
       <Job
         s={s}
         job="crafter"
@@ -174,12 +174,18 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap }: { s: RunEcon;
         text={hasCounter(s) ? `Its gift is gone, and its blows do ${RUN.counterBlow}x` : `Studied ${studied.length} of ${RUN.studies} kinds of part. ${work ? 'Busy making a part' : next ? `Next: ${partDef(next).name.toLowerCase()}` : 'Needs a kind camp has not found yet'}`}
       />
       <h3>Making parts</h3>
+      <p className="cs-soft">
+        {knowsWeak(s)
+          ? `${roleFor(weakOf(s.seed)).name}s suit this giant: ${WAY_WORDS[weakOf(s.seed)].toLowerCase()} do ${weakTimes(s)}x to it, and ${FIGHT.helper}x more for each ${roleFor(weakOf(s.seed)).name} you add.`
+          : `Talk on the road: ${hintOf(s.seed).map((w) => `${roleFor(w).name}s`).join(' or ')} would suit this giant. The Trader can find out which.`}
+      </p>
       {ROLES.map((r) => (
         <div key={r.id} className={`cs-card cs-slot cs-holding${onRole(s, r.way).length ? '' : ' is-locked'}`}>
           <span className="cs-slot-text">
             <strong>
               {r.name}: {WAY_WORDS[r.way].toLowerCase()}
             </strong>
+            {knowsWeak(s) ? weakOf(s.seed) === r.way && <Tag tone="good">Suits this giant</Tag> : hintOf(s.seed).includes(r.way) && <Tag tone="">May suit</Tag>}
             <small>{onRole(s, r.way).map((x) => x.name).join(', ') || 'Nobody'}</small>
           </span>
           <button type="button" className="cs-plain" onClick={onPeople}>

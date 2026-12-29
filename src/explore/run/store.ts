@@ -44,7 +44,7 @@ export function read(text: string | null | undefined): SavedRun | null {
     if (typeof raw?.s?.seed !== 'number' || !raw.s.run) return null;
     const fresh = newRun(raw.s.seed);
     if (!(raw.s.explored instanceof Uint8Array) || raw.s.explored.length !== fresh.explored.length) return null;
-    return { s: { ...fresh, ...raw.s, run: { ...fresh.run, ...raw.s.run } }, orders: { ...FIRST_ORDERS, ...raw.orders }, told: raw.told ?? [] };
+    return { s: { ...fresh, ...raw.s, tune: fresh.tune, run: { ...fresh.run, ...raw.s.run } }, orders: { ...FIRST_ORDERS, ...raw.orders }, told: raw.told ?? [] };
   } catch {
     return null;
   }

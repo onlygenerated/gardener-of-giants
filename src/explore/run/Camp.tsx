@@ -4,7 +4,7 @@ import { useKept } from '../../notes/scene';
 import { leavesIn,needsOf,perDay,shelvesOf,type Need,type Shelf } from '../../econ/advisor';
 import { ARTIFACTS,BUILDINGS,ECON,GIANTS,RES,type BuildingDef,type BuildingId,type Cost,type ResId } from '../../econ/data';
 import {
-atBase,atCamp,beds,build,canBuild,canRepair,dayOf,fillStores,isHungry,knowsWeapon,nextLevel,repair,strengthOf,wearOf,type Econ,
+atBase,atCamp,beds,bedsBy,build,canBuild,canRepair,dayOf,fillStores,guestEvery,isHungry,knowsWeapon,nextLevel,repair,strengthOf,visitEvery,wearOf,type Econ,
 } from '../../econ/economy';
 import { weaponsHere } from './weapons';
 import { visitorDef } from '../../econ/people';
@@ -12,7 +12,8 @@ import type { Place } from '../../econ/world';
 import { Face } from '../../ui/EconPeople';
 import { Glyph,type GlyphId } from '../../ui/EconIcons';
 import { Find,StoreBar,TestBox,ToolBar,exact,rateTone } from '../../ui/EconStores';
-import { CostRows,Tag } from '../../ui/Stats';
+import { CostRows,Lines,Tag,type Line } from '../../ui/Stats';
+import { days } from './Bits';
 
 // The economy sandbox's camp screens (player view): Camp home, Stores, Build and Rest. They fill the screen with a tab
 // bar at the bottom. Build and Rest are led by pictures, the others pair a picture with a few words. They can be looked
@@ -152,6 +153,23 @@ export const CampSub = ({ s }: { s: Econ }) => (
 
 const NEED_GLYPH = (n: Need): GlyphId => (n.id === 'tools' ? 'tools' : n.id === 'hungry' ? 'food' : 'shelf' in n ? n.shelf.id : n.id === 'goal' ? 'anvil' : n.id === 'depth' ? n.place.spot! : 'person');
 
+/** Empty beds, and when someone may come to fill one. */
+function Beds({ s }: { s: Econ }) {
+  const empty = Math.max(0, beds(s) - s.people.length);
+  const food = s.people.length * ECON.eats;
+  const lines: Line[] = [{ glyph: 'bed', name: 'Empty beds', value: `${empty}` }];
+  if (empty) {
+    const fed = !isHungry(s) && s.stores.food >= food;
+    lines.push({ glyph: 'person', name: fed ? 'Next person due in' : `Nobody moves in until camp has ${food} food`, value: fed ? days(Math.max(1, guestEvery(s) - s.waited)) : undefined });
+    if (!s.visitor) lines.push({ glyph: 'swap', name: 'Next visitor in', value: days(Math.max(1, visitEvery(s) - s.quiet)) });
+  }
+  return (
+    <div className="cs-card">
+      <Lines lines={lines} />
+    </div>
+  );
+}
+
 interface HomeProps {
   s: Econ;
   test: boolean;
@@ -185,6 +203,7 @@ export function CampHome({ s, test, onView, onFix, onVisitor, onHero, onPlace, o
         </button>
       ))}
       {!needs.length && <p className="cs-soft">Nothing today.{!isHungry(s) && ' All is well at camp.'}</p>}
+      <Beds s={s} />
       <h3>Stores</h3>
       {shelvesOf(s)
         .filter(flows)
@@ -200,7 +219,7 @@ export function CampHome({ s, test, onView, onFix, onVisitor, onHero, onPlace, o
             Fill stores
           </button>
           <p className="econ-mono">
-            weapon power {strengthOf(s)} · tools {s.tools.toFixed(0)}, -{wearOf(s)}/day, x{ECON.wornPay} pay under {ECON.wornAt} · hungry {s.hungry} · next guest {s.people.length < beds(s) ? `in ${ECON.guestEvery - s.waited} days` : 'needs a bed'} · giants halve every {ECON.halfLife} days, floor {ECON.floor * 100}% · turn {s.turn} · seed {s.seed}
+            weapon power {strengthOf(s)} · tools {s.tools.toFixed(0)}, -{wearOf(s)}/day, x{ECON.wornPay} pay under {ECON.wornAt} · hungry {s.hungry} · next guest {s.people.length < beds(s) ? `in ${guestEvery(s) - s.waited} days` : 'needs a bed'} · giants halve every {ECON.halfLife} days, floor {ECON.floor * 100}% · turn {s.turn} · seed {s.seed}
           </p>
         </TestBox>
       )}
@@ -319,7 +338,7 @@ function Gain({ s, id }: { s: Econ; id: BuildingId }) {
   const names = (keep: (forge: number) => boolean) => weaponsHere(s.seed).filter((w) => w.forge && keep(w.forge) && knowsWeapon(s, w)).map((w) => w.name).join(', ');
   const [glyph, label, value]: [GlyphId, string, string] =
     id === 'hut'
-      ? ['bed', 'Beds', change(ECON.beds)]
+      ? ['bed', 'Beds', change(bedsBy(s))]
       : id === 'rack'
         ? ['food', 'Food storage', change(ECON.foodCap)]
         : id === 'workshop'

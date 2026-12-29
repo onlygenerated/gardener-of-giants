@@ -3,8 +3,10 @@ import { turn, walkTo } from '../../../tests/econBot';
 import { worldOf } from '../../econ/world';
 import { playRun, type Style } from './bot';
 import { FIGHT, strike, type Foe } from './fight';
-import { RUN, daysToCamp, doStrike, endTry, follow, isAwake, isHushed, newRun, setHold, setRow, startPart, startTry, stopLine, toldNews, type RunEcon } from './giant';
+import { RUN, daysToCamp, foeOf, hintOf, weakOf, weakTimes, doStrike, endTry, follow, isAwake, isHushed, newRun, setHold, setRow, startPart, startTry, stopLine, toldNews, type RunEcon } from './giant';
 import { hush } from './hush';
+import { ECON } from '../../econ/data';
+import { beds, newEcon, nextLevel } from './rules';
 import { P, PARTS, WAYS, offered, type PartId } from './parts';
 import { giveRole, lineRate, onRole, speedOf } from './roles';
 import { rest } from './rules';
@@ -69,7 +71,7 @@ describe('the giant', () => {
     const team = s.people.map((x) => x.id).slice(0, 3);
     const hurt = startTry({ ...s, run: { ...s.run, health: 3 } }, team);
     expect(doStrike(hurt).run.over).toMatchObject({ won: true, how: 'down' });
-    const calm = startTry(setHold({ ...s, run: { ...s.run, calm: 1499, kind: 'mossback' } }, { [team[0]]: ['cord', null] }), team);
+    const calm = startTry(setHold({ ...s, run: { ...s.run, calm: RUN.need - 1, kind: 'mossback' } }, { [team[0]]: ['cord', null] }), team);
     expect(doStrike(calm).run.over).toMatchObject({ won: true, how: 'steered', way: 'silk' });
   });
   it('keeps the harm from a try', () => {
@@ -143,4 +145,27 @@ describe('whole runs', () => {
   it.each(styles)('end in a win or a loss: %o', (style) => {
     for (const seed of [4, 11]) expect(playRun(seed, style, walker).run.over).not.toBeNull();
   }, 60_000);
+});
+
+describe('more people for a run', () => {
+  it('has more beds and a cheaper hut, and leaves the game as it was', () => {
+    const run = newRun(3);
+    const game = newEcon(3);
+    expect([0, 1, 2, 3].map((hut) => beds({ ...run, built: { ...run.built, hut } }))).toEqual([3, 6, 9, 12]);
+    expect([0, 1, 2, 3].map((hut) => beds({ ...game, built: { ...game.built, hut } }))).toEqual([...ECON.beds]);
+    expect(nextLevel(run, 'hut').cost.wood).toBeLessThan(nextLevel(game, 'hut').cost.wood!);
+    expect(read(write({ s: { ...run, tune: undefined }, orders: undefined as never, told: [] }))!.s.tune).toEqual(run.tune);
+  });
+  it('counts the weakness for more with each person in the role that suits it', () => {
+    const s = { ...newRun(3), run: { ...newRun(3).run, heard: 1 } };
+    const way = weakOf(s.seed);
+    const role = { fight: 'carver', silk: 'weaver', machine: 'engineer' }[way] as 'carver' | 'weaver' | 'engineer';
+    const two = s.people.slice(1).reduce((n, x) => giveRole(n, x.id, role), s);
+    expect(weakTimes(two)).toBe(FIGHT.weak + 2 * FIGHT.helper);
+    expect(foeOf(two).weakTimes).toBe(weakTimes(two));
+    for (let seed = 1; seed < 40; seed++) {
+      expect(new Set(hintOf(seed)).size).toBe(2);
+      expect(hintOf(seed)).toContain(weakOf(seed));
+    }
+  });
 });

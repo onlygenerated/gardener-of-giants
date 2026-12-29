@@ -1,6 +1,6 @@
-import { ECON, amountsText } from '../../econ/data';
-import { dayOf, giveJob, isOver, rest, personOn, squadOf, atCamp, outpostBlock, buildOutpost, type Econ } from './rules';
-import { CAMP_JOB_USES, type CampJob } from '../../econ/people';
+import { ECON, amountsText, type BuildingId } from '../../econ/data';
+import { dayOf, giveJob, isOver, rest, personOn, squadOf, atCamp, outpostBlock, buildOutpost, beds, canDeal, offerBed, sellsOf, trade, type Econ } from './rules';
+import { CAMP_JOB_USES, visitorDef, type CampJob } from '../../econ/people';
 import { worldOf } from '../../econ/world';
 import { buildMachine, buyPart, canBuildMachine, canBuyPart, canStart, doStrike, endTry, follow, hasCounter, isAwake, isHushed, newRun, nearsIn, outpostsNear, plans, readyAt, startPart, startTry, stopLine, teamMost, teamPool, toldNews, tryBlock, type RunEcon } from './giant';
 import { isMachineKey, reorder, strongest, suggest, usePlan, type Plan } from './plan';
@@ -31,12 +31,33 @@ export interface Style {
   stubborn?: boolean;
   /** Once the giant is awake: goes on exploring, or stays at camp to prepare. */
   awake?: 'explore' | 'prepare';
+  /** The guest hut before the other buildings, or not until the zoom out. Left out: the least built first. */
+  hut?: 'early' | 'late';
 }
 export interface Walker {
-  turn(s: Econ): Econ;
+  turn(s: Econ, more?: { shop?: (s: Econ) => Econ }): Econ;
   walkTo(s: Econ, to: number): Econ;
   /** What camp builds and makes with what it has. */
-  shop?(s: Econ): Econ;
+  shop?(s: Econ, order?: BuildingId[], first?: BuildingId): Econ;
+}
+
+/** The walker's shopping, with the guest hut where the style wants it. */
+function shopFor(style: Style, walker: Walker): ((s: Econ) => Econ) | undefined {
+  const buys = walker.shop;
+  if (!buys || !style.hut) return buys;
+  return (s) => {
+    const rest: BuildingId[] = ['workshop', 'rack', 'forge'];
+    if (style.hut === 'early') return buys(s, ['hut', ...rest], 'hut');
+    return buys(s, (s as RunEcon).run.named === undefined ? rest : [...rest, 'hut']);
+  };
+}
+
+/** Feeds a spare bed: one trade with a visitor who might stay, then the offer. Only while there is food for one more. */
+function invite(s: RunEcon): RunEcon {
+  const v = s.visitor;
+  if (!v || !visitorDef(v.id).stays || !canDeal(s) || s.people.length >= beds(s) || s.stores.food < (s.people.length + 1) * ECON.eats) return s;
+  if (!v.done) for (const give of sellsOf(s, v)) if (!s.visitor!.done) s = trade(s, give) as RunEcon;
+  return offerBed(s) as RunEcon;
 }
 
 /** Makes roles of whoever is spare: not out, without a camp job, and not the one left to keep a place. */
@@ -83,11 +104,12 @@ function manage(s: RunEcon, style: Style): RunEcon {
   if (style.jobs !== false && !isHushed(s)) {
     const all = JOBS[style.only ?? 'any'] ?? JOBS.any;
     let jobs = style.first ? [style.first, ...all.filter((x) => x !== style.first)] : all;
-    // Told which role to favor, it mans the roles first: whoever is not out, but for one to feed camp. Else the camp jobs
-    // come first and the roles get who is left.
-    s = style.spare ? man(lines(share(s, style.spare), style.only), jobs) : lines(share(man(s, jobs), 'even'), style.only);
+    // Told which role to favor, it mans the Trader, who says which role suits this giant, then the roles with whoever is not
+    // out but for one to feed camp, then the other camp jobs. Else the camp jobs come first and the roles get who is left.
+    s = style.spare ? man(lines(share(man(s, ['trader']), style.spare), style.only), jobs) : lines(share(man(s, jobs), 'even'), style.only);
   }
   const mine = (id: PartId) => !style.only || partDef(id).way === style.only;
+  s = invite(s);
   if (canBuyPart(s)) s = buyPart(s);
   if (!s.run.work && (hasCounter(s) || style.only)) {
     const pick = offered(s.seed).filter((id) => mine(id) && !onRole(s, partDef(id).way).length && canStart(s, id)).sort((a, b) => (s.run.parts[a] ?? 0) - (s.run.parts[b] ?? 0))[0];
@@ -140,6 +162,7 @@ export const playRun = (seed: number, style: Style, walker: Walker): RunEcon => 
 
 /** Plays on from here to the end, or until something is so, before the player does anything about it. */
 export function playOn(s: RunEcon, style: Style, walker: Walker, until: (s: RunEcon) => boolean = () => false): RunEcon {
+  const shop = shopFor(style, walker);
   for (let n = 0; n < 900 && !s.run.over && !isOver(s) && !until(s); n++) {
     s = manage(s, style);
     if (s.run.arrived) {
@@ -170,11 +193,11 @@ export function playOn(s: RunEcon, style: Style, walker: Walker, until: (s: RunE
     }
     if (style.awake === 'prepare' && isAwake(s)) {
       const home = atCamp(s) ? s : follow(walker.walkTo(s, worldOf(s.seed).camp));
-      s = atCamp(home) ? follow(rest(walker.shop?.(home) ?? home, 1)) : follow(rest(home, 1));
-      if (home === s) s = follow(walker.turn(s));
+      s = atCamp(home) ? follow(rest(shop?.(home) ?? home, 1)) : follow(rest(home, 1));
+      if (home === s) s = follow(walker.turn(s, { shop }));
       continue;
     }
-    const next = walker.turn(s);
+    const next = walker.turn(s, { shop });
     s = follow(next);
     if (!outpostBlock(s) && isAwake(s) && nearsIn(s, s.at) !== null) s = follow(buildOutpost(s));
   }

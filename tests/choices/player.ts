@@ -71,7 +71,7 @@ export function walkerOf(care: Care, goIn: GoIn, h = HABITS[care]): Walker {
   return {
     walkTo,
     shop,
-    turn(s) {
+    turn(s, more) {
       for (const x of s.people) for (const k of skillsFor(x).slice(0, 1)) s = learnSkill(s, x.id, k.id);
       const { camp } = worldOf(s.seed);
       const want = Math.min(h.squad, s.people.length);
@@ -87,7 +87,7 @@ export function walkerOf(care: Care, goIn: GoIn, h = HABITS[care]): Walker {
         const there = f.dist[s.at] > 0 ? walkTo(s, to) : s;
         if (there !== s) return there;
       }
-      return turn(s, { clear, dares, shuns: care === 'careful' ? (n, p) => shuns(n, p) || !dares(n, p) : shuns });
+      return turn(s, { ...more, clear, dares, shuns: care === 'careful' ? (n, p) => shuns(n, p) || !dares(n, p) : shuns });
     },
   };
 }
