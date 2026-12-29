@@ -169,7 +169,7 @@ About half of all quarries hide a mine. A quarry's card and its Keeper look the 
 | Guard | Strength | Holds off every infestation and drives back one that has begun | Holds off 8% of it for each point of Strength |
 
 - **Training** follows the focus: exploring trains Agility, the other two Strength.
-- **Infestation.** Over a mine creatures keep coming up. With nobody there it is overrun in 10 days. Halfway there is a note, and it shows under Needs you with the days left. A quarry with nothing below never has one.
+- **Infestation.** Over a mine creatures keep coming up. With nobody there it is overrun in 10 days. Halfway there is a banner, and it shows under Needs you with the days left. A quarry with nothing below never has one.
 - **Overrun.** The yield stops, the Keeper flees to camp and is free, and the squad has to clear it again: a new map, at danger 2 or more, with only what was left lying in the old one. How far it had been explored is kept, and no tunnel is given away.
 - **A tunnel found** stops the mining until the squad has cleared the new layer. While it waits nothing gets worse. What was left lying above lies in the new layer.
 - **Between the second layer and the third** infestations go on as before. Once the boss is dead there are no more.
@@ -469,9 +469,9 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 
 - **The ring** around the starting camp is half a day's walk out, 10 steps over open ground, so ridges and water shorten it. Everything in it reads clearly. A new outpost finds the same ring, read by whoever in the party has the best Wits.
 - **On a trip** places are sized up as they come into sight. A sharper look later replaces a duller one.
-- **The Journal** lists the places near camp, those found on trips, and the cleared ones. It does not say who sized a place up.
+- **The Journal** has what happened, by day. It also lists the places near camp, those found on trips, and the cleared ones. It does not say who sized a place up.
 - **The entrance card** has a list of everything there is to carry out, less what the squad already took, and a list of the expected daily yield and the time to clear. In place of any score, the sharpest in the squad says what they make of it: the more Wits, the clearer they are. Under Heads up are health bars for the wounded, worn tools and hunger. For a corpse the unknown lines say so. The rules of going in are in How camp works, and only "Whoever falls is gone for good" is on the card.
-- **The result card** has one Harvested list of what the squad carried out, then what is still inside, any unique find, and the expected daily yield. After an early walk out of a giant what is still inside is unknown.
+- **The result card** has one Harvested list of what the squad carried out, then what is still inside, any unique find, who fell, and the expected daily yield. Other news gets a message of its own. After an early walk out of a giant what is still inside is unknown.
 - **The playtest view** is Test tools in the menu, off by default. It names every place on the whole map with its exact danger, adds the sums behind each card and store, and has shortcuts to clear a place, rest and fill the stores. Clearing a place that way gives everything in it, since nobody walks it. Everything it adds is dashed blue with a TEST tag. The player view is the default.
 
 ## What the squad says at an entrance
@@ -579,13 +579,23 @@ Those were measured before the harder places near camp, the extra creature in ev
 
 ## The camp screens
 
-- **Camp home** opens whenever the squad comes home. It starts with what needs you: a visitor, tools wearing, someone free while a place has no Keeper, a store about to be full. Under that is a shelf for each store: a bar filled against its cap, tomorrow's gain in a paler green, and an amber end when it is nearly full.
+- **Camp home** opens whenever the squad comes home. It starts with what needs you: no food, a visitor, tools wearing, someone free while a place has no Keeper, a store about to be full. The camp button shows how many there are. Under that is a shelf for each store: a bar filled against its cap, tomorrow's gain in a paler green, and an amber end when it is nearly full.
+- **News** has one place for each event, set in `src/econ/events.ts`. A result card says only what the visit came to.
+
+| Shows as | Events |
+|---|---|
+| Stop card | A place overrun, someone leaving camp, a giant cleared |
+| Banner | The food ran out, creatures building up, worn tools, a new level, a visitor, a skill to choose, someone moving in, a place explored to the end, something the Crafter or Armorer made |
+| Result card | A place cleared or won back, what was carried out, walking out, someone fallen, nobody coming back |
+| Journal only | An attribute going up, a skill learned, what the player built, made, fixed or traded, an outpost, a visitor given a bed, a whetstone used |
+
+Banners stay 6 seconds. Everything is in the Journal too, and what is unsettled stays under Needs you.
 - **Stores** opens from a shelf. One shelf at a time shows what comes in and what goes out. A short line appears only when something needs attention. For food that is only once it has run out.
 - **Wait a day** shows tomorrow on the same bars, with what is used up in stripes, and waits one day or three.
 - **People** is where jobs are given. Hold a face and drag it onto the squad, a holding, a camp job or Free. A mouse drags at once. Or tap a spot's name to choose from a list. While someone is carried, each holding shows what they would add there, and spots they cannot take are dimmed. Each holding has one line for each thing it gives, such as "Food 2.5", with no max and no bar. Choosing a Keeper lists what each would make of it, such as "2.5 → 4 (1.6x)". Place cards and the Journal use the same lines.
 - **Set out** is the last look before leaving: who goes, the leader first, and the bag.
 - **Crafting** is the other half of Build: the weapons the forge can make, and what is made by hand.
-- **The menu** has the camera, how camp works, what happened and a new game. At its foot are the switches for testing: the test tools, the notes and the Note button.
+- **The menu** has the camera, how camp works and a new game. At its foot are the switches for testing: the test tools, the notes and the Note button.
 - **On the map** a slim strip shows food, wood, stone and fiber, and Hungry beside food when it has run out. A tap opens the shelves.
 
 ## Saving, the story and the end

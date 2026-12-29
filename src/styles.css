@@ -1667,19 +1667,6 @@ span.item-chip.is-empty {
   flex-basis: 100%;
 }
 
-.menu-log summary {
-  font: 600 13px var(--f-ui);
-  cursor: pointer;
-}
-
-.menu-log ol {
-  margin: 6px 0 0;
-  padding-left: 18px;
-  font: 12px/1.35 var(--f-ui);
-  max-height: 180px;
-  overflow-y: auto;
-}
-
 .menu-help {
   font: 12px/1.35 var(--f-ui);
 }
@@ -2487,8 +2474,72 @@ span.item-chip.is-empty {
   color: var(--c-danger);
 }
 
-.cs-news {
-  font: italic 14px/1.35 var(--f-body);
+.news-day {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.news-day p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font: 15px/1.35 var(--f-body);
+}
+
+.news-day .econ-glyph {
+  flex: none;
+  margin-top: 1px;
+}
+
+.cs-tab-icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.cs-tab-icon .round-badge {
+  top: -7px;
+  right: -16px;
+}
+
+/* A few words of news at the top of the map, and of the camp screens. */
+.news-banner {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 92px);
+  left: 0;
+  right: 0;
+  z-index: 35;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+/* On the camp screens it lies over the title, so that it hides neither what needs the player nor the menu. */
+.news-banner.is-camp {
+  top: calc(env(safe-area-inset-top) + 10px);
+  max-width: 480px;
+  margin: 0 auto;
+  justify-content: flex-start;
+  padding: 0 72px 0 12px;
+}
+
+.news-banner button {
+  pointer-events: auto;
+  max-width: 440px;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 14px;
+  background: var(--c-panel);
+  color: var(--c-ink);
+  font: 600 15px/1.25 var(--f-ui);
+  text-align: left;
+  box-shadow: 0 2px 0 rgba(43, 38, 32, 0.18);
 }
 
 .cs-need {

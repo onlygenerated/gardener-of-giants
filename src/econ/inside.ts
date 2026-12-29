@@ -249,7 +249,7 @@ function sharpened(s: Econ, now: Inside): Inside {
 export function hone(s: Econ): Econ {
   if (!canHone(s)) return s;
   const used = (all: Econ['goods']) => ({ ...all, whetstone: all.whetstone - 1 });
-  return note({ ...s, carry: used(s.carry), goods: used(s.goods), inside: { ...s.inside!, honed: true, now: sharpened(s, s.inside!.now) } }, `The squad used a ${goodDef('whetstone').name.toLowerCase()}.`);
+  return note({ ...s, carry: used(s.carry), goods: used(s.goods), inside: { ...s.inside!, honed: true, now: sharpened(s, s.inside!.now) } }, 'honed', `The squad used a ${goodDef('whetstone').name.toLowerCase()}.`);
 }
 
 /** The bag is shared: what one of them used is gone for all. */
@@ -322,7 +322,7 @@ function bury(s: Econ, fell: Person[]): Econ {
   const gone = (id: string) => fell.some((x) => x.id === id);
   const keep = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([id]) => !gone(id)));
   // Their weapons and armor are carried home.
-  return fell.reduce((n, x) => note(n, `${x.name} fell.`), { ...s, fallen: [...s.fallen, ...fell.map((x) => x.id)], people: s.people.filter((x) => !gone(x.id)), picks: keep(s.picks), armor: keep(s.armor), wounds: keep(s.wounds) });
+  return fell.reduce((n, x) => note(n, 'fell', `${x.name} fell.`, { who: x.id }), { ...s, fallen: [...s.fallen, ...fell.map((x) => x.id)], people: s.people.filter((x) => !gone(x.id)), picks: keep(s.picks), armor: keep(s.armor), wounds: keep(s.wounds) });
 }
 
 /** What can still be carried out of a place: finds nobody took, and what the creatures left alive would leave behind. */
@@ -338,7 +338,7 @@ function lose(s: Econ): Econ {
   const { camp } = worldOf(s.seed);
   const next = s.people.find((x) => x.first) ?? s.people[0];
   return {
-    ...note(s, next ? `Nobody came back. ${next.name} leads the squad now.` : 'Nobody came back, and nobody is left at camp.'),
+    ...note(s, 'lost', next ? `Nobody came back. ${next.name} leads the squad now.` : 'Nobody came back, and nobody is left at camp.'),
     inside: null,
     sites: { ...s.sites, [stay.place]: kept(stay) },
     left: { ...s.left, [stay.place]: stillIn(mapOf(s, placeInside(s)), stay.now.corpse) },
@@ -376,8 +376,8 @@ export function leave(s: Econ): Econ {
     left: { ...s.left, [p.id]: stillIn(mapOf(s, p), stay.now.corpse) },
   });
   const found = Object.keys(got).length ? `The squad carried out ${amountsText(got)}.` : '';
-  if (isWon(s) && needsClearing(s, p)) return win(found ? note(out, found) : out, p);
-  return note(out, `The squad walked out of the ${depthOf(s, p).found > 1 ? depthDef(p)!.name.toLowerCase() : plainName(p)}. ${found || 'It carried nothing out.'}`);
+  if (isWon(s) && needsClearing(s, p)) return win(found ? note(out, 'carried', found) : out, p);
+  return note(out, 'walkedOut', `The squad walked out of the ${depthOf(s, p).found > 1 ? depthDef(p)!.name.toLowerCase() : plainName(p)}. ${found || 'It carried nothing out.'}`);
 }
 
 /** Creatures seen inside go in the journal. */

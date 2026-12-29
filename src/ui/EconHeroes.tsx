@@ -352,8 +352,11 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
 
 // ---- 12. Creatures ----
 
-export const JournalTabs = ({ on, onView }: { on: 'creatures' | 'places'; onView(v: CampView): void }) => (
+export const JournalTabs = ({ on, onView }: { on: 'days' | 'creatures' | 'places'; onView(v: CampView): void }) => (
   <div className="cs-seg">
+    <button type="button" aria-pressed={on === 'days'} onClick={() => onView('days')}>
+      Days
+    </button>
     <button type="button" aria-pressed={on === 'creatures'} onClick={() => onView('creatures')}>
       Creatures
     </button>
@@ -444,7 +447,7 @@ const SAVES = {
 };
 
 /** The player's menu. What is only for testing comes in as children. */
-export function EconMenu({ s, saves, onNew, children }: { s: Econ; saves: keyof typeof SAVES; onNew(): void; children?: ReactNode }) {
+export function EconMenu({ saves, onNew, children }: { saves: keyof typeof SAVES; onNew(): void; children?: ReactNode }) {
   const { tilted, toggle } = useMapView();
   const [sure, setSure] = useState(false);
   return (
@@ -465,16 +468,6 @@ export function EconMenu({ s, saves, onNew, children }: { s: Econ; saves: keyof 
         {HOW.map((text) => (
           <p key={text}>{text}</p>
         ))}
-      </details>
-      <details className="menu-log">
-        <summary>What happened</summary>
-        <ol reversed>
-          {[...s.log].reverse().map((l, i) => (
-            <li key={s.log.length - i}>
-              Day {l.day}: {l.text}
-            </li>
-          ))}
-        </ol>
       </details>
       <button
         type="button"
