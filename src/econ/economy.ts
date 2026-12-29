@@ -56,6 +56,8 @@ export interface Stay {
   since: { turn: number; log: number; people: Person[] };
   /** A whetstone has been used: everyone hits harder until the squad is out. */
   honed?: boolean;
+  /** The whole giant has been shown, after its heart fell (reveal.ts). */
+  revealed?: boolean;
   /** The squad's orders and what it remembers, when it goes through the place by itself (squad.ts). */
   auto?: Auto;
 }

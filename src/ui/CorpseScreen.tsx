@@ -196,6 +196,8 @@ interface Props {
   pilot?: Pilot;
   /** One more button, over the dock. */
   extra?: ReactNode;
+  /** Something covers the screen (the giant's reveal): the walk ends and no turn passes. */
+  held?: boolean;
 }
 
 /** The squad plays by itself, and this screen shows it (economy sandbox). The leader's turns come from `next`, not from taps. */
@@ -235,7 +237,7 @@ function eventful(p: Played): boolean {
   return p.turn.frames.some((f) => f.shots.length || f.strikes.length || f.windups.length || f.marks.length || f.heals.length || f.cuts.length || f.spores.length || f.burns.length || f.fell.length);
 }
 
-export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP, strip, worth, supplies, outdoors = false, pilot, extra }: Props) {
+export function CorpseScreen({ prototypeTitle, initialOverview = false, isDesktop, switcher, inside: given, setInside, onCheckpoint, onFallen, onFightEnd, onWalkOut, onLost, onSeen, map = MOSSBACK_MAP, strip, worth, supplies, outdoors = false, pilot, extra, held = false }: Props) {
   const auto = !!pilot;
   const skipping = pilot?.speed === 'skip';
   const pace = typeof pilot?.speed === 'number' ? pilot.speed : 1;
@@ -307,7 +309,7 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
   const hunted = inFight(corpse);
   const actor = actorOf(fight);
   const myTurn = !!actor && actor.id === world.leader;
-  const ready = !overview && phase === 'map' && !show;
+  const ready = !held && !overview && phase === 'map' && !show;
   const canAct = ready && myTurn && !queue.length && !auto;
 
   const explored = useMemo(() => new Set(corpse.explored), [corpse.explored]);
@@ -530,6 +532,12 @@ export function CorpseScreen({ prototypeTitle, initialOverview = false, isDeskto
 
   // ---- the clock: everyone but the leader acts by themselves ----
   const paused = usePaused();
+  useEffect(() => {
+    if (!held) return;
+    setQueue([]);
+    setLeaving(false);
+    setAiming(null);
+  }, [held]); // eslint-disable-line react-hooks/exhaustive-deps
   const pilotRef = useRef(pilot);
   pilotRef.current = pilot;
   // Whatever the player was about to do is dropped when the squad goes on by itself.

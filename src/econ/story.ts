@@ -1,3 +1,4 @@
+import type { GiantId } from './data';
 import { giantAt, isCleared, placeHere, squadOf, type Econ } from './economy';
 import type { Person } from './people';
 import { worldOf } from './world';
@@ -6,7 +7,7 @@ import { worldOf } from './world';
 // campaign's opening, its warm ground, its seed and its view from the hump (src/story/story.ts), told by whoever is in
 // this game, since nobody here is the Hunter or the Brewer. Plain data and rules with no drawing.
 
-export type StoryId = 'opening' | 'warm' | 'quiet';
+export type StoryId = 'opening' | 'warm';
 
 interface Moment {
   title: string;
@@ -36,16 +37,6 @@ export const STORY: Record<StoryId, Moment> = {
     ],
     go: 'Go on',
   },
-  // After the first giant is cleared.
-  quiet: {
-    title: 'What lay under the hill',
-    lines: [
-      'It was a giant, all of it. The jungle grew over it, ribs and all.',
-      'The orchid had its roots round the heart. When it let go, the whole hill went quiet.',
-      'I looked back from the top. There is a pale patch past the trees, creeping toward camp, slowly, the way a stain spreads.',
-    ],
-    go: 'Go on',
-  },
 };
 
 /** The card to show now, if any. */
@@ -54,11 +45,34 @@ export function storyDue(s: Econ, told: string[]): StoryId | null {
   if (s.inside || !s.people.length) return null;
   if (due('opening', s.turn === 0)) return 'opening';
   const beaten = worldOf(s.seed).places.some((p) => p.corpse !== undefined && isCleared(s, p));
-  if (due('quiet', beaten)) return 'quiet';
   const here = placeHere(s);
   if (due('warm', !beaten && !!here && !!giantAt(s, here))) return 'warm';
   return null;
 }
+
+// What the squad says when a giant's heart falls, before it looks back over the whole of it (reveal.ts).
+
+/** What suits each giant. The first one camp beats gets only the first of these, inside the longer talk. */
+const GIANT_TALK: Record<GiantId, string[]> = {
+  mossback: ['Those ridges were its back. We have been walking about on a boar.', 'The horns alone are longer than the way from camp to the woods.'],
+  rootstag: ['A stag. All those roots were its legs, and the thicket up top was its antlers.', 'It must have stood so long that the ground took hold of it.'],
+  mireback: ['Every little island out there was a rib, or the mud caught between two.', 'It lay down in the water and the water kept it.'],
+  burrowback: ['The tunnels were its own digging. It went to sleep in the middle of one.', 'Plate over plate. No wonder we had to go round.'],
+  puffwarden: ['All those sacs, and that vent. It was breathing spores over the whole valley.', 'Best not to think about how much of it we breathed.'],
+  skywhale: ['Those cliffs were fins. This thing swam, up there, over all of us.', 'It came down a long way. Look how the tail broke.'],
+};
+
+/** The lines of the talk. The first one is the longest, and ends on what comes next. */
+export const revealTalk = (giant: GiantId, first: boolean): string[] =>
+  first
+    ? [
+        'It is over. Feel that? The pulse has stopped.',
+        'The orchid had its roots round the heart. When it let go, the whole hill went quiet.',
+        GIANT_TALK[giant][0],
+        'It was a giant, all of it. The jungle grew over it, ribs and all.',
+        'And out past the trees there is a pale patch, creeping toward camp, slowly, the way a stain spreads.',
+      ]
+    : GIANT_TALK[giant];
 
 /** Who says what: at camp's start everyone who is there, later the squad. */
 export function linesOf(s: Econ, id: StoryId): { who: Person; text: string }[] {

@@ -115,7 +115,7 @@ describe('when the game is saved', () => {
 
 describe('the story cards', () => {
   const told: StoryId[] = [];
-  it('open the game, come at the first giant and after it, each once', () => {
+  it('open the game, come at the start and at the first giant, each once', () => {
     const s = newEcon(SEED);
     expect(storyDue(s, told)).toBe('opening');
     expect(linesOf(s, 'opening').map((l) => l.who.name)).toEqual(s.people.map((x) => x.name));
@@ -126,8 +126,8 @@ describe('the story cards', () => {
     expect(storyDue(there, ['opening', 'warm'])).toBeNull();
     expect(storyDue(enter(there), ['opening'])).toBeNull();
     const won = clearNow(there);
-    expect(storyDue(won, ['opening', 'warm'])).toBe('quiet');
-    expect(storyDue(won, ['opening', 'quiet'])).toBeNull();
+    // What is said once it is beaten is said by the heart (reveal.ts).
+    expect(storyDue(won, ['opening', 'warm'])).toBeNull();
   });
 
   it('says nothing at an ordinary place or to an empty camp', () => {

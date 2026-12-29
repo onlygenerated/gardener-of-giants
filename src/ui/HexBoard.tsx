@@ -41,6 +41,8 @@ interface HexBoardProps {
    * axis the whole board fits, the board stays centered. A drag looks around; the next move brings the view back.
    */
   follow?: Follow | null;
+  /** A slow zoom out from one hex until all of `hexes` shows (the giant's reveal). */
+  reveal?: Reveal | null;
   /** What to draw over the hexes: tokens, fog, marks, effects, a shown turn (engine steps 2 to 4). */
   scene: CanvasLayers;
   ref?: Ref<HexBoardHandle>;
@@ -48,6 +50,17 @@ interface HexBoardProps {
 
 /** What the board draws besides the hexes: the scene without the board, the hex size, the hover and the pick, which the board passes. */
 export type CanvasLayers = Omit<CanvasScene, 'board' | 'hexSize' | 'hover' | 'selected'>;
+
+export interface Reveal {
+  hexes: Set<string>;
+  from: Hex;
+  /** 'wait' holds close on `from`, 'zoom' moves out over `ms`, and 'done' shows everything at once. */
+  step: 'wait' | 'zoom' | 'done';
+  ms: number;
+  /** Screen pixels to keep clear above and below. */
+  clear: { top: number; bottom: number };
+  onDone(): void;
+}
 
 /** The hex the camera follows, and how its token slides there. */
 export interface Follow {
@@ -63,7 +76,7 @@ export interface Follow {
  * wheel scrolls the board, two fingers, ctrl or cmd and the wheel, or a trackpad pinch zoom, a long press or right click
  * asks for details. Pan and zoom live in refs and go straight to the painter, so scrolling never re-renders anything.
  */
-export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, onTap, onLongPress, describe, noHover, follow, scene, ref }: HexBoardProps) {
+export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, onTap, onLongPress, describe, noHover, follow, reveal, scene, ref }: HexBoardProps) {
   const { tilted } = useMapView();
   const tilt = tilted ? TILT : 1;
   const hexSize = tilted ? baseSize * TILTED_SCALE : baseSize;
@@ -182,6 +195,34 @@ export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, o
     },
   }));
 
+  // The reveal drives the camera by itself, from close on one hex to the fit of the hexes it shows.
+  const revealAt = useRef(0);
+  const revealNow = useRef(reveal);
+  revealNow.current = reveal;
+  const placeReveal = (t: number) => {
+    const r = revealNow.current;
+    const { width, height } = view.current;
+    if (!r || !width || !height) return;
+    revealAt.current = t;
+    const points = board.layout.hexes.filter((h) => r.hexes.has(hexKey(h))).map(center);
+    const span = (of: (p: Point) => number) => [Math.min(...points.map(of)) - hexSize, Math.max(...points.map(of)) + hexSize];
+    const [left, right] = span((p) => p.x);
+    const [top, bottom] = span((p) => p.y);
+    const room = height - r.clear.top - r.clear.bottom;
+    const far = Math.min(1, (width * 0.96) / (right - left), room / (bottom - top));
+    const ease = t * t * (3 - 2 * t);
+    // The zoom changes by the same share each moment, and the view moves with it about one fixed point.
+    const z = Math.pow(far, ease);
+    const k = far === 1 ? ease : (1 / z - 1) / (1 / far - 1);
+    const from = center(r.from);
+    const mix = (a: number, b: number) => a + (b - a) * k;
+    const at = { x: mix(from.x, (left + right) / 2), y: mix(from.y, (top + bottom) / 2) };
+    zoom.current = z;
+    minimum.current = Math.min(minimum.current, z);
+    pan.current = { x: width / 2 - at.x * z, y: mix(height / 2, r.clear.top + room / 2) - at.y * z };
+    painter.current?.setCamera({ pan: pan.current, zoom: z, tilt });
+  };
+
   const previousScale = useRef({ hexSize, tilt });
   // Track the box size; center the board on first layout and whenever the hex size changes.
   useLayoutEffect(() => {
@@ -206,11 +247,31 @@ export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, o
     } else centerOnPoint({ x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 });
     const observer = new ResizeObserver(() => {
       measure();
-      applyPan(pan.current);
+      if (revealNow.current) placeReveal(revealAt.current);
+      else applyPan(pan.current);
     });
     observer.observe(box);
     return () => observer.disconnect();
   }, [bounds, dungeon]);
+
+  useLayoutEffect(() => {
+    const r = revealNow.current;
+    if (!r) return;
+    stopGlide();
+    const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (r.step !== 'zoom' || still) {
+      placeReveal(r.step === 'wait' ? 0 : 1);
+      if (r.step === 'zoom') r.onDone();
+      return;
+    }
+    const t0 = performance.now();
+    painter.current?.setGlide((now) => {
+      const t = Math.min(1, Math.max(0, (now - t0) / r.ms));
+      placeReveal(t);
+      if (t === 1) window.setTimeout(() => revealNow.current?.onDone(), 0);
+      return t < 1;
+    });
+  }, [reveal?.step, tilt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Following the leader: a glide each time its hex changes, and nothing at all in between (engine step 1). The old way
   // read the token's drawn position from the page every frame, which kept a phone busy even standing still.
@@ -447,6 +508,7 @@ export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, o
     const box = boxRef.current;
     if (box) p.resize(box.clientWidth, box.clientHeight);
     p.setCamera({ pan: pan.current, zoom: zoom.current, tilt });
+    if (revealNow.current) placeReveal(revealAt.current);
     (window as unknown as { __boardPainter?: BoardPainter }).__boardPainter = p;
     return () => {
       p.dispose();

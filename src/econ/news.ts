@@ -1,6 +1,6 @@
 import { ECON } from './data';
 import { depthDef, depthOf, isOverrun, layerWaits } from './depths';
-import { giantAt, isCleared, isHungry, isWorn, nameOf, rest, skillsFor, type Econ } from './economy';
+import { isCleared, isHungry, isWorn, nameOf, rest, skillsFor, type Econ } from './economy';
 import { EVENTS, rankOf, type EventKind, type LogEntry } from './events';
 import { comer, visitorDef } from './people';
 import { worldOf, type Place } from './world';
@@ -46,7 +46,6 @@ function titleFor(s: Econ, e: LogEntry): string {
   switch (e.kind) {
     case 'overrun': return `${name} overrun`;
     case 'left': return `${comer(s.seed, e.who!).name} left camp`;
-    case 'giant': return 'A giant cleared';
     case 'hungry': return 'The food ran out';
     case 'infested': return `Creatures build up in the ${name.toLowerCase()}`;
     case 'worn': return 'The tools are worn';
@@ -58,9 +57,7 @@ function titleFor(s: Econ, e: LogEntry): string {
   }
 }
 
-function linesFor(s: Econ, e: LogEntry): string[] {
-  const p = placeOf(s, e);
-  if (e.kind === 'giant') return [`It was a ${giantAt(s, p!)!.name}.`, ...(p!.beyond !== undefined ? ['The way through is open.'] : [])];
+function linesFor(e: LogEntry): string[] {
   if (e.kind === 'left') return ['There was no food. If it stays that way, others may leave too.'];
   // The title says the first sentence already.
   if (e.kind === 'overrun') return [e.text.replace(/^[^.]*\. /, '')];
@@ -74,7 +71,7 @@ export function nextNews(s: Econ): News | null {
   const e = s.log[waiting.reduce((a, b) => (rankOf(s.log[b].kind!) < rankOf(s.log[a].kind!) ? b : a))];
   const told = waiting.filter((i) => s.log[i].kind === e.kind && s.log[i].text === e.text);
   const kind = e.kind!;
-  return { kind, where: EVENTS[kind] as News['where'], title: `${titleFor(s, e)}${told.length > 1 ? ` (${told.length}x)` : ''}`, lines: linesFor(s, e), place: placeOf(s, e), who: e.who, told };
+  return { kind, where: EVENTS[kind] as News['where'], title: `${titleFor(s, e)}${told.length > 1 ? ` (${told.length}x)` : ''}`, lines: linesFor(e), place: placeOf(s, e), who: e.who, told };
 }
 
 /** The player has seen it. */

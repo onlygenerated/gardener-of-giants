@@ -4350,3 +4350,77 @@ button .cs-face.is-empty {
   padding: 0 8px;
   white-space: nowrap;
 }
+
+/* The end of a giant (src/ui/GiantReveal.tsx): it covers everything, the map first and words over it. */
+.reveal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  background: var(--c-ink);
+}
+
+.reveal .hexboard {
+  flex: 1;
+}
+
+.reveal-talk {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: min(420px, calc(100% - 24px));
+  max-height: 62%;
+  overflow-y: auto;
+  padding: 14px;
+  border: 2px solid var(--c-ink);
+  border-radius: 14px;
+  background: var(--c-paper);
+}
+
+.reveal-talk .story-line {
+  display: flex;
+  gap: 10px;
+}
+
+.reveal-talk p {
+  margin: 2px 0 0;
+  font: italic 16px/1.4 var(--f-body);
+}
+
+.reveal-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 16px;
+  text-align: center;
+  color: var(--c-paper);
+  pointer-events: none;
+}
+
+.reveal-name h2 {
+  font-size: 38px;
+  margin: 0;
+}
+
+.reveal-name p {
+  margin: 4px 0 0;
+  font: 15px/1.4 var(--f-ui);
+}
+
+.reveal-foot {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  width: min(320px, calc(100% - 32px));
+}
+
+.reveal-test {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 340px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
