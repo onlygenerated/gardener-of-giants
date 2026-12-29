@@ -18,7 +18,8 @@ export type Known = 'unseen' | 'unknown' | 'scouted' | 'visited' | 'cleared';
 export function knownOf(s: Econ, p: Place): Known {
   if (isCleared(s, p)) return 'cleared';
   if (s.visited[p.id]) return 'visited';
-  if (s.read[p.id]) return 'scouted';
+  // An older save may hold places sized up from a hex that was never seen.
+  if (s.read[p.id] && s.explored[p.at]) return 'scouted';
   return s.explored[p.at] ? 'unknown' : 'unseen';
 }
 

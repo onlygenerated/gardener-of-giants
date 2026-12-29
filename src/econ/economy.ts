@@ -420,7 +420,9 @@ function look(s: Econ): Econ {
     }
     ring = next;
   }
-  return sizeUp(explored ? { ...s, explored } : s, [...met]);
+  // Only what it saw: the walk above stops one ring past that.
+  const next = explored ?? s.explored;
+  return sizeUp(explored ? { ...s, explored } : s, [...met].filter((i) => next[i]));
 }
 
 /** The sharpest in the squad sizes up the places on these hexes. A sharper look than the last one replaces it. */

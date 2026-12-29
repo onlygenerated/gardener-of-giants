@@ -4,6 +4,7 @@ import { distanceField } from './paths';
 import { addAction, allLegalMoves, bombHexes, clearPlan, healTargets, pickTarget, posAfter, salveFor, stockLeft, timeLeft, visibleFoes, whyNot, type MoveOption } from './plan';
 import { ACTIONS, AUTO, UNIT_KINDS, type ActionId } from './rules';
 import { foesOf, living, nearest, retreatHexes, terrainAt, unitById, type FightState, type Unit } from './state';
+import { angleBetween, castShot } from './sight';
 
 // The plan the heroes make for themselves in an automatic fight (milestone 9). Each hero steps off marked
 // hexes, then uses its kit the obvious way: the Brewer salves a hurt ally and bombs the thickest knot of foes,
@@ -41,6 +42,17 @@ export const STANCES: { id: Stance; name: string; note: string }[] = [
   { id: 'aggressive', name: 'Aggressive', note: 'Close in on the foes and use the whole kit.' },
   { id: 'careful', name: 'Careful', note: 'Keep some space from the foes, step back when they close in, and heal sooner.' },
 ];
+
+/** A creature that lives off parts of its own (the orchid and its feeding roots), while one of those the squad knows of lives. */
+export function fedBy(s: FightState, whole: Unit, known: (part: Unit) => boolean): Unit[] {
+  return s.units.filter((v) => v.alive && UNIT_KINDS[v.kind].partOf === whole.kind && known(v));
+}
+
+/** Whether a shot from `from` at a feeding root gets there: one with the orchid in its line strikes the orchid instead. */
+export function clearShot(s: FightState, u: Unit, from: Hex, target: Unit, type: ActionId): boolean {
+  const whole = UNIT_KINDS[target.kind].partOf;
+  return !whole || castShot(s, { ...u, hex: from }, angleBetween(from, target.hex), ACTIONS[type].range ?? Infinity).hit?.unit.kind !== whole;
+}
 
 /** The orchid's feeding roots the squad can see: while one lives, shooting the orchid only feeds it. */
 function seenRoots(s: FightState, u: Unit): Unit[] {
@@ -153,13 +165,21 @@ function planShots(s: FightState, u: Unit, stance: Stance, hold = false): void {
     // Feeding roots first: the nearest one is the focus while any lives, and a hero out of reach of every root walks to one.
     const focus = roots.length ? nearest(posAfter(u), roots)?.id : markedByAnyone(s);
     let fired = false;
-    for (const type of shots) {
-      const target = pickTarget(s, u, type, focus);
-      if (roots.length && target && !roots.includes(target)) continue;
-      if (target && !whyNot(s, u, type, target.id) && addAction(s, u, { type, target: target.id })) {
-        fired = true;
-        break;
+    // With roots about, one with a clear line to it goes before the one in focus: a shot through the orchid hits the orchid.
+    const aims = roots.length ? [focus, ...roots.map((r) => r.id).filter((id) => id !== focus)] : [focus];
+    for (const clear of roots.length ? [true, false] : [false]) {
+      for (const type of shots) {
+        for (const aim of aims) {
+          const target = pickTarget(s, u, type, aim);
+          if (roots.length && target && (!roots.includes(target) || (clear && !clearShot(s, u, posAfter(u), target, type)))) continue;
+          if (target && !whyNot(s, u, type, target.id) && addAction(s, u, { type, target: target.id })) {
+            fired = true;
+            break;
+          }
+        }
+        if (fired) break;
       }
+      if (fired) break;
     }
     if (fired) continue;
     if (!roots.length && shots.some((t) => pickTarget(s, u, t))) break;

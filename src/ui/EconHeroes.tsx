@@ -3,10 +3,10 @@ import { useKept } from '../notes/scene';
 import { armorById } from '../camp/items';
 import { ECON } from '../econ/data';
 import {
-  armorBlock, atCamp, gearBlock, weaponBlock, isHungry, knowsIron, knowsWeapon, practiceOf, usedBy, canMake, canMakeGood, choicesFor, giverOf, personOn, spareArmor, forgeMakes, goodCost, healthNow, healthOf, learnSkill, loadOf, loadsOf, makeGood, canMakeTools, makeTools, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, skillsFor, wear, type Econ,
+  armorBlock, atCamp, gearBlock, hasSkill, weaponBlock, isHungry, knowsIron, knowsWeapon, practiceOf, usedBy, canMake, canMakeGood, choicesFor, giverOf, personOn, spareArmor, forgeMakes, goodCost, healthNow, healthOf, learnSkill, loadOf, loadsOf, makeGood, canMakeTools, makeTools, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, skillsFor, wear, type Econ,
 } from '../econ/economy';
 import { ARMOR, WEAPONS, attacksOf, type WeaponDef } from '../econ/gear';
-import { ATTRIBUTES, ATTRIBUTE_IDS, BASICS, START, skillDef, type Attribute, type GoodId, type Person } from '../econ/people';
+import { ATTRIBUTES, ATTRIBUTE_IDS, BASICS, SKILL, START, skillDef, type Attribute, type GoodId, type Person } from '../econ/people';
 import { UNIT_KINDS, type KindId } from '../fight/rules';
 import { ENTRY_KINDS, FIELD_NOTES } from '../story/story';
 import { BuildTabs, CostBars, Sheet, type CampView } from './EconCamp';
@@ -300,9 +300,7 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
         </div>
       )}
       {open.map(card)}
-      <h3 className="cs-line">
-        <Face who={maker} size={24} /> {maker.name} makes
-      </h3>
+      <MadeByHand maker={maker} />
       {BASICS.map((g) => (
         <div key={g.id} className="cs-card cs-build">
           <div className="cs-line">
@@ -419,6 +417,23 @@ export function CreaturesScreen({ s, onView }: { s: Econ; onView(v: CampView): v
 }
 
 // ---- 13. Menu ----
+
+/** The head of the things anyone can make on the spot, and who does it best. */
+export function MadeByHand({ maker }: { maker: Person }) {
+  const thrifty = hasSkill(maker, 'thrifty');
+  return (
+    <>
+      <h3 className="cs-line">
+        {thrifty && <Face who={maker} size={24} />} Made by hand
+      </h3>
+      <p className="cs-soft">
+        {thrifty
+          ? `Anyone can make these. ${maker.name} is best at it: Thrifty, so they use ${SKILL.thrifty} less material.`
+          : `Anyone can make these, and nobody is best at it yet. A Thrifty maker would use ${SKILL.thrifty} less material.`}
+      </p>
+    </>
+  );
+}
 
 /** What an outpost's crew makes of a place's yield. */
 export const OUTPOST_BOOST = 1 + (ECON.keeperMost - 1) * ECON.crewShare;

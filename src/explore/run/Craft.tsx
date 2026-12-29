@@ -5,6 +5,7 @@ import { type WeaponDef,attacksOf } from '../../econ/gear';
 import { BASICS,type GoodId } from '../../econ/people';
 import { BuildTabs,CostBars,type CampView } from './Camp';
 import { GOOD_GLYPH,Glyph,WEAPON_GLYPH,type GlyphId } from '../../ui/EconIcons';
+import { MadeByHand } from '../../ui/EconHeroes';
 import { CAMP_JOBS,JobWork } from '../../ui/EconJobs';
 import { Face } from '../../ui/EconPeople';
 import { AttackTable,Lines } from '../../ui/Stats';
@@ -74,9 +75,7 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
         </div>
       )}
       {open.map(card)}
-      <h3 className="cs-line">
-        <Face who={maker} size={24} /> {maker.name} makes
-      </h3>
+      <MadeByHand maker={maker} />
       {BASICS.map((g) => (
         <div key={g.id} className="cs-card cs-build">
           <div className="cs-line">

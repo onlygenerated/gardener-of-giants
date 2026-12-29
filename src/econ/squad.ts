@@ -6,6 +6,7 @@ import { TERRAIN } from '../board/terrain';
 import { ACTIONS, AUTO, UNIT_KINDS, type KindId } from '../fight/rules';
 import { isConcealed } from '../fight/sight';
 import type { FightState, Unit } from '../fight/state';
+import { fedBy } from '../fight/autoplay';
 import { autoHeroChoice, type TurnChoice } from '../fight/turns';
 import { hexDistance, hexEquals, hexKey, type Hex } from '../hex/hex';
 import { hasLeft, isCleared, needsClearing, type Econ, type Stay } from './economy';
@@ -210,6 +211,9 @@ function planned(v: View, remembered: Auto['known'], stance: Orders['fight'], fo
   return autoHeroChoice({ ...v.fight, board: v.board, units }, { stance: 'aggressive', ...(stance === 'careful' && { hold: [v.lead.id] }), ...(focus && { focus: { [v.lead.id]: focus } }) });
 }
 
+/** What going through a creature costs a way: more than any way round it. */
+const THROUGH = 1000;
+
 /** Steps from the leader to every hex it knows a way to. */
 interface Ways {
   cost: Float64Array;
@@ -228,6 +232,13 @@ function waysFrom(v: View, shun: Unit[]): Ways {
   for (const u of v.foes) for (const h of u.pending?.hexes ?? []) add(h, SQUAD.shy);
   // A bloom does something to whoever steps on it. That is for the player to try.
   for (const ch of v.map.chambers) if (ch.type === 'bloom' && ch.at) add(ch.at, 60);
+  // A living creature is gone round: a way goes on past its hex only when there is no other. A rooted one stays
+  // where it was seen.
+  const held = new Set(
+    v.fight.units
+      .filter((u) => u.side === 'foe' && u.alive && (v.foes.includes(u) || (!moves(u.kind) && v.known.has(hexKey(u.hex)))))
+      .map((u) => layout.index(u.hex.q, u.hex.r)),
+  );
   const start = layout.index(v.lead.hex.q, v.lead.hex.r);
   cost[start] = 0;
   // Costs are small whole numbers, so a list for each cost does for a queue.
@@ -240,7 +251,7 @@ function waysFrom(v: View, shun: Unit[]): Ways {
         if (n < 0) continue;
         const t = TERRAIN[v.board.cells[n].terrain];
         if (t.blocksMove) continue;
-        const next = c + 1 + (t.hurts ? SQUAD.shy : 0) + (extra.get(n) ?? 0);
+        const next = c + 1 + (t.hurts ? SQUAD.shy : 0) + (extra.get(n) ?? 0) + (held.has(i) && i !== start ? THROUGH : 0);
         if (next >= cost[n]) continue;
         cost[n] = next;
         from[n] = i;
@@ -269,6 +280,13 @@ function walk(v: View, w: Ways, to: Hex): TurnChoice {
   if (!next) return WAIT;
   const step = stepChoiceTo(v.now, next, v.map);
   if (step) return step;
+  // No way but through. The orchid is not struck while a root in sight can be got at.
+  const there = v.foes.find((u) => hexEquals(u.hex, next));
+  const root = there && fedBy(v.fight, there, (p) => v.foes.includes(p))[0];
+  if (root) {
+    const c = planned(v, { [there.id]: there.hex, [root.id]: root.hex }, 'aggressive', root.id);
+    if (c.type !== 'wait') return c;
+  }
   const bump = bumpChoice(v.now, next, v.map);
   return bump && 'choice' in bump ? bump.choice : WAIT;
 }
@@ -305,12 +323,18 @@ function edges(v: View, w: Ways): { hex: Hex; cost: number; dark: number }[] {
 
 const nearestOf = <T extends { cost: number }>(all: T[]): T | undefined => all.filter((x) => Number.isFinite(x.cost)).sort((a, b) => a.cost - b.cost)[0];
 
+/** How far round the hex it is aimed at each throw strikes. */
+const SPLASH: Partial<Record<BarKey, number>> = { torch: 0, bomb: 1, bigBomb: 2 };
+
 /** Something from the bag that is worth throwing now. */
 function thrown(v: View): TurnChoice | null {
   const pick = (key: BarKey, good: (u: Unit) => boolean): TurnChoice | null => {
     const t = barTargets(v.now, key, v.map);
     if ('why' in t) return null;
-    const o = t.options.find((x) => v.foes.some((u) => u.id === x.target && v.hunters.includes(u.id) && good(u)));
+    // Nothing is thrown where it would catch the orchid while a root feeds it.
+    const fed = v.foes.filter((u) => fedBy(v.fight, u, (p) => v.foes.includes(p)).length);
+    const caught = (at: Hex) => fed.some((u) => hexDistance(u.hex, at) <= SPLASH[key]!);
+    const o = t.options.find((x) => v.foes.some((u) => u.id === x.target && v.hunters.includes(u.id) && !caught(u.hex) && good(u)));
     return o?.choice ?? null;
   };
   const crowd = (u: Unit) => v.foes.filter((f) => v.hunters.includes(f.id) && hexDistance(f.hex, u.hex) <= 1).length;
@@ -441,8 +465,12 @@ export function drive(s: Econ): Drive {
   const w = waysFrom(v, idle);
   const last = (id: string) => giant && homeOf(id) === HEART;
   const won = isWon(s);
-  /** Goes for a creature: with a shot as soon as there is one, else a step closer. */
-  const attack = (id: string, hex: Hex): Drive => {
+  /** Goes for a creature: with a shot as soon as there is one, else a step closer. A creature that is fed has its roots gone for first. */
+  const attack = (target: string, seenAt: Hex): Drive => {
+    const whole = v.fight.units.find((u) => u.id === target)!;
+    const roots = fedBy(v.fight, whole, (p) => !!auto.known[p.id] && Number.isFinite(costTo(v, w, auto.known[p.id])));
+    const root = nearestOf(roots.map((p) => ({ id: p.id, hex: auto.known[p.id], cost: costTo(v, w, auto.known[p.id]) })));
+    const [id, hex] = root ? [root.id, root.hex] : [target, seenAt];
     const room = homeOf(id) ?? '';
     const ch = chamberById(room, map)!;
     const worn = now.world.squad.some((m) => m.hp < m.maxHp * SQUAD.well);

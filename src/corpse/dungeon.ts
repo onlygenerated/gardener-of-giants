@@ -2,7 +2,7 @@ import { cellAt, withGround, type Board } from '../board/board';
 import { holdWeapon } from '../camp/camp';
 import { kitWith, meleeAction, startWeapons, weaponById, type WeaponDef } from '../camp/items';
 import { TERRAIN, type TerrainId } from '../board/terrain';
-import { autoPlanHeroes, type AutoOptions, type Stance } from '../fight/autoplay';
+import { autoPlanHeroes, type AutoOptions, type Stance, clearShot, fedBy } from '../fight/autoplay';
 import { bombHexes, cutHexes, pickTarget, salveFor, stockLeft, visibleFoes } from '../fight/plan';
 import { autoHeroChoice, foeChoice, heroChoice, actorOf, startTurns, takeTurn, turnOrder, type OrderEntry, type TurnChoice, type TurnResult } from '../fight/turns';
 import { vinesFrom } from '../fight/resolve';
@@ -444,7 +444,7 @@ export function stanceOf(d: DungeonState | undefined, heroId: string): Companion
 function nearestToLeader(s: FightState, lead: Unit, hunting: string[]): Unit | undefined {
   const seen = squadVision(s);
   return s.units
-    .filter((v) => v.side === 'foe' && v.alive && hunting.includes(v.id) && seen.has(hexKey(v.hex)) && !UNIT_KINDS[v.kind].partOf)
+    .filter((v) => v.side === 'foe' && v.alive && hunting.includes(v.id) && seen.has(hexKey(v.hex)) && !UNIT_KINDS[v.kind].partOf && !fedBy(s, v, (p) => seen.has(hexKey(p.hex))).length)
     .sort((a, b) => hexDistance(a.hex, lead.hex) - hexDistance(b.hex, lead.hex))[0];
 }
 
@@ -519,7 +519,7 @@ function shotWorth(type: ActionId): number {
 /**
  * A companion on "follow" in step F1: no planner. It salves a hero at half health or less in reach, else shoots a hunting
  * creature it can see and reach from where it stands (the one it was told to go for first, then the nearest), with the
- * shot that does the most damage for its time. Null when there is nothing to do, so it keeps close to the leader instead.
+ * shot that does the most damage for its time. It leaves the orchid alone while it can get a shot at one of its roots. Null when there is nothing to do, so it keeps close to the leader instead.
  */
 function keepUpChoice(s: FightState, u: Unit, lead: Unit, hunting: string[], aim?: string): TurnChoice | null {
   const salve = u.kit.find((t) => ACTIONS[t].effect === 'heal' && stockLeft(u, t) > 0);
@@ -534,29 +534,42 @@ function keepUpChoice(s: FightState, u: Unit, lead: Unit, hunting: string[], aim
     }
   }
   const shots = u.kit.filter((t) => ACTIONS[t].effect === 'shot' && stockLeft(u, t) > 0).sort((a, b) => shotWorth(b) - shotWorth(a) || (ACTIONS[b].damage ?? 0) - (ACTIONS[a].damage ?? 0));
-  const foes = s.units
-    .filter((v) => v.side === 'foe' && v.alive && hunting.includes(v.id) && lineOfSight(s.board, u.hex, v.hex))
+  // Hitting the orchid while a root feeds it gets nowhere, unless the player told this companion to.
+  const seen = squadVision(s);
+  const hunters = s.units.filter((v) => v.side === 'foe' && v.alive && hunting.includes(v.id));
+  const targets = hunters.filter((v) => v.id === aim || !fedBy(s, v, (p) => seen.has(hexKey(p.hex))).length);
+  const foes = targets
+    .filter((v) => lineOfSight(s.board, u.hex, v.hex))
     .sort((a, b) => (b.id === aim ? 1 : 0) - (a.id === aim ? 1 : 0) || hexDistance(u.hex, a.hex) - hexDistance(u.hex, b.hex));
-  for (const v of foes) {
-    for (const t of shots) {
-      if (hexDistance(u.hex, v.hex) > (ACTIONS[t].range ?? Infinity)) continue;
-      const c = heroChoice(s, { type: t, target: v.id });
-      if ('choice' in c) return c.choice;
+  const shootFirst = (list: Unit[], clear = false): TurnChoice | null => {
+    for (const v of list) {
+      for (const t of shots) {
+        if (hexDistance(u.hex, v.hex) > (ACTIONS[t].range ?? Infinity)) continue;
+        if (clear && !clearShot(s, u, u.hex, v, t)) continue;
+        const c = heroChoice(s, { type: t, target: v.id });
+        if ('choice' in c) return c.choice;
+      }
     }
-  }
+    return null;
+  };
+  // A shot through the orchid hits the orchid, so one with a clear line goes first.
+  const shot = shootFirst(foes, true) ?? shootFirst(foes);
+  if (shot) return shot;
   // Nothing in reach from here (a doorway's vines or the leader in the way): a step that stays close to the leader and
   // gives it a shot, keeping off the hexes next to a creature when it can.
   const reach = Math.max(0, ...shots.map((t) => ACTIONS[t].range ?? 0));
   if (!shots.length) return null;
-  const hunters = s.units.filter((v) => v.side === 'foe' && v.alive && hunting.includes(v.id));
   const options = neighbors(u.hex)
     .filter((h) => fightWalkable(s.board, h) && !s.units.some((v) => v.alive && hexEquals(v.hex, h)) && hexDistance(h, lead.hex) <= DUNGEON.keepUp)
-    .filter((h) => hunters.some((v) => hexDistance(h, v.hex) <= reach && lineOfSight(s.board, h, v.hex)))
+    .filter((h) => targets.some((v) => seen.has(hexKey(v.hex)) && hexDistance(h, v.hex) <= reach && lineOfSight(s.board, h, v.hex)))
     .sort((a, b) => hunters.filter((v) => hexDistance(v.hex, a) <= 1).length - hunters.filter((v) => hexDistance(v.hex, b) <= 1).length || hexDistance(a, lead.hex) - hexDistance(b, lead.hex));
   for (const h of options) {
     const c = heroChoice(s, stepChoice(u.hex, h));
     if ('choice' in c) return c.choice;
   }
+  // No root can be got at from here or a step off: better to hit what feeds on it than to stand idle under its lashes.
+  const fed = shootFirst(hunters.filter((v) => !targets.includes(v) && lineOfSight(s.board, u.hex, v.hex)));
+  if (fed) return fed;
   // Still nothing: the leader holds a doorway and its vine curtain hides the fight. Cut the vines next to the leader, so the
   // companion can shoot past it (shots pass allies).
   const cut = u.kit.find((t) => ACTIONS[t].effect === 'cut');
