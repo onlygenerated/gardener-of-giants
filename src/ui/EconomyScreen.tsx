@@ -5,12 +5,12 @@ import type { Inside } from '../corpse/corpse';
 import { leaderTurn } from '../corpse/dungeon';
 import { knownOf, estimateOf, needsOf, titleOf, whereOf } from '../econ/advisor';
 import { ECON, spotDef, SIZES, type Amounts } from '../econ/data';
-import { enter, foeHarder, foeHealth, siteHealth, siteHarder, foodLeft, foodNames, goOn, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, worthLine, worthOf } from '../econ/inside';
+import { enter, foeHarder, foeHealth, siteHealth, siteHarder, foodLeft, foodNames, goOn, hasWon, haul, isWon, kindOf, leave, mapOf, roomsToWin, see, stairsBlock, takeStairs, worthLine, worthOf } from '../econ/inside';
 import {
   atBase, atCamp, buildOutpost, clearNow, dayOf, field, healthNow, healthOf, findOf, giantAt, isOver, needsClearing, nameOf, newEcon, outpostBlock,
-  isCleared, keepersOf, leftIn, placeHere, roads, route, squadOf, step, strengthOf, type Econ,
+  isCleared, keepersOf, leftAt, nameAt, placeHere, roads, route, squadOf, step, strengthOf, type Econ,
 } from '../econ/economy';
-import { dangerOf, depthDef, isOverrun, layerWaits } from '../econ/depths';
+import { clearedLayers, dangerOf, depthDef, depthOf, isOverrun, layerWaits } from '../econ/depths';
 import { findName } from '../econ/sites';
 import { carried } from '../corpse/corpse';
 import { LAYOUT, hexOf, worldOf, type Place } from '../econ/world';
@@ -28,7 +28,7 @@ import { CraftScreen, CreaturesScreen, EconMenu, HeroScreen } from './EconHeroes
 import { Face, PeopleScreen, PeopleSub, SetOutScreen, VisitorSheet } from './EconPeople';
 import { Glyph } from './EconIcons';
 import { AskCard, OrdersCard, SquadHealth, WatchBar, type Speed } from './EconSquad';
-import { CorpseScreen, type Pilot } from './CorpseScreen';
+import { CorpseScreen, type LevelWays, type Pilot } from './CorpseScreen';
 import { BuildScreen, CampFrame, CampHome, CampSub, FixSheet, RestSheet, Sheet, StoresScreen, type CampView } from './EconCamp';
 import { DaysScreen, NewsBanner, StopCard } from './EconNews';
 import { Find, InsideStrip, StoresStrip, Supplies, TestBox } from './EconStores';
@@ -39,7 +39,7 @@ import { nextNews, resultLines, tellNews, waitDays, type News } from '../econ/ne
 import { linesOf, revealTalk, storyDue, STORY } from '../econ/story';
 import { isFirstGiant, revealDue, revealed } from '../econ/reveal';
 import { GiantReveal } from './GiantReveal';
-import { loadGame, saveGame, savePoint, type GameStore } from '../save/game';
+import { isUnreadable, loadGame, saveGame, savePoint, type GameStore } from '../save/game';
 import { browserStore } from '../save/save';
 import { NotesMenu } from './Notes';
 import { Lines } from './Stats';
@@ -66,8 +66,8 @@ interface Before {
   got: Amounts;
   /** The food in it, by name. */
   foods?: string[];
-  /** It was camp's already, and the squad went back for what was left. */
-  again?: boolean;
+  /** Something was cleared: the place, or a new level of it. */
+  won: boolean;
   /** Who the squad was, when it went through the place by itself. */
   own?: Person[];
   /** How long it really took. */
@@ -145,6 +145,7 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
   const { replay } = useStage();
   const paused = usePaused();
   const [saved] = useState(() => (store && !replay ? loadGame(store) : null));
+  const [unreadable, setUnreadable] = useState(() => !!store && !replay && isUnreadable(store));
   const [s, setS] = useKept<Econ>('econ.s', () => (store ? saved?.s : kept) ?? newEcon(startSeed()));
   /** The story cards already shown. */
   const [told, setTold] = useKept<string[]>('econ.told', () => saved?.told ?? []);
@@ -164,6 +165,8 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
   const [orders, setOrders] = useKept<Orders>('econ.orders', () => saved?.orders ?? FIRST_ORDERS);
   const [speed, setSpeed] = useKept<Speed>('econ.speed', 1);
   const [taking, setTaking] = useState(false);
+  /** The level the squad comes to on its way all the way out of a mine or a great tree, and which visit it is. */
+  const [goingOut, setGoingOut] = useState('');
   const [test, setTest] = useKept('econ.test', store ? keptTest.game : keptTest.lab);
   const [lifted, setLifted] = useKept('econ.lifted', false);
   const reveal = test && lifted;
@@ -447,7 +450,7 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
             return;
           }
           setS(clearNow(s));
-          setCard({ kind: 'done', place: p, before: { turn: s.turn, log: s.log.length, people: s.people, find: findOf(s, p), got: leftIn(s, p), foods: foodLeft(s, p) } });
+          setCard({ kind: 'done', place: p, before: { turn: s.turn, log: s.log.length, people: s.people, find: findOf(s, p), got: leftAt(s, p), foods: foodLeft(s, p), won: true } });
         }}
         onChange={setS}
         onSend={() => setCard({ kind: 'orders', place: p })}
@@ -484,12 +487,12 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
   };
 
   const doneCard = (p: Place, before: Before) => {
-    const won = !needsClearing(s, p) && !before.again;
+    const { won } = before;
     // How everyone came out who went in by themselves.
     const crew = before.own && <SquadHealth title="The squad" all={before.own.map((who) => ({ who, now: s.people.some((x) => x.id === who.id) ? healthNow(s, who) : 0, of: healthOf(s, who) }))} />;
     // The squad is where it went in, unless nobody came out.
     const back = s.at === p.at;
-    const title = won ? `${titleOf(s, p)} cleared` : back ? 'The squad came out again' : 'Nobody came back';
+    const title = won ? `${p.spot ? nameAt(p, clearedLayers(s, p)) : titleOf(s, p)} cleared` : back ? 'The squad came out again' : 'Nobody came back';
     if (over) return overCard(crew);
     return (
       <div className="fight-end econ-card" role="dialog" aria-label={title}>
@@ -625,7 +628,7 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
   );
 
   // A story card waits until the squad stands still and has seen what it brought back.
-  const story = store && goal === null && !stop && card?.kind !== 'done' ? storyDue(s, told) : null;
+  const story = store && !unreadable && goal === null && !stop && card?.kind !== 'done' ? storyDue(s, told) : null;
 
   /** A banner waits for whatever covers the screen and asks something first. */
   const banner = news && !stop && !story && !sheet ? news : null;
@@ -635,7 +638,9 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
     const stay = s.inside;
     const p = world.places[stay.place];
     const map = mapOf(s, p);
-    const danger = dangerOf(s, p);
+    const danger = dangerOf(s, p, stay.level);
+    const { found } = depthOf(s, p);
+    const words = depthDef(p);
     const got = haul(stay.now);
     const { auto } = stay;
     const lookBack = revealDue(s) ? giantAt(s, p)! : null;
@@ -643,14 +648,25 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
       const run: Run = { seed: s.seed, place: p.id, name: nameOf(s, p), giant: p.corpse !== undefined, turns, ms: visit.ms, end };
       // The record is of how long places take the player.
       if (!auto) keepRuns(addRun(runs, run));
-      setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p), got, foods, ...(auto ? { own: stay.since.people.filter((x) => x.job === 'trip') } : { run }), again: !needsClearing(s, p) } });
+      setCard({ kind: 'done', place: p, before: { ...stay.since, find: findOf(s, p), got, foods, ...(auto ? { own: stay.since.people.filter((x) => x.job === 'trip') } : { run }), won: end === 'cleared' } });
     };
     const move = (i: Inside) => setS((cur) => goOn(cur, i));
     const walkOut = (last: Econ) => {
       const { now, acts } = last.inside!;
       setS(leave(last));
-      out(isWon(last) && needsClearing(s, p) ? 'cleared' : 'left', acts, haul(now), foodNames(carried(now.corpse)));
+      out(hasWon(last) ? 'cleared' : 'left', acts, haul(now), foodNames(carried(now.corpse)));
     };
+    const levels: LevelWays | undefined = words && found > 1
+      ? {
+          back: stay.level > 1 ? words.back : undefined,
+          on: stay.level < found ? { go: words.go, block: stairsBlock(s) } : undefined,
+          leaving: goingOut === `${stay.since.turn}:${stay.level}`,
+          take: (i, way, leaving) => {
+            setGoingOut(leaving ? `${stay.since.turn}:${stay.level + way}` : '');
+            setS((cur) => takeStairs(goOn(cur, i), way));
+          },
+        }
+      : undefined;
     const take = () => {
       setTaking(false);
       setS((cur) => takeOver(cur));
@@ -683,8 +699,9 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
     return (
       <div className={`economy-root is-inside${test ? ' is-test' : ''}${Object.keys(got).length ? ' is-carrying' : ''}`}>
         <CorpseScreen
-          key={`${s.seed}:${p.id}:${stay.since.turn}`}
-          prototypeTitle={titleOf(s, p)}
+          key={`${s.seed}:${p.id}:${stay.since.turn}:${stay.level}`}
+          levels={levels}
+          prototypeTitle={stay.level > 1 || (levels && stairsBlock(s) === null) ? `${nameAt(p, stay.level)} · level ${stay.level}` : titleOf(s, p)}
           outdoors={!!p.spot}
           isDesktop={isDesktop}
           switcher={
@@ -701,7 +718,7 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
           onWalkOut={(i) => {
             const last = goOn(s, i);
             setS((cur) => leave(goOn(cur, i)));
-            out(isWon(last) && needsClearing(s, p) ? 'cleared' : 'left', last.inside!.acts, haul(i), foodNames(carried(i.corpse)));
+            out(hasWon(last) ? 'cleared' : 'left', last.inside!.acts, haul(i), foodNames(carried(i.corpse)));
           }}
           onLost={() => out('lost', stay.acts)}
           onFallen={nothing}
@@ -784,6 +801,16 @@ export function EconomyScreen({ isDesktop, switcher, store, onLab }: Props) {
       {sheet === 'fix' && <FixSheet s={s} onChange={setS} onClose={() => setSheet(null)} />}
       {banner && <NewsBanner key={`${s.seed} ${banner.told[0]}`} s={s} news={banner} held={paused} atCamp={!!view} onOpen={() => openNews(banner)} onDone={() => setS((cur) => tellNews(cur, banner))} />}
       {stop && <StopCard news={stop} go={goLabel(stop)} onGo={() => goTo(stop)} onClose={() => carryOn(stop)} />}
+      {unreadable && (
+        <Sheet title="The saved game cannot be opened" onClose={nothing}>
+          <p>It was made by another version of the game, and this one cannot read it. A new game has started in its place.</p>
+          <div className="cs-buttons">
+            <button type="button" className="cs-amber" onClick={() => setUnreadable(false)}>
+              Go on
+            </button>
+          </div>
+        </Sheet>
+      )}
       {story && (
         // Closed by its button only, so a stray tap does not lose it.
         <Sheet title={STORY[story].title} onClose={nothing}>

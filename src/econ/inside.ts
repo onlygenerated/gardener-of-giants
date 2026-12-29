@@ -10,9 +10,9 @@ import { hornedMossback } from '../gen/horned';
 import { hexDistance, hexEquals, hexKey, neighbors, type Hex } from '../hex/hex';
 import { newOverworld, withHeroes } from '../overworld/world';
 import { ECON, amountsText, spotDef, type Amounts, type GiantDef, type ResId } from './data';
-import { bank, elapse, giantAt, hasSkill, healthOf, hasLeft, holdsOf, inBag, isHungry, needsClearing, loadOf, meet, note, packBag, placeHere, practise, settle, squadOf, sum, win, type Econ, type Stay } from './economy';
+import { bank, elapse, giantAt, hasSkill, healthOf, hasLeft, holdsOf, inBag, isHungry, leftAt, nameAt, needsClearing, loadOf, meet, note, packBag, placeHere, practise, settle, squadOf, sum, win, type Econ } from './economy';
 import { GOODS, SKILL, goodDef, type Attribute, type GoodId, type Person } from './people';
-import { dangerOf, depthDef, depthOf } from './depths';
+import { clearedLayers, dangerOf, depthOf, isRetaken, layerKey, layerToClear } from './depths';
 import { findId, findName, findWorth, layerMap, siteMap } from './sites';
 import { createRng } from '../rng';
 import { worldOf, type Place } from './world';
@@ -22,7 +22,8 @@ import { worldOf, type Place } from './world';
 // leader takes is a turn on the day clock, so camp goes on meanwhile and everyone eats.
 //
 // A giant is camp's once the creature at its heart is down, an ordinary place once every creature is, and the squad is
-// out again. Camp gets only what the squad carries out: things lying about, and what creatures leave behind. The squad can
+// out again. A mine or a great tree has a map for each of its layers, with stairs between them (takeStairs), and everything
+// is settled once the squad is out of the first one. Camp gets only what the squad carries out: things lying about, and what creatures leave behind. The squad can
 // walk out at any time, finds the rooms it cleared still clear when it comes back, and can go back into a cleared place for
 // what it missed. Whoever falls is gone for good.
 
@@ -143,21 +144,26 @@ function giantMap(giant: GiantDef, seed: number, tough: Pick<ChamberFight, 'heal
 const less = (all: Amounts, off: Amounts): Amounts => Object.fromEntries((Object.entries(all) as [ResId, number][]).map(([r, n]) => [r, n - (off[r] ?? 0)]).filter(([, n]) => n));
 
 const maps = new Map<string, Corpse>();
-const MAPS_KEPT = 4;
-/** The place's map: the same every time the squad comes back to it, until a new layer of it is found or it is overrun. */
-export function mapOf(s: Econ, p: Place): Corpse {
-  const { found, lost, lying, haul = {} } = depthOf(s, p);
-  const key = [s.seed, p.id, found, lost, JSON.stringify([lying, haul])].join(':');
+const MAPS_KEPT = 6;
+/** The layer the squad is on in there, or else the one it would have to clear. */
+const layerNow = (s: Econ, p: Place) => (s.inside?.place === p.id ? s.inside.level : layerToClear(s, p));
+
+/** The map of one layer of a place: the same every time the squad comes back to it, but for the stairs, which come with the next layer, and what lives there. */
+export function mapOf(s: Econ, p: Place, layer = layerNow(s, p)): Corpse {
+  const { found, haul = {} } = depthOf(s, p);
+  const retaken = isRetaken(s, p);
+  const key = [s.seed, p.id, layer, found > layer, retaken, layer > 2 ? JSON.stringify(haul) : ''].join(':');
   let map = maps.get(key);
   if (!map) {
-    const seed = (s.seed * 1009 + p.id * 7919 + (found - 1) * 104729 + lost * 15485863) >>> 0;
-    const danger = dangerOf(s, p);
+    const seed = (s.seed * 1009 + p.id * 7919 + (layer - 1) * 104729) >>> 0;
+    const danger = dangerOf(s, p, layer);
     const tough = { healthScale: siteHealth(danger), harder: siteHarder(danger) };
     map = p.spot
-      ? found > 1
-        ? layerMap(p.spot, found, p.size, danger, seed, less(holdsOf(s, p), haul), tough, haul)
-        : siteMap(p.spot, p.size, danger, seed, holdsOf(s, p), tough)
+      ? layer > 1
+        ? layerMap(p.spot, layer, p.size, danger, seed, layer > 2 ? less(holdsOf(s, p, layer), haul) : holdsOf(s, p, layer), tough, haul)
+        : siteMap(p.spot, p.size, p.danger, seed, holdsOf(s, p, 1), tough, retaken ? danger : undefined)
       : giantMap(giantAt(s, p)!, seed, { healthScale: foeHealth(p.danger), harder: foeHarder(p.danger) });
+    if (p.spot && found <= layer) map = { ...map, stairs: undefined };
     if (maps.size >= MAPS_KEPT) maps.delete(maps.keys().next().value!);
     maps.set(key, map);
   }
@@ -201,27 +207,61 @@ export function gearOf(s: Econ, who: Person): HeroGear {
   };
 }
 
+/** The rooms of a map with creatures. */
+const fightRooms = (map: Corpse) => map.chambers.filter((ch) => ch.fight).map((ch) => ch.id);
+
+/** How the squad finds a layer: as it left it, and in a clear one with nobody about and the way through known. */
+function siteOf(s: Econ, p: Place, layer: number): CorpseState {
+  const map = mapOf(s, p, layer);
+  const key = layerKey(p, layer);
+  // One that was emptied with nobody in it (clearNow, or a save from before layers had maps of their own).
+  const c = s.sites[key] ?? { ...newCorpse(map.board.layout.size + p.id, map), taken: s.left[key] ? map.finds.map((f) => f.id) : [] };
+  if (!p.spot || layer > clearedLayers(s, p)) return c;
+  const open = layer < depthOf(s, p).found ? map.board.layout.hexes.filter((h) => walkable(h, map)) : [];
+  return { ...c, cleared: fightRooms(map), explored: open.length ? [...new Set([...c.explored, ...open.flatMap((h) => [h, ...neighbors(h).filter((n) => map.board.byKey.has(hexKey(n)))]).map(hexKey)])] : c.explored };
+}
+
 /** The squad goes into the place it stands at. A cleared one opens only while something is left in it. */
 export function enter(from: Econ): Econ {
   const p = placeHere(from);
   if (!p || from.inside || (!needsClearing(from, p) && !hasLeft(from, p))) return from;
   // At an outpost it fills the bag first, as it does for the road.
   const s = packBag(from);
-  const map = mapOf(s, p);
+  const map = mapOf(s, p, 1);
   const squad = squadOf(s);
   const fresh = withHeroes(newOverworld([kindOf(squad[0])]), squad.map((x) => ({ kind: kindOf(x), gear: gearOf(s, x) })), kindOf(squad[0]));
   const world = { ...fresh, squad: fresh.squad.map((m) => ({ ...m, hp: Math.max(1, m.maxHp - (s.wounds[m.kind] ?? 0)) })) };
-  const now = ensureDungeon({ world, corpse: enterCorpse(world, s.sites[p.id] ?? newCorpse(map.board.layout.size + p.id, map), map) }, map);
-  return { ...s, inside: { place: p.id, now, part: 0, acts: 0, since: { turn: s.turn, log: s.log.length, people: s.people } } };
+  const now = ensureDungeon({ world, corpse: enterCorpse(world, siteOf(s, p, 1), map) }, map);
+  return { ...s, inside: { place: p.id, level: 1, now, part: 0, acts: 0, since: { turn: s.turn, log: s.log.length, people: s.people } } };
 }
 
 export const placeInside = (s: Econ): Place => worldOf(s.seed).places[s.inside!.place];
-/** The rooms whose creatures have to fall: the heart of a giant, all of an ordinary place. */
-export const roomsToWin = (s: Econ): string[] => (placeInside(s).spot ? mapOf(s, placeInside(s)).chambers.filter((ch) => ch.fight).map((ch) => ch.id) : [HEART]);
+/** The rooms whose creatures have to fall: the heart of a giant, all of an ordinary place or of the layer the squad is on. */
+export const roomsToWin = (s: Econ): string[] => (placeInside(s).spot ? fightRooms(mapOf(s, placeInside(s))) : [HEART]);
 /** Whether creatures may still be about: in any place not cleared, and in the side rooms of a cleared giant. */
 export const foesLeft = (s: Econ, p: Place) => needsClearing(s, p) || (!p.spot && mapOf(s, p).chambers.some((ch) => ch.fight && !s.sites[p.id]?.cleared.includes(ch.id)));
-/** Whether the place the squad is inside is won, once it is out. */
+/** Whether the place the squad is inside is won, once it is out, or the layer it is on. */
 export const isWon = (s: Econ) => roomsToWin(s).every((id) => s.inside!.now.corpse.cleared.includes(id));
+/** How many layers of the place the squad is inside are clear, counting what it has done on this visit. */
+function layersWon(s: Econ): number {
+  const p = placeInside(s);
+  const { level } = s.inside!;
+  // Nobody goes on to a layer before the one above it is clear.
+  let n = Math.max(clearedLayers(s, p), level - 1, isWon(s) ? level : 0);
+  const isClear = (layer: number) => fightRooms(mapOf(s, p, layer)).every((id) => s.sites[layerKey(p, layer)]?.cleared.includes(id));
+  while (p.spot && n < depthOf(s, p).found && n + 1 !== level && isClear(n + 1)) n++;
+  return n;
+}
+/** Whether the squad has won something on this visit that is not camp's yet: the place, or a new layer of it. */
+export const hasWon = (s: Econ) => layersWon(s) > clearedLayers(s, placeInside(s));
+/** Whether there is something for the squad to do past the stairs of the layer it is on: `fetch` counts what it left there too. */
+export function moreBeyond(s: Econ, fetch: boolean): boolean {
+  const p = placeInside(s);
+  const { found } = depthOf(s, p);
+  const won = layersWon(s);
+  for (let layer = s.inside!.level + 1; layer <= found; layer++) if (layer > won || (fetch && Object.keys(leftAt(s, p, layer)).length)) return true;
+  return false;
+}
 
 /** The squad turns hungry, or eats again: what each of them hits with follows. */
 function setWeak(now: Inside, weak: number): Inside {
@@ -329,19 +369,52 @@ function bury(s: Econ, fell: Person[]): Econ {
 export const stillIn = (map: Corpse, c: CorpseState): Amounts =>
   sum(...map.finds.filter((f) => !c.taken.includes(f.id)).map((f) => worthOf(f.id)), ...map.chambers.filter((ch) => !c.cleared.includes(ch.id)).flatMap((ch) => (ch.fight?.loot ?? []).map(worthOf)));
 
-/** What a place remembers once the squad is out of it. */
-const kept = (stay: Stay) => ({ ...stay.now.corpse, slots: {}, pack: [], dungeon: undefined });
+/** What a place remembers of the layer the squad is on once it is out of it. */
+function kept(s: Econ): Pick<Econ, 'sites' | 'left'> {
+  const { level, now } = s.inside!;
+  const key = layerKey(placeInside(s), level);
+  return {
+    sites: { ...s.sites, [key]: { ...now.corpse, slots: {}, pack: [], dungeon: undefined } },
+    left: { ...s.left, [key]: stillIn(mapOf(s, placeInside(s)), now.corpse) },
+  };
+}
+
+/** The place on the squad's way: 1 on to the next layer, -1 back to the one before. */
+export type Way = 1 | -1;
+/** Why the squad cannot take the stairs on, or null when it can. The way back is always open. */
+export const stairsBlock = (s: Econ): string | null => (isWon(s) ? null : 'Creatures are still about. Clear this level first.');
+
+/**
+ * The squad takes the stairs to another layer, with everything it carries. It takes no turn: the step onto them was one.
+ * A creature that hunted it stays behind, whole again, as when the squad walks out of a place.
+ */
+export function takeStairs(s: Econ, way: Way): Econ {
+  const stay = s.inside;
+  if (!stay) return s;
+  const p = placeInside(s);
+  const level = stay.level + way;
+  if (level < 1 || level > depthOf(s, p).found || (way > 0 && stairsBlock(s))) return s;
+  const left: Econ = { ...s, ...kept(s) };
+  const map = mapOf(s, p, level);
+  const { world, corpse } = stay.now;
+  const { slots, pack, dungeon } = corpse;
+  const next = ensureDungeon({ world, corpse: { ...enterCorpse(world, siteOf(left, p, level), map, way > 0 ? map.mouth : map.stairs), slots, pack } }, map);
+  // Everyone keeps the stance they had. A post was a spot on the other layer.
+  const stances = Object.fromEntries(Object.entries(dungeon?.stances ?? {}).filter(([, x]) => x !== 'hold'));
+  const now = { ...next, corpse: { ...next.corpse, dungeon: { ...next.corpse.dungeon!, stances } } };
+  // What a squad on its own remembers of the ground was of the other layer.
+  const auto = stay.auto && { ...stay.auto, known: {}, searched: [], asked: stay.auto.asked.filter((x) => x.startsWith('hurt:')), fetch: null, goal: null, quiet: 0, mark: '', low: Infinity };
+  return { ...left, inside: { ...stay, level, now, ...(auto && { auto }) } };
+}
 
 /** Everyone who went in fell. Whoever is left at camp goes on, one of the first three before the others. */
 function lose(s: Econ): Econ {
-  const stay = s.inside!;
   const { camp } = worldOf(s.seed);
   const next = s.people.find((x) => x.first) ?? s.people[0];
   return {
     ...note(s, 'lost', next ? `Nobody came back. ${next.name} leads the squad now.` : 'Nobody came back, and nobody is left at camp.'),
     inside: null,
-    sites: { ...s.sites, [stay.place]: kept(stay) },
-    left: { ...s.left, [stay.place]: stillIn(mapOf(s, placeInside(s)), stay.now.corpse) },
+    ...kept(s),
     at: camp,
     prev: camp,
     goods: Object.fromEntries(GOODS.map((g) => [g.id, s.goods[g.id] - s.carry[g.id]])) as Econ['goods'],
@@ -355,8 +428,8 @@ function lose(s: Econ): Econ {
 export const haul = (now: Inside): Amounts => sum(...carried(now.corpse).map(worthOf));
 /** The names of the food among these things, each once. */
 export const foodNames = (items: string[]): string[] => [...new Set(items.filter((id) => worthOf(id).food).flatMap((id) => findName(id) ?? []))];
-/** The food still lying in a place, by name. */
-export const foodLeft = (s: Econ, p: Place): string[] => foodNames(mapOf(s, p).finds.filter((f) => !s.sites[p.id]?.taken.includes(f.id)).map((f) => f.id));
+/** The food still lying in a place, by name. Only its first layer has any. */
+export const foodLeft = (s: Econ, p: Place): string[] => foodNames(mapOf(s, p, 1).finds.filter((f) => !s.sites[p.id]?.taken.includes(f.id)).map((f) => f.id));
 
 /** What to call a place in a sentence, giving nothing away. */
 export const plainName = (p: Place) => (!p.spot ? 'giant' : p.spot === 'garden' ? 'garden' : spotDef(p.spot).name.toLowerCase());
@@ -372,12 +445,12 @@ export function leave(s: Econ): Econ {
     ...bank(s, got),
     inside: null,
     wounds,
-    sites: { ...s.sites, [p.id]: kept(stay) },
-    left: { ...s.left, [p.id]: stillIn(mapOf(s, p), stay.now.corpse) },
+    ...kept(s),
   });
+  const deepest = Math.max(stay.level, layerToClear(s, p));
   const found = Object.keys(got).length ? `The squad carried out ${amountsText(got)}.` : '';
-  if (isWon(s) && needsClearing(s, p)) return win(found ? note(out, 'carried', found) : out, p);
-  return note(out, 'walkedOut', `The squad walked out of the ${depthOf(s, p).found > 1 ? depthDef(p)!.name.toLowerCase() : plainName(p)}. ${found || 'It carried nothing out.'}`);
+  if (hasWon(s)) return win(found ? note(out, 'carried', found) : out, p, layersWon(s));
+  return note(out, 'walkedOut', `The squad walked out of the ${deepest > 1 ? nameAt(p, deepest).toLowerCase() : plainName(p)}. ${found || 'It carried nothing out.'}`);
 }
 
 /** Creatures seen inside go in the journal. */

@@ -1,7 +1,7 @@
 import { perDay } from '../econ/advisor';
 import { ECON } from '../econ/data';
 import { exploreIn, overrunIn, searchRate, setFocus, shareOf, yieldOf, type Econ, type Keeper } from '../econ/economy';
-import { FOCUSES, guardShare, hasFocus, depthDef, goesDeeper, isSettled, depthOf, type Focus } from '../econ/depths';
+import { FOCUSES, guardShare, hasFocus, depthDef, goesDeeper, isSettled, layerWaits, depthOf, type Focus } from '../econ/depths';
 import type { Place } from '../econ/world';
 import { Glyph, type GlyphId } from './EconIcons';
 import { Tag } from './Stats';
@@ -32,24 +32,28 @@ export const Bar = ({ glyph, name, share, tone = '', children }: { glyph: GlyphI
 export function DepthBars({ s, p, keepers }: Props) {
   if (!goesDeeper(p)) return null;
   if (!hasFocus(s, p)) return isSettled(s, p) ? <div className="cs-mine"><Tag>Nothing more {depthDef(p)!.from}</Tag></div> : null;
-  const { explored, infested, focus } = depthOf(s, p);
+  const { explored, infested, focus, found } = depthOf(s, p);
+  const waits = layerWaits(s, p);
   const k = keepers.get(p.id);
   const search = exploreIn(s, p, k);
   const left = overrunIn(s, p, k);
   const warn = infested >= ECON.depth.warnAt;
   return (
     <div className="cs-mine">
+      {waits && <Tag tone="warn">{`${depthDef(p)!.ways[found - 2]}: not cleared yet`}</Tag>}
       {warn && left !== null && <Tag tone="warn">Overrun in {days(left)}</Tag>}
-      <div className="st-costs st-yield" role="list">
-        <Bar glyph="eye" name="Explored" share={explored}>
-          {search === null ? 'No Keeper' : `${days(search)} left`}
-        </Bar>
+      {(!waits || infested > 0) && <div className="st-costs st-yield" role="list">
+        {!waits && (
+          <Bar glyph="eye" name="Explored" share={explored}>
+            {search === null ? 'No Keeper' : `${days(search)} left`}
+          </Bar>
+        )}
         {infested > 0 && (
           <Bar glyph="claws" name="Infestation" share={infested} tone="is-loss">
             {k && focus === 'guard' ? 'Falling' : 'Growing'}
           </Bar>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -68,7 +72,7 @@ export function KeeperFocus({ s, p, keepers, onChange }: Props & { onChange(next
   const { focus } = depthOf(s, p);
   const does: Record<Focus, string> = {
     yield: `${perDay(yieldOf(s, p, k).reduce((n, x) => n + x.bonus, 0))} a day`,
-    explore: `${Math.max(1, Math.round(searchRate(s, p, k) * 100))}% a day`,
+    explore: layerWaits(s, p) ? 'Waits' : `${Math.max(1, Math.round(searchRate(s, p, k) * 100))}% a day`,
     guard: `Stops ${Math.round(guardShare(s, p, shareOf(k, 'strength')) * 100)}%`,
   };
   return (

@@ -8,9 +8,9 @@ import {
   type Amounts, type BuildingId, type Cost, type GiantDef, type ItemId, type ResId,
 } from './data';
 import { ARMOR, START_ARMOR, START_WEAPONS, WEAPONS, bestLoad, fits, loadPower, weaponDef, type WeaponDef } from './gear';
-import { DEEPEST, FOCUSES, dangerOf, depthDef, exploreRate, freeArtifacts, hasFocus, hidesMore, infestRate, isOverrun, goesDeeper, depthOf, focusShare, workedLayers, prizeOf, layerWaits, withDepth, type Focus, type Depth } from './depths';
+import { DEEPEST, FOCUSES, isSettled, dangerOf, depthDef, busyWith, exploreRate, freeArtifacts, hasFocus, hidesMore, infestRate, isOverrun, goesDeeper, depthOf, focusShare, knownLayers, layerKey, layerToClear, workedLayers, prizeOf, layerWaits, withDepth, type Focus, type Depth } from './depths';
 import { EVENTS, type EventKind, type LogEntry } from './events';
-import { siteExtra } from './sites';
+import { siteExtra, bossRoomId } from './sites';
 import { ATTRIBUTES, ATTRIBUTE_IDS, BASICS, CAMP_JOB_USES, GOODS, GUESTS, SKILL, SKILLS, START, VISITORS, comer, goodDef, goodsOf, skillDef, starters, visitorDef, type Attribute, type CampJob, type GoodDef, type GoodId, type Job, type Person, type SkillDef, type SkillId } from './people';
 import { hexOf, nearOf, worldOf, type Place } from './world';
 import type { Auto } from './squad';
@@ -45,8 +45,9 @@ export interface Visitor {
 
 /** The squad inside a giant or an ordinary place. */
 export interface Stay {
-  /** The place's id. */
+  /** The place's id, and the layer of it the squad is on: 1 but in a mine or a great tree. */
   place: number;
+  level: number;
   now: Inside;
   /** The part of a turn not on the clock yet, with something that makes time inside pass slower. */
   part: number;
@@ -82,11 +83,11 @@ export interface Econ {
   stores: Record<ResId, number>;
   /** Parts of a unit not paid or eaten yet, so small daily amounts add up. */
   owed: Record<string, number>;
-  /** The place the squad is inside, if any, and what it left behind in the ones it walked out of, by place id. */
+  /** The place the squad is inside, if any, and how it left each layer of the ones it was in, by layerKey. */
   inside: Stay | null;
-  sites: Record<number, CorpseState>;
-  /** What is still in the places the squad has been in, by place id. */
-  left: Record<number, Amounts>;
+  sites: Record<string, CorpseState>;
+  /** What is still in the layers the squad has been in, by layerKey. */
+  left: Record<string, Amounts>;
   /** Who fell inside a place, by id. They never come again. */
   fallen: string[];
   /** Health lost, by person. A base makes everyone whole again. */
@@ -350,7 +351,7 @@ export const rankedPlaces = (s: Econ): Place[] => clearedPlaces(s).sort((a, b) =
 /** Those with neither a Keeper nor an outpost's crew. */
 export function emptyPlaces(s: Econ): Place[] {
   const kept = keepersOf({ ...s, hungry: 0 });
-  return rankedPlaces(s).filter((p) => !kept.has(p.id) && !layerWaits(s, p));
+  return rankedPlaces(s).filter((p) => !kept.has(p.id));
 }
 /** Makes everyone who is free a Keeper, each time the one and the place that add the most together. */
 export function fillPlaces(s: Econ): Econ {
@@ -386,7 +387,9 @@ export function giantsOf(seed: number): GiantDef[] {
 }
 
 export const giantAt = (s: Econ, p: Place): GiantDef | undefined => (p.corpse === undefined ? undefined : giantsOf(s.seed)[p.corpse]);
-export const nameOf = (s: Econ, p: Place): string => giantAt(s, p)?.name ?? (depthOf(s, p).found > 1 ? depthDef(p)! : spotDef(p.spot!)).name;
+export const nameOf = (s: Econ, p: Place): string => giantAt(s, p)?.name ?? nameAt(p, knownLayers(s, p));
+/** What a layer of an ordinary place is called: Quarry, then Mine. */
+export const nameAt = (p: Place, layer: number): string => (layer > 1 ? depthDef(p)! : spotDef(p.spot!)).name;
 
 // ---- seeing and walking ----
 
@@ -587,27 +590,23 @@ export function sum(...all: Amounts[]): Amounts {
 /** Some orchards have flax or the like lying in them, the same ones each time for the same game. */
 const hasFiber = (seed: number, p: Place) => p.spot === 'orchard' && createRng(seed * 31 + p.id * 101)() * ECON.fiberOrchards < 1;
 
-/** Everything there is to carry out of a place nobody has touched. Its map (inside.ts) holds exactly this. */
-export function holdsOf(s: Econ, p: Place): Amounts {
+/** Everything there is to carry out of a place nobody has touched, or of one layer of it: by default the one to clear. Its map (inside.ts) holds exactly this. */
+export function holdsOf(s: Econ, p: Place, layer = layerToClear(s, p)): Amounts {
   const g = giantAt(s, p);
-  const m = depthOf(s, p);
-  // Won back from an infestation there is only what lay in it before.
-  if (m.lost) return sum(m.lying, m.haul ?? {});
-  if (m.found > 1) return sum(scaled(depthDef(p)!.holds[m.found - 1], p, 1), m.lying, m.haul ?? {});
+  if (layer > 1) return sum(scaled(depthDef(p)!.holds[layer - 1], p, 1), (layer === DEEPEST && depthOf(s, p).haul) || {});
   if (!g) return sum(scaled(spotDef(p.spot!).holds, p, 1), siteExtra(p.spot!, p.size, p.danger), hasFiber(s.seed, p) ? { fiber: ECON.orchardFiber } : {});
   return sum(withSilk(g.gives, ECON.corpseHolds), g.oddity ? { [g.oddity]: 1 } : {}, { [g.gives]: (ECON.corpseLying[g.gives] ?? 0) + ECON.extraDrop }, ECON.corpseAlways);
 }
-/** What is still in it, after what the squad took and what was lost with those who fell. */
-export const leftIn = (s: Econ, p: Place): Amounts => s.left[p.id] ?? holdsOf(s, p);
+/** What is still in one layer of it, after what the squad took and what was lost with those who fell. */
+export const leftAt = (s: Econ, p: Place, layer = layerToClear(s, p)): Amounts => s.left[layerKey(p, layer)] ?? holdsOf(s, p, layer);
+/** The same for all of a place camp holds, but for a new layer nobody knows yet. Of any other, down to the layer to clear. */
+export const leftIn = (s: Econ, p: Place): Amounts => sum(...Array.from({ length: workedLayers(s, p) }, (_, i) => leftAt(s, p, i + 1)));
 export const hasLeft = (s: Econ, p: Place) => Object.keys(leftIn(s, p)).length > 0;
 
 /** How rich a giant still is in one thing, from 1 down to its floor. Ordinary places never thin. */
 export function richness(s: Econ, p: Place, res: ResId): number {
   return p.corpse === undefined ? 1 : Math.max(ECON.floor, 0.5 ** ((s.holdings[p.id]?.worked[res] ?? 0) / ECON.halfLife));
 }
-
-/** Cleared, and giving something: not one whose new layer waits for the squad. */
-const isWorked = (s: Econ, p: Place) => isCleared(s, p) && !layerWaits(s, p);
 
 export const clearedPlaces = (s: Econ) => worldOf(s.seed).places.filter((p) => isCleared(s, p));
 
@@ -629,8 +628,9 @@ export function usedBy(s: Econ, who: Person): Attribute[] {
   if (who.job === 'free') return [];
   if (typeof who.job !== 'number') return [CAMP_JOB_USES[who.job]];
   const p = worldOf(s.seed).places[who.job];
-  if (!isWorked(s, p)) return [];
-  if (hasFocus(s, p) && depthOf(s, p).focus !== 'yield') return [depthOf(s, p).focus === 'explore' ? 'agility' : 'strength'];
+  if (!isCleared(s, p)) return [];
+  const busy = busyWith(s, p);
+  if (busy !== 'yield') return [busy === 'explore' ? 'agility' : 'strength'];
   return [...new Set((Object.keys(dailyOf(s, p)) as ResId[]).map(attributeFor))];
 }
 
@@ -684,7 +684,6 @@ const bonusOf = (s: Econ, p: Place, k: Keeper): Amounts => {
 
 /** What a Keeper would add to a place a day, all told: this one, or the best there could be. Stores that are full count for nothing. */
 const worthOf = (s: Econ, p: Place, who?: Person) => {
-  if (layerWaits(s, p)) return 0;
   const adds = who ? bonusOf(s, p, who) : mapped(mostOf(s, p), (r, n) => n - dailyOf(s, p)[r]!);
   return (Object.entries(adds) as [ResId, number][]).reduce((n, [r, v]) => n + (s.stores[r] < capOf(s, r) ? v * richness(s, p, r) : 0), 0);
 };
@@ -702,7 +701,7 @@ export function keepersOf(s: Econ): Map<number, Keeper> {
 function crews(s: Econ, taken: Map<number, Keeper>): Map<number, Place[]> {
   const out = new Map<number, Place[]>();
   if (!s.outposts.length) return out;
-  let open = clearedPlaces(s).filter((p) => !taken.has(p.id) && !layerWaits(s, p));
+  let open = clearedPlaces(s).filter((p) => !taken.has(p.id));
   for (const o of s.outposts) {
     const near = open.sort((a, b) => hexDistance(hexOf(a.at), hexOf(o)) - hexDistance(hexOf(b.at), hexOf(o))).slice(0, ECON.outpostCrew);
     out.set(o, near);
@@ -729,8 +728,7 @@ export interface YieldRow {
 /** What a place gives a day as rich as it is now, before the stores' cap. */
 export function yieldOf(s: Econ, p: Place, keeper: Keeper | undefined): YieldRow[] {
   const bonus = keeper ? bonusOf(s, p, keeper) : {};
-  // Nothing comes up while a new layer waits to be cleared.
-  const works = layerWaits(s, p) ? 0 : isSlowed(s, p) ? ECON.wornPay : 1;
+  const works = isSlowed(s, p) ? ECON.wornPay : 1;
   return (Object.entries(dailyOf(s, p)) as [ResId, number][]).map(([id, n]) => {
     const rich = richness(s, p, id);
     return { id, base: n * rich * works, bonus: (bonus[id] ?? 0) * rich * works };
@@ -777,32 +775,31 @@ export function overrunIn(s: Econ, p: Place, k = keepersOf(s).get(p.id)): number
   return rate > 0 ? Math.ceil((1 - depthOf(s, p).infested) / rate - EPS) : null;
 }
 
-/** The place gets a new map, for a new layer or for the creatures that took it. What lay in the old one lies there. */
-function newMap(s: Econ, p: Place, change: Partial<Depth>): Econ {
-  const { [p.id]: _site, ...sites } = s.sites;
-  const { [p.id]: _left, ...left } = s.left;
-  const lying = leftIn(s, p);
-  return withDepth({ ...s, sites, left }, p, { lying, artifact: undefined, haul: undefined, ...change });
-}
-
 const the = (s: Econ, p: Place) => nameOf(s, p).toLowerCase();
 
-/** The way to the next layer is found, if there is one. The squad has to clear it before the work goes on. */
+/** Tells of the way to a layer. The one before it is worked on. */
+const tellLayer = (s: Econ, p: Place, layer: number): Econ =>
+  note(s, 'layer', `${depthDef(p)!.found[layer - 2]} the ${nameAt(p, layer - 1).toLowerCase()}. ${depthDef(p)!.work} goes on, and it will yield more once the squad clears the new level.`, { place: p.id });
+
+/** The way to the next layer is found, if there is one. The work goes on, and what builds up there does too. */
 export function findLayer(s: Econ, p: Place): Econ {
-  if (!isWorked(s, p) || !hidesMore(s, p) || depthOf(s, p).found === DEEPEST) return s;
+  if (!isCleared(s, p) || layerWaits(s, p) || !hidesMore(s, p) || depthOf(s, p).found === DEEPEST) return s;
   const found = depthOf(s, p).found + 1;
   const giants = clearedPlaces(s).filter((x) => x.corpse !== undefined).length;
-  const next = newMap(s, p, { found, waiting: true, explored: 0, infested: 0, lost: 0, ...(found === DEEPEST ? prizeOf(s, p, giants) : {}) });
-  return note(next, 'layer', `${depthDef(p)!.found[found - 2]} the ${the(s, p)}. ${depthDef(p)!.work} stops until the squad clears it.`, { place: p.id });
+  return tellLayer(withDepth(s, p, { found, waiting: true, explored: 0, lost: 0, ...(found === DEEPEST ? prizeOf(s, p, giants) : {}) }), p, found);
 }
 
-/** The creatures take a place. Whoever kept it runs to camp, and the squad has to win it back. */
+/** The creatures take a place. Whoever kept it runs to camp, and the squad has to clear the deepest layer found, where they are about again. */
 export function overrun(s: Econ, p: Place): Econ {
-  if (!isWorked(s, p) || !hidesMore(s, p) || depthOf(s, p).found === DEEPEST) return s;
+  if (!isCleared(s, p) || !hidesMore(s, p) || isSettled(s, p)) return s;
   const { [p.id]: _, ...holdings } = s.holdings;
   const who = personOn(s, p.id);
-  const next = newMap(s, p, { infested: 0, lost: depthOf(s, p).lost + 1 });
-  return note({ ...next, holdings, people: s.people.map((x) => (x === who ? { ...x, job: 'free' as const } : x)) }, 'overrun', `The ${the(s, p)} is overrun. ${who ? `${who.name} fled to camp. ` : ''}The squad has to clear it again.`, { place: p.id });
+  const { found, lost } = depthOf(s, p);
+  const key = layerKey(p, found);
+  // The boss does not come back: what it left behind is taken once.
+  const sites = s.sites[key] ? { ...s.sites, [key]: { ...s.sites[key], cleared: s.sites[key].cleared.filter((id) => id === bossRoomId(p, found)) } } : s.sites;
+  const next = withDepth({ ...s, sites }, p, { infested: 0, lost: lost + 1 });
+  return note({ ...next, holdings, people: s.people.map((x) => (x === who ? { ...x, job: 'free' as const } : x)) }, 'overrun', `The ${the(s, p)} is overrun. ${who ? `${who.name} fled to camp. ` : ''}The squad has to clear ${found > 1 ? 'its deepest level' : 'it again'}.`, { place: p.id });
 }
 
 /** So that days added up reach a whole. */
@@ -997,7 +994,7 @@ export function elapse(s: Econ, turns: number, out = !atBase(s)): Econ {
 
 /** Turns an ordinary place takes, as the camp advisor guesses. What counts is every turn inside (inside.ts). */
 export const guessTurns = (s: Econ, p: Place) =>
-  Math.round(spotDef(p.spot!).clearTurns * SIZES[p.size].time * (dangerOf(s, p) ? ECON.wildTime : 1) * ECON.depth.time[depthOf(s, p).found - 1] * (s.items.includes('claw') ? ECON.clawShare : 1));
+  Math.round((spotDef(p.spot!).clearTurns * SIZES[p.size].time * (dangerOf(s, p) ? ECON.wildTime : 1) * ECON.depth.time[layerToClear(s, p) - 1] + (layerToClear(s, p) - 1) * ECON.depth.passTurns) * (s.items.includes('claw') ? ECON.clawShare : 1));
 
 /** The one-off find a place holds, or null when it has none left to give. */
 export function findOf(s: Econ, p: Place): GiantDef['item'] | null {
@@ -1017,17 +1014,20 @@ export function bank(s: Econ, got: Amounts): Econ {
 /** The playtest shortcut: the place the squad stands at is cleared with no time, no food and no fight, and everything in it goes to camp. The real way is to go in (inside.ts). */
 export function clearNow(s: Econ): Econ {
   const p = placeHere(s);
-  return !p || !needsClearing(s, p) ? s : win({ ...bank(s, leftIn(s, p)), left: { ...s.left, [p.id]: {} } }, p);
+  return !p || !needsClearing(s, p) ? s : win({ ...bank(s, leftAt(s, p)), left: { ...s.left, [layerKey(p, layerToClear(s, p))]: {} } }, p);
 }
 
-/** A place is camp's, and it pays by the day from now on. Clearing it gives nothing else: what lies in it has to be carried out. */
-export function win(s: Econ, p: Place): Econ {
+/** A place is camp's down to this layer, and it pays by the day from now on. Clearing it gives nothing else: what lies in it has to be carried out. */
+export function win(s: Econ, p: Place, layer = layerToClear(s, p)): Econ {
   const item = findOf(s, p);
+  const { found } = depthOf(s, p);
   let done: Econ = { ...s, holdings: { ...s.holdings, [p.id]: { worked: {} } } };
-  if (goesDeeper(p) && s.depths[p.id]) done = withDepth(done, p, { waiting: false, infested: 0 });
+  if (goesDeeper(p) && (found > 1 || s.depths[p.id])) done = withDepth(done, p, { waiting: layer < found, infested: 0 });
   if (item && 'id' in item) done = { ...done, items: [...done.items, item.id] };
   else if (item) done = { ...done, weapons: [...done.weapons, item.weapon] };
-  return look(note(done, giantAt(s, p) ? 'giant' : isOverrun(s, p) ? 'wonBack' : 'cleared', `${nameOf(s, p)} ${isOverrun(s, p) ? 'won back' : 'cleared'}${item ? `. The squad found the ${findName(item).name}` : ''}.`, { place: p.id }));
+  done = note(done, giantAt(s, p) ? 'giant' : isOverrun(s, p) ? 'wonBack' : 'cleared', `${giantAt(s, p)?.name ?? nameAt(p, layer)} ${isOverrun(s, p) ? 'won back' : 'cleared'}${item ? `. The squad found the ${findName(item).name}` : ''}.`, { place: p.id });
+  // The squad has seen the way on.
+  return look(!isCleared(s, p) && layer < found ? tellLayer(done, p, layer + 1) : done);
 }
 
 /** Creatures the squad has seen go in the journal. */

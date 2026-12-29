@@ -3,8 +3,10 @@ import type { ChamberFight, Corpse } from '../corpse/mossback';
 import type { KindId } from '../fight/rules';
 import { generateCorpse } from '../gen/generate';
 import type { RoomRecipe } from '../gen/recipes';
-import { hexEquals, hexKey } from '../hex/hex';
+import { hexDistance, hexEquals, hexKey } from '../hex/hex';
 import { createRng } from '../rng';
+import { DEEPEST } from './depths';
+import type { Place } from './world';
 import { ECON, FIBERS, FOODS, type Amounts, type ResId, type SpotId } from './data';
 
 // The small maps of ordinary places (the game's economy): a clearing at the way in and one to four more behind
@@ -70,9 +72,13 @@ const LAYERS: Partial<Record<SpotId, LayersDef>> = {
     ],
   },
 };
+/** Clearings are named by letter, after "a" for the way in. */
+const roomId = (i: number) => String.fromCharCode(98 + i);
 const layersOf = (spot: SpotId) => LAYERS[spot]!;
 /** Whether a room is the last one of a place with layers, where the boss is. */
 export const isBossRoom = (name: string) => Object.values(LAYERS).some((x) => x.bossRoom === name);
+/** The id of that room, after the way in and the layer's other clearings. None on a layer without a boss. */
+export const bossRoomId = (p: Place, layer: number) => (layer === DEEPEST ? roomId(ECON.depth.rooms[p.size]) : null);
 
 const INTRO: Partial<Record<KindId, string>> = {
   boar: 'A boar lowers its tusks.',
@@ -157,11 +163,15 @@ function split(spot: SpotId, all: Amounts, rooms: number, rng: () => number): st
 
 type Tough = Required<Pick<ChamberFight, 'healthScale' | 'harder'>>;
 
-/** A place's own map, the same for the same seed. `fight` says how tough its creatures are, and `holds` is everything that lies in it. */
-export function siteMap(spot: SpotId, size: number, danger: number, seed: number, holds: Amounts, fight: Tough): Corpse {
+/**
+ * A place's own map, the same for the same seed. `fight` says how tough its creatures are, and `holds` is everything that
+ * lies in it. `retaken`: how dangerous it is since it was overrun, when other creatures live in the same clearings.
+ */
+export function siteMap(spot: SpotId, size: number, danger: number, seed: number, holds: Amounts, fight: Tough, retaken?: number): Corpse {
   const def = SITES[spot];
   const rng = createRng(seed ^ 0x51f15e);
-  const fights = foesOf(def, danger, roomsIn(size, danger), rng).map((foes, i) => ({ name: def.rooms[i], foes, ...fight, intro: INTRO[foes[0]]!, loot: [] }));
+  const first = foesOf(def, danger, roomsIn(size, danger), rng);
+  const fights = (retaken === undefined ? first : foesOf(def, retaken, first.length, createRng(seed ^ 0x6b21c9))).map((foes, i) => ({ name: def.rooms[i], foes, ...fight, intro: INTRO[foes[0]]!, loot: [] }));
   return lay(spot, def, fights, seed, holds, rng);
 }
 
@@ -187,7 +197,7 @@ function lay(spot: SpotId, def: Pick<SiteDef, 'wall' | 'ground' | 'atLeast'>, fi
   const recipes: RoomRecipe[] = [
     { id: 'a', heading: 'up', shape: 'room', size: SITE.entry, wall: def.wall, floor: 'meadow', ground: { meadow: 1 }, feature: 'mouth', definition: { name: 'The way in', type: 'entry', zone: 'belly', line: '' } },
     ...fights.map(({ name, ...fight }, i): RoomRecipe => ({
-      id: String.fromCharCode(98 + i),
+      id: roomId(i),
       heading: i % 2 ? 'side' : 'up',
       shape: 'room',
       size: SITE.room,
@@ -207,5 +217,9 @@ function lay(spot: SpotId, def: Pick<SiteDef, 'wall' | 'ground' | 'atLeast'>, fi
     const [hex] = spots.splice(Math.floor(rng() * spots.length), 1);
     return { id, at: [0, 0] as [number, number], hex, chamber: ch.id };
   });
-  return { ...map, finds };
+  // The way on to the next layer, in the last clearing and as far in as it goes.
+  const { ch, spots } = rooms.at(-1)!;
+  const free = spots.length ? spots : ch.hexes.filter((h) => !hexEquals(h, ch.at!));
+  const stairs = free.reduce((a, b) => (hexDistance(b, map.mouth) > hexDistance(a, map.mouth) ? b : a));
+  return { ...map, finds, stairs };
 }

@@ -206,11 +206,12 @@ export function reshapeCorpse(c: CorpseState, map: Corpse = MOSSBACK_MAP): Corps
 
 /**
  * The squad walks in at the mouth. What the corpse remembers (fog, cleared chambers, finds taken) is kept; nobody carries
- * anything yet. The open dungeon is made when the squad starts walking (ensureDungeon in src/corpse/dungeon.ts).
+ * anything yet. The open dungeon is made when the squad starts walking (ensureDungeon in src/corpse/dungeon.ts). `at`: where
+ * it comes in, when that is not the mouth.
  */
-export function enterCorpse(world: OverworldState, c: CorpseState, map: Corpse = MOSSBACK_MAP): CorpseState {
-  const entry = chamberAt(map.mouth, map)!.id;
-  const fresh: CorpseState = { ...c, at: map.mouth, trail: [map.mouth], slots: {}, pack: [], chamber: entry, prev: null, entered: c.entered.includes(entry) ? c.entered : [...c.entered, entry], dungeon: undefined };
+export function enterCorpse(world: OverworldState, c: CorpseState, map: Corpse = MOSSBACK_MAP, at = map.mouth): CorpseState {
+  const entry = chamberAt(at, map)!.id;
+  const fresh: CorpseState = { ...c, at, trail: [at], slots: {}, pack: [], chamber: entry, prev: null, entered: c.entered.includes(entry) ? c.entered : [...c.entered, entry], dungeon: undefined };
   return reveal({ world, corpse: fresh }, map);
 }
 
@@ -299,7 +300,8 @@ export type StepEvent =
   | { kind: 'card'; chamber: Chamber }
   | { kind: 'moment'; moment: MomentId; chamber: Chamber }
   | { kind: 'bloom'; chamber: Chamber }
-  | { kind: 'mouth' };
+  | { kind: 'mouth' }
+  | { kind: 'stairs' };
 
 /** The mark in a corpse's `done` list that a story pause has been shown. */
 export function momentFlag(id: MomentId): string {
@@ -347,6 +349,7 @@ export function arrive(inside: Inside, h: Hex, map: Corpse = MOSSBACK_MAP): { in
     } else if (ch.type === 'bloom' && !c.done.includes(ch.id)) events.push({ kind: 'bloom', chamber: ch });
     else if (ch.type === 'entry') events.push({ kind: 'mouth' });
   }
+  if (map.stairs && hexEquals(map.stairs, h)) events.push({ kind: 'stairs' });
   return { inside: { world, corpse: c }, events };
 }
 

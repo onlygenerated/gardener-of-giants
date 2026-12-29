@@ -47,7 +47,7 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - Camp's stores are shown as shelves, with a slim strip on the map.
 - **The camp screens** follow the [13 mockups](https://claude.ai/artifact/8FMVJU3hoZHWFxeymkVee3), with tabs along the bottom. Rest is led by pictures. The others, Build among them, balance pictures with short words.
 - **Thirteen materials,** listed below.
-- **Some quarries hide a mine** with three layers and a boss in the last, and nobody can tell which. Infestations are the sign. A quarry's Keeper always mines, explores and guards a little, and picks one focus. An overrun quarry has to be cleared again, and a tunnel stops mining until the squad has cleared the new layer. The boss leaves an artifact or a big haul.
+- **Some quarries hide a mine** with three layers and a boss in the last, and nobody can tell which. Infestations are the sign. A quarry's Keeper always mines, explores and guards a little, and picks one focus. Each layer has a map of its own, joined by stairs, and work goes on above while a new layer waits (Phil, Dec 27). Only an overrun stops it. The boss leaves an artifact or a big haul.
 - **Some thickets hide a great tree** (approved Dec 26). It goes up where a mine goes down, by the same rules, and gives heartwood.
 - **Each kind of holding will have three tiers of material.** For quarries: stone, then metal, then something like glowstone. Only metal is built, and heartwood for thickets.
 - **The forge only makes weapons,** and the squad is as strong as the weapons it carries.
@@ -169,9 +169,11 @@ About half of all quarries hide a mine. A quarry's card and its Keeper look the 
 | Guard | Strength | Holds off every infestation and drives back one that has begun | Holds off 8% of it for each point of Strength |
 
 - **Training** follows the focus: exploring trains Agility, the other two Strength.
-- **Infestation.** Over a mine creatures keep coming up. With nobody there it is overrun in 10 days. Halfway there is a banner, and it shows under Needs you with the days left. A quarry with nothing below never has one.
-- **Overrun.** The yield stops, the Keeper flees to camp and is free, and the squad has to clear it again: a new map, at danger 2 or more, with only what was left lying in the old one. How far it had been explored is kept, and no tunnel is given away.
-- **A tunnel found** stops the mining until the squad has cleared the new layer. While it waits nothing gets worse. What was left lying above lies in the new layer.
+- **Infestation.** Over a mine creatures keep coming up. With nobody there it is overrun in 18 days. Halfway there is a banner, and it shows under Needs you with the days left. A quarry with nothing below never has one.
+- **Overrun.** The yield stops, the Keeper flees to camp and is free, and the squad has to clear the deepest layer it had opened again, at danger 2 or more. The layers above stay clear. The map is the same, with only what was left lying in it, and in the first layer other creatures live there now. How far it had been explored is kept, and no tunnel is given away. A layer that waits below goes on waiting.
+- **A tunnel found** stops nothing. The mining goes on, and clearing the new layer raises the yield. Creatures keep building up while it waits, and what had built up stays. The search waits for the squad, so until then a Keeper who explores brings the whole yield bonus.
+- **Stairs.** Each layer keeps its own map, with what was cleared, found and left there. A new layer puts a stairs tile in the last clearing of the one before. The squad always goes in and out through the main entrance, and takes the stairs down once the layer it stands in is clear. Both ways the turns count. One "Walk out" takes it back through every clear layer and out.
+- **Open from the start.** Some large quarries far from camp, at danger 3 or more, have their second layer open from the start: about 1 in 4 of them. Nothing shows it until the first layer is clear. Then the squad can go straight on down, and win both in one visit.
 - **Between the second layer and the third** infestations go on as before. Once the boss is dead there are no more.
 - **A plain quarry** explored to the end says that nothing lies below. After that, and after the boss, there is no focus to pick and the Keeper only mines.
 - **Nothing changes** in a quarry while the squad is inside it.
@@ -208,7 +210,7 @@ The same script won the second layer in all 29 mines tried with any of those wea
 
 ## Great trees in thickets
 
-About half of all thickets hide a great tree, 3 or 4 in a game. Everything under Mines under quarries holds here too: the Keeper's three jobs, infestations, a new layer that stops the work, overruns, the boss and what it leaves. Quarries go down and thickets go up. This is what differs:
+About half of all thickets hide a great tree, 3 or 4 in a game. Everything under Mines under quarries holds here too: the Keeper's three jobs, infestations, stairs and a map for each layer, large ones far away with a second layer open from the start, overruns, the boss and what it leaves. Quarries go down and thickets go up. This is what differs:
 
 - **Yield** asks a thicket's Keeper for Knack, for wood and heartwood alike. Exploring still asks for Agility and guarding for Strength, and each focus trains its own attribute.
 - **A plain thicket** gives what it always did. Its Keeper can explore it too, and at the end hears that nothing lies above.
@@ -414,7 +416,7 @@ One for each attribute. Anyone can have any of them, and more of the attribute o
 - **The player picks what the Crafter makes.** Until then they make whichever basic thing there is least of. A basic thing takes 4 days divided by their Knack, and each of the others twice that. They stop at 3 of a kind.
 - **The player picks what the Armorer makes.** Until then they only see to the tools. A piece takes 24 days divided by their Strength, so 4 days at 6. They stop once there is one for everyone.
 - **Materials are taken when a thing is done.** While camp has too few, the work waits and nothing is lost. A new choice keeps the work done so far.
-- **The Ranger** brings whichever of food and fiber fills less of its store. With Agility 8 an unguarded mine or great tree lasts 18 days in place of 10. That counts on top of what its Keeper holds off and of the Warning bell. It does not help a Keeper to drive an infestation back.
+- **The Ranger** brings whichever of food and fiber fills less of its store. With Agility 8 an unguarded mine or great tree lasts 33 days in place of 18. That counts on top of what its Keeper holds off and of the Warning bell. It does not help a Keeper to drive an infestation back.
 - **An order** is for the next visitor, who brings it in place of their own goods, at the usual price. It can be any material but food and heartwood, with iron and silk only from Wits 8.
 - **From Wits 8** every visitor also sells iron and silk, for the same thing they ask for.
 - **With Wits 10** about one visitor in three has an artifact, for 10 silk and 10 bone and one of their trades. Only the Deep lantern and the Warning bell, each once in a game, and never one that a boss holds.
@@ -546,7 +548,7 @@ Those were measured before the harder places near camp, the extra creature in ev
 | Three with the iron spear and crossbow, the bottom layer | Careful | 6 of 10 | 4 | 0 | 8 | 68 |
 | The same | Aggressive | 7 of 10 | 3 | 0 | 4 | 69 |
 
-- **In a mine** the squad is sent into a new layer or an overrun quarry the same way as into any place. Nobody has read what a new layer holds, so with the order to take everything it looks into every corner.
+- **In a mine** the squad is sent into a new layer or an overrun quarry the same way as into any place. It goes in through the entrance, takes the stairs by itself, goes on down when the next layer is open too, and walks out the way it came. Nobody has read what a new layer holds, so with the order to take everything it looks into every corner.
 - **Before the boss of a mine or a great tree** it stops and asks, as soon as any of the last room comes into sight (added Dec 26). It counts toward the three stops.
 
 ## The clock
@@ -604,6 +606,7 @@ Banners stay 6 seconds. Everything is in the Journal too, and what is unsettled 
 - **Three story cards,** each shown once a game and spoken by whoever is there: a new camp, warm ground at the first giant, and what lay under the hill after it is cleared. They come from the old campaign's opening, its warm ground, seed and lookout. The Journal keeps the campaign's creatures and field notes.
 - **A game ends when nobody is left.** A card says how many days it lasted and what was cleared, and starts a new game. Nothing else ends it.
 - **A new game** is a new land with new people and giants, and takes the place of the old one.
+- **Older saves.** A save from before the stairs still opens: clear layers stay clear, with nothing left in them, and a squad that was inside a mine or a great tree stands at its entrance with what it carried brought home. When a save cannot be read at all, a card says so and a new game starts.
 
 ## Buildings
 
@@ -687,6 +690,17 @@ It found a first tunnel on 15 maps, around day 42 (22 to 87), and killed a boss 
 | Overruns in a game on average, a Ranger | 5.1 | 7.6, of them 3.7 in thickets |
 
 So clearing everything takes about 12 days longer, or 7 with a Ranger, who matters more than before. That player ends with about 100 heartwood it has no use for, as it does with iron.
+
+**What stairs changed.** Work that goes on and creatures that build up while a layer waits, against the version just before, on 54 maps: the same 18 and 36 more. The aim was about 8 overruns a game without a Ranger. At the old 10 days the new rules gave 18.2 on the first 18 maps, so an unguarded place now lasts 18 days.
+
+| | Before | With stairs, 18 days |
+|---|---|---|
+| Overruns in a game on average, no Ranger | 13.2 | 8.2 |
+| Overruns in a game on average, a Ranger | 6.8 | 3.4 |
+| Everything cleared, no Ranger, median of each 18 maps | day 122, 112, 121 | day 118, 114.5, 116 |
+| Everything cleared, a Ranger, median of each 18 maps | day 115.5, 113.5, 109.5 | day 115.5, 114, 112 |
+
+At 20 days it was 7.2 and 3.1. The later maps have fewer overruns than the first 18, so "Before" is lower here than in the table above.
 
 ## Open questions
 

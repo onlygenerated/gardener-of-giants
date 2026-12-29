@@ -57,6 +57,8 @@ export const sprites = {
   vein: { d: 'M-0.6 0.45 Q-0.1 0.2 0 -0.1 Q0.1 -0.4 0.55 -0.5 M0 -0.1 Q0.3 0.05 0.5 0.35' },
   // Beating floor: a pulse line.
   heartFloor: { d: 'M-0.65 0.1 L-0.3 0.1 L-0.18 -0.35 L0 0.45 L0.15 -0.15 L0.25 0.1 L0.65 0.1' },
+  // The way to another level of a mine or a great tree: steps.
+  stairs: { d: 'M-0.6 0.55 L-0.6 0.2 L-0.2 0.2 L-0.2 -0.15 L0.2 -0.15 L0.2 -0.5 L0.6 -0.5 L0.6 0.55 Z' },
   // Corpse map features. The way out: an arch.
   mouth: { d: 'M-0.6 0.6 L-0.6 0 Q-0.6 -0.6 0 -0.6 Q0.6 -0.6 0.6 0 L0.6 0.6 M-0.3 0.6 L-0.3 0.05 Q-0.3 -0.3 0 -0.3 Q0.3 -0.3 0.3 0.05 L0.3 0.6' },
   // A find: a tied bundle.

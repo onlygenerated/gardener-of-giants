@@ -6,7 +6,7 @@ import {
 } from '../econ/economy';
 import { findLayer, overrun } from '../econ/economy';
 import { foeHarder, foeHealth, foesLeft, siteHealth, siteHarder } from '../econ/inside';
-import { dangerOf, depthDef, goesDeeper, hidesMore, isOverrun, depthOf, layerWaits, DEEPEST } from '../econ/depths';
+import { dangerOf, depthDef, goesDeeper, hidesMore, isOverrun, isSettled, startsOpen, depthOf, layerWaits, DEEPEST } from '../econ/depths';
 import type { Place } from '../econ/world';
 import { CostBars, type CampView } from './EconCamp';
 import { JournalTabs, OUTPOST_BOOST } from './EconHeroes';
@@ -40,7 +40,7 @@ export const Harvest = ({ title = 'Harvestable Resources', a, none = 'Nothing le
 /** What the squad left behind. Nobody can say how much that is in a giant that is not cleared. */
 export const Leftovers = ({ s, p }: { s: Econ; p: Place }) =>
   estimateOf(s, p) || isCleared(s, p) ? <Harvest title="Still inside" a={leftIn(s, p)} /> : <Lines title="Still inside" lines={[{ glyph: 'giant', name: 'Giant parts', value: 'Unknown' }]} />;
-const overrunLine = (p: Place) => `Creatures from ${depthDef(p)!.from} have overrun it. ${depthDef(p)!.idle} until the squad clears it again.`;
+const overrunLine = (s: Econ, p: Place) => `Creatures from ${depthDef(p)!.from} have overrun it. ${depthDef(p)!.idle} until the squad clears ${depthOf(s, p).found > 1 ? 'its deepest level' : 'it'} again.`;
 /** What a place gives a day, one line for each thing. */
 export const DailyLines = ({ rows }: { rows: YieldRow[] }) => <Lines lines={rows.map((x) => ({ glyph: x.id, name: NAME(x.id), value: aDay(x.base + x.bonus) }))} />;
 
@@ -54,7 +54,6 @@ export function Yield({ s, p, keepers, title = 'Daily Yield', children }: { s: E
         {keeper && <Tag>Keeper: {keeper === 'crew' ? 'outpost crew' : keeper.name}</Tag>}
         {hungry && <Tag tone="bad">Hungry: adds nothing</Tag>}
         {worn && <Tag tone="bad">{ECON.wornPay}x: worn tools</Tag>}
-        {layerWaits(s, p) && <Tag tone="bad">Stopped: {depthDef(p)!.way} not cleared</Tag>}
         {thinning && <Tag tone="warn">Thinning</Tag>}
         {children}
       </div>
@@ -136,7 +135,7 @@ function ExactBox({ s, p }: { s: Econ; p: Place }) {
       {goesDeeper(p) && (
         <>
           <br />
-          {hidesMore(s, p) ? `hides a ${depthDef(p)!.name.toLowerCase()}` : 'hides nothing'} · layer {depth.found} of {DEEPEST} · explored {round(depth.explored)} · infested {round(depth.infested)}
+          {hidesMore(s, p) ? `hides a ${depthDef(p)!.name.toLowerCase()}${startsOpen(s, p) ? ', open from the start' : ''}` : 'hides nothing'} · layer {depth.found} of {DEEPEST} · explored {round(depth.explored)} · infested {round(depth.infested)}
         </>
       )}
     </TestBox>
@@ -266,9 +265,8 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
             <Lines title={depthDef(p)!.ways[depthOf(s, p).found - 2]} lines={deeper.holds.map((r): Line => ({ glyph: r, name: NAME(r), value: 'Unknown' }))} />
             <Row name="Time to clear">{deeper.time}</Row>
           </>
-        ) : (
-          <Leftovers s={s} p={p} />
-        )}
+        ) : null}
+        {(!deeper || hasLeft(s, p)) && <Leftovers s={s} p={p} />}
         {back && alive && (
           <>
             <Said s={s} p={p} />
@@ -289,11 +287,13 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
           </>
         )}
         {exact}
-        {test && !waits && hidesMore(s, p) && depthOf(s, p).found < DEEPEST && (
+        {test && hidesMore(s, p) && !isSettled(s, p) && (
           <TestBox className="econ-test-buttons">
-            <button type="button" onClick={() => onChange(findLayer(s, p))}>
-              Find the next layer now
-            </button>
+            {!waits && (
+              <button type="button" onClick={() => onChange(findLayer(s, p))}>
+                Find the next level now
+              </button>
+            )}
             <button type="button" onClick={() => onChange(overrun(s, p))}>
               Overrun it now
             </button>
@@ -309,7 +309,7 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
             )}
             {back && (
               <button type="button" className="act-go" onClick={() => onClear(false)}>
-                {waits ? depthDef(p)!.go : 'Go back in'}
+                {waits ? 'Go in' : 'Go back in'}
               </button>
             )}
             {back && (
@@ -329,7 +329,7 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
       <div className="fight-end econ-card" role="dialog" aria-label={title}>
         <h2>{title}</h2>
         <p className="setup-lead">{where}</p>
-        {isOverrun(s, p) && <p>{overrunLine(p)}</p>}
+        {isOverrun(s, p) && <p>{overrunLine(s, p)}</p>}
         {known === 'unseen' && <p>The player cannot see this place yet.</p>}
         {known === 'unknown' && <p>Seen from afar. Nobody can say what it is until the squad gets closer.</p>}
         {giant && (known === 'scouted' || known === 'visited') && (
@@ -362,7 +362,7 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
     <div className="fight-end econ-card" role="dialog" aria-label={title}>
       <h2>{title}</h2>
       <p className="setup-lead">
-        {where} {!giant && !lost && spotDef(p.spot!).note} {lost ? overrunLine(p) : s.sites[p.id] ? 'You have been inside. What you cleared is still clear.' : giant && 'Nobody has been inside.'}
+        {where} {!giant && !lost && spotDef(p.spot!).note} {lost ? overrunLine(s, p) : s.sites[p.id] ? 'You have been inside. What you cleared is still clear.' : giant && 'Nobody has been inside.'}
       </p>
       <Gives guess={guess} />
       {p.beyond !== undefined && <Lines lines={[{ glyph: 'next', name: 'Opens a way across the ridge' }]} />}
@@ -466,7 +466,7 @@ export function KnownPlaces({ s, places, test, away, onOpen, onView }: KnownProp
         </span>
         <span className="st-pair">
           {guess && <Gives guess={guess} />}
-          {cleared && hasLeft(s, p) && !layerWaits(s, p) && <Leftovers s={s} p={p} />}
+          {cleared && hasLeft(s, p) && <Leftovers s={s} p={p} />}
           {cleared && <Yield s={s} p={p} keepers={keepers} />}
           {cleared && <DepthBars s={s} p={p} keepers={keepers} />}
         </span>
