@@ -4,7 +4,6 @@ import { worldOf } from '../../econ/world';
 import { playRun, type Style } from './bot';
 import { FIGHT, strike, type Foe } from './fight';
 import { RUN, daysToCamp, foeOf, hintOf, weakOf, weakTimes, doStrike, endTry, follow, isAwake, isHushed, newRun, setHold, setRow, startPart, startTry, stopLine, toldNews, type RunEcon } from './giant';
-import { hush } from './hush';
 import { ECON } from '../../econ/data';
 import { beds, newEcon, nextLevel } from './rules';
 import { P, PARTS, WAYS, offered, type PartId } from './parts';
@@ -50,7 +49,7 @@ describe('the parts', () => {
 });
 
 describe('the giant', () => {
-  it('wakes on day 25 at the latest, and nobody names it before', () => {
+  it('wakes on day 25 at the latest, and nobody knows what its parts are for before', () => {
     const before = waited(RUN.wakeDay - 2);
     expect(isAwake(before)).toBe(false);
     expect(isHushed(before)).toBe(true);
@@ -86,12 +85,9 @@ describe('the giant', () => {
   });
 });
 
-it('hushes the word giant', () => {
-  for (const x of ['Unknown giant', 'A dead giant.', 'Giant parts', "A giant's own rib", 'opened a corpse']) expect(hush(x)).not.toMatch(/giant|corpse/i);
-});
-
 it('is saved and read back', () => {
   const s = waited(28);
+  s.run.geared = [];
   expect(read(write({ s, orders: {} as never, told: ['x'] }))?.s).toEqual(s);
 });
 

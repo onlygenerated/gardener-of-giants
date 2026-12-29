@@ -140,6 +140,8 @@ export interface Econ {
   log: LogEntry[];
   /** Lines of the log the player has yet to be told, by index (news.ts). */
   unread: number[];
+  /** Those of the first three the player has yet to give a job, where a game starts them without one (a run). */
+  jobless?: string[];
 }
 
 export interface Tune {
@@ -197,8 +199,11 @@ export const isWorn = (s: Econ) => s.tools < ECON.wornAt;
 /** Who goes out, the leader first. */
 export const squadOf = (s: Econ): Person[] => s.people.filter((x) => x.job === 'trip').sort((a, b) => Number(b.id === s.lead) - Number(a.id === s.lead));
 export const personOn = (s: Econ, job: Job): Person | undefined => s.people.find((x) => x.job === job);
-/** The sharpest eye in the squad, who sizes up what it finds. */
-export const sharpest = (s: Econ): Person => squadOf(s).reduce((a, b) => (b.attributes.wits > a.attributes.wits ? b : a));
+/** The sharpest eye in the squad, who sizes up what it finds. With nobody in it yet, the sharpest at camp. */
+export const sharpest = (s: Econ): Person => {
+  const squad = squadOf(s);
+  return (squad.length ? squad : s.people).reduce((a, b) => (b.attributes.wits > a.attributes.wits ? b : a));
+};
 /** How well someone sizes up a place, and reads what waits at an entrance, from 1 to 3 by their Wits. */
 export const eyeOf = (who: Person): number => 1 + ECON.eyeAt.filter((n) => who.attributes.wits >= n).length;
 
@@ -313,7 +318,7 @@ export function giveJob(s: Econ, id: string, job: Job): Econ {
   const one = job !== 'trip' && job !== 'free';
   const people = s.people.map((x) => (x.id === id ? { ...x, job } : one && x.job === job ? { ...x, job: 'free' as const } : x));
   const next = { ...s, people };
-  return squadOf(next).some((x) => x.id === s.lead) ? next : { ...next, lead: squadOf(next)[0].id };
+  return squadOf(next).some((x) => x.id === s.lead) ? next : { ...next, lead: squadOf(next)[0]?.id ?? next.lead };
 }
 
 /** Puts the squad in this order, whoever stands first leading. The order is kept among the places its members have in the list of people. */

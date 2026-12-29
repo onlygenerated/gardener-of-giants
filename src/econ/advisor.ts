@@ -250,7 +250,7 @@ export function crewTimes(s: Econ, p: Place): { id: ResId; times: number }[] {
 
 // ---- what needs the player at camp ----
 
-export type Need = { id: 'hungry' | 'tools' | 'visitor' | 'free' | 'skill' | 'goal'; title: string; note: string; who?: Person } | { id: 'depth'; title: string; note: string; place: Place } | { id: 'full'; title: string; note: string; shelf: Shelf };
+export type Need = { id: 'jobs' | 'hungry' | 'tools' | 'visitor' | 'free' | 'skill' | 'goal'; title: string; note: string; who?: Person } | { id: 'depth'; title: string; note: string; place: Place } | { id: 'full'; title: string; note: string; shelf: Shelf };
 
 export const leavesIn = (days: number) => `Leaves in ${days} ${days === 1 ? 'day' : 'days'}`;
 
@@ -258,6 +258,8 @@ export const leavesIn = (days: number) => `Leaves in ${days} ${days === 1 ? 'day
 export function needsOf(s: Econ): Need[] {
   const out: Need[] = [];
   const shelves = shelvesOf(s);
+  const jobless = s.jobless?.length ?? 0;
+  if (jobless) out.push({ id: 'jobs', title: jobless === 1 ? '1 person needs a job' : `${jobless} people need a job`, note: 'Choose what they do' });
   if (isHungry(s)) out.push({ id: 'hungry', title: 'The food ran out', note: 'The squad hits weaker, and Keepers add nothing' });
   if (s.visitor) {
     const days = s.visitor.leaves - dayOf(s);

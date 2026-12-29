@@ -131,7 +131,7 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap }: { s: RunEcon;
   if (isHushed(s)) {
     return (
       <>
-        <p className="cs-soft">{mine.length || plans(s).length ? 'Nobody can say what these are, or what grew them. Best keep them.' : 'Nothing yet. The squad brings back whatever nobody can name, from the strange hills and other dangerous places.'}</p>
+        <p className="cs-soft">{mine.length || plans(s).length ? 'Nobody can say what these are, or what grew them. Best keep them.' : 'Nothing yet. The squad brings back whatever nobody can name, from giants and other dangerous places.'}</p>
         <div className="run-finds">
           {[...mine, ...plans(s)].map((id) => (
             <div key={id} className="cs-card cs-slot">

@@ -363,12 +363,43 @@ export function MoveSheet({ s, who, onChange, onClose }: Props & { who: Person; 
 
 // ---- 8. Set out ----
 
-export function SetOutScreen({ s, onChange, onView, onHero }: Props & { onView(v: CampView): void; onHero(id: string): void }) {
-  const squad = squadOf(s);
+/** What the squad takes along. */
+export function Bag({ s, onChange, fixed = false }: Props & { /** It cannot be repacked from here. */ fixed?: boolean }) {
   const made = GOODS.some((g) => s.goods[g.id] > 0);
   const listed = GOODS.filter((g) => !g.knack || s.goods[g.id] > 0);
   const bag = inBag(s);
   const packed = GOODS.reduce((n, g) => n + bag[g.id], 0);
+  return (
+    <>
+      <h3>
+        Bag <small>{packed} of {ECON.bag}</small>
+      </h3>
+      {!made && <p className="cs-soft">Nothing to pack yet. A Crafter makes salves, bombs and torches, and so can you under Build.</p>}
+      {made &&
+        listed.map((g) => {
+          const n = bag[g.id];
+          return (
+            <div key={g.id} className="cs-line cs-bag">
+              <Glyph id={GOOD_GLYPH[g.id]} size={18} />
+              <span className="cs-name">{g.name}</span>
+              <small>{s.goods[g.id]} at camp</small>
+              <span className="cs-gap" />
+              <button type="button" className="cs-round" aria-label={`One ${g.name.toLowerCase()} fewer`} disabled={fixed || !n} onClick={() => onChange(packGood(s, g.id, n - 1))}>
+                −
+              </button>
+              <b>{n}</b>
+              <button type="button" className="cs-round" aria-label={`One ${g.name.toLowerCase()} more`} disabled={fixed || n >= s.goods[g.id] || packed >= ECON.bag} onClick={() => onChange(packGood(s, g.id, n + 1))}>
+                +
+              </button>
+            </div>
+          );
+        })}
+    </>
+  );
+}
+
+export function SetOutScreen({ s, onChange, onView, onHero }: Props & { onView(v: CampView): void; onHero(id: string): void }) {
+  const squad = squadOf(s);
   return (
     <>
       <div className="cs-card cs-slot cs-going">
@@ -390,29 +421,7 @@ export function SetOutScreen({ s, onChange, onView, onHero }: Props & { onView(v
         <span className="cs-gap" />
         <StatDots n={sharpest(s).attributes.wits} of={ECON.attributeTop} label="Wits" />
       </p>
-      <h3>
-        Bag <small>{packed} of {ECON.bag}</small>
-      </h3>
-      {!made && <p className="cs-soft">Nothing to pack yet. A Crafter makes salves, bombs and torches, and so can you under Build.</p>}
-      {made &&
-        listed.map((g) => {
-          const n = bag[g.id];
-          return (
-            <div key={g.id} className="cs-line cs-bag">
-              <Glyph id={GOOD_GLYPH[g.id]} size={18} />
-              <span className="cs-name">{g.name}</span>
-              <small>{s.goods[g.id]} at camp</small>
-              <span className="cs-gap" />
-              <button type="button" className="cs-round" aria-label={`One ${g.name.toLowerCase()} fewer`} disabled={!n} onClick={() => onChange(packGood(s, g.id, n - 1))}>
-                −
-              </button>
-              <b>{n}</b>
-              <button type="button" className="cs-round" aria-label={`One ${g.name.toLowerCase()} more`} disabled={n >= s.goods[g.id] || packed >= ECON.bag} onClick={() => onChange(packGood(s, g.id, n + 1))}>
-                +
-              </button>
-            </div>
-          );
-        })}
+      <Bag s={s} onChange={onChange} />
     </>
   );
 }

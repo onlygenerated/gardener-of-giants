@@ -1,9 +1,9 @@
 // The game's place cards (src/ui/EconPlaces.tsx), which also say when parts for the row lie in a place.
-import { Fragment,type ReactNode } from 'react';
+import { Fragment,useState,type ReactNode } from 'react';
 import { ECON,RES,amountsText,spotDef,SIZES,type Amounts,type ResId } from '../../econ/data';
 import { EYES,aDay,crewTimes,estimateOf,headsUpOf,knownOf,payStateOf,saidAt,titleOf,whereOf,type Estimate,type HeadsUp } from '../../econ/advisor';
 import {
-OUTPOST_SHORT,crewPlaces,dailyOf,findName,findOf,giantAt,guessTurns,hasLeft,isCleared,keepersOf,leftIn,nameOf,outpostBlock,outpostCost,personOn,eyeOf,sharpest,strengthOf,yieldOf,type Econ,type Keeper,type YieldRow,
+OUTPOST_SHORT,atBase,atCamp,squadOf,crewPlaces,dailyOf,findName,findOf,giantAt,guessTurns,hasLeft,isCleared,keepersOf,leftIn,nameOf,outpostBlock,outpostCost,personOn,eyeOf,sharpest,strengthOf,yieldOf,type Econ,type Keeper,type YieldRow,
 } from '../../econ/economy';
 import { findLayer,overrun } from '../../econ/economy';
 import { foeHarder,foeHealth,foesLeft,siteHealth,siteHarder } from '../../econ/inside';
@@ -13,7 +13,10 @@ import { CostBars,type CampView } from '../../ui/EconCamp';
 import { JournalTabs,OUTPOST_BOOST } from '../../ui/EconHeroes';
 import { Glyph } from '../../ui/EconIcons';
 import { DepthBars,KeeperFocus } from '../../ui/EconDepth';
-import { Face } from '../../ui/EconPeople';
+import { Bag,Face } from '../../ui/EconPeople';
+import { OrderPicks } from '../../ui/EconSquad';
+import type { Orders } from '../../econ/squad';
+import { warningsOf } from './send';
 import { TestBox,ToolBar } from '../../ui/EconStores';
 import { HealthBar,Lines,Tag,type Line } from '../../ui/Stats';
 import { findsIn, isHushed, type RunEcon } from './giant';
@@ -210,8 +213,13 @@ interface Props {
   onGo(): void;
   onClear(sure: boolean): void;
   onChange(next: Econ): void;
-  /** The squad goes in by itself, once it has its orders. */
+  /** The orders the squad takes in with it. */
+  orders: Orders;
+  onOrders(o: Orders): void;
+  /** Walks the squad there, where it is not there already, and sends it in by itself. */
   onSend(): void;
+  /** The squad was sent here before anyone could tell what it is, and waits to be told again. */
+  waiting?: boolean;
   onOutpost(): void;
   onRest(): void;
   onPeople(): void;
@@ -220,18 +228,58 @@ interface Props {
 /** Parts for the row that lie in it. */
 const Finds = ({ s, p }: { s: Econ; p: Place }) => {
   const n = findsIn(s as RunEcon, p);
-  return n && knownOf(s, p) !== 'unknown' && knownOf(s, p) !== 'unseen' ? <Lines lines={[{ glyph: 'star', name: isHushed(s) ? 'Things nobody can name' : 'Giant parts for your row', value: n }]} /> : null;
+  return n && knownOf(s, p) !== 'unknown' && knownOf(s, p) !== 'unseen' ? <Lines lines={[{ glyph: 'star', name: isHushed(s) ? 'Giant parts' : 'Giant parts for your row', value: n }]} /> : null;
 };
 
-export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, onChange, onSend, onOutpost, onRest, onPeople }: Props) {
+export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, onChange, orders, onOrders, onSend, waiting, onOutpost, onRest, onPeople }: Props) {
+  /** Send was tapped once and there was something to say first. */
+  const [warned, setWarned] = useState(false);
   const known = knownOf(s, p);
   const title = titleOf(s, p);
   const here = s.at === p.at;
   const where = `${whereOf(s, p, fromCamp)}.`;
   const giant = p.corpse !== undefined;
   const exact = test && <ExactBox s={s} p={p} />;
-  const buttons = (go: ReactNode) => (
-    <div className="setup-go">
+  const squad = squadOf(s);
+  const warnings = warningsOf(s);
+  /** Who goes, what they take and how, with the way to change each. */
+  const setup = (fetching: boolean) => (
+    <>
+      <div className="run-send">
+        <div className="st-head">
+          <h3>Squad</h3>
+          {atCamp(s) && (
+            <button type="button" className="st-fix" onClick={onPeople}>
+              Change
+            </button>
+          )}
+        </div>
+        <div className="run-squad">
+          {squad.map((who) => (
+            <span key={who.id}>
+              <Face who={who} size={32} />
+              {who.name}
+            </span>
+          ))}
+          {!squad.length && <Tag tone="warn">Nobody goes out yet</Tag>}
+        </div>
+      </div>
+      <div className="run-send">
+        <Bag s={s} onChange={onChange} fixed={!atBase(s)} />
+      </div>
+      <div className="squad-orders run-orders">
+        <OrderPicks orders={orders} fetching={fetching} onChange={onOrders} />
+      </div>
+    </>
+  );
+  const send = (
+    <button type="button" className="act-go is-wide" disabled={!squad.length || (!here && !way)} onClick={() => (warnings.length && !warned ? setWarned(true) : onSend())}>
+      {!here && !way ? 'No way yet' : warned && warnings.length ? 'Send anyway' : 'Send'}
+    </button>
+  );
+  const buttons = (go: ReactNode, sends?: boolean) => (
+    <div className="setup-go run-go">
+      {sends && warned && warnings.map((w) => <p key={w} className="run-warn">{w}</p>)}
       <button type="button" onClick={onClose}>
         {here && known !== 'cleared' ? 'Not yet' : 'Close'}
       </button>
@@ -242,6 +290,7 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
               {way ? 'Go there' : 'No way yet'}
             </button>
           )}
+      {sends && send}
     </div>
   );
 
@@ -253,6 +302,7 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
     const deeper = waits ? estimateOf(s, p) : null;
     const keepers = keepersOf(s);
     const alive = foesLeft(s, p);
+    const more = waits || hasLeft(s, p);
     return (
       <div className="fight-end econ-card" role="dialog" aria-label={title}>
         <h2>
@@ -281,6 +331,7 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
             <HeadsUpBlock s={s} />
           </>
         )}
+        {more && setup(!waits)}
         {outpost && <Lines title="Outpost" lines={outpostLines(s, p.at, false)} />}
         {here && !outpost && (
           <>
@@ -320,12 +371,8 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
                 {waits ? 'Go in' : 'Go back in'}
               </button>
             )}
-            {back && (
-              <button type="button" className="act-go is-wide" onClick={onSend}>
-                {waits ? 'Let the squad clear it' : 'Let the squad fetch it'}
-              </button>
-            )}
           </>,
+          more,
         )}
       </div>
     );
@@ -358,8 +405,9 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
             <Row name="Danger">{guess.danger ?? 'Unknown'}</Row>
           </>
         )}
+        {setup(false)}
         {exact}
-        {buttons(null)}
+        {buttons(null, true)}
       </div>
     );
   }
@@ -367,19 +415,21 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
   const weak = strengthOf(s) < dangerOf(s, p);
   const lost = isOverrun(s, p);
   const { hurt, worn, hungry } = headsUpOf(s);
-  const warned = hungry || worn || hurt.length > 0;
+  const hurtSome = hungry || worn || hurt.length > 0;
   return (
     <div className="fight-end econ-card" role="dialog" aria-label={title}>
       <h2>{title}</h2>
       <p className="setup-lead">
         {where} {!giant && !lost && spotDef(p.spot!).note} {lost ? overrunLine(s, p) : s.sites[p.id] ? 'You have been inside. What you cleared is still clear.' : giant && 'Nobody has been inside.'}
       </p>
+      {waiting && <p className="run-waits">The squad waits at the entrance. Nobody could tell what this place was, so it asks before going in.</p>}
       <Gives guess={guess} />
       <Finds s={s} p={p} />
       {p.beyond !== undefined && <Lines lines={[{ glyph: 'next', name: 'Opens a way across the ridge' }]} />}
       <Row name="Time to clear">{guess?.time ?? 'Unknown'}</Row>
       <Said s={s} p={p} />
       <HeadsUpBlock s={s} />
+      {setup(false)}
       {test && (
         <>
           {exact}
@@ -393,13 +443,11 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
               Wait a day
             </button>
           )}
-          <button type="button" className="act-go" onClick={() => onClear(false)}>
-            {weak || warned ? 'Go in anyway' : 'Go in'}
-          </button>
-          <button type="button" className="act-go is-wide" onClick={onSend}>
-            Let the squad clear it
+          <button type="button" disabled={!squad.length} onClick={() => onClear(false)}>
+            {weak || hurtSome ? 'Lead in anyway' : 'Lead them in'}
           </button>
         </>,
+        true,
       )}
     </div>
   );

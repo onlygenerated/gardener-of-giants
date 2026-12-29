@@ -19,10 +19,10 @@ import { days } from './Bits';
 // bar at the bottom. Build and Rest are led by pictures, the others pair a picture with a few words. They can be looked
 // at from anywhere, but building, making and fixing only work at camp.
 
-export type CampView = 'home' | 'stores' | 'setout' | 'people' | 'hero' | 'build' | 'craft' | 'days' | 'creatures' | 'places' | 'giant';
+export type CampView = 'home' | 'stores' | /** The game's screen. A run has no way to it. */ 'setout' | 'people' | 'hero' | 'build' | 'craft' | 'days' | 'creatures' | 'places' | 'giant';
 
 const TABS: { id: string; label: string; glyph: GlyphId; view: CampView; views: CampView[] }[] = [
-  { id: 'camp', label: 'Camp', glyph: 'tabCamp', view: 'home', views: ['home', 'stores', 'setout'] },
+  { id: 'camp', label: 'Camp', glyph: 'tabCamp', view: 'home', views: ['home', 'stores'] },
   { id: 'people', label: 'People', glyph: 'tabPeople', view: 'people', views: ['people', 'hero'] },
   { id: 'build', label: 'Build', glyph: 'tools', view: 'build', views: ['build', 'craft'] },
   { id: 'giant', label: 'Giant', glyph: 'giant', view: 'giant', views: ['giant'] },
@@ -31,7 +31,6 @@ const TABS: { id: string; label: string; glyph: GlyphId; view: CampView; views: 
 
 interface FrameProps {
   /** Nobody knows of any giant yet: the tab goes by another name. */
-  hushed: boolean;
   view: CampView;
   title: string;
   sub?: ReactNode;
@@ -48,7 +47,7 @@ interface FrameProps {
 }
 
 /** The frame every camp screen shares: a header, the screen, and the tabs. */
-export function CampFrame({ hushed, view, title, sub, onBack, onView, onMap, needs, menu, foot, children }: FrameProps) {
+export function CampFrame({ view, title, sub, onBack, onView, onMap, needs, menu, foot, children }: FrameProps) {
   const [open, setOpen] = useKept('econ.menu', false);
   return (
     <section className="cs" role="dialog" aria-label={title}>
@@ -82,10 +81,10 @@ export function CampFrame({ hushed, view, title, sub, onBack, onView, onMap, nee
           {TABS.map((t) => (
             <button key={t.id} type="button" aria-current={t.views.includes(view) ? 'page' : undefined} onClick={() => onView(t.view)}>
               <span className="cs-tab-icon">
-                <Glyph id={t.id === 'giant' && hushed ? 'star' : t.glyph} size={22} />
+                <Glyph id={t.glyph} size={22} />
                 {t.id === 'camp' && needs > 0 && <b className="round-badge" aria-label={`${needs} need you`}>{needs}</b>}
               </span>
-              {t.id === 'giant' && hushed ? 'Finds' : t.label}
+              {t.label}
             </button>
           ))}
         </nav>
@@ -175,6 +174,8 @@ interface HomeProps {
   test: boolean;
   onView(v: CampView): void;
   onFix(): void;
+  /** To giving the first people their jobs. */
+  onJobs(): void;
   onVisitor(): void;
   onHero(id: string): void;
   onPlace(p: Place): void;
@@ -182,9 +183,9 @@ interface HomeProps {
   onChange(next: Econ): void;
 }
 
-export function CampHome({ s, test, onView, onFix, onVisitor, onHero, onPlace, onWait, onChange }: HomeProps) {
+export function CampHome({ s, test, onView, onFix, onJobs, onVisitor, onHero, onPlace, onWait, onChange }: HomeProps) {
   const needs = needsOf(s);
-  const open = (n: Need) => (n.id === 'tools' ? onFix() : n.id === 'visitor' ? onVisitor() : n.id === 'skill' ? onHero(n.who!.id) : n.id === 'depth' ? onPlace(n.place) : onView(n.id === 'free' ? 'people' : n.id === 'goal' ? 'craft' : n.id === 'full' ? 'build' : 'stores'));
+  const open = (n: Need) => (n.id === 'jobs' ? onJobs() : n.id === 'tools' ? onFix() : n.id === 'visitor' ? onVisitor() : n.id === 'skill' ? onHero(n.who!.id) : n.id === 'depth' ? onPlace(n.place) : onView(n.id === 'free' ? 'people' : n.id === 'goal' ? 'craft' : n.id === 'full' ? 'build' : 'stores'));
   return (
     <>
       <h3>Needs you</h3>

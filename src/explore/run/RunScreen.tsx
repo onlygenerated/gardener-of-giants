@@ -7,7 +7,7 @@ import { knownOf,estimateOf,needsOf,titleOf,whereOf } from '../../econ/advisor';
 import { ECON,spotDef,SIZES,type Amounts } from '../../econ/data';
 import { enter,foeHarder,foeHealth,siteHealth,siteHarder,foodLeft,foodNames,goOn,hasWon,haul,isWon,kindOf,leave,mapOf,roomsToWin,see,stairsBlock,takeStairs,worthLine,worthOf } from '../../econ/inside';
 import {
-atBase,atCamp,buildOutpost,clearNow,dayOf,field,healthNow,healthOf,findOf,giantAt,isOver,needsClearing,nameOf,outpostBlock,keepersOf,leftAt,nameAt,placeHere,roads,route,squadOf,step,strengthOf,type Econ
+atBase,atCamp,buildOutpost,clearNow,dayOf,field,healthNow,healthOf,findOf,giantAt,isOver,needsClearing,hasLeft,nameOf,outpostBlock,keepersOf,leftAt,nameAt,placeHere,roads,route,squadOf,step,strengthOf,type Econ
 } from '../../econ/economy';
 import { clearedLayers,dangerOf,depthDef,depthOf,isOverrun,layerWaits } from '../../econ/depths';
 import { findName } from '../../econ/sites';
@@ -24,9 +24,9 @@ import { board as boardTheme } from '../../theme';
 import type { PlaceView } from '../../ui/canvas/views';
 import { Harvest,harvestLines,KnownPlaces,Leftovers,PlaceCard,Yield,exactLine } from './Places';
 import { CreaturesScreen,EconMenu,HeroScreen } from '../../ui/EconHeroes';
-import { Face,PeopleScreen,PeopleSub,SetOutScreen } from '../../ui/EconPeople';
+import { Face,PeopleScreen,PeopleSub } from '../../ui/EconPeople';
 import { Glyph } from '../../ui/EconIcons';
-import { AskCard,OrdersCard,SquadHealth,WatchBar,type Speed } from '../../ui/EconSquad';
+import { AskCard,SquadHealth,WatchBar,type Speed } from '../../ui/EconSquad';
 import { CorpseScreen,type LevelWays,type Pilot } from '../../ui/CorpseScreen';
 import { BuildScreen,CampFrame,CampHome,CampSub,FixSheet,RestSheet,Sheet,StoresScreen,type CampView } from './Camp';
 import { DaysScreen,NewsBanner,StopCard } from '../../ui/EconNews';
@@ -49,8 +49,9 @@ import { SharedJobs } from '../../ui/EconJobs';
 import { Land } from './Land';
 import { PartRow,days as daysText } from './Bits';
 import { VisitorSheet } from './Visitor';
-import { daysToCamp,follow,giantHex,isAwake,isHushed,newRun,toldNews,tryBlock,waitRun,wakesIn,type RunEcon } from './giant';
-import { hush,useHush } from './hush';
+import { daysToCamp,follow,giantHex,isAwake,isHushed,openRun,toldNews,tryBlock,waitRun,wakesIn,type RunEcon } from './giant';
+import { GearAsk,JobAsk } from './Start';
+import { asksAtEntrance,gearDue } from './send';
 import { Mark } from './Mark';
 import { offered,partDef,type PartId } from './parts';
 import type { RunStore } from './store';
@@ -58,7 +59,7 @@ import { MapShell,RoundButton,type Hint } from '../../ui/MapShell';
 
 // A whole run, from the first camp to the living giant: the game's own screen (src/ui/EconomyScreen.tsx) with the giant on
 // top. What is new here: every change goes through follow(), which catches the giant up; the Giant tab; the giant on the
-// map; facing it; the end of a run; and a hush over the word giant until the first zoom out.
+// map; facing it; the end of a run; jobs and gear asked for at the start; and Send, on a place's card.
 
 /** The test tools, in the game and in the Lab. */
 const keptTest = { game: new URLSearchParams(location.search).has('playtest'), lab: new URLSearchParams(location.search).has('playtest') };
@@ -80,7 +81,7 @@ interface Before {
   /** How long it really took. */
   run?: Run;
 }
-type Card = { kind: 'place' | 'orders'; place: Place } | { kind: 'done'; place: Place; before: Before };
+type Card = { kind: 'place'; place: Place; /** The squad was sent here and waits to be told again. */ waiting?: boolean } | { kind: 'done'; place: Place; before: Before };
 
 interface Props {
   isDesktop: boolean;
@@ -108,7 +109,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   const { replay } = useStage();
   const paused = usePaused();
   const saved = store.first;
-  const [s, setNow] = useKept<RunEcon>('run.s', () => saved?.s ?? newRun(startSeed()));
+  const [s, setNow] = useKept<RunEcon>('run.s', () => saved?.s ?? openRun(startSeed()));
   /** Every change to the game goes through here, so the giant is never behind the clock. */
   const setS = useCallback((next: Econ | ((cur: Econ) => Econ)) => setNow((cur) => follow(typeof next === 'function' ? next(cur) : next)), []); // eslint-disable-line react-hooks/exhaustive-deps
   /** The story cards already shown. */
@@ -125,6 +126,10 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   const [sheet, setSheet] = useKept<'rest' | 'fix' | 'visitor' | null>('econ.sheet', null);
   /** Days of a wait still to go, when a stop card came in between. */
   const [waiting, setWaiting] = useKept('econ.waiting', 0);
+  /** Where the squad is walking to be sent in, and whether it asks again once it is there. */
+  const [sending, setSending] = useKept<{ place: number; ask: boolean } | null>('run.sending', null);
+  /** The jobs at the start were put off. */
+  const [later, setLater] = useKept('run.later', false);
   /** The orders the squad got last, how fast it is watched, and whether the player takes the lead on its next turn. */
   const [orders, setOrders] = useKept<Orders>('econ.orders', () => saved?.orders ?? FIRST_ORDERS);
   const [speed, setSpeed] = useKept<Speed>('econ.speed', 1);
@@ -199,8 +204,6 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   const here = stood && !s.run.trampled.includes(stood.id) ? stood : null;
   const over = isOver(s);
   const hushed = isHushed(s) && !(s.inside && (revealDue(s) || s.inside.revealed));
-  const root = useRef<HTMLDivElement>(null);
-  useHush(root, hushed);
   const facing = !s.inside && card?.kind !== 'done' && !s.run.news.length && !s.run.over && (trying || !!s.run.fight || s.run.arrived);
   /** What the giant did, told one at a time once the squad is out in the open. */
   const giantNews = s.inside || card?.kind === 'done' || facing ? null : (s.run.news[0] ?? null);
@@ -213,7 +216,20 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   const arrive = (at: Econ) => {
     const p = placeHere(at);
     if (atCamp(at)) setView('home');
-    else if (p && !(at as RunEcon).run.trampled.includes(p.id)) setCard({ kind: 'place', place: p });
+    else if (p && !(at as RunEcon).run.trampled.includes(p.id)) {
+      const sent = sending?.place === p.id ? sending : null;
+      setSending(null);
+      if (sent && !sent.ask && (needsClearing(at, p) || hasLeft(at, p))) sendAlone(at, p);
+      else setCard({ kind: 'place', place: p, waiting: !!sent });
+    }
+  };
+  /** The squad stands at the place and goes in by itself. */
+  const sendAlone = (at: Econ, p: Place) => {
+    setCard(null);
+    setTaking(false);
+    // Each visit starts where it can be seen.
+    if (speed === 'skip') setSpeed(1);
+    setS(sendIn(enter(at), needsClearing(at, p) ? orders : { ...orders, take: 'all' }));
   };
 
   // One step at a time toward the goal, on a steady beat. The way is worked out again each step, as new ground shows.
@@ -264,16 +280,27 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
     closeCamp();
     setCard(null);
     setHint('');
+    setSending(null);
     if (to === s.at) {
       setGoal(null);
       arrive(s);
       return;
     }
-    if (route(s, to)) setGoal(to);
+    if (!squadOf(s).length) {
+      setGoal(null);
+      setHint('Nobody goes out yet. Choose who on People.');
+    } else if (route(s, to)) setGoal(to);
     else {
       setGoal(null);
       setHint('No way there yet.');
     }
+  };
+  /** Send, on a place's card: walks there first where the squad is elsewhere. */
+  const send = (p: Place) => {
+    if (s.at === p.at) return sendAlone(s, p);
+    const ask = asksAtEntrance(s, p);
+    go(p.at);
+    setSending({ place: p.id, ask });
   };
   const openPlace = (p: Place) => {
     closeCamp();
@@ -351,7 +378,6 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   const roadHexes = useMemo(() => tracks.map((t) => t.map(hexOf)), [tracks]);
   const board = useMemo(() => withGround(world.board, roadHexes.flat().map((h) => [h, 'meadow'] as const)), [world, roadHexes]);
   const strength = strengthOf(s);
-  const quiet = (text: string) => (hushed ? hush(text) : text);
   const roles = useRoles(s, hushed, setS);
   const places = useMemo(() => {
     const out: PlaceView[] = [{ hex: hexOf(world.camp), sprite: 'camp', label: 'Camp', calling: false }];
@@ -366,9 +392,9 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
       const cleared = known === 'cleared';
       out.push({
         hex: hexOf(p.at),
-        sprite: giant ? (cleared ? giant.sprite : hushed ? 'hill' : 'heart') : spotDef(p.spot!).sprite,
+        sprite: giant ? (cleared ? giant.sprite : 'heart') : spotDef(p.spot!).sprite,
         outpost,
-        label: vague ? '' : quiet(`${p.spot === 'garden' ? 'Garden' : titleOf(s, p)}${layerWaits(s, p) ? ` · ${depthDef(p)!.way}` : isOverrun(s, p) ? ' · overrun' : cleared ? ' ✓' : guess?.size && p.size !== 1 ? ` · ${guess.size.toLowerCase()}` : ''}`),
+        label: vague ? '' : `${p.spot === 'garden' ? 'Garden' : titleOf(s, p)}${layerWaits(s, p) ? ` · ${depthDef(p)!.way}` : isOverrun(s, p) ? ' · overrun' : cleared ? ' ✓' : guess?.size && p.size !== 1 ? ` · ${guess.size.toLowerCase()}` : ''}`,
         calling: false,
         unknown: vague,
         giant: !!giant && !cleared && !vague,
@@ -378,7 +404,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
     }
     // Larger markers last, so they lie over their neighbors.
     return out.sort((a, b) => (a.scale ?? 1) - (b.scale ?? 1));
-  }, [test, world, s.holdings, s.depths, s.outposts, s.explored, s.read, s.visited, s.items, s.run.trampled, hushed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [test, world, s.holdings, s.depths, s.outposts, s.explored, s.read, s.visited, s.items, s.run.trampled]); // eslint-disable-line react-hooks/exhaustive-deps
   const slideMs = OVERWORLD.stepMs + OVERWORLD.slideOverlapMs;
   const shown = squadOf(s).map(kindOf);
   const scene: CanvasLayers = {
@@ -408,7 +434,9 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
     setCard(null);
     closeCamp();
     setWaiting(0);
-    setNow(newRun(freshSeed()));
+    setNow(openRun(freshSeed()));
+    setSending(null);
+    setLater(false);
     setTrying(false);
     setTold([]);
     setView('home');
@@ -418,6 +446,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   const placeCard = (p: Place) => {
     return (
       <PlaceCard
+        key={p.id}
         s={s}
         p={p}
         test={test}
@@ -435,7 +464,10 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
           setCard({ kind: 'done', place: p, before: { turn: s.turn, log: s.log.length, people: s.people, find: findOf(s, p), got: leftAt(s, p), foods: foodLeft(s, p), won: true } });
         }}
         onChange={setS}
-        onSend={() => setCard({ kind: 'orders', place: p })}
+        orders={orders}
+        onOrders={setOrders}
+        onSend={() => send(p)}
+        waiting={card?.kind === 'place' && card.waiting}
         onOutpost={() => setS(buildOutpost(s))}
         onRest={() => setSheet('rest')}
         onPeople={() => open('people')}
@@ -525,7 +557,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
     </EconMenu>
   );
   const dock = goal !== null ? (
-    <RoundButton icon="stop" label="Stop walking" onClick={() => setGoal(null)} />
+    <RoundButton icon="stop" label="Stop walking" onClick={() => (setGoal(null), setSending(null))} />
   ) : card || view || over ? null : (
     <>
       <RoundButton icon="home" label={`${camp ? 'Camp' : 'Go home to camp'}${needs ? `, ${needs} need you` : ''}`} badge={needs || undefined} onClick={() => go(world.camp)} />
@@ -539,22 +571,15 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   const campScreen = view && (
     <CampFrame
       view={view}
-      hushed={hushed}
-      title={{ home: 'Camp', stores: 'Stores', setout: 'Set out', people: 'People', hero: who?.name ?? '', build: 'Build', craft: 'Build', days: 'Journal', creatures: 'Journal', places: 'Journal', giant: hushed ? 'Finds' : 'Giant' }[view]}
+      title={{ home: 'Camp', stores: 'Stores', setout: '', people: 'People', hero: who?.name ?? '', build: 'Build', craft: 'Build', days: 'Journal', creatures: 'Journal', places: 'Journal', giant: 'Giant' }[view]}
       sub={view === 'home' ? <CampSub s={s} /> : view === 'people' ? <PeopleSub s={s} /> : undefined}
-      onBack={view === 'hero' ? () => setView(hero.from) : view === 'stores' || view === 'setout' ? () => (fromMap ? closeCamp() : setView('home')) : undefined}
+      onBack={view === 'hero' ? () => setView(hero.from) : view === 'stores' ? () => (fromMap ? closeCamp() : setView('home')) : undefined}
       onView={(v) => (setFromMap(false), setView(v))}
       onMap={away && view !== 'home' && !(view === 'stores' && fromMap) ? closeCamp : undefined}
       needs={needs}
       menu={menu}
       foot={
-        view === 'setout' ? (
-          <div className="cs-buttons">
-            <button type="button" className="cs-amber" onClick={closeCamp}>
-              Leave camp
-            </button>
-          </div>
-        ) : view === 'home' && (
+        view === 'home' && (
           <div className="cs-buttons">
             {atBase(s) && (
               <button type="button" onClick={() => setSheet('rest')}>
@@ -566,16 +591,15 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
                 Go home
               </button>
             )}
-            <button type="button" className="cs-amber" onClick={() => (away ? closeCamp() : setView('setout'))}>
+            <button type="button" className="cs-amber" onClick={closeCamp}>
               {away ? 'Back to the map' : 'Set out'}
             </button>
           </div>
         )
       }
     >
-      {view === 'home' && <CampHome s={s} test={test} onView={(v) => (setFromMap(false), setView(v))} onFix={() => setSheet('fix')} onVisitor={() => setSheet('visitor')} onHero={openHero} onPlace={openPlace} onWait={restFor} onChange={setS} />}
+      {view === 'home' && <CampHome s={s} test={test} onView={(v) => (setFromMap(false), setView(v))} onFix={() => setSheet('fix')} onJobs={() => setLater(false)} onVisitor={() => setSheet('visitor')} onHero={openHero} onPlace={openPlace} onWait={restFor} onChange={setS} />}
       {view === 'stores' && <StoresScreen s={s} test={test} />}
-      {view === 'setout' && <SetOutScreen s={s} onView={(v) => (setFromMap(false), setView(v))} onChange={setS} onHero={openHero} />}
       {view === 'people' && <PeopleScreen s={s} onChange={setS} onHero={openHero} />}
       {view === 'hero' && who && <HeroScreen key={who.id} s={s} who={who} onChange={setS} />}
       {view === 'days' && <DaysScreen s={s} onView={setView} />}
@@ -590,8 +614,13 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   // A story card waits until the squad stands still and has seen what it brought back.
   const story = goal === null && !giantNews && !facing && !s.run.over && !stop && card?.kind !== 'done' ? storyDue(s, told) : null;
 
+  // Gear is asked about as soon as someone first joins the squad, and jobs one after the other until all three have one.
+  const free = !s.inside && !s.run.over && !facing && !story && !stop && !giantNews && !sheet && card?.kind !== 'done' && goal === null;
+  const toGear = free ? gearDue(s) : undefined;
+  const toJob = free && !toGear && !later && camp ? s.people.find((x) => x.id === s.jobless?.[0]) : undefined;
+
   /** A banner waits for whatever covers the screen and asks something first. */
-  const banner = news && !stop && !giantNews && !facing && !story && !sheet ? news : null;
+  const banner = news && !stop && !giantNews && !facing && !story && !sheet && !toGear && !toJob ? news : null;
 
   // ---- inside a place ----
   if (s.inside) {
@@ -655,7 +684,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
           },
         };
     return (
-      <div ref={root} className={`economy-root is-inside${test ? ' is-test' : ''}${Object.keys(got).length ? ' is-carrying' : ''}`}>
+      <div className={`economy-root is-inside${test ? ' is-test' : ''}${Object.keys(got).length ? ' is-carrying' : ''}`}>
         <CorpseScreen
           key={`${s.seed}:${p.id}:${stay.since.turn}:${stay.level}`}
           levels={levels}
@@ -723,7 +752,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   }
   const wakes = wakesIn(s);
   return (
-    <div className="economy-root" ref={root}>
+    <div className="economy-root">
       <MapShell className={`economy${test ? ' is-test' : ''}`} title={`Day ${dayOf(s)}`} menu={menu} hint={card || banner ? { text: '', n: hint.n } : hint} dock={dock}>
       <HexBoard
         wide
@@ -749,26 +778,12 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
         </button>
       )}
       {card?.kind === 'place' && placeCard(card.place)}
-      {card?.kind === 'orders' && (
-        <OrdersCard
-          title={titleOf(s, card.place)}
-          orders={orders}
-          fetching={!needsClearing(s, card.place)}
-          onChange={setOrders}
-          onClose={() => setCard({ kind: 'place', place: card.place })}
-          onSend={() => {
-            setCard(null);
-            setTaking(false);
-            // Each visit starts where it can be seen.
-            if (speed === 'skip') setSpeed(1);
-            setS(sendIn(enter(s), needsClearing(s, card.place) ? orders : { ...orders, take: 'all' }));
-          }}
-        />
-      )}
       {card?.kind === 'done' && doneCard(card.place, card.before)}
       </MapShell>
       <SharedJobs.Provider value={roles}>{campScreen}</SharedJobs.Provider>
       {sheet === 'rest' && <RestSheet s={s} onRest={restFor} onClose={() => setSheet(null)} />}
+      {toGear && <GearAsk key={toGear.id} s={s} who={toGear} onChange={setS} />}
+      {toJob && <JobAsk key={toJob.id} s={s} who={toJob} onChange={setS} onLater={() => setLater(true)} />}
       {facing && <FightScreen s={s} onChange={setS} onClose={() => setTrying(false)} />}
       {sheet === 'visitor' && s.visitor && <VisitorSheet s={s} onChange={setS} onClose={() => setSheet(null)} />}
       {sheet === 'fix' && <FixSheet s={s} onChange={setS} onClose={() => setSheet(null)} />}

@@ -44,7 +44,9 @@ export function read(text: string | null | undefined): SavedRun | null {
     if (typeof raw?.s?.seed !== 'number' || !raw.s.run) return null;
     const fresh = newRun(raw.s.seed);
     if (!(raw.s.explored instanceof Uint8Array) || raw.s.explored.length !== fresh.explored.length) return null;
-    return { s: { ...fresh, ...raw.s, tune: fresh.tune, run: { ...fresh.run, ...raw.s.run } }, orders: { ...FIRST_ORDERS, ...raw.orders }, told: raw.told ?? [] };
+    // A run saved before people were asked about their gear does not ask those already out.
+    const geared = raw.s.run.geared ?? (raw.s.people ?? []).filter((x) => x.job === 'trip').map((x) => x.id);
+    return { s: { ...fresh, ...raw.s, tune: fresh.tune, run: { ...fresh.run, ...raw.s.run, geared } }, orders: { ...FIRST_ORDERS, ...raw.orders }, told: raw.told ?? [] };
   } catch {
     return null;
   }

@@ -72,3 +72,57 @@
 .run-make .cs-plain { display: inline-flex; align-items: center; gap: 4px; }
 .run-slot.is-set { border-width: 3px; }
 .run-set { position: absolute; right: -4px; bottom: -6px; padding: 0 4px; border-radius: 6px; background: var(--c-ink); color: var(--c-panel); font: 800 10px/1.5 var(--f-ui); }
+
+/* A place's card carries the squad, the bag and the orders, so Send stays in sight under them. */
+.economy .fight-end .setup-go.run-go {
+  position: sticky;
+  bottom: -14px;
+  flex-wrap: wrap;
+  margin: 10px -14px -14px;
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--c-boneDeep);
+  background: var(--c-panel);
+}
+.fight-end .run-send {
+  padding: 8px 0;
+  border-top: 1px solid var(--c-boneDeep);
+  text-align: left;
+}
+.fight-end .run-send h3 {
+  margin: 0 0 6px;
+  font: 700 13px var(--f-ui);
+  text-align: left;
+}
+.fight-end .run-send p {
+  margin: 6px 0 0;
+  font: 13px/1.35 var(--f-ui);
+}
+.run-go .run-warn {
+  flex-basis: 100%;
+  margin: 0;
+}
+.run-squad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.run-squad > span,
+.run-attributes > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.run-attributes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px 12px;
+}
+.run-attributes > span {
+  justify-content: space-between;
+}
+.run-orders {
+  text-align: left;
+}
+.fight-end .run-orders h3 {
+  font: 700 13px var(--f-ui);
+}

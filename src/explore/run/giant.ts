@@ -161,6 +161,8 @@ export interface Run {
   trampled: number[];
   news: News[];
   over: Over | null;
+  /** Those who have been asked what they carry and wear. Left out, nobody is asked. */
+  geared?: string[];
 }
 export interface RunEcon extends Econ {
   run: Run;
@@ -175,13 +177,19 @@ export const newRun = (seed: number): RunEcon => ({
   },
 });
 
+/** The run as the player starts it: nobody has a job yet, so nobody is in the squad. */
+export function openRun(seed: number): RunEcon {
+  const s = newRun(seed);
+  return { ...s, people: s.people.map((x) => ({ ...x, job: 'free' as const })), jobless: s.people.map((x) => x.id), run: { ...s.run, geared: [] } };
+}
+
 const change = (s: RunEcon, more: Partial<Run>): RunEcon => ({ ...s, run: { ...s.run, ...more } });
 /** A line in the Journal. */
 const log = (s: RunEcon, text: string, place?: number): RunEcon => ({ ...s, log: [...s.log, { day: dayOf(s), text, place }] });
 const tell = (s: RunEcon, title: string, ...lines: string[]): RunEcon => change(log(s, [title, ...lines].map((x) => (/[.!?]$/.test(x) ? x : `${x}.`)).join(' ')), { news: [...s.run.news, { title, lines, go: true }] });
 export const toldNews = (s: RunEcon): RunEcon => change(s, { news: s.run.news.slice(1) });
 
-/** Nobody says the word giant before the first zoom out, or before one stands up. */
+/** Before the first zoom out, or before one stands up, nobody knows what the parts are for: no roles, no work on them. */
 export const isHushed = (s: Econ) => {
   const { run } = s as Partial<RunEcon>;
   return !!run && run.named === undefined && run.woke === undefined;
@@ -463,6 +471,8 @@ export const WAY_WORDS: Record<Way, string> = { fight: 'Fight parts', silk: 'Sil
 export function follow(econ: Econ): RunEcon {
   let s = econ as RunEcon;
   if (s.run.over) return s;
+  // Whoever has been given something to do is no longer waiting for it.
+  if (s.jobless?.some((id) => s.people.find((x) => x.id === id)?.job !== 'free')) s = { ...s, jobless: s.jobless.filter((id) => s.people.find((x) => x.id === id)?.job === 'free') };
   s = search(s);
   while (s.run.day < dayOf(s)) s = day(change(s, { day: s.run.day + 1 }));
   if (!isAwake(s) && s.turn >= wakeTurn(s)) s = wake(s);

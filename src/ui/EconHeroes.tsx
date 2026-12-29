@@ -153,7 +153,7 @@ const Done = ({ onClose, children }: { onClose(): void; children?: ReactNode }) 
   </div>
 );
 
-function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Person; hand: 'melee' | 'ranged'; onClose(): void }) {
+export function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Person; hand: 'melee' | 'ranged'; onClose(): void }) {
   const load = loadOf(s, who);
   /** Why nothing here can be changed. */
   const fixed = gearBlock(s, who.id);
@@ -211,7 +211,7 @@ const WeaponStats = ({ w }: { w: WeaponDef }) => (
   </>
 );
 
-function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person; onClose(): void }) {
+export function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person; onClose(): void }) {
   const fixed = gearBlock(s, who.id);
   return (
     <Sheet title={`Armor for ${who.name}`} onClose={onClose}>
