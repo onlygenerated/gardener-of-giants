@@ -49,7 +49,7 @@ export interface Estimate {
   safe?: boolean;
   /** Everything there is to carry out, less what the squad already has. */
   harvest?: Amounts;
-  /** With nobody there, and the most a Keeper could make of it. */
+  /** With nobody there. */
   daily?: YieldRow[];
 }
 
@@ -121,7 +121,7 @@ export function saidAt(s: Econ, p: Place): { who: Person; line: string } {
 
 export interface HeadsUp {
   hurt: { who: Person; now: number; of: number }[];
-  /** Worn tools: cleared places give half. */
+  /** Worn tools: cleared places give less. */
   worn: boolean;
   /** No food: the squad hits weaker. */
   hungry: boolean;
@@ -222,9 +222,34 @@ export function perDay(net: number): string {
   return `${net < 0 ? '−' : '+'}${halves(Math.abs(net))}`;
 }
 
+/** A daily amount with no sign: "2.5". */
+export const aDay = (n: number) => perDay(n).slice(1);
+
+export interface Change {
+  id: ResId;
+  /** What a place gives a day now, and what it would with someone else as its Keeper. */
+  before: number;
+  after: number;
+}
+/** What making someone the Keeper of a place would change. Hunger is left out: it is told apart. */
+export function changeOf(s: Econ, p: Place, who: Person): Change[] {
+  const after = yieldOf(s, p, who);
+  return yieldOf(s, p, keepersOf({ ...s, hungry: 0 }).get(p.id)).map((x, i) => ({ id: x.id, before: x.base + x.bonus, after: after[i].base + after[i].bonus }));
+}
+/** "2.5 → 4 (1.6x)". The times is worked out from the two numbers shown, so it can be checked by eye. */
+export function changeText({ before, after }: Change): string {
+  const [a, b] = [aDay(before), aDay(after)];
+  return `${a} → ${b}${Number(a) > 0 ? ` (${Math.round((Number(b) / Number(a)) * 10) / 10}x)` : ''}`;
+}
+
+/** How many times its own yield a place gives with an outpost's crew, for each thing it gives. */
+export function crewTimes(s: Econ, p: Place): { id: ResId; times: number }[] {
+  return yieldOf({ ...s, tools: 100 }, p, 'crew').filter((x) => x.base > 0).map((x) => ({ id: x.id, times: Math.round(((x.base + x.bonus) / x.base) * 10) / 10 }));
+}
+
 // ---- what needs the player at camp ----
 
-export type Need = { id: 'tools' | 'visitor' | 'free' | 'skill' | 'goal'; title: string; note: string; who?: Person } | { id: 'depth'; title: string; note: string; place: Place } | { id: 'full'; title: string; note: string; shelf: Shelf };
+export type Need = { id: 'hungry' | 'tools' | 'visitor' | 'free' | 'skill' | 'goal'; title: string; note: string; who?: Person } | { id: 'depth'; title: string; note: string; place: Place } | { id: 'full'; title: string; note: string; shelf: Shelf };
 
 export const leavesIn = (days: number) => `Leaves in ${days} ${days === 1 ? 'day' : 'days'}`;
 
@@ -232,6 +257,7 @@ export const leavesIn = (days: number) => `Leaves in ${days} ${days === 1 ? 'day
 export function needsOf(s: Econ): Need[] {
   const out: Need[] = [];
   const shelves = shelvesOf(s);
+  if (isHungry(s)) out.push({ id: 'hungry', title: 'The food ran out', note: 'The squad hits weaker, and Keepers add nothing' });
   if (s.visitor) {
     const days = s.visitor.leaves - dayOf(s);
     out.push({ id: 'visitor', title: `${visitorDef(s.visitor.id).title} came to trade`, note: leavesIn(days) });
@@ -241,11 +267,12 @@ export function needsOf(s: Econ): Need[] {
     if (!s.depths[p.id]) continue;
     const name = nameOf(s, p);
     const days = overrunIn(s, p, keepers.get(p.id));
-    if (isOverrun(s, p)) out.push({ id: 'depth', title: `${name} overrun`, note: 'Clear it again', place: p });
-    else if (layerWaits(s, p)) out.push({ id: 'depth', title: `${depthDef(p)!.ways[depthOf(s, p).found - 2]} found`, note: `${depthDef(p)!.work} waits for the squad`, place: p });
-    else if (depthOf(s, p).infested >= ECON.depth.warnAt && days !== null) out.push({ id: 'depth', title: `${name} infested`, note: `Overrun ${inDays(days)}`, place: p });
+    const infested = depthOf(s, p).infested >= ECON.depth.warnAt && days !== null;
+    if (isOverrun(s, p)) out.push({ id: 'depth', title: `${name} overrun`, note: depthOf(s, p).found > 1 ? 'Clear its deepest level' : 'Clear it again', place: p });
+    else if (infested) out.push({ id: 'depth', title: `${name} infested`, note: `Overrun ${inDays(days)}`, place: p });
+    else if (layerWaits(s, p)) out.push({ id: 'depth', title: `${depthDef(p)!.ways[depthOf(s, p).found - 2]} found`, note: 'Clear it for a higher yield', place: p });
   }
-  if (s.tools < ECON.toolsLow) out.push({ id: 'tools', title: isWorn(s) ? 'Tools are worn' : 'Tools wearing', note: isWorn(s) ? 'Places give half' : 'Fix them' });
+  if (s.tools < ECON.toolsLow) out.push({ id: 'tools', title: isWorn(s) ? 'Tools are worn' : 'Tools wearing', note: isWorn(s) ? `Places give ${ECON.wornPay}x` : 'Fix them' });
   const free = s.people.filter((x) => x.job === 'free');
   if (free.length && emptyPlaces(s).length) out.push({ id: 'free', title: free.length === 1 ? `${free[0].name} is free` : `${free.length} people are free`, note: `Make ${free.length === 1 ? 'them a Keeper' : 'them Keepers'}` });
   if (s.goal && canMake(s, weaponDef(s.goal))) out.push({ id: 'goal', title: `${weaponDef(s.goal).name} can be made`, note: 'Your goal' });

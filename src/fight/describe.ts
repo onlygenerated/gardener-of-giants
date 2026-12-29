@@ -31,7 +31,7 @@ export function frameLines(frame: Frame, s: FightState): string[] {
   for (const c of frame.cuts.filter((x) => !x.burnt)) out.push(c.ok ? `${The(c.by)} Cuts down the vines.` : `${The(c.by)}'s Cut finds no vines in reach.`);
   for (const sh of frame.shots) {
     const act = ACTIONS[sh.type].name;
-    if (sh.hit) out.push(`${The(sh.by)}'s ${act} hits ${the(sh.hit)} for ${sh.damage}${sh.cover ? ', halved by cover' : ''}.`);
+    if (sh.hit) out.push(`${The(sh.by)}'s ${act} hits ${the(sh.hit)} for ${sh.damage}${sh.cover ? ', 0.5x for cover' : ''}.`);
     else out.push(`${The(sh.by)}'s ${act} misses.`);
   }
   for (const st of frame.strikes) {

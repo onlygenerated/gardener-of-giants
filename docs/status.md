@@ -6,7 +6,9 @@
 |---|---|
 | Opens on the page, new game, game over when nobody is left | Built |
 | Saves by itself and comes back after a reload, inside places too | Built. `src/save/game.ts` |
-| Story cards: a new camp, the first giant, the first giant cleared | Built. `src/econ/story.ts` |
+| Story cards: a new camp, the first giant | Built. `src/econ/story.ts` |
+| [The giant reveal](mvp-prd.md#the-giant-reveal): the squad talks, then the view zooms out to the whole giant | Built. `src/ui/GiantReveal.tsx`, `?reveal` shows all six |
+| [Telling what happened](mvp-prd.md#telling-what-happened): stop cards, banners, Needs you, the Journal by day | Built. `src/econ/events.ts` has where each event shows |
 | Test tools in the menu, off by default | Built |
 | From the old campaign, no place yet | First sightings inside a giant (moving moss, rib ridge, heartbeat), the lookout's reveal and panorama, the garden's opening fights, the Brewer and the Spotter joining, the end of the first chapter, the balance log |
 
@@ -102,7 +104,7 @@ All of these are in the design doc under "Speed, loot, camp, party, stats and si
 | Speed scale and weapons | On paper |
 | Loot and items | On paper |
 | The Unweaving (world lore) | On paper |
-| Camp economy | Built. The game that opens on the page plays the [economy plan](proposals/economy.md), and the Lab has a copy that saves nothing, with real fights inside giants and ordinary places (some places near camp harder, and one extra creature in a side room of every giant), its own weapons, and salves, bombs and torches that work (`?lab=economy`), a day of 200 turns, pay only for what the squad carries out, Keepers who add to a place's default yield, one food store with no pack or travel limit, named food, no squad or weapon score on screen, people with random names, attributes from 1 to 10, skills in place of types and levels, who learn from work and trips, moved by dragging or tapping with one page for each, a squad that can clear a place by itself on three orders, mines under some quarries with infestations, tunnels, a boss and iron, great trees in some thickets by the same rules with heartwood, and four camp jobs (Crafter, Armorer, Ranger and Trader) with things only each can make or do, The old campaign does not use it. |
+| Camp economy | Built. The game that opens on the page plays the [economy plan](proposals/economy.md), and the Lab has a copy that saves nothing, with real fights inside giants and ordinary places (some places near camp harder, and one extra creature in a side room of every giant), its own weapons, and salves, bombs and torches that work (`?lab=economy`), a day of 200 turns, pay only for what the squad carries out, Keepers who add to a place's default yield, one food store with no pack or travel limit, named food, no squad or weapon score on screen, people with random names, attributes from 1 to 10, skills in place of types and levels, who learn from work and trips, moved by dragging or tapping with one page for each, a squad that can clear a place by itself on three orders, mines under some quarries with infestations, tunnels, a boss and iron, great trees in some thickets by the same rules with heartwood, levels joined by stairs that each keep their map while work goes on above, and four camp jobs (Crafter, Armorer, Ranger and Trader) with things only each can make or do, yields shown as one number with no max, gear changes for anyone at home while the squad is away, place names that open their place, outposts marked with a hut, and "Wait a day", The old campaign does not use it. |
 | Party | Replaced by the game's people and squad |
 | Stats, traits and roles | Replaced by the game's attributes and skills |
 | Bigger maps and sight | Built (traits are hooks only until Stats, traits and roles) |

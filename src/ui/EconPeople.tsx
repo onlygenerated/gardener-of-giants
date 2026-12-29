@@ -1,6 +1,6 @@
 import { Fragment, useLayoutEffect, type ReactNode } from 'react';
 import { useKept } from '../notes/scene';
-import { leavesIn, perDay, whereOf } from '../econ/advisor';
+import { changeOf, changeText, leavesIn, whereOf, type Change } from '../econ/advisor';
 import { ARTIFACTS, ECON, RES, resName, type ResId } from '../econ/data';
 import {
   atCamp, beds, buyArtifact, canBuyArtifact, canDeal, sellsOf, canTrade, clearedPlaces, dayOf, emptyPlaces, fillPlaces, inBag, isHungry, keepersOf, moveBlock, movePerson, nameOf, offerBed, offerOf, packGood, personOn, rankedPlaces,
@@ -12,7 +12,7 @@ import { Sheet, type CampView } from './EconCamp';
 import { useDragPeople } from './EconDrag';
 import { hasFocus } from '../econ/depths';
 import { CAMP_JOBS, JobWork, unlocks } from './EconJobs';
-import { DailyBars } from './EconPlaces';
+import { DailyLines } from './EconPlaces';
 import { DepthBars, KeeperFocus } from './EconDepth';
 import { CostRows, Lines, Tag } from './Stats';
 import { GOOD_GLYPH, Glyph, type GlyphId } from './EconIcons';
@@ -123,7 +123,7 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
 
   const holding = (p: Place) => {
     const on = personOn(s, p.id);
-    const gain = dragged && dragged.job !== p.id && !moveBlock(s, dragged.id, p.id) ? yieldOf(s, p, dragged) : null;
+    const gain = dragged && dragged.job !== p.id && !moveBlock(s, dragged.id, p.id) ? changeOf(s, p, dragged) : null;
     return (
       <div key={p.id} className={`cs-card cs-slot cs-holding${look(p.id)}`} data-drop={p.id}>
         <button type="button" className="cs-spot" onClick={() => setSpot({ job: p.id })}>
@@ -135,9 +135,9 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
         </button>
         <span className={`cs-holder${gain ? ' is-gain' : ''}`}>
           {on ? person(on) : nobody(p.id, keepers.has(p.id) ? 'Outpost crew' : 'No Keeper')}
-          {gain && <span className="cs-gain-over">{isHungry(s) ? <small>Adds nothing while hungry</small> : <Adds rows={gain} />}</span>}
+          {gain && <span className="cs-gain-over">{isHungry(s) ? <small>Adds nothing while hungry</small> : <Changes rows={gain} />}</span>}
         </span>
-        <DailyBars rows={yieldOf(s, p, keepers.get(p.id))} />
+        <DailyLines rows={yieldOf(s, p, keepers.get(p.id))} />
         <DepthBars s={s} p={p} keepers={keepers} />
         <KeeperFocus s={s} p={p} keepers={keepers} onChange={onChange} />
       </div>
@@ -176,7 +176,6 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
       </div>
       <div className="st-head cs-keepers">
         <h3>Holdings, by the day</h3>
-        {keepers.size > 0 && <Tag tone="keeper">Added by a Keeper</Tag>}
         {isHungry(s) && manned.size > 0 && <Tag tone="bad">Hungry: your Keepers add nothing</Tag>}
       </div>
       {shown.map(holding)}
@@ -214,12 +213,12 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
   );
 }
 
-/** What someone would add to a place a day, one line for each thing. */
-const Adds = ({ rows }: { rows: YieldRow[] }) => (
+/** What a place would give a day with someone as its Keeper, one line for each thing. */
+const Changes = ({ rows }: { rows: Change[] }) => (
   <span className="cs-adds">
     {rows.map((x) => (
       <span key={x.id}>
-        <b>{perDay(x.bonus)}</b> <Glyph id={x.id} size={14} /> {resName(x.id)}
+        <Glyph id={x.id} size={14} /> {RES.find((r) => r.id === x.id)!.name} <b>{changeText(x)}</b>
       </span>
     ))}
   </span>
@@ -243,9 +242,9 @@ function PickSheet({ s, spot, onChange, onClose }: Props & { spot: Spot; onClose
     <Sheet title={title} onClose={onClose}>
       {place && (
         <>
-          <DailyBars rows={yieldOf(s, place, keepersOf(s).get(place.id))} />
+          <DailyLines rows={yieldOf(s, place, keepersOf(s).get(place.id))} />
           <div className="st-head">
-            <h3>Each would add, by the day</h3>
+            <h3>With each, by the day</h3>
             {isHungry(s) && <Tag tone="bad">Nothing while camp is hungry</Tag>}
           </div>
         </>
@@ -272,7 +271,7 @@ function PickSheet({ s, spot, onChange, onClose }: Props & { spot: Spot; onClose
                   </Fragment>
                 ))}
               </span>
-              {place && <Adds rows={yieldOf(s, place, x)} />}
+              {place && <Changes rows={changeOf(s, place, x)} />}
             </button>
           );
         })}
@@ -294,12 +293,12 @@ function PickSheet({ s, spot, onChange, onClose }: Props & { spot: Spot; onClose
 
 /** Everywhere someone could go, from their own page. Holdings with a Keeper are chosen on People. */
 export function MoveSheet({ s, who, onChange, onClose }: Props & { who: Person; onClose(): void }) {
-  const jobs: { job: Job; name: string; glyph: GlyphId; at?: string; gain?: YieldRow[] }[] = [
+  const jobs: { job: Job; name: string; glyph: GlyphId; at?: string; gain?: Change[] }[] = [
     { job: 'trip', name: 'Goes out', glyph: 'pack' },
     ...CAMP_JOBS.map((j) => ({ job: j.id, name: j.name, glyph: j.glyph })),
     ...emptyPlaces(s)
-      .map((p) => ({ p, gain: yieldOf(s, p, who) }))
-      .sort((a, b) => adds(b.gain) - adds(a.gain))
+      .map((p) => ({ p, gain: changeOf(s, p, who), worth: adds(yieldOf(s, p, who)) }))
+      .sort((a, b) => b.worth - a.worth)
       .slice(0, 3)
       .map(({ p, gain }) => ({ job: p.id, name: `Keeper of ${the(s, p)}`, glyph: (p.spot ?? 'giant') as GlyphId, at: whereOf(s, p, -1), gain })),
     { job: 'free', name: 'Free', glyph: 'bed' },
@@ -319,7 +318,7 @@ export function MoveSheet({ s, who, onChange, onClose }: Props & { who: Person; 
                 <span>
                   {j.name}
                   {note && <small>{note}</small>}
-                  {j.gain && <Adds rows={j.gain} />}
+                  {j.gain && <Changes rows={j.gain} />}
                 </span>
               </button>
             );

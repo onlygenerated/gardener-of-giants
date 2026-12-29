@@ -39,9 +39,9 @@ export function StoreBar({ x }: { x: Shelf }) {
   );
 }
 
-/** The tools, with the red mark under which places give half. `next` stripes what a day wears off. */
+/** The tools, with the red mark under which places give less. `next` stripes what a day wears off. */
 export const ToolBar = ({ s, next }: { s: Econ; next?: boolean }) => (
-  <span className="cs-bar-box" role="img" aria-label={`Tools at ${Math.round(s.tools)} percent. Places give half below ${ECON.wornAt}`}>
+  <span className="cs-bar-box" role="img" aria-label={`Tools at ${Math.round(s.tools)} percent. Places give ${ECON.wornPay}x below ${ECON.wornAt}`}>
     <span className="cs-bar">
       <i style={{ width: `${Math.max(0, s.tools - (next ? wearOf(s) : 0))}%` }} />
       {next && <i className="is-loss" style={{ left: `${Math.max(0, s.tools - wearOf(s))}%`, width: `${Math.min(s.tools, wearOf(s))}%` }} />}
@@ -146,7 +146,7 @@ const FIND_STATS: Record<ItemId, Line> = {
   charm: { glyph: 'heart', name: 'Squad health', value: `+${ECON.charmHealth}` },
   claw: { glyph: 'sun', name: 'Time inside', value: `−${Math.round((1 - ECON.clawShare) * 100)}%` },
   bladder: { glyph: 'food', name: 'Food from places', value: `+${Math.round((ECON.bladderFood - 1) * 100)}%` },
-  lantern: { glyph: 'lantern', name: 'Search for new layers', value: `+${Math.round((ECON.depth.lantern - 1) * 100)}%` },
+  lantern: { glyph: 'lantern', name: 'Search for new levels', value: `+${Math.round((ECON.depth.lantern - 1) * 100)}%` },
   bell: { glyph: 'bell', name: 'Infestations grow', value: `−${Math.round((1 - ECON.depth.bell) * 100)}%` },
   oilskin: { glyph: 'tabCamp', name: 'Walking time', value: `−${Math.round((1 - ECON.oilskinHexTurns / ECON.hexTurns) * 100)}%` },
 };

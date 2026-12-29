@@ -15,7 +15,7 @@ Phil approved this on Dec 26, 2026: the camp, people and big map tried out in th
 1. **Camp** opens with three people. Everyone has a job: out with the squad, Keeper of a cleared place, or one of four camp jobs.
 2. **The big map** lies under fog. The squad walks to a place and the entrance card says what is known of it.
 3. **Inside,** the player steers the leader turn by turn, or gives orders and watches the squad. Camp gets what the squad carries out.
-4. **A cleared place** pays every day, more with a Keeper. Some quarries hide mines and some thickets great trees, which can be overrun and won back.
+4. **A cleared place** pays every day, more with a Keeper. Some quarries hide mines and some thickets great trees, which can be overrun and won back. [Details](#mines-and-great-trees)
 5. **Camp grows:** buildings, weapons, armor, guests and visitors, outposts that reach farther out.
 6. **Giants** are the dangerous places, with the rare materials and the finds.
 
@@ -30,17 +30,48 @@ Phil approved this on Dec 26, 2026: the camp, people and big map tried out in th
 - [ ] Whoever falls is gone for good.
 - [ ] A place without a Keeper gives its normal yield, never shown as a loss.
 
+### Telling what happened
+
+A card only talks about what is in its title. Everything else that happened gets a message of its own. (Phil, Dec 27, 2026.)
+
+- [ ] **A stop card** pauses the game for one event, with a button that goes to the place: a place overrun, someone leaving camp. A giant's is its reveal (below). A walk or a wait it cut into goes on after "Carry on".
+- [ ] **A banner** is a picture and a few words at the top of the screen, and a tap opens what it is about: hunger, creatures building up, worn tools, a new level, a visitor, a skill to choose, someone moving in, a place explored to the end, a finished item.
+- [ ] **Needs you** at camp keeps whatever is unsettled, with a count on the camp button.
+- [ ] **The Journal** has everything, by day.
+- [ ] News from inside a place waits until the result card closes. Then it shows one at a time, the most serious first. News while walking or waiting shows right away. What was settled in the meantime is only in the Journal.
+- [ ] Every event has one set place, in `src/econ/events.ts`. A new one without a place fails the tests.
+
+### The giant reveal
+
+Clearing a giant ends with seeing what it was.
+
+- [ ] When the heart creature falls, the squad says a few lines, then the view slowly zooms out (4 seconds) until the whole giant shows, with its name. A tap goes on at each step. Then the squad is back inside, to pick up what is left and walk out.
+- [ ] It plays for every giant, also when the squad goes by itself. The first one gets the longest talk, and later ones a line or two that suit that giant.
+
+### Mines and great trees
+
+They work like a dungeon with stairs. (Phil, Dec 27, 2026.) [Rules and numbers](proposals/economy.md#mines-under-quarries)
+
+- [ ] Three levels at most, with the boss in the last. Each level keeps its own map.
+- [ ] A new level adds a stairs tile to the level before it. The squad goes in and out through the main entrance, and one "Walk out" button takes it back through cleared levels. The turns count.
+- [ ] Work goes on when a new level is found. Clearing that level raises the yield.
+- [ ] Creatures keep building up while a new level waits. Work stops only when they overrun the place. Then the squad clears the deepest level it had opened.
+- [ ] About 1 in 4 of the large ones far from camp start with two levels.
+- [ ] The squad can do all of this by itself too.
+- [ ] Overruns stay at about 8 a game without a Ranger.
+
 ### Saving
 
 - [ ] One game, autosave only, kept in the browser. It has its own save, and the old campaign's is never touched.
 - [ ] It is saved at every change at camp and on the map, on going into a place, at each room entered or cleared, when someone falls, on coming out, and when the page is hidden or closed.
 - [ ] A reload brings the player back to where they were, in the middle of a fight too. It cannot undo a death.
+- [ ] Every level of every place is kept. A save that this version cannot open is not dropped in silence: a card says so.
 - [ ] New game asks once more, then replaces the old one.
 
 ### Story and journal
 
-- [ ] Short cards at a few moments, each once a game: a new camp, the first giant, and the first giant cleared. The people who are there speak, by name.
-- [ ] The Journal lists the places found and the creatures seen, with the field notes of the old campaign.
+- [ ] Short cards at a few moments, each once a game: a new camp and the first giant. The people who are there speak, by name.
+- [ ] The Journal lists what happened by day, the places found and the creatures seen, with the field notes of the old campaign.
 - **Open:** where the rest of the campaign's story goes: the first sightings inside a giant, the lookout's reveal, and an end to the first chapter.
 
 ### The end

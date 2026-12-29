@@ -3,7 +3,7 @@ import { useKept } from '../notes/scene';
 import { armorById } from '../camp/items';
 import { ECON } from '../econ/data';
 import {
-  atCamp, isHungry, knowsIron, knowsWeapon, practiceOf, usedBy, canMake, canMakeGood, choicesFor, giverOf, personOn, spareArmor, forgeMakes, goodCost, healthNow, healthOf, learnSkill, loadOf, loadsOf, makeGood, canMakeTools, makeTools, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, skillsFor, wear, type Econ,
+  armorBlock, atCamp, gearBlock, weaponBlock, isHungry, knowsIron, knowsWeapon, practiceOf, usedBy, canMake, canMakeGood, choicesFor, giverOf, personOn, spareArmor, forgeMakes, goodCost, healthNow, healthOf, learnSkill, loadOf, loadsOf, makeGood, canMakeTools, makeTools, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, skillsFor, wear, type Econ,
 } from '../econ/economy';
 import { ARMOR, WEAPONS, attacksOf, type WeaponDef } from '../econ/gear';
 import { ATTRIBUTES, ATTRIBUTE_IDS, BASICS, START, skillDef, type Attribute, type GoodId, type Person } from '../econ/people';
@@ -93,7 +93,7 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
       {both ? row('melee', 'Both', WEAPON_GLYPH[both.id], both.name) : hand('melee')}
       {hand('ranged')}
       {row('armor', 'Armor', armor ? 'armor' : null, armor ? armorById(armor).name : 'Field clothes')}
-      {!atCamp(s) && <p className="cs-soft">Gear can be changed at camp.</p>}
+      {gearBlock(s, who.id) && <p className="cs-soft">{gearBlock(s, who.id)}</p>}
       <h3>Attributes</h3>
       <div className="cs-card cs-attributes">
         {ATTRIBUTE_IDS.map((a) => {
@@ -154,14 +154,17 @@ const Done = ({ onClose, children }: { onClose(): void; children?: ReactNode }) 
 
 function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Person; hand: 'melee' | 'ranged'; onClose(): void }) {
   const load = loadOf(s, who);
+  /** Why nothing here can be changed. */
+  const fixed = gearBlock(s, who.id);
   const holds = (w: WeaponDef) => loadsOf(s).find((x) => x.who.id !== who.id && x.load.some((y) => y.id === w.id))?.who;
   const card = (w: WeaponDef) => {
     const owned = s.weapons.includes(w.id);
     const on = load.some((x) => x.id === w.id);
     const other = holds(w);
     const where = owned ? '' : w.forge ? (forgeMakes(s, w) ? ' Make it at the forge.' : ` Needs forge level ${w.forge}.`) : '';
+    const block = owned && !on ? weaponBlock(s, who.id, w.id) : null;
     return (
-      <Pick key={w.id} on={on} missing={!owned} disabled={!owned || !atCamp(s)} onPick={() => onChange(pickWeapon(s, who.id, w.id))}>
+      <Pick key={w.id} on={on} missing={!owned} disabled={!owned || !!weaponBlock(s, who.id, w.id)} onPick={() => onChange(pickWeapon(s, who.id, w.id))}>
         <span className="cs-line">
           <Glyph id={WEAPON_GLYPH[w.id]} size={20} />
           <strong>{w.name}</strong>
@@ -179,17 +182,18 @@ function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Person; h
           {where}
         </span>
         <WeaponStats w={w} />
-        {other && <small>{other.name} carries it now.</small>}
+        {block && block !== fixed ? <small className="is-warn">{block}</small> : other && <small>{other.name} carries it now.</small>}
       </Pick>
     );
   };
   const choices = choicesFor(s, hand).filter((w) => knowsWeapon(s, w));
   return (
     <Sheet title={`${hand === 'melee' ? 'Melee' : 'Ranged'} for ${who.name}`} onClose={onClose}>
+      {fixed && <p className="cs-soft">{fixed}</p>}
       <div className="cs-pick">{choices.map(card)}</div>
       <Done onClose={onClose}>
         {s.picks[who.id] && (
-          <button type="button" disabled={!atCamp(s)} onClick={() => onChange(pickStrongest(s, who.id))}>
+          <button type="button" disabled={!!fixed} onClick={() => onChange(pickStrongest(s, who.id))}>
             Take the strongest
           </button>
         )}
@@ -207,8 +211,10 @@ const WeaponStats = ({ w }: { w: WeaponDef }) => (
 );
 
 function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person; onClose(): void }) {
+  const fixed = gearBlock(s, who.id);
   return (
     <Sheet title={`Armor for ${who.name}`} onClose={onClose}>
+      {fixed && <p className="cs-soft">{fixed}</p>}
       <div className="cs-pick">
         {[null, ...ARMOR].map((made) => {
           const id = made && made.id;
@@ -216,8 +222,9 @@ function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person; onClos
           const on = (s.armor[who.id] ?? null) === id;
           const missing = !!id && !s.armors[id];
           const other = id && !missing && giverOf(s, who.id, id);
+          const block = !on && !missing ? armorBlock(s, who.id, id) : null;
           return (
-            <Pick key={a.id} on={on} missing={missing} disabled={missing || !atCamp(s)} onPick={() => onChange(wear(s, who.id, id))}>
+            <Pick key={a.id} on={on} missing={missing} disabled={missing || !!armorBlock(s, who.id, id)} onPick={() => onChange(wear(s, who.id, id))}>
               <span className="cs-line">
                 <Glyph id="armor" size={20} dashed={!id} />
                 <strong>{a.name}</strong>
@@ -227,7 +234,7 @@ function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person; onClos
               <span className="cs-words">{a.note}</span>
               <Lines lines={armorLines(a)} />
               {id && !missing && !on && !other && <small>{spareArmor(s, id)} to spare</small>}
-              {other && <small>{other.name} wears it now.</small>}
+              {block && block !== fixed ? <small className="is-warn">{block}</small> : other && <small>{other.name} wears it now.</small>}
               {missing && <small>An Armorer with Strength {made!.strength} makes it.</small>}
             </Pick>
           );
@@ -345,8 +352,11 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
 
 // ---- 12. Creatures ----
 
-export const JournalTabs = ({ on, onView }: { on: 'creatures' | 'places'; onView(v: CampView): void }) => (
+export const JournalTabs = ({ on, onView }: { on: 'days' | 'creatures' | 'places'; onView(v: CampView): void }) => (
   <div className="cs-seg">
+    <button type="button" aria-pressed={on === 'days'} onClick={() => onView('days')}>
+      Days
+    </button>
     <button type="button" aria-pressed={on === 'creatures'} onClick={() => onView('creatures')}>
       Creatures
     </button>
@@ -409,13 +419,17 @@ export function CreaturesScreen({ s, onView }: { s: Econ; onView(v: CampView): v
 
 // ---- 13. Menu ----
 
+/** What an outpost's crew makes of a place's yield. */
+export const OUTPOST_BOOST = 1 + (ECON.keeperMost - 1) * ECON.crewShare;
+
 const HOW = [
   'Camp gets what the squad carries out of a place: pick up what lies about, and take what creatures leave behind. Whatever you miss stays there, and you can go back for it.',
   'A cleared place gives its daily yield by itself. A Keeper there adds a bonus: Strength helps with stone, Agility with fiber, Knack with wood and giant parts, Wits with food.',
-  'The Keeper of a quarry or a thicket works, explores and guards at once, and is best at the focus you pick: Agility helps with exploring, Strength with guarding. Some quarries have more below, and some thickets hide a great tree. What lives there comes out and overruns the place if nobody holds it off. When a new layer is found, work there waits until the squad has cleared it.',
+  'The Keeper of a quarry or a thicket works, explores and guards at once, and is best at the focus you pick: Agility helps with exploring, Strength with guarding. Some quarries have more below, and some thickets hide a great tree. What lives there comes out and overruns the place if nobody holds it off. When a new level is found, work goes on, and clearing that level makes the place yield more. Creatures keep building up meanwhile. If they overrun the place, all work there stops until the squad clears its deepest level again.',
+  'A mine or a great tree has up to three levels, with stairs between them. The squad goes in and out through the entrance of the first. Walk out takes it back through every level, and each step is a turn.',
   `Work at a holding or at camp trains the attribute it uses, up to ${ECON.attributeTop}. A day out with the squad trains as much as a day of work: ${ATTRIBUTE_IDS.map((a) => `${ATTRIBUTES[a]} by ${TAUGHT_BY[a]}`).join(', ')}. A hungry camp learns nothing.`,
   `With ${START.skillAt} in an attribute, someone picks one of its two skills, for good.`,
-  `An outpost's crew works as an average Keeper for its ${ECON.outpostCrew} nearest places.`,
+  `An outpost heals the squad fully on arrival. Its crew gives ${OUTPOST_BOOST}x yield at the ${ECON.outpostCrew} nearest places without a Keeper, and less for food at your garden.`,
   `Four people can work at camp, one at each job. The Crafter makes salves, bombs and torches, and stronger things with more Knack. The Armorer makes armor and keeps the tools whole. The Ranger slows infestations everywhere and brings a little food or fiber each day. The Trader gets visitors in more often and trades better.`,
   'Everyone eats from camp\'s one store of food, wherever they are.',
   'On People, hold a face to drag someone onto the squad, a holding, a camp job or Free, or tap a spot\'s name to choose. A filled spot swaps the two. Whoever stands first in the squad leads.',
@@ -434,7 +448,7 @@ const SAVES = {
 };
 
 /** The player's menu. What is only for testing comes in as children. */
-export function EconMenu({ s, saves, onNew, children }: { s: Econ; saves: keyof typeof SAVES; onNew(): void; children?: ReactNode }) {
+export function EconMenu({ saves, onNew, children }: { saves: keyof typeof SAVES; onNew(): void; children?: ReactNode }) {
   const { tilted, toggle } = useMapView();
   const [sure, setSure] = useState(false);
   return (
@@ -455,16 +469,6 @@ export function EconMenu({ s, saves, onNew, children }: { s: Econ; saves: keyof 
         {HOW.map((text) => (
           <p key={text}>{text}</p>
         ))}
-      </details>
-      <details className="menu-log">
-        <summary>What happened</summary>
-        <ol reversed>
-          {[...s.log].reverse().map((l, i) => (
-            <li key={s.log.length - i}>
-              Day {l.day}: {l.text}
-            </li>
-          ))}
-        </ol>
       </details>
       <button
         type="button"

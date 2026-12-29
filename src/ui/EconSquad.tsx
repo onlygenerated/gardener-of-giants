@@ -72,7 +72,7 @@ export function OrdersCard({ title, orders, fetching, onChange, onClose, onSend 
 
 /** In place of the action buttons while the squad is on its own. */
 export function WatchBar({ speed, taking, onSpeed, onTake }: { speed: Speed; /** Pressed: the player leads from the next turn on. */ taking: boolean; onSpeed(s: Speed): void; onTake(): void }) {
-  const pace = ([[1, '1x', 'Normal speed'], [4, '4x', 'Four times as fast'], ['skip', 'Skip', 'Skip to the next choice']] as const).map(([id, name, label]) => (
+  const pace = ([[1, '1x', 'Normal speed'], [4, '4x', '4x speed'], ['skip', 'Skip', 'Skip to the next choice']] as const).map(([id, name, label]) => (
     <button key={id} type="button" aria-label={label} aria-pressed={speed === id} onClick={() => onSpeed(id)}>
       {name}
     </button>

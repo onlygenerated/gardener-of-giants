@@ -53,7 +53,7 @@ export const LIVING_TERRAIN: TerrainId[] = ['roots', 'spores', 'vines'];
 
 export const TERRAIN: Record<TerrainId, Terrain> = {
   meadow: { id: 'meadow', name: 'Meadow', note: 'Short grass. Easy going.', wash: 'bone', sprite: 'meadow', blocksMove: false, blocksSight: false, cover: false },
-  fern: { id: 'fern', name: 'Fern brake', note: 'Waist-high fronds. Cover: shots from afar do half.', wash: 'fern', sprite: 'fern', blocksMove: false, blocksSight: false, cover: true },
+  fern: { id: 'fern', name: 'Fern brake', note: 'Waist-high fronds. Cover: shots from afar do 0.5x damage.', wash: 'fern', sprite: 'fern', blocksMove: false, blocksSight: false, cover: true },
   moss: { id: 'moss', name: 'Moss bank', note: 'Soft, damp, faintly warm. A moss lynx can lie unseen in it.', wash: 'moss', sprite: 'moss', blocksMove: false, blocksSight: false, cover: false, hides: true },
   stone: { id: 'stone', name: 'Boulder', note: 'A lichen-crusted stone. Blocks the way and the view.', wash: 'stone', sprite: 'stone', blocksMove: true, blocksSight: true, cover: false },
   pool: { id: 'pool', name: 'Still pool', note: 'Clear water, oddly warm. Too deep to wade, easy to shoot across.', wash: 'water', sprite: 'pool', blocksMove: true, blocksSight: false, cover: false },

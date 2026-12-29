@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { clearNow, newEcon, rest, isOver, type Econ } from '../src/econ/economy';
-import { enter, goOn, mapOf, placeInside } from '../src/econ/inside';
+import { clearedLayers, hidesMore, layerWaits, withDepth } from '../src/econ/depths';
+import { clearNow, findLayer, holdsOf, leftAt, newEcon, rest, isOver, type Econ, type Stay } from '../src/econ/economy';
+import { enter, goOn, leave, mapOf, placeInside, takeStairs } from '../src/econ/inside';
 import { FIRST_ORDERS, runOn, sendIn } from '../src/econ/squad';
 import { STORY, linesOf, storyDue, type StoryId } from '../src/econ/story';
 import { worldOf } from '../src/econ/world';
 import { autoLeaderChoice, leaderTurn, playTurn } from '../src/corpse/dungeon';
 import { readNote } from '../src/notes/note';
-import { GAME_KEY, decodeGame, encodeGame, gameStore, loadGame, saveGame, savePoint, type SavedGame } from '../src/save/game';
+import { GAME_KEY, GAME_VERSION, decodeGame, encodeGame, gameStore, isUnreadable, loadGame, saveGame, savePoint, type SavedGame } from '../src/save/game';
 import { SAVE_KEY, freshSnapshot, encode, memoryStore } from '../src/save/save';
 import { at } from './econAt';
 
@@ -51,6 +52,51 @@ describe('the saved game', () => {
       s = r.s;
     }
     expect(s.inside!.acts).toBeGreaterThan(5);
+  });
+
+  it('keeps every level of a mine, also from the middle of a visit', () => {
+    const s0 = newEcon(SEED);
+    const mine = worldOf(SEED).places.find((p) => p.spot === 'quarry' && hidesMore(s0, p))!;
+    const held = findLayer(clearNow(at(SEED, mine)), mine);
+    const s = play(takeStairs(play(enter(held), 6), 1), 12);
+    expect(s.inside!.level).toBe(2);
+    expect(Object.keys(s.sites)).toContain(`${mine.id}`);
+    const back = decodeGame(encodeGame(game(s)))!.s;
+    expect(back).toEqual(s);
+    expect(play(back, 10)).toEqual(play(s, 10));
+    const home = leave(takeStairs(s, -1));
+    const later = decodeGame(encodeGame(game(home)))!.s;
+    expect(Object.keys(later.sites).sort()).toEqual([`${mine.id}`, `${mine.id}-2`].sort());
+    expect(takeStairs(enter({ ...later, at: mine.at }), 1).inside!.now.corpse.explored).toEqual(expect.arrayContaining(home.sites[`${mine.id}-2`].explored));
+    expect(savePoint(s)).not.toBe(savePoint(takeStairs(s, -1)));
+  });
+
+  it('opens a save from before levels had maps of their own, with what was clear still clear', () => {
+    const s0 = newEcon(SEED);
+    const mine = worldOf(SEED).places.find((p) => p.spot === 'quarry' && hidesMore(s0, p))!;
+    const old = (s: Econ) => decodeGame(encodeGame(game(s)).replace(`"version":${GAME_VERSION}`, '"version":1'))!.s;
+    const site = { ...enter(at(SEED, mine)).inside!.now.corpse, dungeon: undefined };
+    const base = { ...withDepth(clearNow(at(SEED, mine)), mine, { found: 2, waiting: true }), sites: { [mine.id]: site }, left: { [mine.id]: { stone: 1 } } };
+    const s = old(base);
+    expect([s.sites, s.left, clearedLayers(s, mine), layerWaits(s, mine)]).toEqual([{}, { [mine.id]: {} }, 1, true]);
+    expect(enter(s).inside!.level).toBe(1);
+    expect(leftAt(takeStairs(enter(s), 1), mine, 2)).toEqual(holdsOf(s, mine, 2));
+    // Those inside such a place stand at its entrance. Anyone else is where they were.
+    const inside = enter(base);
+    const { level: _, ...stay } = inside.inside!;
+    expect(old({ ...inside, inside: stay as Stay }).inside).toBeNull();
+    const elsewhere = enter({ ...base, at: near.at });
+    const { level: _l, ...other } = elsewhere.inside!;
+    expect(old({ ...elsewhere, inside: other as Stay }).inside).toEqual(elsewhere.inside);
+  });
+
+  it('says so when there is a save it cannot open', () => {
+    const store = memoryStore();
+    expect(isUnreadable(store)).toBe(false);
+    saveGame(store, game(newEcon(SEED)));
+    expect(isUnreadable(store)).toBe(false);
+    store.write(encodeGame(game(newEcon(SEED))).replace(`"version":${GAME_VERSION}`, '"version":99'));
+    expect([loadGame(store), isUnreadable(store)]).toEqual([null, true]);
   });
 
   it('remembers that everyone is gone', () => {
@@ -115,7 +161,7 @@ describe('when the game is saved', () => {
 
 describe('the story cards', () => {
   const told: StoryId[] = [];
-  it('open the game, come at the first giant and after it, each once', () => {
+  it('open the game, come at the start and at the first giant, each once', () => {
     const s = newEcon(SEED);
     expect(storyDue(s, told)).toBe('opening');
     expect(linesOf(s, 'opening').map((l) => l.who.name)).toEqual(s.people.map((x) => x.name));
@@ -126,8 +172,8 @@ describe('the story cards', () => {
     expect(storyDue(there, ['opening', 'warm'])).toBeNull();
     expect(storyDue(enter(there), ['opening'])).toBeNull();
     const won = clearNow(there);
-    expect(storyDue(won, ['opening', 'warm'])).toBe('quiet');
-    expect(storyDue(won, ['opening', 'quiet'])).toBeNull();
+    // What is said once it is beaten is said by the heart (reveal.ts).
+    expect(storyDue(won, ['opening', 'warm'])).toBeNull();
   });
 
   it('says nothing at an ordinary place or to an empty camp', () => {

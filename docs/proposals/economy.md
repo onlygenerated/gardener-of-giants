@@ -47,7 +47,7 @@ Ordinary places give the practical things a camp is built from. Giants' corpses 
 - Camp's stores are shown as shelves, with a slim strip on the map.
 - **The camp screens** follow the [13 mockups](https://claude.ai/artifact/8FMVJU3hoZHWFxeymkVee3), with tabs along the bottom. Rest is led by pictures. The others, Build among them, balance pictures with short words.
 - **Thirteen materials,** listed below.
-- **Some quarries hide a mine** with three layers and a boss in the last, and nobody can tell which. Infestations are the sign. A quarry's Keeper always mines, explores and guards a little, and picks one focus. An overrun quarry has to be cleared again, and a tunnel stops mining until the squad has cleared the new layer. The boss leaves an artifact or a big haul.
+- **Some quarries hide a mine** with three layers and a boss in the last, and nobody can tell which. Infestations are the sign. A quarry's Keeper always mines, explores and guards a little, and picks one focus. Each layer has a map of its own, joined by stairs, and work goes on above while a new layer waits (Phil, Dec 27). Only an overrun stops it. The boss leaves an artifact or a big haul.
 - **Some thickets hide a great tree** (approved Dec 26). It goes up where a mine goes down, by the same rules, and gives heartwood.
 - **Each kind of holding will have three tiers of material.** For quarries: stone, then metal, then something like glowstone. Only metal is built, and heartwood for thickets.
 - **The forge only makes weapons,** and the squad is as strong as the weapons it carries.
@@ -89,7 +89,7 @@ Sinew counts as bone, dry bristle as fiber and sun amber as amber resin. Shell p
 
 ## The giants
 
-Each holds 6 of its own part and 3 silk, and what the table under Inside a giant adds. Once cleared its default yield is 1.5 and 0.5 a day, and a Keeper can bring that to 3 and 1. A giant gives half as much after 4 days at its max, down to a tenth, and thins slower when it gives less. The first of each kind also gives a unique find.
+Each holds 6 of its own part and 3 silk, and what the table under Inside a giant adds. Once cleared its default yield is 1.5 and 0.5 a day, and the strongest Keeper makes that 3 and 1. A giant gives half as much after 4 days at that rate, down to a tenth, and thins slower when it gives less. The first of each kind also gives a unique find.
 
 | Giant | Part | Unique find |
 |---|---|---|
@@ -169,9 +169,11 @@ About half of all quarries hide a mine. A quarry's card and its Keeper look the 
 | Guard | Strength | Holds off every infestation and drives back one that has begun | Holds off 8% of it for each point of Strength |
 
 - **Training** follows the focus: exploring trains Agility, the other two Strength.
-- **Infestation.** Over a mine creatures keep coming up. With nobody there it is overrun in 10 days. Halfway there is a note, and it shows under Needs you with the days left. A quarry with nothing below never has one.
-- **Overrun.** The yield stops, the Keeper flees to camp and is free, and the squad has to clear it again: a new map, at danger 2 or more, with only what was left lying in the old one. How far it had been explored is kept, and no tunnel is given away.
-- **A tunnel found** stops the mining until the squad has cleared the new layer. While it waits nothing gets worse. What was left lying above lies in the new layer.
+- **Infestation.** Over a mine creatures keep coming up. With nobody there it is overrun in 18 days. Halfway there is a banner, and it shows under Needs you with the days left. A quarry with nothing below never has one.
+- **Overrun.** The yield stops, the Keeper flees to camp and is free, and the squad has to clear the deepest layer it had opened again, at danger 2 or more. The layers above stay clear. The map is the same, with only what was left lying in it, and in the first layer other creatures live there now. How far it had been explored is kept, and no tunnel is given away. A layer that waits below goes on waiting.
+- **A tunnel found** stops nothing. The mining goes on, and clearing the new layer raises the yield. Creatures keep building up while it waits, and what had built up stays. The search waits for the squad, so until then a Keeper who explores brings the whole yield bonus.
+- **Stairs.** Each layer keeps its own map, with what was cleared, found and left there. A new layer puts a stairs tile in the last clearing of the one before. The squad always goes in and out through the main entrance, and takes the stairs down once the layer it stands in is clear. Both ways the turns count. One "Walk out" takes it back through every clear layer and out.
+- **Open from the start.** Some large quarries far from camp, at danger 3 or more, have their second layer open from the start: about 1 in 4 of them. Nothing shows it until the first layer is clear. Then the squad can go straight on down, and win both in one visit.
 - **Between the second layer and the third** infestations go on as before. Once the boss is dead there are no more.
 - **A plain quarry** explored to the end says that nothing lies below. After that, and after the boss, there is no focus to pick and the Keeper only mines.
 - **Nothing changes** in a quarry while the squad is inside it.
@@ -208,7 +210,7 @@ The same script won the second layer in all 29 mines tried with any of those wea
 
 ## Great trees in thickets
 
-About half of all thickets hide a great tree, 3 or 4 in a game. Everything under Mines under quarries holds here too: the Keeper's three jobs, infestations, a new layer that stops the work, overruns, the boss and what it leaves. Quarries go down and thickets go up. This is what differs:
+About half of all thickets hide a great tree, 3 or 4 in a game. Everything under Mines under quarries holds here too: the Keeper's three jobs, infestations, stairs and a map for each layer, large ones far away with a second layer open from the start, overruns, the boss and what it leaves. Quarries go down and thickets go up. This is what differs:
 
 - **Yield** asks a thicket's Keeper for Knack, for wood and heartwood alike. Exploring still asks for Agility and guarding for Strength, and each focus trains its own attribute.
 - **A plain thicket** gives what it always did. Its Keeper can explore it too, and at the end hears that nothing lies above.
@@ -304,6 +306,7 @@ Anyone can use any of them. Whoever leads takes the strongest first, then the se
 
 ## A person and their gear
 
+- **Gear** can be changed at any time by anyone not in the squad, and by the squad at camp or an outpost. Camp cannot take what someone away from camp carries or wears. A list that cannot change says why.
 - **A person's page** is one tap away, on their face. It shows their health, a skill to choose when there is one, their job, what they carry and wear, every attribute once with everything it is good for, and the skills they know. A tap on the job or a gear slot opens the list to choose from. Traits are hidden until they do something in a fight.
 - **Armor** is Padded hide (2 more health), Bark plate (hits do 1 less, 2 less health) and Bone mail (hits do 1 less). Camp starts with one of each of the first two, and the Armorer makes more. With none to spare, putting one on someone takes it from another, from camp before the squad.
 - **A goal** is one weapon to save for. Camp home says when it can be made.
@@ -397,7 +400,7 @@ A Haggler counts as the Trader, or, with no Trader, in the squad while it is at 
 | Wood, heartwood, giant parts | Knack |
 | Food | Wits |
 
-Each point is a tenth of the bonus, which is what lies between the default and the max, so a thicket that gives 2.5 wood gives 4.25 with a Keeper of Knack 7. Only training reaches 10. "Send to the best places" matches everyone who is free to where they add the most.
+Each point is a tenth of the bonus, which is what lies between the default and twice the default (the garden's food goes to 10), so a thicket that gives 2.5 wood gives 4.25 with a Keeper of Knack 7. Only training reaches 10. "Send to the best places" matches everyone who is free to where they add the most.
 
 ### The camp jobs
 
@@ -413,7 +416,7 @@ One for each attribute. Anyone can have any of them, and more of the attribute o
 - **The player picks what the Crafter makes.** Until then they make whichever basic thing there is least of. A basic thing takes 4 days divided by their Knack, and each of the others twice that. They stop at 3 of a kind.
 - **The player picks what the Armorer makes.** Until then they only see to the tools. A piece takes 24 days divided by their Strength, so 4 days at 6. They stop once there is one for everyone.
 - **Materials are taken when a thing is done.** While camp has too few, the work waits and nothing is lost. A new choice keeps the work done so far.
-- **The Ranger** brings whichever of food and fiber fills less of its store. With Agility 8 an unguarded mine or great tree lasts 18 days in place of 10. That counts on top of what its Keeper holds off and of the Warning bell. It does not help a Keeper to drive an infestation back.
+- **The Ranger** brings whichever of food and fiber fills less of its store. With Agility 8 an unguarded mine or great tree lasts 33 days in place of 18. That counts on top of what its Keeper holds off and of the Warning bell. It does not help a Keeper to drive an infestation back.
 - **An order** is for the next visitor, who brings it in place of their own goods, at the usual price. It can be any material but food and heartwood, with iron and silk only from Wits 8.
 - **From Wits 8** every visitor also sells iron and silk, for the same thing they ask for.
 - **With Wits 10** about one visitor in three has an artifact, for 10 silk and 10 bone and one of their trades. Only the Deep lantern and the Warning bell, each once in a game, and never one that a boss holds.
@@ -468,9 +471,9 @@ Any of them can be asked about a curled quill or a bog pearl. None of them knows
 
 - **The ring** around the starting camp is half a day's walk out, 10 steps over open ground, so ridges and water shorten it. Everything in it reads clearly. A new outpost finds the same ring, read by whoever in the party has the best Wits.
 - **On a trip** places are sized up as they come into sight. A sharper look later replaces a duller one.
-- **The Journal** lists the places near camp, those found on trips, and the cleared ones. It does not say who sized a place up.
+- **The Journal** has what happened, by day. It also lists the places near camp, those found on trips, and the cleared ones. It does not say who sized a place up.
 - **The entrance card** has a list of everything there is to carry out, less what the squad already took, and a list of the expected daily yield and the time to clear. In place of any score, the sharpest in the squad says what they make of it: the more Wits, the clearer they are. Under Heads up are health bars for the wounded, worn tools and hunger. For a corpse the unknown lines say so. The rules of going in are in How camp works, and only "Whoever falls is gone for good" is on the card.
-- **The result card** has one Harvested list of what the squad carried out, then what is still inside, any unique find, and the expected daily yield. After an early walk out of a giant what is still inside is unknown.
+- **The result card** has one Harvested list of what the squad carried out, then what is still inside, any unique find, who fell, and the expected daily yield. Other news gets a message of its own. After an early walk out of a giant what is still inside is unknown.
 - **The playtest view** is Test tools in the menu, off by default. It names every place on the whole map with its exact danger, adds the sums behind each card and store, and has shortcuts to clear a place, rest and fill the stores. Clearing a place that way gives everything in it, since nobody walks it. Everything it adds is dashed blue with a TEST tag. The player view is the default.
 
 ## What the squad says at an entrance
@@ -545,7 +548,7 @@ Those were measured before the harder places near camp, the extra creature in ev
 | Three with the iron spear and crossbow, the bottom layer | Careful | 6 of 10 | 4 | 0 | 8 | 68 |
 | The same | Aggressive | 7 of 10 | 3 | 0 | 4 | 69 |
 
-- **In a mine** the squad is sent into a new layer or an overrun quarry the same way as into any place. Nobody has read what a new layer holds, so with the order to take everything it looks into every corner.
+- **In a mine** the squad is sent into a new layer or an overrun quarry the same way as into any place. It goes in through the entrance, takes the stairs by itself, goes on down when the next layer is open too, and walks out the way it came. Nobody has read what a new layer holds, so with the order to take everything it looks into every corner.
 - **Before the boss of a mine or a great tree** it stops and asks, as soon as any of the last room comes into sight (added Dec 26). It counts toward the three stops.
 
 ## The clock
@@ -566,7 +569,7 @@ Those were measured before the harder places near camp, the extra creature in ev
   - The Crafter makes nothing.
   - After two days guests at camp start to leave, one a day. The first three never do.
 - **Nothing warns** that food is running low. The store's shelf shows its amount and what a day takes.
-- **Outposts** go up on a cleared place at least 6 hexes from any other base, for 10 wood and 8 stone, 2 more of each every time. They take a quarter of a day. The squad heals and rests there and fills its bag, the crew is an average Keeper for the two nearest places without one, and its scouts cover the ring around it.
+- **Outposts** go up on a cleared place at least 6 hexes from any other base, for 10 wood and 8 stone, 2 more of each every time. They take a quarter of a day. The squad heals fully on arrival, can wait a day there, change its gear and fill its bag. The crew is an average Keeper (1.5x yield, about 1.2x for the garden's food) for the two nearest places without one, and the card shows each place's real figure when it differs, and its scouts cover the ring around it. The place keeps its name and icon, with an Outpost tag on its card and a small hut on the map.
 - **Later:** vehicles or pack animals, to make long walks shorter.
 
 ## Upkeep
@@ -578,13 +581,23 @@ Those were measured before the harder places near camp, the extra creature in ev
 
 ## The camp screens
 
-- **Camp home** opens whenever the squad comes home. It starts with what needs you: a visitor, tools wearing, someone free while a place has no Keeper, a store about to be full. Under that is a shelf for each store: a bar filled against its cap, tomorrow's gain in a paler green, and an amber end when it is nearly full.
+- **Camp home** opens whenever the squad comes home. It starts with what needs you: no food, a visitor, tools wearing, someone free while a place has no Keeper, a store about to be full. The camp button shows how many there are. Under that is a shelf for each store: a bar filled against its cap, tomorrow's gain in a paler green, and an amber end when it is nearly full.
+- **News** has one place for each event, set in `src/econ/events.ts`. A result card says only what the visit came to.
+
+| Shows as | Events |
+|---|---|
+| Stop card | A place overrun, someone leaving camp, a giant cleared |
+| Banner | The food ran out, creatures building up, worn tools, a new level, a visitor, a skill to choose, someone moving in, a place explored to the end, something the Crafter or Armorer made |
+| Result card | A place cleared or won back, what was carried out, walking out, someone fallen, nobody coming back |
+| Journal only | An attribute going up, a skill learned, what the player built, made, fixed or traded, an outpost, a visitor given a bed, a whetstone used |
+
+Banners stay 6 seconds. Everything is in the Journal too, and what is unsettled stays under Needs you.
 - **Stores** opens from a shelf. One shelf at a time shows what comes in and what goes out. A short line appears only when something needs attention. For food that is only once it has run out.
-- **Rest** shows tomorrow on the same bars, with what is used up in stripes, and rests one day or three.
-- **People** is where jobs are given. Hold a face and drag it onto the squad, a holding, a camp job or Free. A mouse drags at once. Or tap a spot's name to choose from a list. While someone is carried, each holding shows what they would add there, and spots they cannot take are dimmed. Each holding has one line and one bar for each thing it gives, such as "Food 2.5, max 5": the default in green and the Keeper's bonus in amber. Choosing a Keeper lists what each person would add there. Place cards and the Journal use the same bars.
+- **Wait a day** shows tomorrow on the same bars, with what is used up in stripes, and waits one day or three.
+- **People** is where jobs are given. Hold a face and drag it onto the squad, a holding, a camp job or Free. A mouse drags at once. Or tap a spot's name to choose from a list. While someone is carried, each holding shows what they would add there, and spots they cannot take are dimmed. Each holding has one line for each thing it gives, such as "Food 2.5", with no max and no bar. Choosing a Keeper lists what each would make of it, such as "2.5 → 4 (1.6x)". Place cards and the Journal use the same lines.
 - **Set out** is the last look before leaving: who goes, the leader first, and the bag.
 - **Crafting** is the other half of Build: the weapons the forge can make, and what is made by hand.
-- **The menu** has the camera, how camp works, what happened and a new game. At its foot are the switches for testing: the test tools, the notes and the Note button.
+- **The menu** has the camera, how camp works and a new game. At its foot are the switches for testing: the test tools, the notes and the Note button.
 - **On the map** a slim strip shows food, wood, stone and fiber, and Hungry beside food when it has run out. A tap opens the shelves.
 
 ## Saving, the story and the end
@@ -593,6 +606,7 @@ Those were measured before the harder places near camp, the extra creature in ev
 - **Three story cards,** each shown once a game and spoken by whoever is there: a new camp, warm ground at the first giant, and what lay under the hill after it is cleared. They come from the old campaign's opening, its warm ground, seed and lookout. The Journal keeps the campaign's creatures and field notes.
 - **A game ends when nobody is left.** A card says how many days it lasted and what was cleared, and starts a new game. Nothing else ends it.
 - **A new game** is a new land with new people and giants, and takes the place of the old one.
+- **Older saves.** A save from before the stairs still opens: clear layers stay clear, with nothing left in them, and a squad that was inside a mine or a great tree stands at its entrance with what it carried brought home. When a save cannot be read at all, a card says so and a new game starts.
 
 ## Buildings
 
@@ -677,6 +691,17 @@ It found a first tunnel on 15 maps, around day 42 (22 to 87), and killed a boss 
 
 So clearing everything takes about 12 days longer, or 7 with a Ranger, who matters more than before. That player ends with about 100 heartwood it has no use for, as it does with iron.
 
+**What stairs changed.** Work that goes on and creatures that build up while a layer waits, against the version just before, on 54 maps: the same 18 and 36 more. The aim was about 8 overruns a game without a Ranger. At the old 10 days the new rules gave 18.2 on the first 18 maps, so an unguarded place now lasts 18 days.
+
+| | Before | With stairs, 18 days |
+|---|---|---|
+| Overruns in a game on average, no Ranger | 13.2 | 8.2 |
+| Overruns in a game on average, a Ranger | 6.8 | 3.4 |
+| Everything cleared, no Ranger, median of each 18 maps | day 122, 112, 121 | day 118, 114.5, 116 |
+| Everything cleared, a Ranger, median of each 18 maps | day 115.5, 113.5, 109.5 | day 115.5, 114, 112 |
+
+At 20 days it was 7.2 and 3.1. The later maps have fewer overruns than the first 18, so "Before" is lower here than in the table above.
+
 ## Open questions
 
 - A map has 5 to 16 quarries, so a big camp may win one back every couple of weeks. Is that a story or a chore? Fewer mines or slower infestations would both ease it.
@@ -695,7 +720,6 @@ So clearing everything takes about 12 days longer, or 7 with a Ranger, who matte
 - About 22 outposts is a lot. Should each reach farther, so there are fewer?
 - After about day 50 materials pile up with nothing to buy. Vehicles, weapons, trade and visitors could use them.
 - Four of 18 maps finish building 23 days or more later with Keepers. Is that too slow, or does a person who moves Keepers around avoid it?
-- Is a max nobody can reach yet right for ordinary places, or should it be what the best person in the game would bring?
 - Is giving out jobs a real choice, or a chore once there are many places?
 - The squad does nothing while it rests at camp. Should its people work then?
 - Some maps start slower than others. Is that good variety, or should the maps be more even?

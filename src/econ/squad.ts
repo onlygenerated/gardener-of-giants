@@ -9,8 +9,8 @@ import type { FightState, Unit } from '../fight/state';
 import { autoHeroChoice, type TurnChoice } from '../fight/turns';
 import { hexDistance, hexEquals, hexKey, type Hex } from '../hex/hex';
 import { hasLeft, isCleared, needsClearing, type Econ, type Stay } from './economy';
-import { dangerOf, layerWaits } from './depths';
-import { HEART, canHone, goOn, hone, isWon, mapOf, placeInside, see } from './inside';
+import { clearedLayers, dangerOf } from './depths';
+import { HEART, canHone, goOn, hone, isWon, mapOf, moreBeyond, placeInside, see, takeStairs, type Way } from './inside';
 import { isBossRoom } from './sites';
 
 // The squad on its own (economy sandbox, a test): it goes through a place by itself, by who went, what they carry and the
@@ -21,6 +21,8 @@ import { isBossRoom } from './sites';
 //   never looks at the rest of the map, and it is not told which rooms are left.
 // - In a fight the leader plays by the automatic planner (src/fight/autoplay.ts), and the companions as they always do.
 // - Out of one it goes for the nearest thing worth it: a find, a creature that has to fall, or the edge of the fog.
+// - In a mine or a great tree it takes the stairs on once a level is clear, for as long as there is something to clear
+//   there, and walks back up through all of them.
 // - It stops for the player up to SQUAD.stops times. The player can take over on any turn, and hand it back.
 
 export interface Orders {
@@ -317,12 +319,13 @@ function thrown(v: View): TurnChoice | null {
   return pick('torch', (u) => !!UNIT_KINDS[u.kind].flammable && !u.burning && u.hp > 2) ?? pick('bigBomb', bombs(wide)) ?? pick('bomb', bombs(crowd));
 }
 
-export type Drive = { s: Econ; do: 'turn'; choice: TurnChoice } | { s: Econ; do: 'ask' | 'out' };
+/** stairs: it is on another level now, and its next turn is there. */
+export type Drive = { s: Econ; do: 'turn'; choice: TurnChoice } | { s: Econ; do: 'ask' | 'out' | 'stairs' };
 
 /** What the leader does on its turn, by the squad's orders. `s` comes back with what the squad knows now. Pure. */
 export function drive(s: Econ): Drive {
   // The easy places near camp are not worth a whetstone.
-  if (canHone(s) && dangerOf(s, placeInside(s)) > 0 && inFight(s.inside!.now.corpse)) s = hone(s);
+  if (canHone(s) && dangerOf(s, placeInside(s), s.inside!.level) > 0 && inFight(s.inside!.now.corpse)) s = hone(s);
   const map = mapOf(s, placeInside(s));
   const giant = !placeInside(s).spot;
   const stay = s.inside as Stay & { auto: Auto };
@@ -352,6 +355,8 @@ export function drive(s: Econ): Drive {
     auto.stops += why === 'stuck' ? 0 : 1;
     return { s: withAuto(withNow(s, now), { ...auto, ask: { why, who: [], room: '', roomId: '', ...over } }), do: 'ask' };
   };
+
+  const stairs = (way: Way): Drive => ({ s: takeStairs(withAuto(withNow(s, now), auto), way), do: 'stairs' });
 
   // What it remembers: creatures in sight, less those that are gone from where it saw them.
   const vision = dungeonVision(now, map);
@@ -413,7 +418,7 @@ export function drive(s: Econ): Drive {
 
   // On the way out it only fights what stands in its way.
   if (auto.out) {
-    if (hexEquals(v.lead.hex, map.mouth)) return { s: withAuto(withNow(s, now), auto), do: 'out' };
+    if (hexEquals(v.lead.hex, map.mouth)) return stay.level > 1 ? stairs(-1) : { s: withAuto(withNow(s, now), auto), do: 'out' };
     if (hunting.length && !leaving) return end(thrown(v) ?? planned(v, auto.known, stance), 'Fighting');
     const w = waysFrom(v, idle);
     if (hunted && leaving) now = pullBack(v, w);
@@ -470,10 +475,17 @@ export function drive(s: Econ): Drive {
   const heart = nearestOf(prey.filter((x) => last(x.id)));
   const others = nearestOf(prey.filter((x) => !last(x.id) && (!giant || all)));
 
-  if (won && !all) auto.out = 'done';
+  // There is more to do past the stairs, once it is done here.
+  const on = won && !!map.stairs && moreBeyond(s, all);
+  const seenStairs = on && v.known.has(hexKey(map.stairs!));
+  const goOnward = (): Drive => (hexEquals(v.lead.hex, map.stairs!) ? stairs(1) : end(walk(v, w, map.stairs!), 'Taking the stairs'));
   // It read at the entrance what an ordinary place holds, and what is left in a place that is cleared. Nobody knows that of
   // a new layer.
-  if (won && all && !layerWaits(s, placeInside(s)) && (!giant || isCleared(s, placeInside(s))) && !map.finds.some((f) => !corpse.taken.includes(f.id))) auto.out = 'done';
+  const p = placeInside(s);
+  const read = giant ? isCleared(s, p) : stay.level === 1 || stay.level <= clearedLayers(s, p);
+  const done = won && (!all || (read && !map.finds.some((f) => !corpse.taken.includes(f.id))));
+  if (done && seenStairs) return goOnward();
+  if (done && !on) auto.out = 'done';
   if (auto.out) return end(walk(v, waysFrom(v, idle), map.mouth), 'Heading out');
 
   if (!all && heart) return attack(heart.id, heart.hex);
@@ -499,6 +511,7 @@ export function drive(s: Econ): Drive {
   if (others && others.cost <= edgeCost + SQUAD.known) return attack(others.id, others.hex);
   if (edge) return end(walk(v, w, edge.hex), 'Exploring');
   if (heart) return attack(heart.id, heart.hex);
+  if (seenStairs) return goOnward();
   if (won) {
     auto.out = 'done';
     return end(walk(v, w, map.mouth), 'Heading out');
@@ -526,7 +539,7 @@ export interface Ran {
 }
 
 /** The squad goes on without anyone watching, until it stops or `enough` says so. */
-export function runOn(s: Econ, enough: () => boolean = () => false): Ran {
+export function runOn(s: Econ, enough: (now: Econ) => boolean = () => false): Ran {
   const events: DungeonEvent[] = [];
   while (s.inside?.auto?.on) {
     const map = mapOf(s, placeInside(s));
@@ -538,6 +551,10 @@ export function runOn(s: Econ, enough: () => boolean = () => false): Ran {
     } else {
       const d = drive(s);
       s = d.s;
+      if (d.do === 'stairs') {
+        if (enough(s)) break;
+        continue;
+      }
       if (d.do !== 'turn') return { s, stop: d.do, events };
       const r = playTurn(s.inside!.now, d.choice, map);
       events.push(...r.events);
@@ -548,7 +565,7 @@ export function runOn(s: Econ, enough: () => boolean = () => false): Ran {
       }
     }
     if (!s.inside) return { s, stop: 'lost', events };
-    if (enough()) break;
+    if (enough(s)) break;
   }
   return { s, stop: null, events };
 }

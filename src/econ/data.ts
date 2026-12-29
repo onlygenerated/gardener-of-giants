@@ -51,15 +51,15 @@ export const GIANTS: GiantDef[] = [
   { id: 'mossback', name: 'Mossback', sprite: 'hill', gives: 'resin', oddity: 'quill', item: { id: 'lamp', name: 'Resin lamp', does: 'The squad sees 1 hex farther.' } },
   { id: 'rootstag', name: 'Rootstag', sprite: 'deer', gives: 'bone', item: { weapon: 'antlerStaff' } },
   { id: 'mireback', name: 'Mireback', sprite: 'rib', gives: 'moss', oddity: 'pearl', resident: { foes: ['vineSnake'], intro: 'One of the vines lets go of its branch, and it has eyes.' }, item: { id: 'charm', name: 'Pearl charm', does: 'Everyone in the squad has 2 more health.' } },
-  { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'bone', item: { id: 'claw', name: 'Digging claw', does: 'Clearing takes a quarter less time, inside a giant too.' } },
-  { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'spores', item: { id: 'bladder', name: 'Drift bladder', does: 'Food places give a quarter more.' } },
-  { id: 'skywhale', name: 'Skywhale', sprite: 'lookout', gives: 'silk', item: { id: 'oilskin', name: 'Oilskin boots', does: 'Walking takes a fifth less time.' } },
+  { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'bone', item: { id: 'claw', name: 'Digging claw', does: 'Clearing takes 0.75x the time, inside a giant too.' } },
+  { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'spores', item: { id: 'bladder', name: 'Drift bladder', does: 'Food places give 1.25x.' } },
+  { id: 'skywhale', name: 'Skywhale', sprite: 'lookout', gives: 'silk', item: { id: 'oilskin', name: 'Oilskin boots', does: 'Walking takes 0.8x the time.' } },
 ];
 
 /** Found on the boss of a mine or a great tree, each once in a game. */
 export const ARTIFACTS: { id: ArtifactId; name: string; does: string }[] = [
-  { id: 'lantern', name: 'Deep lantern', does: 'Keepers find new layers half as fast again.' },
-  { id: 'bell', name: 'Warning bell', does: 'Infestations grow half as fast.' },
+  { id: 'lantern', name: 'Deep lantern', does: 'Keepers find new levels 1.5x as fast.' },
+  { id: 'bell', name: 'Warning bell', does: 'Infestations grow 0.5x as fast.' },
 ];
 
 export type SpotId = 'garden' | 'orchard' | 'stream' | 'thicket' | 'reeds' | 'quarry' | 'ruins';
@@ -128,12 +128,13 @@ export interface DepthDef {
   way: string;
   /** What the log says when each is found. The place's name follows. */
   found: [string, string];
-  /** The work that waits for the squad, and what a place overrun does not do. */
+  /** The work that goes on, and what a place overrun does not do. */
   work: string;
   idle: string;
-  /** Which way the next layer lies and its creatures come from, and what going there is. */
+  /** Which way the next layer lies and its creatures come from, and what going there and coming back is. */
   from: string;
   go: string;
+  back: string;
   /** Where the boss is, after "The boss". */
   boss: string;
 }
@@ -152,6 +153,7 @@ export const DEPTHS: Partial<Record<SpotId, DepthDef>> = {
     idle: 'Nothing is mined',
     from: 'below',
     go: 'Go down',
+    back: 'Go up',
     boss: 'at the bottom of this mine',
   },
   thicket: {
@@ -167,6 +169,7 @@ export const DEPTHS: Partial<Record<SpotId, DepthDef>> = {
     idle: 'No wood is cut',
     from: 'above',
     go: 'Climb up',
+    back: 'Climb down',
     boss: 'at the top of this tree',
   },
 };
@@ -348,8 +351,9 @@ export const ECON = {
   ironTools: { cost: { wood: 4, iron: 6 } as Cost, forge: 1, wear: 0.5 },
   /** Mines under quarries, great trees in thickets, and whatever else has layers (depths.ts). What differs between them is in DEPTHS. Lists by layer start with the place itself. */
   depth: {
-    /** The share of quarries and thickets that hide more. */
+    /** The share of quarries and thickets that hide more, and of the large ones far from camp that do, the share with the second layer open from the start: 1 in 4 of all of those. */
     share: 0.5,
+    openShare: 0.5,
     /** Danger: this much more than the place's own, and at least so much. */
     dangerMore: [0, 1, 2],
     dangerLeast: [0, 3, 4],
@@ -357,12 +361,14 @@ export const ECON = {
     rooms: [2, 3, 3],
     /** Time in each layer against the usual for a dangerous place of its size. */
     time: [1, 1.1, 1.5],
+    /** Turns to walk through a clear layer to the next one and back again. */
+    passTurns: 40,
     /** The boss's health against the other creatures of its layer. */
     bossHealth: 1.5,
     /** Days the best explorer there could be takes to find the second layer, and the third. */
     exploreDays: [3, 5],
     /** Days until one nobody guards is overrun, and days the best guard takes to drive all of an infestation back. */
-    overrunDays: 10,
+    overrunDays: 18,
     driveBackDays: 5,
     /** The early warning: how far along an infestation is by then. */
     warnAt: 0.5,
@@ -382,7 +388,7 @@ export const ECON = {
   },
   /** An Armorer finishes a piece in this many days, divided by their Strength: 4 days with 6. */
   armorWork: 24,
-  /** For each point of the Ranger's Agility: how much slower infestations grow (at 8 an unguarded mine or great tree lasts 18 days in place of 10), and the food or fiber they bring a day. */
+  /** For each point of the Ranger's Agility: how much slower infestations grow (at 8 an unguarded mine or great tree lasts 33 days in place of 18), and the food or fiber they bring a day. */
   rangerSlow: 1 / 18,
   rangerBrings: 0.125,
   /** The Wits a Trader needs to order something, for visitors to sell iron and silk, and for one to sell an artifact now and then. */

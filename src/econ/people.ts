@@ -35,9 +35,9 @@ export interface SkillDef {
 }
 /** Two for each attribute. Someone learns one of the two. What they add is SKILL. */
 export const SKILLS: SkillDef[] = [
-  { id: 'fierce', name: 'Fierce guard', attribute: 'strength', does: 'Drives infestations back twice as fast' },
+  { id: 'fierce', name: 'Fierce guard', attribute: 'strength', does: 'Drives infestations back 2x as fast' },
   { id: 'hardy', name: 'Hardy', attribute: 'strength', does: '3 more health' },
-  { id: 'tunnels', name: 'Tunnel nose', attribute: 'agility', does: 'Finds new layers half as fast again' },
+  { id: 'tunnels', name: 'Tunnel nose', attribute: 'agility', does: 'Finds new levels 1.5x as fast' },
   { id: 'sharpshot', name: 'Sharp shot', attribute: 'agility', does: '1 more damage on every shot' },
   { id: 'thrifty', name: 'Thrifty', attribute: 'knack', does: 'Uses one less material for anything they craft' },
   { id: 'healer', name: 'Healer', attribute: 'knack', does: 'Salves they use heal 2 more' },
