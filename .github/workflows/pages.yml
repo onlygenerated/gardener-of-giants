@@ -77,6 +77,8 @@ jobs:
     needs: [plan, preview]
     if: "!cancelled() && needs.plan.result == 'success'"
     runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.changed.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,6 +98,13 @@ jobs:
         env:
           PREVIEWS: ${{ needs.plan.outputs.previews }}
         run: node tools/assemble-previews.mjs "$RUNNER_TEMP/previews" dist
+      # Compare with the live site before it is replaced.
+      - id: changed
+        name: Note which previews are new
+        env:
+          PREVIEWS: ${{ needs.plan.outputs.previews }}
+          BASE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: node tools/announce-previews.mjs dist
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -104,6 +113,8 @@ jobs:
     needs: build
     if: "!cancelled() && needs.build.result == 'success'"
     runs-on: ubuntu-latest
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     permissions:
       pages: write
       id-token: write
@@ -117,3 +128,31 @@ jobs:
         env:
           PAGE: ${{ steps.deployment.outputs.page_url }}
         run: echo "[Open the PR previews](${PAGE%/}/previews/)" >> "$GITHUB_STEP_SUMMARY"
+
+  announce:
+    needs: [build, deploy]
+    if: "!cancelled() && needs.deploy.result == 'success' && needs.build.outputs.changed != '[]'"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Comment on PRs whose preview is now live
+        uses: actions/github-script@v7
+        env:
+          CHANGED: ${{ needs.build.outputs.changed }}
+          PAGE: ${{ needs.deploy.outputs.page_url }}
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url');
+            const { announce } = await import(
+              pathToFileURL(process.env.GITHUB_WORKSPACE + '/tools/announce-previews.mjs').href);
+            await announce({
+              github, repo: context.repo,
+              changed: JSON.parse(process.env.CHANGED),
+              base: process.env.PAGE.replace(/\/?$/, '/')
+            });
