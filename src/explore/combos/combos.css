@@ -1,0 +1,182 @@
+.combos { height: 100%; display: flex; flex-direction: column; background: radial-gradient(120% 70% at 50% 25%, #f5eedd, #e6dabd 75%, #d9caa6); position: relative; overflow: hidden; }
+.combos button { border-radius: 9px; background: #fbf6e9; line-height: 1.15; }
+.combos button:disabled { border-color: var(--c-inkFaint); color: var(--c-inkSoft); background: var(--c-paperDeep); }
+.combos button:not(:disabled):active { transform: translateY(1px); }
+.combos h2 { font-size: 17px; }
+.combos-top { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-bottom: 1.5px solid var(--c-ink); background: var(--c-panel); }
+.combos-top nav { display: flex; }
+.combos-top nav button { border-radius: 0; margin-left: -1.5px; padding: 0 13px; }
+.combos-top nav button:first-child { border-radius: 9px 0 0 9px; margin: 0; }
+.combos-top nav button:last-child { border-radius: 0 9px 9px 0; }
+.combos-top nav button[aria-pressed='true'] { background: var(--c-ink); color: var(--c-bone); }
+.combos-menu { position: absolute; z-index: 5; top: 62px; right: 10px; display: grid; gap: 8px; padding: 10px; width: min(330px, calc(100% - 20px)); background: var(--c-panel); border: 1.5px solid var(--c-ink); border-radius: 12px; box-shadow: 0 8px 24px #2b262055; animation: combos-in 0.16s ease-out; }
+.combos-menu button { padding: 10px 14px; text-align: left; }
+.combos-menu small { display: block; font-weight: 400; color: var(--c-inkSoft); margin-top: 3px; font-size: 13px; }
+.combos-way { flex: 1; min-height: 0; }
+.combos-way[hidden] { display: none; }
+.combos-game { height: 100%; overflow: auto; display: flex; flex-direction: column; }
+.combos-main { flex: none; }
+.combos-side { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px calc(16px + env(safe-area-inset-bottom)); background: var(--c-panel); border-top: 1.5px solid var(--c-ink); font-family: var(--f-ui); font-size: 14px; }
+.combos-side p { margin: 0; }
+.combos-status { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.combos-status b { font-size: 15px; }
+.combos-status .is-bad { color: var(--c-danger); font-weight: 600; }
+.combos-hint { color: var(--c-inkSoft); font-size: 13px; }
+.combos-news { font-family: var(--f-body); font-size: 15px; }
+.combos-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.combos-row > button { flex: 1; }
+.combos button.combos-go { background: var(--c-ink); color: var(--c-bone); min-height: 50px; font-size: 16px; width: 100%; }
+.combos button.combos-go:disabled { background: var(--c-paperDeep); color: var(--c-inkSoft); }
+.combos-art { flex: none; display: block; }
+
+/* The ladder */
+.combos-ladder { padding: 8px 14px 6px; font-family: var(--f-ui); }
+.combos-ladder-head { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--c-inkSoft); }
+.combos-ladder-head strong { font: 700 29px/1 var(--f-body); color: var(--c-ink); font-variant-numeric: tabular-nums; animation: combos-bump 0.3s ease-out; white-space: nowrap; }
+.combos-ladder.is-over strong { color: var(--c-danger); }
+.combos-goal { margin-left: auto; text-align: right; }
+.combos-goal b, .combos-best b { color: var(--c-ink); font-variant-numeric: tabular-nums; }
+.combos-track { position: relative; height: 13px; margin: 5px 0 16px; border: 1.5px solid var(--c-ink); border-radius: 7px; background: var(--c-bone); }
+.combos-track i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #8fa77a, #e0ab49 45%, #a8432a); background-size: 100vw 100%; border-radius: 5px; transition: width 0.14s linear; }
+.combos-track u { position: absolute; top: 13px; transform: translateX(-50%); font-size: 11px; color: var(--c-inkSoft); text-decoration: none; }
+.combos-track em { position: absolute; top: -5px; width: 3px; height: 21px; margin-left: -1px; background: var(--c-ink); }
+.combos-track em::after { content: ''; position: absolute; left: 3px; top: 0; border: 5px solid transparent; border-left: 9px solid var(--c-danger); }
+.combos-best { font-size: 12px; color: var(--c-inkSoft); margin-top: -2px; }
+
+/* Boards */
+.combos-board { position: relative; }
+.combos-board > svg { display: block; width: 100%; height: min(42vh, 104vw); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.combos-hex { cursor: pointer; }
+.combos-hex > polygon { fill: #dfe0bd; stroke: #7a765b; stroke-width: 1.5; transition: fill 0.2s; }
+.combos-hex.is-fire > polygon { fill: #ecd29c; }
+.combos-hex.is-open > polygon { fill: #fbf6e9; stroke: var(--c-ink); stroke-width: 2.5; }
+.combos-hex.is-held > polygon { stroke: var(--c-focus); stroke-width: 5; fill: #fbf6e9; }
+.combos-hex.is-lit > polygon { fill: #ffc65c; stroke: var(--c-danger); stroke-width: 4; transition: none; }
+.combos-hex.is-lit .combos-find { animation: combos-bump 0.2s ease-out; }
+.combos-hex:focus-visible { outline: none; }
+.combos-yield { text-anchor: middle; font: 700 17px var(--f-ui); fill: var(--c-ink); }
+.combos-fx line { stroke: #d9722e; stroke-width: 7; stroke-linecap: round; opacity: 0.7; }
+.combos-pop { text-anchor: middle; font: 800 26px var(--f-ui); fill: var(--c-danger); stroke: #fff9ea; stroke-width: 5; paint-order: stroke; animation: combos-rise 0.5s ease-out; }
+.combos-count { position: absolute; right: 12px; bottom: 6px; font: 700 15px var(--f-ui); }
+
+/* Cards */
+.combos-card { display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%; padding: 8px 10px !important; font: 14px/1.3 var(--f-ui) !important; }
+.combos-card.is-flat { border: 1px solid var(--c-inkFaint); border-radius: 9px; background: #fbf6e9; }
+.combos-card.is-picked { outline: 3px solid var(--c-focus); }
+.combos-card-words { display: grid; gap: 3px; flex: 1; }
+.combos-card-words b { font-size: 15px; }
+.combos-card-words small { font-weight: 400; color: var(--c-inkSoft); font-size: 13px; margin-left: 4px; }
+.combos-later { font-size: 12.5px; color: var(--c-inkSoft); }
+.combos-tag { font: 700 11.5px var(--f-ui); padding: 1px 5px; border-radius: 4px; border: 1px solid; white-space: nowrap; }
+.combos-tag.is-costs { color: #8f2f1a; background: #f6ddd2; }
+.combos-tag.is-fades { color: #59513f; background: #ebe3cf; }
+.combos-tag.is-helps { color: #365428; background: #dfe8cf; }
+.combos-crossing { height: 100%; overflow: auto; max-width: 640px; margin: 0 auto; padding: 16px 14px 28px; }
+.combos-crossing h2 { font-size: 24px; }
+.combos-crossing p { margin: 6px 0 12px; }
+.combos-crossing section { display: grid; gap: 6px; margin-bottom: 14px; }
+.combos-crossing h3 { justify-self: start; margin: 0; font-size: 13px; padding: 3px 8px; }
+.combos-ending { display: grid; gap: 8px; }
+.combos-ending h2 { font-size: 22px; }
+.combos-ending p { font-family: var(--f-body); font-size: 16px; }
+
+@media (min-width: 900px) {
+  .combos-game { flex-direction: row; overflow: hidden; }
+  .combos-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .combos-ladder { padding: 14px 26px 6px; }
+  .combos-ladder-head strong { font-size: 40px; }
+  .combos-board { flex: 1; min-height: 0; }
+  .combos-board > svg { height: 100%; }
+  .combos-side { flex: 0 0 380px; overflow: auto; border-top: 0; border-left: 1.5px solid var(--c-ink); padding: 16px; }
+}
+@keyframes combos-in { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes combos-bump { 40% { transform: scale(1.12); } }
+@keyframes combos-rise { from { transform: translateY(14px) scale(0.7); } }
+@media (prefers-reduced-motion: reduce) { .combos * { animation: none !important; transition: none !important; } }
+
+/* Weapon and band boards */
+.combos-ground { fill: #d3d0a5; stroke: #8d8763; stroke-width: 1.2; }
+.combos-foe > polygon { fill: #d9b48a; stroke: #6b4a2c; stroke-width: 1.8; }
+.combos-foe.is-ready { cursor: pointer; }
+.combos-foe.is-ready:hover > polygon { fill: #ecd29c; }
+.combos-foe { transition: opacity 0.25s; }
+.combos-foe.is-dead { opacity: 0.12; }
+.combos-hp { text-anchor: middle; font: 700 13px var(--f-ui); fill: var(--c-ink); stroke: #f0dfc0; stroke-width: 3; paint-order: stroke; }
+.combos-poison { text-anchor: middle; font: 700 11px var(--f-ui); fill: #fff; }
+.combos-pop.is-burn { fill: #6d4f97; }
+.combos-shake { animation: combos-shake 0.22s linear; }
+.combos-count b { color: var(--c-danger); }
+.combos-weapon { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.combos button.combos-slot { min-width: 0; min-height: 62px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11.5px; font-weight: 500; }
+.combos button.combos-slot.is-held { outline: 3px solid var(--c-focus); }
+.combos button.combos-slot.is-lit { background: #ffc65c; border-color: var(--c-danger); box-shadow: 0 0 0 2px var(--c-danger); }
+.combos-health { display: inline-flex; align-items: center; gap: 6px; }
+.combos-health i { width: 90px; height: 10px; border: 1.5px solid var(--c-ink); border-radius: 6px; background: var(--c-bone); overflow: hidden; }
+.combos-health s { display: block; height: 100%; background: #617a52; transition: width 0.3s; }
+@keyframes combos-shake { 25% { transform: translateX(-6px); } 60% { transform: translateX(5px); } }
+.combos-board.is-field > svg { height: min(50vh, 138vw); }
+.combos-tile > polygon { fill: #d3d0a5; stroke: #8d8763; stroke-width: 1.2; }
+.combos-tile.is-stomp > polygon { fill: #e59a80; stroke: var(--c-danger); stroke-width: 2.5; }
+.combos-tile.is-open { cursor: pointer; }
+.combos-tile.is-open > polygon { fill: #fbf6e9; stroke: var(--c-ink); stroke-width: 2.5; }
+.combos-tile.is-open.is-stomp > polygon { fill: #f6d5c6; stroke: var(--c-danger); }
+.combos-cost { text-anchor: middle; font: 600 15px var(--f-ui); }
+.combos-link { stroke: #6a604f; stroke-width: 5; opacity: 0.75; pointer-events: none; }
+.combos-link.is-friend { stroke: #d9722e; stroke-width: 9; opacity: 1; }
+.combos-who { cursor: pointer; transition: transform 0.2s ease-out; }
+.combos-who > circle { fill: #f6f0e2; stroke: var(--c-ink); stroke-width: 2; }
+.combos-who.is-held > circle { stroke: var(--c-focus); stroke-width: 6; }
+.combos-who.is-lit > circle { fill: #ffc65c; stroke: var(--c-danger); stroke-width: 5; }
+.combos-name { text-anchor: middle; font: 700 13px var(--f-ui); fill: var(--c-ink); stroke: #f6f0e2; stroke-width: 4; paint-order: stroke; }
+.combos-times rect { fill: var(--c-ink); }
+.combos-times rect.is-hot { fill: var(--c-danger); }
+.combos-times text { text-anchor: middle; font: 700 14px var(--f-ui); fill: #fff; }
+.combos-rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.combos-rules li { display: flex; justify-content: space-between; border-bottom: 1px solid var(--c-paperDeep); padding-bottom: 4px; }
+.combos-rules b { font-weight: 500; }
+.combos-stompnote { color: var(--c-danger); font-weight: 600; font-size: 13px; }
+.combos-person { display: grid; gap: 6px; }
+.combos-person table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.combos-person td { padding: 2px 0; }
+.combos-person td:last-child { text-align: right; font-weight: 600; }
+.combos-person .is-sum td { border-top: 1.5px solid var(--c-ink); }
+@media (min-width: 900px) { .combos-board.is-field > svg, .combos-board > svg { height: 100%; } }
+.combos-main { position: relative; isolation: isolate; overflow: hidden; }
+.combos-ending h3 { margin: 4px 0 0; font-size: 14px; }
+.combos-board::before { content: ''; position: absolute; inset: -110px 0 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.4s; background: radial-gradient(circle at 50% 50%, #ffb84700 35%, #f08a3cbb 100%); }
+.combos-board.is-hot::before { opacity: 0.55; }
+.combos-board.is-wild::before { opacity: 1; }
+.combos-board.is-wild > svg { animation: combos-quake 0.18s linear infinite; }
+@keyframes combos-quake { 25% { transform: translate(1.5px, -1.5px); } 50% { transform: translate(-1.5px, 1px); } 75% { transform: translate(1px, 1.5px); } }
+.combos button.combos-slot { position: relative; }
+.combos-slot > small { position: absolute; top: 4px; left: 6px; font-size: 11px; font-weight: 500; color: var(--c-inkSoft); }
+.combos-best { min-height: 17px; }
+.combos button.combos-carrier { position: relative; min-width: 0; min-height: 46px; padding: 2px 4px; display: flex; align-items: center; gap: 2px; font-size: 11.5px; font-weight: 500; text-align: left; }
+.combos-carrier img { margin-left: -4px; flex: none; }
+.combos-carrier b { display: block; font-size: 11.5px; margin-bottom: 2px; }
+.combos-carrier em { position: absolute; right: -10px; top: 50%; width: 14px; height: 7px; margin-top: -4px; background: #d9722e; border: 1.5px solid var(--c-ink); border-radius: 4px; z-index: 1; }
+.combos button.combos-carrier.is-held { outline: 3px solid var(--c-focus); }
+.combos button.is-quiet { background: var(--c-paperDeep); color: var(--c-inkSoft); border-color: var(--c-inkFaint); }
+.is-quiet .combos-art, .is-quiet img { opacity: 0.4; }
+.combos-hex.is-warm > polygon { fill: #f3d489; }
+.combos-trail { stroke: #d9722e; stroke-width: 4; stroke-linecap: round; opacity: 0.3; pointer-events: none; }
+.combos button.combos-slot.is-warm { background: #f7e3b4; }
+.combos-shout { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; text-align: center; }
+.combos-shout b { font: 800 46px/1 var(--f-body); color: var(--c-danger); -webkit-text-stroke: 8px #fff9ea; paint-order: stroke fill; animation: combos-shout 0.7s ease-out both; }
+.combos-shout.is-end b { font-size: 44px; animation: combos-slam 0.35s ease-out both; }
+.combos-shout span { margin-top: 8px; padding: 5px 14px; border-radius: 8px; background: var(--c-ink); color: var(--c-bone); font: 700 17px var(--f-ui); animation: combos-slam 0.35s 0.15s ease-out both; }
+@keyframes combos-shout { 0% { opacity: 0; transform: scale(0.5); } 25% { opacity: 0.95; transform: scale(1.1); } 100% { opacity: 0; transform: scale(1.35); } }
+@keyframes combos-slam { 0% { opacity: 0; transform: scale(2); } 70% { opacity: 1; transform: scale(0.94); } 100% { opacity: 1; transform: none; } }
+@media (max-width: 420px) { .combos-top { gap: 5px; } .combos-top nav button { padding: 0 9px; font-size: 14px; } .combos-top > button { padding: 0 9px; font-size: 14px; } }
+@media (max-width: 359px) { .combos-sound { display: none; } }
+@media (min-width: 900px) { .combos-shout b, .combos-shout.is-end b { font-size: 76px; } .combos-shout span { font-size: 22px; } .combos-sound { margin-left: auto; } }
+@media (max-width: 370px) { .combos-carrier img { display: none; } }
+.combos-steps { margin: 0; padding: 8px 10px; list-style: none; counter-reset: step; display: grid; gap: 4px; background: #fbf6e9; border-radius: 9px; border: 1px solid var(--c-inkFaint); }
+.combos-steps li { counter-increment: step; display: flex; gap: 8px; color: var(--c-inkSoft); }
+.combos-steps li::before { content: counter(step) '.'; font-weight: 700; }
+.combos-steps li.is-now { color: var(--c-ink); font-weight: 700; }
+.combos-steps li.is-done { opacity: 0.55; text-decoration: line-through; }
+.combos-hex.is-asleep > polygon { fill: #cfc9b8; stroke-dasharray: 5 5; }
+.combos-hex.is-asleep .combos-find { opacity: 0.45; }
+.combos-foe.is-reached > polygon { stroke: var(--c-danger); stroke-width: 6; }
+.combos-hide { text-anchor: middle; font: 700 12px var(--f-ui); fill: var(--c-ink); }
