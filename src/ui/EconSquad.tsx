@@ -39,12 +39,15 @@ const ORDERS: { key: keyof Orders; title: string; picks: { id: string; name: str
   },
 ];
 
-/** The orders, before the squad goes in by itself. */
-export function OrdersCard({ title, orders, fetching, onChange, onClose, onSend }: { title: string; orders: Orders; /** The place is cleared, and the squad only fetches what is left. */ fetching: boolean; onChange(o: Orders): void; onClose(): void; onSend(): void }) {
+interface Picks {
+  orders: Orders;
+  /** The place is cleared, and the squad only fetches what is left. */
+  fetching: boolean;
+  onChange(o: Orders): void;
+}
+export function OrderPicks({ orders, fetching, onChange }: Picks) {
   return (
-    <div className="fight-end econ-card squad-orders" role="dialog" aria-label={`Orders for the ${title}`}>
-      <h2>Orders for the squad</h2>
-      <p className="setup-lead">{title}. You can watch, and take over at any time.</p>
+    <>
       {ORDERS.filter((o) => !fetching || o.key !== 'take').map((o) => (
         <div key={o.key} className="squad-order" role="group" aria-label={o.title}>
           <h3>{o.title}</h3>
@@ -58,6 +61,17 @@ export function OrdersCard({ title, orders, fetching, onChange, onClose, onSend 
           <p>{o.picks.find((x) => x.id === orders[o.key])!.note}</p>
         </div>
       ))}
+    </>
+  );
+}
+
+/** The orders, before the squad goes in by itself. */
+export function OrdersCard({ title, orders, fetching, onChange, onClose, onSend }: { title: string; orders: Orders; /** The place is cleared, and the squad only fetches what is left. */ fetching: boolean; onChange(o: Orders): void; onClose(): void; onSend(): void }) {
+  return (
+    <div className="fight-end econ-card squad-orders" role="dialog" aria-label={`Orders for the ${title}`}>
+      <h2>Orders for the squad</h2>
+      <p className="setup-lead">{title}. You can watch, and take over at any time.</p>
+      <OrderPicks orders={orders} fetching={fetching} onChange={onChange} />
       <div className="setup-go">
         <button type="button" onClick={onClose}>
           Back

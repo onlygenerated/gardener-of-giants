@@ -70,6 +70,18 @@ describe('a squad on its own', () => {
     }
   }, 120_000);
 
+  it('goes back into a won giant for what the creatures still alive there would leave', () => {
+    const p = giants(1)[0];
+    const won = leave(through(start(1, p, { ...FIRST_ORDERS, take: 'goal' }, { people: START_PEOPLE.map((x) => ({ ...x, job: 'trip' as const })) })).s);
+    const map = mapOf(won, p);
+    const alive = (s: Econ) => map.chambers.filter((ch) => ch.fight?.loot.length && !s.sites[p.id].cleared.includes(ch.id));
+    expect(isCleared(won, p)).toBe(true);
+    expect(alive(won).length).toBeGreaterThan(0);
+    const back = through(sendIn(enter(won), { ...FIRST_ORDERS, take: 'all' }));
+    expect(back.end).toBe('out');
+    expect(alive(leave(back.s))).toEqual([]);
+  }, 60_000);
+
   it('takes everything out of a place near camp, or only wins it', () => {
     const p = near(1, 'garden');
     const all = through(start(1, p, FIRST_ORDERS)).s;

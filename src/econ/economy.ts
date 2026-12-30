@@ -4,7 +4,7 @@ import type { CorpseState, Inside } from '../corpse/corpse';
 import { hexDistance } from '../hex/hex';
 import { createRng } from '../rng';
 import {
-  ARTIFACTS, ECON, GIANTS, RES, SIZES, amountsText, buildingDef, resName, spotDef,
+  ARTIFACTS, ECON, GIANTS, RES, SIZES, amountsText, buildingDef, resName, spotDef, type BuildingDef,
   type Amounts, type BuildingId, type Cost, type GiantDef, type ItemId, type ResId,
 } from './data';
 import { ARMOR, START_ARMOR, START_WEAPONS, WEAPONS, bestLoad, fits, loadPower, weaponDef, type WeaponDef } from './gear';
@@ -135,10 +135,27 @@ export interface Econ {
   hungry: number;
   /** Days waited for the next guest. */
   waited: number;
+  /** Numbers one game has of its own, over ECON and BUILDINGS: a full run (src/explore/run) fills its beds sooner. Never set in the game. */
+  tune?: Tune;
   log: LogEntry[];
   /** Lines of the log the player has yet to be told, by index (news.ts). */
   unread: number[];
+  /** Those of the first three the player has yet to give a job, where a game starts them without one (a run). */
+  jobless?: string[];
 }
+
+export interface Tune {
+  beds: readonly number[];
+  guestEvery: number;
+  visitEvery: number;
+  visitEveryTrader: number;
+  hut: BuildingDef['levels'];
+  /** One of the two quarries nearest to camp always has a mine under it (depths.ts). */
+  sureMine?: boolean;
+}
+export const bedsBy = (s: Econ) => s.tune?.beds ?? ECON.beds;
+export const guestEvery = (s: Econ) => s.tune?.guestEvery ?? ECON.guestEvery;
+export const visitEvery = (s: Econ) => (personOn(s, 'trader') ? (s.tune?.visitEveryTrader ?? ECON.visitEveryTrader) : (s.tune?.visitEvery ?? ECON.visitEvery));
 
 const NO_OUTING: Econ['outing'] = { turns: 0, did: {} };
 
@@ -175,7 +192,7 @@ export const placeHere = (s: Econ): Place | undefined => worldOf(s.seed).places[
 export const isHungry = (s: Econ) => s.hungry > 0 && s.stores.food <= 0;
 /** What is written once when the food runs out. */
 export const HUNGER_NOTE = 'The food ran out. Until there is more, the squad hits weaker and your Keepers add nothing.';
-export const beds = (s: Econ) => ECON.beds[s.built.hut];
+export const beds = (s: Econ) => bedsBy(s)[s.built.hut];
 export const capOf = (s: Econ, id: ResId) => (id === 'food' ? ECON.foodCap[s.built.rack] : ECON.materialCap[s.built.workshop]);
 export const isWorn = (s: Econ) => s.tools < ECON.wornAt;
 
@@ -184,8 +201,11 @@ export const isWorn = (s: Econ) => s.tools < ECON.wornAt;
 /** Who goes out, the leader first. */
 export const squadOf = (s: Econ): Person[] => s.people.filter((x) => x.job === 'trip').sort((a, b) => Number(b.id === s.lead) - Number(a.id === s.lead));
 export const personOn = (s: Econ, job: Job): Person | undefined => s.people.find((x) => x.job === job);
-/** The sharpest eye in the squad, who sizes up what it finds. */
-export const sharpest = (s: Econ): Person => squadOf(s).reduce((a, b) => (b.attributes.wits > a.attributes.wits ? b : a));
+/** The sharpest eye in the squad, who sizes up what it finds. With nobody in it yet, the sharpest at camp. */
+export const sharpest = (s: Econ): Person => {
+  const squad = squadOf(s);
+  return (squad.length ? squad : s.people).reduce((a, b) => (b.attributes.wits > a.attributes.wits ? b : a));
+};
 /** How well someone sizes up a place, and reads what waits at an entrance, from 1 to 3 by their Wits. */
 export const eyeOf = (who: Person): number => 1 + ECON.eyeAt.filter((n) => who.attributes.wits >= n).length;
 
@@ -300,7 +320,7 @@ export function giveJob(s: Econ, id: string, job: Job): Econ {
   const one = job !== 'trip' && job !== 'free';
   const people = s.people.map((x) => (x.id === id ? { ...x, job } : one && x.job === job ? { ...x, job: 'free' as const } : x));
   const next = { ...s, people };
-  return squadOf(next).some((x) => x.id === s.lead) ? next : { ...next, lead: squadOf(next)[0].id };
+  return squadOf(next).some((x) => x.id === s.lead) ? next : { ...next, lead: squadOf(next)[0]?.id ?? next.lead };
 }
 
 /** Puts the squad in this order, whoever stands first leading. The order is kept among the places its members have in the list of people. */
@@ -407,7 +427,9 @@ function look(s: Econ): Econ {
     }
     ring = next;
   }
-  return sizeUp(explored ? { ...s, explored } : s, [...met]);
+  // Only what it saw: the walk above stops one ring past that.
+  const next = explored ?? s.explored;
+  return sizeUp(explored ? { ...s, explored } : s, [...met].filter((i) => next[i]));
 }
 
 /** The sharpest in the squad sizes up the places on these hexes. A sharper look than the last one replaces it. */
@@ -881,7 +903,7 @@ function endDay(s: Econ): Econ {
 
   if (next.people.length < beds(next) && !short && next.stores.food >= next.people.length * ECON.eats) {
     next.waited += 1;
-    if (next.waited >= ECON.guestEvery) next = moveIn({ ...next, waited: 0 });
+    if (next.waited >= guestEvery(next)) next = moveIn({ ...next, waited: 0 });
   }
   return visits(stir(train(learnOut(forgeArmor(craft(next))), 1, (x) => x.job !== 'trip'), keepers));
 }
@@ -951,7 +973,7 @@ export const setArmor = (s: Econ, armorer: string | null): Econ => ({ ...s, maki
 function visits(s: Econ): Econ {
   if (s.visitor) return dayOf(s) >= s.visitor.leaves ? { ...s, visitor: null, quiet: 0 } : s;
   const quiet = s.quiet + 1;
-  if (quiet < (personOn(s, 'trader') ? ECON.visitEveryTrader : ECON.visitEvery)) return { ...s, quiet };
+  if (quiet < visitEvery(s)) return { ...s, quiet };
   const all = VISITORS.filter((v) => !s.people.some((x) => x.id === v.id) && !s.fallen.includes(v.id));
   const who = all[(Math.floor(createRng(s.seed * 13 + 7)() * VISITORS.length) + s.visits) % all.length];
   const order = s.order && canOrder(s, s.order) ? s.order : null;
@@ -1044,7 +1066,7 @@ function pay(s: Econ, cost: Cost): Econ {
 }
 
 /** The next level of a building, or undefined when it is finished. */
-export const nextLevel = (s: Econ, id: BuildingId) => buildingDef(id).levels[s.built[id]];
+export const nextLevel = (s: Econ, id: BuildingId) => (id === 'hut' && s.tune ? s.tune.hut : buildingDef(id).levels)[s.built[id]];
 export const canBuild = (s: Econ, id: BuildingId) => atCamp(s) && !!nextLevel(s, id) && canPay(s, nextLevel(s, id)!.cost);
 
 /** Buying takes no turns. */

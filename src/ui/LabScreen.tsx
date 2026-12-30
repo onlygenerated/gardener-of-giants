@@ -10,6 +10,7 @@ import { DEFAULT_LAB, LAB_SEEDS, fairLine, freshSeed, labFairMap, labMap, labSta
 import { HERO_KINDS, UNIT_KINDS, type KindId } from '../fight/rules';
 import { withoutFallen } from '../overworld/world';
 import { useKept, usePart, useWas } from '../notes/scene';
+import { SandboxList } from '../try/SandboxList';
 import { CorpseScreen } from './CorpseScreen';
 import { EconomyScreen } from './EconomyScreen';
 
@@ -30,11 +31,12 @@ interface Props {
   isDesktop: boolean;
   switcher: ReactNode;
   onCampaign(): void;
+  onOlder(): void;
 }
 
 const noop = () => {};
 
-export function LabScreen({ isDesktop, switcher, onCampaign }: Props) {
+export function LabScreen({ isDesktop, switcher, onCampaign, onOlder }: Props) {
   const query = new URLSearchParams(location.search);
   const giant = giants.find(name => name.toLowerCase() === query.get('lab'));
   const preview = !!giant || query.get('lab') === 'mossback';
@@ -47,7 +49,7 @@ export function LabScreen({ isDesktop, switcher, onCampaign }: Props) {
       : null,
   );
   const [run, setRun] = useState(0);
-  // The sandbox: the game itself, with nothing saved.
+  // The game from before the living giant, with nothing saved.
   const [economy, setEconomy] = useKept('lab.economy', query.get('lab') === 'economy');
   const [note, setNote] = useKept('lab.note', '');
   const [typed, setTyped] = useState(String(setup.seed));
@@ -137,8 +139,11 @@ export function LabScreen({ isDesktop, switcher, onCampaign }: Props) {
           <h2>Room lab (test)</h2>
           <p className="setup-lead">Straight into a generated Mossback with a squad of your choice. Nothing is saved, and nobody dies for good here.</p>
           <div className="setup-go">
+            <button type="button" onClick={onOlder}>
+              Older game, without the living giant, with its own save
+            </button>
             <button type="button" onClick={() => setEconomy(true)}>
-              Sandbox: the game, unsaved
+              Older game, unsaved
             </button>
             <button type="button" onClick={onCampaign}>
               Old campaign, with its own save
@@ -146,6 +151,8 @@ export function LabScreen({ isDesktop, switcher, onCampaign }: Props) {
           </div>
           {note && <p className="setup-lead">{note}</p>}
           {note && fair && <p className="setup-lead">Seed {fair.map.seed}. {fairLine(fair)}</p>}
+          <h3>Sandboxes</h3>
+          <SandboxList />
           <h3>Map</h3>
           <div className="setup-presets lab-seedrow">
             <label className="lab-seedlabel">

@@ -26,9 +26,30 @@ Phil approved this on Dec 26, 2026: the camp, people and big map tried out in th
 - [ ] People have names and four attributes from 1 to 10, trained by what they do, and learn a skill at 6. Nobody has a type or a level. [Details](proposals/economy.md#the-people)
 - [ ] The four camp jobs each have things only they can do. [Details](proposals/economy.md#the-camp-jobs)
 - [ ] Nothing stops the squad at an entrance. The card warns and the player decides.
+- [ ] Only places on ground that has been seen are sized up.
 - [ ] Every turn inside counts on the day clock, 200 to a day.
 - [ ] Whoever falls is gone for good.
 - [ ] A place without a Keeper gives its normal yield, never shown as a loss.
+
+### The living giant
+
+Phil chose this on Dec 30, 2026, after playing it in the Lab. The numbers are in `src/explore/run/`, the board in `src/explore/giant-fights/`.
+
+- [ ] Partway through the run a living giant wakes and walks to camp. The run ends when it is stopped, when camp falls, or when nobody is left.
+- [ ] It is faced at an outpost near its way, with the squad and 3 strikes a try, or at camp, with everyone and 5 strikes. Harm and calm stay between tries, and so does the turn of its attacks.
+- [ ] The fight is on **the rings board**, 19 hexes, 5 wide. Each person takes one hex and carries two parts, and a machine takes a hex of its own. A part or machine works from the front hexes only or from any hex, as its card says.
+- [ ] **What you bring** is what the run made: the people there, the parts in the stores, and the machines built at that base. All 24 pieces can be made in the run. Machines whose plan has not been found take 2x as many days.
+- [ ] Parts and machines are locked once the fight starts. People can still move. Leaving before the first strike costs nothing.
+- [ ] The player picks the order in which pieces go off: by column or row, from the left or right, from the top or bottom. The order is kept for the next fight.
+- [ ] The giant has five attacks, each once in every five: stomp, sweep, roar, lob and scatter. The next one is always shown on the hexes it hits.
+- [ ] A machine has 15 health. A broken one is gone for good, and a damaged one is repaired before the next try.
+- [ ] **Dragging is the only way to place, move, swap or put back a piece. A tap only shows what it is.** (Phil, Dec 30, 2026.)
+
+### Friends
+
+- [ ] The run counts who works with whom from the first day: 1 for clearing a place together, for each deeper level of a mine or great tree, and for facing the giant together, and 0.5 for a day in the same role. At 5 they are friends.
+- [ ] Friends side by side against the giant make each other's parts do 1.25x.
+- [ ] Each person's page shows who they have worked with, the closest first, and how far each pair is from being friends.
 
 ### Telling what happened
 
@@ -62,7 +83,7 @@ They work like a dungeon with stairs. (Phil, Dec 27, 2026.) [Rules and numbers](
 
 ### Saving
 
-- [ ] One game, autosave only, kept in the browser. It has its own save, and the old campaign's is never touched.
+- [ ] One game, autosave only, kept in the browser. It has its own save. The older game without the living giant and the old campaign are in the Lab, and each keeps its own.
 - [ ] It is saved at every change at camp and on the map, on going into a place, at each room entered or cleared, when someone falls, on coming out, and when the page is hidden or closed.
 - [ ] A reload brings the player back to where they were, in the middle of a fight too. It cannot undo a death.
 - [ ] Every level of every place is kept. A save that this version cannot open is not dropped in silence: a card says so.
@@ -76,14 +97,13 @@ They work like a dungeon with stairs. (Phil, Dec 27, 2026.) [Rules and numbers](
 
 ### The end
 
-- [ ] The game is over when nobody is left. A card says how many days it lasted and what was cleared, and starts a new game.
-- [ ] Nothing else ends it.
-- **Open:** whether there should be something to win.
+- [ ] The run is won when the living giant is stopped or calmed, and lost when camp falls or nobody is left. A page says how it went and what would carry on into the next chapter, and starts a new run.
 
 ### Test tools
 
 - [ ] Exact numbers, hidden names, shortcuts and the other screens are behind Test tools in the menu, off by default. The Note button is off by default too.
-- [ ] The Lab has the room lab, a copy of the game that saves nothing, and the old campaign.
+- [ ] **Fast-forward to the giant** is in the menu, without Test tools. It plays the present game on by itself, as a careful player would, until the living giant stands on ground camp has explored. It asks once more first, because the days in between cannot be played again. When camp does not live that long, nothing changes.
+- [ ] The Lab has the room lab, the older game without the living giant, a copy of it that saves nothing, and the old campaign.
 
 ## Goal and player experience
 
@@ -555,7 +575,7 @@ The calls milestone 10 made where the PRD left numbers and rules open. The creat
 - **Feeding roots** are three separate units of 5 hit points that never act. Shots, bombs and the Hunter's mark can all target them. The orchid's Feed heals it 3 for every root that still lives, once a round at most, so with all three roots up it heals 9 and shooting the orchid alone does not keep up. With every root cut it never feeds. The roots wither the moment the orchid falls, so the fight ends when the orchid does (`partOf` in `UNIT_KINDS`).
 - **Pollen** is three clouds on the beating floor. Anyone in a cloud as a round ends takes 2, heroes and the orchid's roots alike, the same way as a spore patch. The clouds drift one hex east at the end of each round and come back in at the west edge of their row, so the clouds on the board while the squad plans are the clouds that hurt at the end of that round. A dashed amber outline shows where they will be a round later (`pollenNext`). The wind and the clouds are set by the fight board (`wind` on the fight state), so no other fight drifts anything.
 - Winning stows three resin and fibres worth two sinew.
-- The heroes' automatic planner learned three things for these fights, so the plain-planner test still has a fair opponent: it dodges a marked hex with a Dash when a Step cannot get clear, it only marks a foe when a shot fits after the mark, and while any feeding root is in sight it shoots the nearest root before anything else (and walks toward one it cannot reach). It still does not choose when to dodge, so it is a gentler opponent than a person who skips dodges to keep shooting.
+- The heroes' automatic planner learned three things for these fights, so the plain-planner test still has a fair opponent: it dodges a marked hex with a Dash when a Step cannot get clear, it only marks a foe when a shot fits after the mark, and while any feeding root is in sight it shoots the nearest root before anything else (and walks toward one it cannot reach). It still does not choose when to dodge, so it is a gentler opponent than a person who skips dodges to keep shooting. Since Dec 29, 2026, the squad on its own and its companions hold to roots first too: with a root in sight they shoot or go for it, pulling out included, and take a root with a clear line first, since a shot through the orchid hits the orchid. The squad goes round living creatures and strikes through one only when there is no other way. A companion still hits the orchid when it can get at no root from where it stands or a step away.
 - Balance, over 100 seeds with the plain planner: the Hunter and the Brewer win the Lynx run every time from full health in about 2.5 rounds, losing about 3 of their 24 hit points; a lone Hunter or Brewer wins 58% of the time and loses the hero the rest. They win the heart hollow every time in about 5 rounds with the planner dodging every lash and losing about 2 hit points. With the dodges turned off the pair still wins but loses about 16 of its 24 hit points, and a lone Hunter dies every time, so ignoring the tell is what costs. A lone survivor who dodges well can win it in about 13 rounds. With all three heroes it ends in about 3 rounds. After the last root falls the planner finishes the orchid within 5 rounds.
 - The test arena can fight either creature on any field. The orchid always brings its three roots, as the glow beetles always come in a swarm of three, and the arena has room for 15 creature starts.
 

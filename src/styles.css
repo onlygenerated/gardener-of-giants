@@ -4416,6 +4416,17 @@ button .cs-face.is-empty {
   width: min(320px, calc(100% - 32px));
 }
 
+/* Over the dark map it needs its own ground. */
+.reveal-foot button {
+  min-height: 48px;
+  border: 2px solid var(--c-ink);
+  border-radius: 14px;
+  background: var(--c-paper);
+  color: var(--c-ink);
+  font: 700 17px/1 var(--f-ui);
+  box-shadow: 0 0 0 2px var(--c-paper);
+}
+
 .reveal-test {
   display: flex;
   flex-direction: column;

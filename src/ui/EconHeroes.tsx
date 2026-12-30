@@ -1,17 +1,17 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, useContext } from 'react';
 import { useKept } from '../notes/scene';
 import { armorById } from '../camp/items';
 import { ECON } from '../econ/data';
 import {
-  armorBlock, atCamp, gearBlock, weaponBlock, isHungry, knowsIron, knowsWeapon, practiceOf, usedBy, canMake, canMakeGood, choicesFor, giverOf, personOn, spareArmor, forgeMakes, goodCost, healthNow, healthOf, learnSkill, loadOf, loadsOf, makeGood, canMakeTools, makeTools, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, skillsFor, wear, type Econ,
+  armorBlock, atCamp, gearBlock, hasSkill, weaponBlock, isHungry, knowsIron, knowsWeapon, practiceOf, usedBy, canMake, canMakeGood, choicesFor, giverOf, personOn, spareArmor, forgeMakes, goodCost, healthNow, healthOf, learnSkill, loadOf, loadsOf, makeGood, canMakeTools, makeTools, makeWeapon, makerOf, pickStrongest, pickWeapon, setGoal, skillsFor, wear, type Econ,
 } from '../econ/economy';
 import { ARMOR, WEAPONS, attacksOf, type WeaponDef } from '../econ/gear';
-import { ATTRIBUTES, ATTRIBUTE_IDS, BASICS, START, skillDef, type Attribute, type GoodId, type Person } from '../econ/people';
+import { ATTRIBUTES, ATTRIBUTE_IDS, BASICS, SKILL, START, skillDef, type Attribute, type GoodId, type Person } from '../econ/people';
 import { UNIT_KINDS, type KindId } from '../fight/rules';
 import { ENTRY_KINDS, FIELD_NOTES } from '../story/story';
 import { BuildTabs, CostBars, Sheet, type CampView } from './EconCamp';
 import { GOOD_GLYPH, Glyph, WEAPON_GLYPH, type GlyphId } from './EconIcons';
-import { CAMP_JOBS, JobWork } from './EconJobs';
+import { CAMP_JOBS, JobWork, SharedJobs } from './EconJobs';
 import { Face, MoveSheet, StatDots, jobName } from './EconPeople';
 import { HeroIcon } from './HeroIcon';
 import { useMapView } from './MapView';
@@ -41,6 +41,7 @@ interface Props {
 // ---- 6. One person ----
 
 export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
+  const shared = useContext(SharedJobs);
   const [slot, setSlot] = useKept<Slot | null>('hero.slot', null);
   const [moving, setMoving] = useKept('hero.moving', false);
   const load = loadOf(s, who);
@@ -84,11 +85,12 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
       <h3>Job</h3>
       <button type="button" className="cs-card cs-slot" onClick={() => setMoving(true)}>
         <span className="cs-slot-text">
-          <strong>{who.id === s.lead ? 'Leads the squad' : jobName(s, who)}</strong>
+          <strong>{who.id === s.lead ? 'Leads the squad' : jobName(s, who, shared)}</strong>
         </span>
         <small className="cs-soft">Change</small>
         <Glyph id="next" className="is-soft" />
       </button>
+      {shared.page?.(who)}
       <h3>{who.job === 'trip' ? 'Carries' : 'Would carry'}</h3>
       {both ? row('melee', 'Both', WEAPON_GLYPH[both.id], both.name) : hand('melee')}
       {hand('ranged')}
@@ -105,6 +107,7 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
               <b>{who.attributes[a]}</b>
               <StatDots n={who.attributes[a]} of={ECON.attributeTop} label={ATTRIBUTES[a]} />
               <small>{GOOD_FOR[a]}</small>
+              {shared.helps?.(a) && <small>Against the giant: {shared.helps(a)}</small>}
               {practice && (used || practice.days > 0) && (
                 <span className="cs-practice">
                   <span className="st-bar" role="img" aria-label={`${ATTRIBUTES[a]} training`}>
@@ -137,8 +140,8 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
 
 // ---- 7. Gear picker ----
 
-const Pick = ({ on, missing, disabled, onPick, children }: { on: boolean; missing?: boolean; disabled: boolean; onPick(): void; children: ReactNode }) => (
-  <button type="button" className={`cs-card cs-gear${on ? ' is-open' : ''}${missing ? ' is-locked' : ''}`} aria-pressed={on} disabled={disabled} onClick={onPick}>
+const Pick = ({ on, disabled, onPick, children }: { on: boolean; disabled: boolean; onPick(): void; children: ReactNode }) => (
+  <button type="button" className={`cs-card cs-gear${on ? ' is-open' : ''}`} aria-pressed={on} disabled={disabled} onClick={onPick}>
     {children}
   </button>
 );
@@ -152,24 +155,22 @@ const Done = ({ onClose, children }: { onClose(): void; children?: ReactNode }) 
   </div>
 );
 
-function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Person; hand: 'melee' | 'ranged'; onClose(): void }) {
+export function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Person; hand: 'melee' | 'ranged'; onClose(): void }) {
   const load = loadOf(s, who);
   /** Why nothing here can be changed. */
   const fixed = gearBlock(s, who.id);
   const holds = (w: WeaponDef) => loadsOf(s).find((x) => x.who.id !== who.id && x.load.some((y) => y.id === w.id))?.who;
   const card = (w: WeaponDef) => {
-    const owned = s.weapons.includes(w.id);
     const on = load.some((x) => x.id === w.id);
     const other = holds(w);
-    const where = owned ? '' : w.forge ? (forgeMakes(s, w) ? ' Make it at the forge.' : ` Needs forge level ${w.forge}.`) : '';
-    const block = owned && !on ? weaponBlock(s, who.id, w.id) : null;
+    const block = !on ? weaponBlock(s, who.id, w.id) : null;
     return (
-      <Pick key={w.id} on={on} missing={!owned} disabled={!owned || !!weaponBlock(s, who.id, w.id)} onPick={() => onChange(pickWeapon(s, who.id, w.id))}>
+      <Pick key={w.id} on={on} disabled={!!weaponBlock(s, who.id, w.id)} onPick={() => onChange(pickWeapon(s, who.id, w.id))}>
         <span className="cs-line">
           <Glyph id={WEAPON_GLYPH[w.id]} size={20} />
           <strong>{w.name}</strong>
           <span className="cs-gap" />
-          <Glyph id={on ? 'check' : owned ? 'hand' : w.forge ? 'anvil' : 'giant'} size={18} className={on ? 'is-good' : 'is-soft'} />
+          <Glyph id={on ? 'check' : 'hand'} size={18} className={on ? 'is-good' : 'is-soft'} />
         </span>
         <span className="cs-facts">
           <span>
@@ -177,20 +178,19 @@ function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Person; h
             {w.hand === 'two' && <Glyph id="hand" />} <small>{w.hand === 'two' ? '2 hands' : '1 hand'}</small>
           </span>
         </span>
-        <span className="cs-words">
-          {w.does}
-          {where}
-        </span>
+        <span className="cs-words">{w.does}</span>
         <WeaponStats w={w} />
         {block && block !== fixed ? <small className="is-warn">{block}</small> : other && <small>{other.name} carries it now.</small>}
       </Pick>
     );
   };
-  const choices = choicesFor(s, hand).filter((w) => knowsWeapon(s, w));
+  // Only what camp has. What could be made is on the Build page.
+  const choices = choicesFor(s, hand).filter((w) => s.weapons.includes(w.id));
   return (
     <Sheet title={`${hand === 'melee' ? 'Melee' : 'Ranged'} for ${who.name}`} onClose={onClose}>
       {fixed && <p className="cs-soft">{fixed}</p>}
       <div className="cs-pick">{choices.map(card)}</div>
+      {!choices.length && <p className="cs-soft">Camp has no {hand === 'melee' ? 'melee' : 'ranged'} weapon yet.</p>}
       <Done onClose={onClose}>
         {s.picks[who.id] && (
           <button type="button" disabled={!!fixed} onClick={() => onChange(pickStrongest(s, who.id))}>
@@ -210,21 +210,20 @@ const WeaponStats = ({ w }: { w: WeaponDef }) => (
   </>
 );
 
-function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person; onClose(): void }) {
+export function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person; onClose(): void }) {
   const fixed = gearBlock(s, who.id);
   return (
     <Sheet title={`Armor for ${who.name}`} onClose={onClose}>
       {fixed && <p className="cs-soft">{fixed}</p>}
       <div className="cs-pick">
-        {[null, ...ARMOR].map((made) => {
+        {[null, ...ARMOR.filter((a) => s.armors[a.id])].map((made) => {
           const id = made && made.id;
           const a = armorById(id);
           const on = (s.armor[who.id] ?? null) === id;
-          const missing = !!id && !s.armors[id];
-          const other = id && !missing && giverOf(s, who.id, id);
-          const block = !on && !missing ? armorBlock(s, who.id, id) : null;
+          const other = id && giverOf(s, who.id, id);
+          const block = !on ? armorBlock(s, who.id, id) : null;
           return (
-            <Pick key={a.id} on={on} missing={missing} disabled={missing || !!armorBlock(s, who.id, id)} onPick={() => onChange(wear(s, who.id, id))}>
+            <Pick key={a.id} on={on} disabled={!!armorBlock(s, who.id, id)} onPick={() => onChange(wear(s, who.id, id))}>
               <span className="cs-line">
                 <Glyph id="armor" size={20} dashed={!id} />
                 <strong>{a.name}</strong>
@@ -233,9 +232,8 @@ function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person; onClos
               </span>
               <span className="cs-words">{a.note}</span>
               <Lines lines={armorLines(a)} />
-              {id && !missing && !on && !other && <small>{spareArmor(s, id)} to spare</small>}
+              {id && !on && !other && <small>{spareArmor(s, id)} to spare</small>}
               {block && block !== fixed ? <small className="is-warn">{block}</small> : other && <small>{other.name} wears it now.</small>}
-              {missing && <small>An Armorer with Strength {made!.strength} makes it.</small>}
             </Pick>
           );
         })}
@@ -299,9 +297,7 @@ export function CraftScreen({ s, onView, onChange }: Props & { onView(v: CampVie
         </div>
       )}
       {open.map(card)}
-      <h3 className="cs-line">
-        <Face who={maker} size={24} /> {maker.name} makes
-      </h3>
+      <MadeByHand maker={maker} />
       {BASICS.map((g) => (
         <div key={g.id} className="cs-card cs-build">
           <div className="cs-line">
@@ -418,6 +414,23 @@ export function CreaturesScreen({ s, onView }: { s: Econ; onView(v: CampView): v
 }
 
 // ---- 13. Menu ----
+
+/** The head of the things anyone can make on the spot, and who does it best. */
+export function MadeByHand({ maker }: { maker: Person }) {
+  const thrifty = hasSkill(maker, 'thrifty');
+  return (
+    <>
+      <h3 className="cs-line">
+        {thrifty && <Face who={maker} size={24} />} Made by hand
+      </h3>
+      <p className="cs-soft">
+        {thrifty
+          ? `Anyone can make these. ${maker.name} is best at it: Thrifty, so they use ${SKILL.thrifty} less material.`
+          : `Anyone can make these, and nobody is best at it yet. A Thrifty maker would use ${SKILL.thrifty} less material.`}
+      </p>
+    </>
+  );
+}
 
 /** What an outpost's crew makes of a place's yield. */
 export const OUTPOST_BOOST = 1 + (ECON.keeperMost - 1) * ECON.crewShare;

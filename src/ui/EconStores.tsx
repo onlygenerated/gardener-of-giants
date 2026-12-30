@@ -144,11 +144,15 @@ export const Supplies = ({ s, onChange }: { s: Econ; onChange(next: Econ): void 
 const FIND_STATS: Record<ItemId, Line> = {
   lamp: { glyph: 'eye', name: 'Sight', value: '+1' },
   charm: { glyph: 'heart', name: 'Squad health', value: `+${ECON.charmHealth}` },
-  claw: { glyph: 'sun', name: 'Time inside', value: `−${Math.round((1 - ECON.clawShare) * 100)}%` },
+  claw: { glyph: 'sun', name: 'Days a visit takes', value: `${ECON.clawShare}x` },
   bladder: { glyph: 'food', name: 'Food from places', value: `+${Math.round((ECON.bladderFood - 1) * 100)}%` },
   lantern: { glyph: 'lantern', name: 'Search for new levels', value: `+${Math.round((ECON.depth.lantern - 1) * 100)}%` },
   bell: { glyph: 'bell', name: 'Infestations grow', value: `−${Math.round((1 - ECON.depth.bell) * 100)}%` },
   oilskin: { glyph: 'tabCamp', name: 'Walking time', value: `−${Math.round((1 - ECON.oilskinHexTurns / ECON.hexTurns) * 100)}%` },
+};
+/** More words for a find whose line of numbers does not say enough. */
+const FIND_WORDS: Partial<Record<ItemId, string>> = {
+  claw: `The squad digs its way through: each turn inside a place or a giant counts as ${ECON.clawShare}x of a turn on the day clock, so less food is eaten and less time passes while they are in there. It works by itself, and does nothing in a fight.`,
 };
 /** Something found in a giant or on the boss of a mine or a great tree: its name, then what it does. A weapon has its attacks. */
 export function Find({ item }: { item: GiantDef['item'] }) {
@@ -159,6 +163,7 @@ export function Find({ item }: { item: GiantDef['item'] }) {
         <Glyph id={weapon ? WEAPON_GLYPH[weapon.id] : 'star'} size={18} /> {weapon ? weapon.name : (item as { name: string }).name}
       </strong>
       {weapon ? <AttackTable actions={attacksOf(weapon)} /> : <Lines lines={[FIND_STATS[(item as { id: ItemId }).id]]} />}
+      {!weapon && FIND_WORDS[(item as { id: ItemId }).id] && <p className="cs-soft">{FIND_WORDS[(item as { id: ItemId }).id]}</p>}
     </div>
   );
 }

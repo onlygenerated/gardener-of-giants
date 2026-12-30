@@ -1,0 +1,125 @@
+/* A whole run (src/explore/run/). The rest of the look is the game's own. */
+.run-over { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
+.run-land { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
+.run-spot { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.run-spot.is-giant { transition: transform 0.8s linear; }
+.run-figure { display: block; pointer-events: none; }
+/* The giant stays big enough to make out when the whole land is in view. */
+.run-far { width: 0; height: 0; transform: scale(max(1, calc(0.6 / var(--zoom, 1)))); }
+.run-prompt { position: absolute; z-index: 4; left: 50%; bottom: 104px; transform: translateX(-50%); margin: 0; padding: 10px 16px; border: 1.5px solid var(--c-danger); border-radius: 20px; background: var(--c-panel); color: var(--c-ink); font: 700 15px/1.2 var(--f-ui); white-space: nowrap; pointer-events: none; }
+.run-beacon { position: absolute; z-index: 4; left: 0; top: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1.5px solid var(--c-danger); border-radius: 20px; background: var(--c-panel); color: var(--c-ink); font: 700 14px/1 var(--f-ui); }
+.run-beacon[hidden] { display: none; }
+.run-beacon span { color: var(--c-danger); transform: rotate(var(--turn, 0rad)); }
+.run-trail { fill: none; stroke: rgb(70 52 32 / 0.22); stroke-linecap: round; stroke-linejoin: round; }
+.run-ahead { fill: none; stroke: var(--c-danger); stroke-linecap: round; stroke-linejoin: round; }
+.run-flat { fill: none; stroke: rgb(60 44 28 / 0.6); stroke-linecap: round; }
+.run-when { font-family: var(--f-ui); font-weight: 700; text-anchor: middle; fill: var(--c-ink); stroke: var(--c-panel); stroke-width: 4px; paint-order: stroke; }
+.run-pill { position: absolute; z-index: 5; top: calc(env(safe-area-inset-top) + 148px); left: 10px; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1.5px solid var(--c-ink); border-radius: 18px; background: var(--c-panel); font: 700 14px/1 var(--f-ui); }
+
+.run-stage { position: relative; height: 176px; display: flex; justify-content: center; align-items: flex-end; overflow: hidden; border-radius: 14px; background: linear-gradient(#e9e2cc 0 72%, #b7bd92 72%); }
+.run-stage .run-figure { margin: 0 !important; flex: none; }
+.run-stage.is-hit .run-figure { animation: run-shake 0.18s; }
+.run-stage.is-blow .run-figure { animation: run-lunge 0.7s; }
+.run-stage.is-down .run-figure { transform: rotate(-78deg) translate(18px, 34px); }
+.run-stage.is-steered { background: linear-gradient(#f3e6bd 0 72%, #a9bd86 72%); }
+@keyframes run-shake { 30% { transform: translateX(-5px); } 70% { transform: translateX(4px); } }
+@keyframes run-lunge { 35% { transform: translateY(12px) scale(1.18); } }
+
+.run-bars { display: flex; flex-direction: column; gap: 6px; }
+.run-bars .st-health { width: 100%; }
+.run-bars .st-health > b { min-width: 92px; text-align: right; white-space: nowrap; }
+.run-calm .st-bar i { background: #8d7aa8; }
+.run-share { display: block; width: 100%; margin-top: 4px; }
+
+.run-pop { position: absolute; z-index: 3; left: 50%; top: -6px; transform: translateX(-50%); display: flex; gap: 4px; pointer-events: none; animation: run-pop 0.5s ease-out forwards; }
+.run-pop b { font: 800 19px/1 var(--f-ui); color: var(--c-ink); -webkit-text-stroke: 3px var(--c-panel); paint-order: stroke; }
+.run-pop .is-harm { color: var(--c-danger); }
+.run-pop .is-calm { color: #6b5690; }
+@keyframes run-pop { from { transform: translate(-50%, 8px) scale(0.7); } to { transform: translate(-50%, -8px); } }
+.run-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.run-more { display: flex; flex-flow: row wrap; gap: 8px 14px; }
+.run-mark { flex: none; }
+.run-part .cs-slot-text { gap: 2px; }
+.run-count { margin-left: auto; font: 700 16px/1 var(--f-ui); }
+.run-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font: 12px/1.2 var(--f-ui); }
+.run-finds { display: flex; flex-direction: column; gap: 8px; }
+.run-end h2, .run-after h2, .run-status h2 { font-size: 24px; }
+.run-after, .run-end .cs-body { padding-top: 16px; }
+.run-end p, .run-after p { font: 15px/1.45 var(--f-ui); }
+.run-status .st-lines li:not(.is-words), .run-wide .st-lines li:not(.is-words), .run-end .st-lines li:not(.is-words) { grid-template-columns: 16px 1fr auto; justify-content: stretch; }
+.cs-shared { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.run-role { flex: 1 0 100%; text-align: left; display: flex; flex-direction: column; gap: 4px; font: 13px/1.3 var(--f-ui); }
+.run-make { display: flex; flex-wrap: wrap; gap: 6px; }
+.run-make .cs-plain { display: inline-flex; align-items: center; gap: 4px; }
+
+/* A place's card carries the squad, the bag and the orders, so Send stays in sight under them. */
+.economy .fight-end .setup-go.run-go {
+  position: sticky;
+  bottom: -14px;
+  flex-wrap: wrap;
+  margin: 10px -14px -14px;
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--c-boneDeep);
+  background: var(--c-panel);
+}
+.fight-end .run-send {
+  padding: 8px 0;
+  border-top: 1px solid var(--c-boneDeep);
+  text-align: left;
+}
+.fight-end .run-send h3 {
+  margin: 0 0 6px;
+  font: 700 13px var(--f-ui);
+  text-align: left;
+}
+.fight-end .run-send p {
+  margin: 6px 0 0;
+  font: 13px/1.35 var(--f-ui);
+}
+.run-go .run-warn {
+  flex-basis: 100%;
+  margin: 0;
+}
+.run-squad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.run-squad > span,
+.run-attributes > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.run-attributes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px 12px;
+}
+.run-attributes > span {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.run-orders {
+  text-align: left;
+}
+.fight-end .run-orders h3 {
+  font: 700 13px var(--f-ui);
+}
+
+/* Outpost defenses. */
+.run-reach { fill: rgb(43 38 32 / 0.05); stroke: rgb(43 38 32 / 0.5); stroke-linejoin: round; }
+.run-guard .run-mark { display: block; }
+.run-guard.is-building { opacity: 0.45; }
+.run-outposts { display: flex; flex-wrap: wrap; gap: 8px; }
+.run-outposts button { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; padding: 6px 12px; border: 1.5px solid var(--c-ink); border-radius: 12px; background: var(--c-panel); color: var(--c-ink); font: 700 15px/1.2 var(--f-ui); }
+.run-outposts button small { font-weight: 400; color: inherit !important; }
+.run-outposts [aria-pressed='true'] { background: var(--c-ink); color: var(--c-panel); }
+.run-defense { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.run-defense .cs-slot-text { flex: 1; }
+
+/* On someone's page: who they have worked with. */
+.run-friend { display: grid; grid-template-columns: 28px 1fr auto auto; align-items: center; gap: 8px; min-height: 34px; font: 14px/1.2 var(--f-ui); }
+.run-friend .st-bar { width: 84px; }
+.run-friend .st-tag { grid-column: 3 / 5; display: inline-flex; align-items: center; gap: 4px; }

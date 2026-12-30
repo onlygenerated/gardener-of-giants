@@ -1,7 +1,7 @@
 import { createRng } from '../rng';
 import { ARTIFACTS, DEPTHS, ECON, SIZES, type Amounts, type DepthDef, type ItemId, type ResId } from './data';
 import type { Econ } from './economy';
-import type { Place } from './world';
+import { worldOf, type Place } from './world';
 
 // Places that turn out to have more layers (the game's economy): quarries go down into mines, and thickets go up
 // into great trees. Only some of them hide more, and nobody can tell which: the only sign is that creatures come out of it.
@@ -47,7 +47,13 @@ export const depthOf = (s: Econ, p: Place): Depth => s.depths[p.id] ?? (startsOp
 export const withDepth = (s: Econ, p: Place, change: Partial<Depth>): Econ => ({ ...s, depths: { ...s.depths, [p.id]: { ...depthOf(s, p), ...change } } });
 
 /** Whether there is a mine under a quarry, or a great tree in a thicket. The player is never told. */
-export const hidesMore = (s: Econ, p: Place) => goesDeeper(p) && createRng(s.seed * 53 + p.id * 197 + 11)() < ECON.depth.share;
+export const hidesMore = (s: Econ, p: Place) => goesDeeper(p) && (drawnDeep(s.seed, p) || (s.depths[p.id]?.found ?? 1) > 1 || (!!s.tune?.sureMine && p.id === sureMine(s.seed)));
+const drawnDeep = (seed: number, p: Place) => createRng(seed * 53 + p.id * 197 + 11)() < ECON.depth.share;
+/** Where a game is sure to have a mine near camp (Tune.sureMine): under one of its two nearest quarries, the farther one if neither was drawn. */
+function sureMine(seed: number): number | undefined {
+  const [a, b] = worldOf(seed).places.filter((p) => p.spot === 'quarry');
+  return !a || drawnDeep(seed, a) ? a?.id : (b ?? a).id;
+}
 
 /** Whether the way to the second layer is open from the start: in some of the large places far from camp that hide more. */
 export const startsOpen = (s: Econ, p: Place) =>

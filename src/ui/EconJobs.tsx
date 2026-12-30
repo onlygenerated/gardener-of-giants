@@ -1,12 +1,12 @@
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode } from 'react';
 import { armorById } from '../camp/items';
 import { halves, perDay } from '../econ/advisor';
 import { ECON, RES, type Cost, type ResId } from '../econ/data';
 import {
-  armorEnough, armorPick, armorRate, canArmor, canCraft, canOrder, canPay, craftNext, craftPick, craftRate, forage, goodCost, isHungry, ordersOf, rangerSlows, setArmor, setCraft, setOrder, type Econ,
+  armorEnough, armorPick, armorRate, canArmor, canCraft, canOrder, canPay, craftNext, craftPick, craftRate, forage, goodCost, isHungry, moveBlock, movePerson, ordersOf, rangerSlows, setArmor, setCraft, setOrder, type Econ,
 } from '../econ/economy';
 import { ARMOR } from '../econ/gear';
-import { BASICS, GOODS, type CampJob, type Person } from '../econ/people';
+import { BASICS, GOODS, type Attribute, type CampJob, type Job, type Person } from '../econ/people';
 import { useKept } from '../notes/scene';
 import { CostBars, Sheet } from './EconCamp';
 import { GOOD_GLYPH, Glyph, type GlyphId } from './EconIcons';
@@ -22,6 +22,35 @@ export const CAMP_JOBS: { id: CampJob; name: string; ask: string; does: string; 
   { id: 'ranger', name: 'Ranger', ask: 'Who ranges?', does: 'Slows infestations, and forages', glyph: 'tabCamp' },
   { id: 'trader', name: 'Trader', ask: 'Who trades?', does: 'Gets better trades, and more visitors', glyph: 'swap' },
 ];
+
+/** A job any number of people can share, on top of the camp's four. The game has none; a run adds its roles. */
+export interface SharedJob {
+  id: Job;
+  name: string;
+  ask: string;
+  does: string;
+  glyph: GlyphId;
+  uses: Attribute;
+  /** What someone would bring to it, for choosing between people. */
+  brings(who: Person): string;
+  /** What it is doing now. */
+  work(): ReactNode;
+}
+export interface Shared {
+  jobs: SharedJob[];
+  /** What one of the camp's four jobs does about the giant, once a run knows of one. */
+  about?(job: CampJob): string | undefined;
+  /** Which jobs against the giant an attribute speeds up. */
+  helps?(attribute: Attribute): string | undefined;
+  /** More about someone, on their page. */
+  page?(who: Person): ReactNode;
+  block(s: Econ, id: string, job: Job): string | null;
+  move(s: Econ, id: string, job: Job): Econ;
+}
+export const SharedJobs = createContext<Shared>({ jobs: [], block: () => null, move: (s) => s });
+export const sharedJob = (shared: Shared, job: Job) => shared.jobs.find((j) => j.id === job);
+export const blockFor = (shared: Shared, s: Econ, id: string, job: Job, onto?: string) => (sharedJob(shared, job) ? shared.block(s, id, job) : moveBlock(s, id, job, onto));
+export const moveFor = (shared: Shared, s: Econ, id: string, job: Job, onto?: string) => (sharedJob(shared, job) ? shared.move(s, id, job) : movePerson(s, id, job, onto));
 
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 const joined = (all: string[]) => all.map((x, i) => (i ? x.toLowerCase() : x)).join(', ');
@@ -174,10 +203,10 @@ function ArmorerSheet({ s, who, onChange, onClose }: SheetProps) {
   return <ChoiceSheet s={s} title={`What does ${who.name} make?`} choices={choices} on={armorPick(s, who)?.id ?? null} onPick={(id) => onChange(setArmor(s, id))} onClose={onClose} />;
 }
 
-function OrderSheet({ s, onChange, onClose }: Props & { onClose(): void }) {
+export function OrderSheet({ s, onChange, onClose, title = 'What should the next visitor bring?' }: Props & { onClose(): void; title?: string }) {
   const choices: Choice[] = [
     { id: null, name: 'Nothing', glyph: 'swap', does: 'Visitors bring what they like' },
     ...ordersOf(s).map((r: ResId) => ({ id: r, name: RES.find((x) => x.id === r)!.name, glyph: r, have: s.stores[r] })),
   ];
-  return <ChoiceSheet s={s} title="What should the next visitor bring?" choices={choices} on={s.order} onPick={(id) => onChange(setOrder(s, id as ResId | null))} onClose={onClose} />;
+  return <ChoiceSheet s={s} title={title} choices={choices} on={s.order} onPick={(id) => onChange(setOrder(s, id as ResId | null))} onClose={onClose} />;
 }

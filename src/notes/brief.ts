@@ -9,6 +9,7 @@ import { GOODS, skillDef } from '../econ/people';
 import { dangerOf } from '../econ/depths';
 import { worldOf } from '../econ/world';
 import { UNIT_KINDS } from '../fight/rules';
+import { RUN, isAwake, natureOf, type RunEcon } from '../explore/run/giant';
 import type { LabSetup } from '../lab/lab';
 import { memberName, placeAt } from '../overworld/world';
 import type { Snapshot } from '../save/save';
@@ -55,7 +56,7 @@ function econFacts(s: Econ, view: unknown, screen: string): Fact[] {
   const bag = Object.entries(inBag(s)).filter(([, n]) => n > 0).map(([id, n]) => `${n} ${GOODS.find((g) => g.id === id)!.name.toLowerCase()}`);
   const stores = Object.fromEntries(Object.entries(s.stores).filter(([, n]) => n > 0)) as Amounts;
   return [
-    { name: 'Where', value: `${screen === 'game' ? 'Game' : 'Economy sandbox'}, ${where}` },
+    { name: 'Where', value: `${screen === 'game' ? 'Game' : screen === 'older' ? 'Older game' : 'Economy sandbox'}, ${where}` },
     { name: 'When', value: and([`day ${dayOf(s)}, turn ${turn} of ${ECON.turnsPerDay}`, s.inside && `${s.inside.acts} turns inside`, s.inside && clockOf(s.inside.now)]) },
     { name: 'Map seed', value: String(s.seed) },
     ...(s.inside ? insideFacts(s.inside.now) : [{ name: 'Squad', value: squad.join('; ') }]),
@@ -63,6 +64,12 @@ function econFacts(s: Econ, view: unknown, screen: string): Fact[] {
     { name: 'Bag', value: bag.length ? bag.join(', ') : 'empty' },
     ...(isHungry(s) ? [{ name: 'Food', value: 'hungry' }] : []),
   ];
+}
+
+function runFacts(s: RunEcon, view: unknown): Fact[] {
+  const { fight, health, calm, over, tries } = s.run;
+  const giant = isAwake(s) ? and([natureOf(s).name, `health ${health}/${RUN.health}`, `calm ${calm}/${RUN.need}`, `${tries.length} tries`, fight && (fight.begun ? `in a fight, ${fight.left} strikes left` : 'setting up a fight'), over && (over.won ? 'won' : 'lost')]) : 'not awake';
+  return [...econFacts(s, view, 'game'), { name: 'Giant', value: giant }];
 }
 
 function campaignFacts(g: Snapshot): Fact[] {
@@ -94,6 +101,7 @@ const OTHER: Record<string, string> = { fight: 'Test arena', board: 'Test board'
 export function factsOf(scene: Scene): Fact[] {
   const screen = String(scene['app.screen'] ?? 'nothing on screen');
   const facts = (): Fact[] => {
+    if (scene['run.s']) return runFacts(scene['run.s'] as RunEcon, scene['econ.view']);
     if (scene['econ.s']) return econFacts(scene['econ.s'] as Econ, scene['econ.view'], screen);
     if (scene['campaign.log']) return [{ name: 'Where', value: OTHER.log }];
     // Notes from before the old campaign moved to the Lab call it the game.
