@@ -6,6 +6,7 @@ import { CostRows, Lines, Tag, type Line } from '../../ui/Stats';
 import { hexOf, worldOf } from '../../econ/world';
 import { ATTRIBUTES, type CampJob } from '../../econ/people';
 import { GiantBars, PartRow, days, natureText } from './Bits';
+import { Defenses } from './Defenses';
 import { Figure } from './Figure';
 import { FIGHT } from './fight';
 import {
@@ -126,7 +127,7 @@ function Status({ s, onTry, onMap }: { s: RunEcon; onTry(): void; onMap(): void 
   );
 }
 
-export function GiantPage({ s, onChange, onPeople, onTry, onMap }: { s: RunEcon; onChange(next: RunEcon): void; onPeople(): void; onTry(): void; onMap(): void }) {
+export function GiantPage({ s, onChange, onPeople, onTry, onMap, outpost = null }: { s: RunEcon; onChange(next: RunEcon): void; onPeople(): void; onTry(): void; onMap(): void; /** The outpost it was opened for, to build there. */ outpost?: number | null }) {
   const mine = carriedKinds(s);
   if (isHushed(s)) {
     return (
@@ -160,6 +161,7 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap }: { s: RunEcon;
         </div>
       )}
       <Forecast s={s} />
+      <Defenses s={s} first={outpost} onChange={onChange} />
       <h3>Learning about it</h3>
       <Job s={s} job="ranger" title="Ranger: its way" glyph="eye" onPeople={onPeople} text={!sees ? 'Uses Agility. Says where it goes, from 2 days ahead up to the whole way' : !awake ? `Will see ${Number.isFinite(sees) ? `${days(sees)} ahead` : 'its whole way'} once it walks` : Number.isFinite(sees) ? `Sees ${days(sees)} ahead, and more every day` : 'Knows its whole way'} />
       <Job s={s} job="trader" title="Trader: its weakness" glyph="swap" onPeople={onPeople} share={heard} done={knowsWeak(s)} text={knowsWeak(s) ? `${WAY_WORDS[weakOf(s.seed)]} do ${weakTimes(s)}x` : `Uses Wits. Asks around until one kind of part does ${FIGHT.weak}x`} />
@@ -196,7 +198,7 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap }: { s: RunEcon;
         </div>
       ))}
       <h3>Machines</h3>
-      <p className="cs-soft">Camp can think up a ram, a spore pot, a gong and a loom for itself, from iron and heartwood. Plans for other machines turn up where it is dangerous.</p>
+      <p className="cs-soft">Camp can think up a ram, a spore pot, a gong and a loom for itself, from iron and heartwood. They only work with a team there. Plans for other machines turn up where it is dangerous.</p>
       {s.run.machines.map((m, i) => (
         <PartRow key={i} id={m.id}>
           <span className="run-side">

@@ -49,7 +49,7 @@ import { SharedJobs } from '../../ui/EconJobs';
 import { Land } from './Land';
 import { PartRow,days as daysText } from './Bits';
 import { VisitorSheet } from './Visitor';
-import { daysToCamp,follow,giantHex,isAwake,isHushed,openRun,toldNews,tryBlock,waitRun,wakesIn,type RunEcon } from './giant';
+import { daysToCamp,didText,follow,giantHex,isAwake,isHushed,openRun,toldNews,tryBlock,waitRun,wakesIn,type RunEcon } from './giant';
 import { GearAsk,JobAsk } from './Start';
 import { asksAtEntrance,gearDue } from './send';
 import { Mark } from './Mark';
@@ -144,6 +144,11 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   useEffect(() => {
     if (!replay) keptTest.game = test;
   }, [test, replay]);
+  /** The outpost whose defenses the Giant page was opened for. */
+  const [defending, setDefending] = useState<number | null>(null);
+  useEffect(() => {
+    if (view !== 'giant') setDefending(null);
+  }, [view]);
   /** The team is getting ready to face the giant. */
   const [trying, setTrying] = useState(false);
   // Saving. `latest` only ever holds a game that has been on the screen, so one that breaks it is not saved.
@@ -231,6 +236,14 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
     if (speed === 'skip') setSpeed(1);
     setS(sendIn(enter(at), needsClearing(at, p) ? orders : { ...orders, take: 'all' }));
   };
+
+  // What the outposts did today, each day they did something.
+  const { struck } = s.run;
+  const struckDay = useRef(struck?.day);
+  useEffect(() => {
+    if (struck && struck.day !== struckDay.current) setHint(`Outposts today: ${didText(struck)}.`);
+    struckDay.current = struck?.day;
+  }, [struck, setHint]);
 
   // One step at a time toward the goal, on a steady beat. The way is worked out again each step, as new ground shows.
   useEffect(() => {
@@ -394,7 +407,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
         hex: hexOf(p.at),
         sprite: giant ? (cleared ? giant.sprite : 'heart') : spotDef(p.spot!).sprite,
         outpost,
-        label: vague ? '' : `${p.spot === 'garden' ? 'Garden' : titleOf(s, p)}${layerWaits(s, p) ? ` · ${depthDef(p)!.way}` : isOverrun(s, p) ? ' · overrun' : cleared ? ' ✓' : guess?.size && p.size !== 1 ? ` · ${guess.size.toLowerCase()}` : ''}`,
+        label: vague ? '' : `${p.spot === 'garden' ? 'Garden' : titleOf(s, p)}${layerWaits(s, p) ? ` · ${depthDef(p)!.way}` : isOverrun(s, p) ? ' · overrun' : s.run.split === p.id && !cleared ? ' · iron' : cleared ? ' ✓' : guess?.size && p.size !== 1 ? ` · ${guess.size.toLowerCase()}` : ''}`,
         calling: false,
         unknown: vague,
         giant: !!giant && !cleared && !vague,
@@ -404,7 +417,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
     }
     // Larger markers last, so they lie over their neighbors.
     return out.sort((a, b) => (a.scale ?? 1) - (b.scale ?? 1));
-  }, [test, world, s.holdings, s.depths, s.outposts, s.explored, s.read, s.visited, s.items, s.run.trampled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [test, world, s.holdings, s.depths, s.outposts, s.explored, s.read, s.visited, s.items, s.run.trampled, s.run.split]); // eslint-disable-line react-hooks/exhaustive-deps
   const slideMs = OVERWORLD.stepMs + OVERWORLD.slideOverlapMs;
   const shown = squadOf(s).map(kindOf);
   const scene: CanvasLayers = {
@@ -471,6 +484,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
         onOutpost={() => setS(buildOutpost(s))}
         onRest={() => setSheet('rest')}
         onPeople={() => open('people')}
+        onDefend={() => (setDefending(p.at), open('giant'))}
       />
     );
   };
@@ -607,7 +621,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
       {view === 'build' && <BuildScreen s={s} onView={setView} onChange={setS} />}
       {view === 'craft' && <CraftScreen s={s} onView={setView} onChange={setS} />}
       {view === 'places' && placesScreen()}
-      {view === 'giant' && <GiantPage s={s} onChange={setS} onPeople={() => setView('people')} onTry={() => (closeCamp(), setTrying(true))} onMap={closeCamp} />}
+      {view === 'giant' && <GiantPage s={s} onChange={setS} onPeople={() => setView('people')} onTry={() => (closeCamp(), setTrying(true))} onMap={closeCamp} outpost={defending} />}
     </CampFrame>
   );
 
@@ -798,6 +812,18 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
             </p>
           ))}
           <div className="cs-buttons">
+            {giantNews.place !== undefined && !s.run.arrived && (
+              <button
+                type="button"
+                onClick={() => {
+                  setS(toldNews(s));
+                  setWaiting(0);
+                  openPlace(world.places[giantNews.place!]);
+                }}
+              >
+                See the place
+              </button>
+            )}
             {giantNews.go && !s.run.arrived && (
               <button
                 type="button"

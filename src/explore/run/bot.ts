@@ -1,8 +1,9 @@
 import { ECON, amountsText, type BuildingId } from '../../econ/data';
-import { dayOf, giveJob, isOver, rest, personOn, squadOf, atCamp, outpostBlock, buildOutpost, beds, canDeal, offerBed, sellsOf, trade, type Econ } from './rules';
+import { bases, canPay, clearedPlaces, dayOf, giveJob, outpostCost, isOver, rest, personOn, squadOf, atCamp, outpostBlock, buildOutpost, beds, canDeal, offerBed, sellsOf, trade, type Econ } from './rules';
 import { CAMP_JOB_USES, visitorDef, type CampJob } from '../../econ/people';
-import { worldOf } from '../../econ/world';
-import { buildMachine, buyPart, canBuildMachine, canBuyPart, canStart, doStrike, endTry, follow, hasCounter, isAwake, isHushed, newRun, nearsIn, outpostsNear, plans, readyAt, startPart, startTry, stopLine, teamMost, teamPool, toldNews, tryBlock, type RunEcon } from './giant';
+import { hexOf, worldOf } from '../../econ/world';
+import { hexDistance } from '../../hex/hex';
+import { buildMachine, buyPart, canBuildMachine, canBuyPart, canDefend, canStart, defend, doStrike, endTry, follow, hasCounter, isAwake, isHushed, newRun, nearsIn, outpostsNear, plans, readyAt, startPart, startTry, stopLine, teamMost, teamPool, toldNews, tryBlock, type RunEcon } from './giant';
 import { isMachineKey, reorder, strongest, suggest, usePlan, type Plan } from './plan';
 import { createRng } from '../../rng';
 import { MACHINES, WAYS, isMachine, offered, partDef, type PartId, type Way } from './parts';
@@ -29,10 +30,12 @@ export interface Style {
   looks?: number;
   /** Goes on with a try at an outpost after someone fell. */
   stubborn?: boolean;
-  /** Once the giant is awake: goes on exploring, or stays at camp to prepare. */
-  awake?: 'explore' | 'prepare';
+  /** Once the giant is awake: goes on exploring, stays at camp to prepare, or first puts outposts along its way. */
+  awake?: 'explore' | 'prepare' | 'outposts';
   /** The guest hut before the other buildings, or not until the zoom out. Left out: the least built first. */
   hut?: 'early' | 'late';
+  /** Builds defenses at outposts the giant comes near. Left out, it does. */
+  defends?: boolean;
 }
 export interface Walker {
   turn(s: Econ, more?: { shop?: (s: Econ) => Econ }): Econ;
@@ -119,7 +122,23 @@ function manage(s: RunEcon, style: Style): RunEcon {
     const known = plans(s).sort((a, b) => MACHINES.indexOf(a) - MACHINES.indexOf(b));
     for (const id of [...known, ...known]) if (canBuildMachine(s, id) && (atCamp(s) || (isAwake(s) && nearsIn(s, s.at) !== null))) s = buildMachine(s, id);
   }
+  return style.defends === false ? s : defendAll(s);
+}
+
+/** Defenses for every outpost near the giant's way, the strongest camp can pay for, soonest needed first. Silk is left to the weavers. */
+function defendAll(s: RunEcon): RunEcon {
+  const due = s.outposts.map((at) => ({ at, n: isAwake(s) ? nearsIn(s, at) : null })).filter((x) => x.n !== null).sort((a, b) => a.n! - b.n!);
+  for (const { at } of due) for (const id of ['jaws', 'horn', 'stakes'] as const) while (canDefend(s, id, at)) s = defend(s, id, at);
   return s;
+}
+
+/** An outpost at the cleared place that the giant passes soonest, but not before the defenses would stand. Null when there is none, or camp cannot pay for it. */
+function alongWay(s: RunEcon, walker: Walker): Econ | null {
+  if (!canPay(s, outpostCost(s)) || !squadOf(s).length) return null;
+  const { at } = clearedPlaces(s).filter((p) => !s.outposts.includes(p.at) && bases(s).every((b) => hexDistance(hexOf(b), hexOf(p.at)) >= ECON.outpostGap)).map((p) => ({ at: p.at, n: nearsIn(s, p.at) })).filter((x) => x.n !== null && x.n > 1).sort((a, b) => a.n! - b.n!)[0] ?? {};
+  if (at === undefined) return null;
+  const there = walker.walkTo(s, at);
+  return there.at === at && !outpostBlock(there) ? buildOutpost(there) : null;
 }
 
 /** The same people with the same parts, not in a chosen order: shuffled, or both as camp got them. Machines stay where they were built, on the left, unless all is shuffled. */
@@ -191,7 +210,14 @@ export function playOn(s: RunEcon, style: Style, walker: Walker, until: (s: RunE
         }
       }
     }
-    if (style.awake === 'prepare' && isAwake(s)) {
+    if (style.awake === 'outposts' && isAwake(s)) {
+      const there = alongWay(s, walker);
+      if (there) {
+        s = follow(there);
+        continue;
+      }
+    }
+    if ((style.awake === 'prepare' || style.awake === 'outposts') && isAwake(s)) {
       const home = atCamp(s) ? s : follow(walker.walkTo(s, worldOf(s.seed).camp));
       s = atCamp(home) ? follow(rest(shop?.(home) ?? home, 1)) : follow(rest(home, 1));
       if (home === s) s = follow(walker.turn(s, { shop }));

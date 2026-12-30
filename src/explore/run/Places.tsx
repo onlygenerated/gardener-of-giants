@@ -19,6 +19,7 @@ import type { Orders } from '../../econ/squad';
 import { warningsOf } from './send';
 import { TestBox,ToolBar } from '../../ui/EconStores';
 import { HealthBar,Lines,Tag,type Line } from '../../ui/Stats';
+import { OutpostDefenses } from './Defenses';
 import { findsIn, isHushed, type RunEcon } from './giant';
 
 // The economy sandbox's place cards: what is known from afar, the entrance, and a cleared place with its outpost. The
@@ -223,15 +224,18 @@ interface Props {
   onOutpost(): void;
   onRest(): void;
   onPeople(): void;
+  /** Opens what the outpost here can build against the giant. */
+  onDefend(): void;
 }
 
 /** Parts for the row that lie in it. */
 const Finds = ({ s, p }: { s: Econ; p: Place }) => {
   const n = findsIn(s as RunEcon, p);
+  if ((s as RunEcon).run.split === p.id && !isCleared(s, p)) return <Lines lines={[{ glyph: 'iron', name: 'Iron in the open tunnel under it' }]} />;
   return n && knownOf(s, p) !== 'unknown' && knownOf(s, p) !== 'unseen' ? <Lines lines={[{ glyph: 'star', name: isHushed(s) ? 'Giant parts' : 'Giant parts for your row', value: n }]} /> : null;
 };
 
-export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, onChange, orders, onOrders, onSend, waiting, onOutpost, onRest, onPeople }: Props) {
+export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, onChange, orders, onOrders, onSend, waiting, onOutpost, onRest, onPeople, onDefend }: Props) {
   /** Send was tapped once and there was something to say first. */
   const [warned, setWarned] = useState(false);
   const known = knownOf(s, p);
@@ -333,6 +337,7 @@ export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, o
         )}
         {more && setup(!waits)}
         {outpost && <Lines title="Outpost" lines={outpostLines(s, p.at, false)} />}
+        {outpost && !isHushed(s) && <OutpostDefenses s={s as RunEcon} at={p.at} onOpen={onDefend} />}
         {here && !outpost && (
           <>
             <Lines title="Build an outpost" lines={outpostLines(s, p.at, true)} />

@@ -2,7 +2,8 @@ import { hexOf, worldOf } from '../../econ/world';
 import type { Hex, Point } from '../../hex/hex';
 import { Figure } from './Figure';
 import type { Kind } from './figures';
-import { daysToCamp, giantHex, isAwake, pathAhead, type RunEcon } from './giant';
+import { RUN, daysToCamp, defensesOf, giantHex, isAwake, pathAhead, type RunEcon } from './giant';
+import { Ink } from './Mark';
 import type { MachineId } from './parts';
 
 export const MACHINE_KIND: Record<MachineId, Kind> = { ballista: 'ballista', thrower: 'mortar', snare: 'winch', ram: 'ballista', pot: 'mortar', gong: 'winch', loom: 'winch' };
@@ -25,9 +26,15 @@ export function Land({ s, at, size }: { s: RunEcon; at(h: Hex): Point; size: num
   const end = shown.at(-1)?.at(-1);
   const daysAway = end === undefined ? 0 : Math.round((ahead.indexOf(end) + 1) / perDay);
   const bases = [...new Set(s.run.machines.map((m) => m.at))];
+  const guarded = s.run.over ? [] : [...new Set(defensesOf(s).map((d) => d.at))];
   return (
     <>
       <svg className="run-land" aria-hidden="true">
+        {guarded.map((base) => {
+          const { q, r } = hexOf(base);
+          const n = RUN.reach + 0.5;
+          return <polygon key={base} points={[[n, 0], [0, n], [-n, n], [-n, 0], [0, -n], [n, -n]].map(([a, b]) => at({ q: q + a, r: r + b })).map((p) => `${p.x},${p.y}`).join(' ')} className="run-reach" strokeWidth={size * 0.09} strokeDasharray={`${size * 0.35} ${size * 0.25}`} />;
+        })}
         {s.run.trampled.filter((id) => s.explored[places[id].at]).map((id) => {
           const p = spot(places[id].at);
           return <path key={id} d={`M${p.x - size * 0.6} ${p.y}q${size * 0.3} ${-size * 0.3} ${size * 0.6} 0t${size * 0.6} 0M${p.x - size * 0.4} ${p.y + size * 0.3}l${size * 0.3} ${-size * 0.12}M${p.x + size * 0.1} ${p.y + size * 0.3}l${size * 0.35} ${-size * 0.1}`} className="run-flat" strokeWidth={size * 0.12} />;
@@ -46,6 +53,13 @@ export function Land({ s, at, size }: { s: RunEcon; at(h: Hex): Point; size: num
         s.run.machines.filter((m) => m.at === base).map((m, i) => (
           <div key={`${base} ${i}`} className="run-spot" style={{ transform: `translate(${spot(base).x + size * (0.9 * i - 0.7)}px, ${spot(base).y + size * 0.75}px)` }}>
             <Figure kind={m.left > 0 ? 'site' : MACHINE_KIND[m.id]} unit={size * 0.65} still pose={{ side: 'us', built: 0.5 }} />
+          </div>
+        )),
+      )}
+      {guarded.map((base) =>
+        defensesOf(s, base).map((d, i) => (
+          <div key={`d${base} ${i}`} className={`run-spot run-guard${d.left ? ' is-building' : ''}`} style={{ transform: `translate(${spot(base).x + size * (0.95 * i - 0.95)}px, ${spot(base).y - size * 1.55}px)` }}>
+            <Ink id={d.id} size={size * 0.9} />
           </div>
         )),
       )}

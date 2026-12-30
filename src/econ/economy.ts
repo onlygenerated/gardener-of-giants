@@ -150,6 +150,8 @@ export interface Tune {
   visitEvery: number;
   visitEveryTrader: number;
   hut: BuildingDef['levels'];
+  /** One of the two quarries nearest to camp always has a mine under it (depths.ts). */
+  sureMine?: boolean;
 }
 export const bedsBy = (s: Econ) => s.tune?.beds ?? ECON.beds;
 export const guestEvery = (s: Econ) => s.tune?.guestEvery ?? ECON.guestEvery;

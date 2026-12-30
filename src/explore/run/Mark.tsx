@@ -1,3 +1,4 @@
+import type { DefenseId } from './defenses';
 import type { PartId } from './parts';
 
 // A little washed ink drawing of each part, on a 48 by 48 grid. Most are from the combos sandbox (PR 83), and the rest are
@@ -5,7 +6,7 @@ import type { PartId } from './parts';
 
 const G = '#8fa77a', D = '#617a52', A = '#e0ab49', B = '#f7efdb', R = '#b9594a', P = '#8d7aa8', S = '#bdb3a0', K = '#2b2620';
 
-const ART: Record<PartId, [string, string][]> = {
+const ART: Record<PartId | DefenseId, [string, string][]> = {
   point: [[B, 'M24 4c8 10 9 20 5 29H19C15 24 16 14 24 4z'], [A, 'M18 33h12v6H18z'], ['-', 'M24 10v19M20 39v6M28 39v6']],
   teeth: [[B, 'M7 10h9l-4 14zM17 10h9l-4 18zM27 10h9l-4 14zM12 28h9l-4 13zM25 30h9l-4 11z'], [R, 'M4 5h38v5H4z']],
   borer: [[S, 'M15 6h18l-3 9H18zM18 17h12l-2 8h-8zM20 27h8l-4 17z'], ['-', 'M15 10l18-4M18 21l12-4M20 32l7-4']],
@@ -29,13 +30,20 @@ const ART: Record<PartId, [string, string][]> = {
   pot: [[A, 'M12 24h24c0 12-5 18-12 18s-12-6-12-18z'], [S, 'M18 10a5 5 0 1 1-.01 0'], [B, 'M31 8a4 4 0 1 1-.01 0'], ['-', 'M10 24h28']],
   gong: [[A, 'M24 14a13 13 0 1 1-.01 0'], [S, 'M24 22a5 5 0 1 1-.01 0'], ['-', 'M6 44V6h36v38M18 6l3 9M30 6l-3 9']],
   loom: [[B, 'M14 26h20v8H14z'], ['-', 'M8 6v38M40 6v38M5 10h38M5 40h38M16 10v30M24 10v30M32 10v30']],
+  stakes: [[A, 'M5 42L11 14l6 28zM18 42l6-34 6 34zM31 42l6-28 6 28z'], ['-', 'M2 42h44M8 34h32']],
+  jaws: [[S, 'M4 34C6 14 42 14 44 34l-6-4-4 6-5-7-5 7-5-7-5 7-4-6z'], [B, 'M4 36h40v7H4z'], ['-', 'M24 19v6M10 40h28']],
+  horn: [[A, 'M5 16l30-8c8 4 8 28 0 32L5 27z'], [D, 'M35 8c-5 6-5 26 0 32 8-4 8-28 0-32z'], ['-', 'M14 13v18M23 11v24M10 31v12M28 37v7']],
+  lines: [[A, 'M6 8h5v36H6zM37 8h5v36h-5z'], ['-', 'M11 12c8 8 18 8 26 0M11 22c8 8 18 8 26 0M11 32c8 8 18 8 26 0M2 44h44']],
+  comb: [[A, 'M6 8h36v8H6z'], [B, 'M14 28a10 6 0 1 0 20 0 10 6 0 1 0-20 0'], ['-', 'M10 16v24M17 16v24M24 16v24M31 16v24M38 16v24']],
   snare: [[S, 'M6 38h36v5H6z'], ['-', 'M12 38C4 20 14 6 25 6s20 13 11 32M14 30l20-2M11 21l26 0M17 12l14 1M17 38C12 24 18 12 25 6M30 38C36 24 31 12 25 6']],
 };
 
-export const Mark = ({ id, size = 34 }: { id: PartId; size?: number }) => (
+/** The same drawing for a part or a defense. */
+export const Ink = ({ id, size = 34 }: { id: PartId | DefenseId; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" className="run-mark">
     {ART[id].map(([fill, d], i) => (
       <path key={i} d={d} fill={fill === '-' ? 'none' : fill} fillRule="evenodd" stroke={K} strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" />
     ))}
   </svg>
 );
+export const Mark = Ink;

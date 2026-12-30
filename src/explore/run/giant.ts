@@ -1,12 +1,15 @@
 import { ECON, amountsText, type Cost, type ResId } from '../../econ/data';
 import {
-  atBase, atCamp, canPay, clearedPlaces, dayOf, elapse, healthNow, hexLine, isCleared, isHungry, isOver, leavePerson, nameOf, newEcon, personOn, rest, squadOf, working, type Econ,
+  atBase, atCamp, bank, canPay, clearedPlaces, dayOf, elapse, healthNow, hexLine, isCleared, isHungry, isOver, leavePerson, nameOf, newEcon, personOn, rest, squadOf, working, type Econ,
 } from './rules';
+import { whereOf } from '../../econ/advisor';
 import { armorOf, leave } from '../../econ/inside';
 import { hexOf, spotOnPage, worldOf, type Place } from '../../econ/world';
 import { hexDistance } from '../../hex/hex';
 import { createRng } from '../../rng';
 import type { Person } from '../../econ/people';
+import { DEFENSE_ROOM, defenseDef, type Defense, type DefenseId } from './defenses';
+import { splitGround } from './iron';
 import { FIGHT, isBeaten, strike, struck, type Block, type Foe, type Strike } from './fight';
 import { INVENTED, MACHINES, WAYS, findAt, isMachine, leanOf, offered, partDef, type MachineId, type PartId, type Way } from './parts';
 import { lineRate, onRole, roleFor, trainRoles } from './roles';
@@ -91,8 +94,9 @@ export interface Machine {
 export interface News {
   title: string;
   lines: string[];
-  /** Where it opens: the giant's page. */
+  /** Where it opens: the giant's page, or this place's card. */
   go?: boolean;
+  place?: number;
 }
 export interface Fight {
   /** The base's hex. */
@@ -119,6 +123,8 @@ export interface Over {
   way?: Way;
   camp: boolean;
   day: number;
+  /** The outposts' defenses finished it, with no team there. */
+  outposts?: boolean;
 }
 export interface Run {
   /** The turn of the first zoom out, and the turn the giant woke. */
@@ -167,6 +173,13 @@ export interface Run {
   over: Over | null;
   /** Those who have been asked what they carry and wear. Left out, nobody is asked. */
   geared?: string[];
+  /** What outposts have built against it (defenses.ts). Left out in notes from before there were any. */
+  defenses?: Defense[];
+  /** All the defenses have done so far, and what they did on the last day they worked. */
+  held?: { harm: number; calm: number; silk: number };
+  struck?: { day: number; harm: number; calm: number; silk: number };
+  /** The quarry whose tunnel opened when it woke, or -1 when camp had iron without it. */
+  split?: number;
 }
 export interface RunEcon extends Econ {
   run: Run;
@@ -177,7 +190,7 @@ export const newRun = (seed: number): RunEcon => ({
   tune: ROOMY,
   run: {
     kind: KINDS[Math.floor(createRng(seed * 41 + 17)() * KINDS.length)], path: [], done: 0, arrived: false, health: RUN.health, calm: 0, poison: 0, by: { fight: 0, silk: 0, machine: 0 }, tries: [], again: 0, fight: null, day: 1,
-    parts: {}, finds: [], searched: [], hold: {}, line: [], bonds: {}, machines: [], work: null, worked: 0, lines: {}, studied: [], studying: 0, heard: 0, watched: 0, bought: -1, trampled: [], news: [], over: null,
+    parts: {}, finds: [], searched: [], hold: {}, line: [], bonds: {}, machines: [], work: null, worked: 0, lines: {}, studied: [], studying: 0, heard: 0, watched: 0, bought: -1, trampled: [], news: [], over: null, defenses: [],
   },
 });
 
@@ -272,6 +285,12 @@ export function nearsIn(s: RunEcon, base: number): number | null {
   return apart(giantHex(s), base) <= RUN.reach ? 0 : i < 0 ? null : ((i + 1) * turnsPerStep(s)) / ECON.turnsPerDay;
 }
 
+/** Days until it walks over a base, by what the Ranger sees. Null: it does not, as far as anyone knows. */
+export function walksOverIn(s: RunEcon, base: number): number | null {
+  const i = pathAhead(s).findIndex((h) => apart(h, base) <= RUN.tramples);
+  return i < 0 ? null : ((i + 1) * turnsPerStep(s)) / ECON.turnsPerDay;
+}
+
 function wake(s: RunEcon): RunEcon {
   const { places, camp } = worldOf(s.seed);
   const lying = places.filter((p) => p.corpse !== undefined && !isCleared(s, p) && s.at !== p.at && s.inside?.place !== p.id);
@@ -296,7 +315,7 @@ function trample(s: RunEcon, hex: number): RunEcon {
   }
   for (const at of s.outposts) {
     if (!near(at)) continue;
-    s = change({ ...s, outposts: s.outposts.filter((o) => o !== at) }, { machines: s.run.machines.filter((m) => m.at !== at) });
+    s = change({ ...s, outposts: s.outposts.filter((o) => o !== at) }, { machines: s.run.machines.filter((m) => m.at !== at), defenses: defensesOf(s).filter((d) => d.at !== at) });
     s = tell(s, 'An outpost is gone', 'The giant walked through it. The crew got away.');
   }
   return s;
@@ -430,6 +449,57 @@ export function buildMachine(s: RunEcon, id: MachineId): RunEcon {
   if (!canBuildMachine(s, id)) return s;
   return log(change(spend(s, RUN.machine[id].cost), { machines: [...s.run.machines, { id, at: s.at, left: RUN.machine[id].days }] }), `Work on a ${partDef(id).name.toLowerCase()} began.`);
 }
+// ---- outpost defenses ----
+
+export const defensesOf = (s: RunEcon, at?: number): Defense[] => (s.run.defenses ?? []).filter((d) => at === undefined || d.at === at);
+export const defenseRoom = (s: RunEcon, at: number) => DEFENSE_ROOM - defensesOf(s, at).length;
+/** An outpost's crew builds, so it can be ordered from anywhere. */
+export const canDefend = (s: RunEcon, id: DefenseId, at: number) => !isHushed(s) && !s.run.arrived && !s.run.over && s.outposts.includes(at) && defenseRoom(s, at) > 0 && canPay(s, defenseDef(id).cost);
+export function defend(s: RunEcon, id: DefenseId, at: number): RunEcon {
+  if (!canDefend(s, id, at)) return s;
+  const { cost, days, name } = defenseDef(id);
+  return log(change(spend(s, cost), { defenses: [...defensesOf(s), { id, at, left: days }] }), `Work on ${name.toLowerCase()} began at an outpost.`);
+}
+/** Takes one down for good, to make room. */
+export function takeDown(s: RunEcon, d: Defense): RunEcon {
+  return change(s, { defenses: defensesOf(s).filter((x) => x !== d) });
+}
+
+/** A day of the defenses: work on new ones, and what those in reach of the giant do to it. They count as they are, whatever it is weak to. */
+function guard(s: RunEcon, rate: number): RunEcon {
+  const ready = defensesOf(s).filter((d) => !d.left);
+  s = change(s, { defenses: defensesOf(s).map((d) => ({ ...d, left: Math.max(0, d.left - rate) })) });
+  if (!isAwake(s) || s.run.arrived) return s;
+  const near = ready.filter((d) => apart(giantHex(s), d.at) <= RUN.reach).map((d) => defenseDef(d.id));
+  if (!near.length) return s;
+  const all = (of: 'harm' | 'calm' | 'silk') => near.reduce((n, d) => n + (d[of] ?? 0), 0);
+  const did = { harm: all('harm'), calm: all('calm'), silk: all('silk') };
+  const held = s.run.held ?? { harm: 0, calm: 0, silk: 0 };
+  const first = !s.run.held;
+  s = change(bank(s, { silk: did.silk }) as RunEcon, {
+    health: Math.max(0, s.run.health - did.harm), calm: s.run.calm + did.calm, struck: { day: s.run.day, ...did },
+    held: { harm: held.harm + did.harm, calm: held.calm + did.calm, silk: held.silk + did.silk },
+  });
+  s = log(s, `Outposts: ${didText(did)}.`);
+  const beaten = isBeaten(foeOf(s));
+  if (beaten) return log(change(s, { over: { won: true, how: beaten, camp: false, day: s.run.day, outposts: true } }), beaten === 'down' ? `${natureOf(s).name} is down.` : `${natureOf(s).name} turned away, and walks with you now.`);
+  return first ? tell(s, 'The outposts are at work', `The giant is in reach of your defenses. Today: ${didText(did)}.`, `They work every day it is within ${RUN.reach} hexes, with nobody there.`) : s;
+}
+/** "240 harm, 90 calm, 2 silk", without what is none. */
+export const didText = (x: { harm?: number; calm?: number; silk?: number }) => (['harm', 'calm', 'silk'] as const).filter((k) => x[k]).map((k) => `${x[k]} ${k}`).join(', ');
+
+/** When it has stood up: iron for whoever has none (iron.ts). */
+function split(s: RunEcon): RunEcon {
+  const found = splitGround(s, s.run.path, RUN.tramples);
+  if (!found) return change(s, { split: -1 });
+  const { place, steps } = found;
+  s = change(found.s, { split: place.id });
+  const held = isCleared(s, place);
+  const text = [`The ground shook when it stood up, and a tunnel lies open under the quarry. There is iron in it.`, `${whereOf(s, place, steps)}, and off the giant's way. ${held ? 'The squad has to clear the tunnel.' : 'The squad has to clear the quarry first, and then the tunnel.'}`];
+  s = tell(s, 'The ground has split', ...text);
+  return change(s, { news: s.run.news.map((n, i, all) => (i === all.length - 1 ? { ...n, go: false, place: place.id } : n)) });
+}
+
 export const buildRate = (s: RunEcon) => 1 + (isHungry(s) ? 0 : onRole(s, 'machine').reduce((n, x) => n + x.attributes.wits * RUN.buildMore, 0));
 
 // ---- the days ----
@@ -443,6 +513,8 @@ function day(s: RunEcon): RunEcon {
   const ready = s.run.machines.filter((m) => m.left > 0 && m.left <= rate);
   s = change(s, { machines: s.run.machines.map((m) => ({ ...m, left: Math.max(0, m.left - rate) })) });
   for (const m of ready) s = log(s, `The ${partDef(m.id).name.toLowerCase()} is ready.`);
+  s = guard(s, rate);
+  if (s.run.over) return s;
   s = makeLines(s);
   const crafter = working(s, 'crafter');
   if (crafter && s.run.work) {
@@ -471,6 +543,16 @@ function day(s: RunEcon): RunEcon {
 }
 export const WAY_WORDS: Record<Way, string> = { fight: 'Fight parts', silk: 'Silk parts', machine: 'Machines' };
 
+/** The giant walks on to where it is by some turn, over whatever is in its way. */
+function walk(s: RunEcon, turn: number): RunEcon {
+  if (!isAwake(s) || s.run.arrived) return s;
+  for (const to = stepAt(s, turn); s.run.done < to; ) {
+    s = change(s, { done: s.run.done + 1 });
+    s = trample(s, giantHex(s));
+  }
+  return s;
+}
+
 /** Catches the giant and its parts up with the game. Called after everything that changes the game. */
 export function follow(econ: Econ): RunEcon {
   let s = econ as RunEcon;
@@ -478,15 +560,17 @@ export function follow(econ: Econ): RunEcon {
   // Whoever has been given something to do is no longer waiting for it.
   if (s.jobless?.some((id) => s.people.find((x) => x.id === id)?.job !== 'free')) s = { ...s, jobless: s.jobless.filter((id) => s.people.find((x) => x.id === id)?.job === 'free') };
   s = search(s);
-  while (s.run.day < dayOf(s)) s = day(change(s, { day: s.run.day + 1 }));
-  if (!isAwake(s) && s.turn >= wakeTurn(s)) s = wake(s);
-  if (isAwake(s) && !s.run.arrived) {
-    for (const to = stepAt(s, s.turn); s.run.done < to; ) {
-      s = change(s, { done: s.run.done + 1 });
-      s = trample(s, giantHex(s));
-    }
-    if (s.run.done >= s.run.path.length - 2) s = arrive(s);
+  while (s.run.day < dayOf(s) && !s.run.over) {
+    // It has walked that far by the time the day ends, however long the squad was busy.
+    s = walk(s, s.run.day * ECON.turnsPerDay);
+    s = day(change(s, { day: s.run.day + 1 }));
   }
+  if (s.run.over) return s;
+  if (!isAwake(s) && s.turn >= wakeTurn(s)) s = wake(s);
+  s = walk(s, s.turn);
+  // Also in a run saved before there was any of this, with the giant already on its way.
+  if (isAwake(s) && !s.run.arrived && s.run.split === undefined) s = split(s);
+  if (isAwake(s) && !s.run.arrived && s.run.done >= s.run.path.length - 2) s = arrive(s);
   if (isOver(s) && !s.run.over) s = change(s, { over: { won: false, camp: false, day: dayOf(s) } });
   return s;
 }

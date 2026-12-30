@@ -66,7 +66,7 @@ describe('send', () => {
     renderToStaticMarkup(
       createElement(PlaceCard, {
         s, p: worldOf(s.seed).places[id], test: false, fromCamp: 3, way, orders: FIRST_ORDERS,
-        onClose() {}, onGo() {}, onClear() {}, onChange() {}, onOrders() {}, onSend() {}, onOutpost() {}, onRest() {}, onPeople() {},
+        onClose() {}, onGo() {}, onClear() {}, onChange() {}, onOrders() {}, onSend() {}, onOutpost() {}, onRest() {}, onPeople() {}, onDefend() {},
       }),
     );
   const sendButton = (html: string) => html.match(/<button[^>]*>Send<\/button>/)?.[0];

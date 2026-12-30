@@ -5,7 +5,7 @@ import { Glyph } from '../../ui/EconIcons';
 import { Lines, type Line } from '../../ui/Stats';
 import { GiantBars } from './Bits';
 import { Figure } from './Figure';
-import { WAY_WORDS, carriedKinds, foeOf, isFriends, natureOf, partsOwned, type RunEcon } from './giant';
+import { RUN, WAY_WORDS, carriedKinds, foeOf, isFriends, natureOf, partsOwned, type RunEcon } from './giant';
 import { Mark } from './Mark';
 import { WAYS, partDef } from './parts';
 import { isCleared, nameOf } from './rules';
@@ -27,9 +27,12 @@ export function EndScreen({ s, onNew }: { s: RunEcon; onNew(): void }) {
     : steered
       ? `It stood still for a long time. Then it turned round${over.camp ? ' among the huts, and set its feet down with care' : ', a long way from camp'}. In the next chapter it walks on your side.`
       : `It lay down ${over.camp ? 'right beside the huts' : 'a long way from camp'}, and the ground shook for the last time. In the next chapter there is a whole giant to explore here.`;
+  // What the defenses did, as shares of its bars like the rest.
+  const { harm, calm } = s.run.held ?? { harm: 0, calm: 0 };
+  const outposts = harm / RUN.health + calm / RUN.need;
   const pairs = s.people.flatMap((a, i) => s.people.slice(i + 1).filter((b) => isFriends(s, a.id, b.id)).map((b) => `${a.name} and ${b.name}`));
   const stores = RES.filter((r) => s.stores[r.id] >= 1).map((r): Line => ({ glyph: r.id, name: r.name, value: Math.floor(s.stores[r.id]) }));
-  const total = WAYS.reduce((n, w) => n + s.run.by[w], 0);
+  const total = WAYS.reduce((n, w) => n + s.run.by[w], outposts);
   return (
     <section className="cs run-end" role="dialog" aria-label={title}>
       <div className="cs-page">
@@ -46,8 +49,9 @@ export function EndScreen({ s, onNew }: { s: RunEcon; onNew(): void }) {
             title="This run"
             lines={[
               { glyph: 'sun', name: 'Days', value: over.day },
-              ...(over.won ? [{ glyph: 'tabCamp', name: 'Stopped at', value: over.camp ? 'Camp' : 'An outpost' } as Line] : []),
+              ...(over.won ? [{ glyph: 'tabCamp', name: 'Stopped at', value: over.camp ? 'Camp' : over.outposts ? 'The outposts, by their defenses' : 'An outpost' } as Line] : []),
               ...(total > 0 ? WAYS.filter((w) => s.run.by[w] > 0).map((w): Line => ({ glyph: w === 'fight' ? 'claws' : w === 'silk' ? 'silk' : 'tools', name: `${WAY_WORDS[w]} did`, value: `${Math.round((s.run.by[w] / total) * 100)}%` })) : []),
+              ...(outposts > 0 ? [{ glyph: 'tabCamp', name: 'Outpost defenses did', value: `${Math.round((outposts / total) * 100)}%` } as Line] : []),
               { glyph: 'person', name: 'People who fell', value: s.fallen.length },
             ]}
           />
