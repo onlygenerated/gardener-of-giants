@@ -1,0 +1,515 @@
+.living {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--c-paper);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.living button {
+  padding: 0 14px;
+}
+.living button:disabled {
+  color: var(--c-inkFaint);
+  border-color: var(--c-inkFaint);
+  background: var(--c-paperDeep);
+}
+.living.living button:not(:disabled) :is(b, small, span) {
+  color: inherit;
+}
+.living-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+}
+.living-seg {
+  display: flex;
+}
+.living-seg button:first-child {
+  border-radius: 10px 0 0 10px;
+}
+.living-seg button:last-child {
+  border-radius: 0 10px 10px 0;
+  border-left: 0;
+}
+.living-seg button[aria-pressed='true'],
+.living-crew button[aria-pressed='true'],
+.living-hero[aria-pressed='true'] {
+  background: var(--c-ink);
+  color: var(--c-bone);
+}
+.living-play {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: auto 1fr auto / 1fr;
+  position: relative;
+}
+.living-stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+.living-intro {
+  flex: 1;
+  background: radial-gradient(circle at 50% 20%, #8fa77a, #3f4d37);
+}
+.living-stage > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.living-march {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 0 8px 4px;
+}
+.living-road {
+  position: relative;
+  flex: 1;
+  height: 56px;
+  margin: 0 16px 0 14px;
+}
+.living-road::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 38px;
+  border-top: 2px solid var(--c-inkSoft);
+}
+.living-road canvas {
+  position: absolute;
+  left: var(--living-at, 0%);
+  bottom: 16px;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  z-index: 1;
+}
+.living-place {
+  position: absolute;
+  top: 30px;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  font: 600 10px/1.1 var(--f-ui);
+}
+.living-place i {
+  width: 16px;
+  height: 14px;
+  background: var(--c-mossDeep);
+  clip-path: polygon(50% 0, 100% 45%, 86% 45%, 86% 100%, 14% 100%, 14% 45%, 0 45%);
+}
+.living-place.is-lost {
+  color: var(--c-danger);
+  text-decoration: line-through;
+}
+.living-place.is-lost i {
+  background: var(--c-danger);
+  clip-path: polygon(0 100%, 20% 60%, 40% 90%, 60% 55%, 80% 90%, 100% 70%, 100% 100%);
+}
+.living-next {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 8px;
+  min-width: 150px;
+}
+.living-next.is-now {
+  background: var(--c-danger);
+  color: #fff;
+}
+.living-next b,
+.living-next small {
+  display: block;
+  font: 700 12px/1.25 var(--f-ui);
+}
+.living-next small {
+  font-weight: 400;
+}
+.living-note {
+  margin: 0;
+  min-height: 34px;
+  display: grid;
+  place-items: center;
+  font: 13px/1.3 var(--f-ui);
+  text-align: center;
+}
+.living-title {
+  position: absolute;
+  inset: 34% 0 auto;
+  text-align: center;
+  font: 600 34px/1.2 var(--f-body);
+  color: #fff6da;
+  text-shadow: 0 2px 0 rgb(0 0 0 / 45%), 0 0 22px rgb(0 0 0 / 80%);
+  pointer-events: none;
+  animation: living-title 1.7s both;
+}
+@keyframes living-title {
+  0% { opacity: 0; transform: translateY(14px); }
+  14%, 72% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+.living-dock {
+  padding: 6px 8px max(8px, env(safe-area-inset-bottom));
+  display: grid;
+  gap: 6px;
+}
+.living-heroes,
+.living-acts {
+  display: flex;
+  gap: 6px;
+}
+.living-acts button {
+  flex: 1;
+}
+.living-acts button:last-child {
+  flex: 1.5;
+}
+.living-hero {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+}
+.living .living-hero {
+  padding: 3px 8px 3px 2px;
+}
+.living-hero b,
+.living-hero small {
+  display: block;
+  font: 700 13px/1.25 var(--f-ui);
+}
+.living-hero small {
+  font-weight: 400;
+  font-size: 12px;
+}
+.living-pips {
+  display: flex;
+  gap: 2px;
+  margin: 2px 0;
+}
+.living-pips i {
+  width: 9px;
+  height: 7px;
+  border: 1px solid currentcolor;
+  border-radius: 2px;
+}
+.living-pips i.is-full {
+  background: #d8432f;
+}
+.living-portrait {
+  display: block;
+  position: relative;
+  width: 40px;
+  height: 46px;
+  flex: none;
+}
+.living-portrait canvas {
+  width: 100%;
+  height: 100%;
+}
+.living .living-go {
+  box-shadow: inset 0 0 0 1.5px var(--c-ink);
+}
+.living-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  overflow: auto;
+  background: rgb(30 22 14 / 45%);
+}
+.living-card {
+  width: 100%;
+  max-width: 27rem;
+  padding: 16px 18px;
+  background: var(--c-panel);
+  border: 2px solid var(--c-ink);
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, calc(100% - 10px) 5px, calc(100% - 5px) 5px, calc(100% - 5px) 10px, 100% 10px, 100% calc(100% - 10px), calc(100% - 5px) calc(100% - 10px), calc(100% - 5px) calc(100% - 5px), calc(100% - 10px) calc(100% - 5px), calc(100% - 10px) 100%, 10px 100%, 10px calc(100% - 5px), 5px calc(100% - 5px), 5px calc(100% - 10px), 0 calc(100% - 10px), 0 10px, 5px 10px, 5px 5px, 10px 5px);
+}
+.living-card p {
+  margin: 8px 0;
+}
+.living-card h3 {
+  margin: 12px 0 6px;
+  font: 700 14px/1.2 var(--f-ui);
+}
+.living-rules {
+  margin: 8px 0;
+  padding-left: 18px;
+  font: 14px/1.4 var(--f-ui);
+}
+.living-rules li {
+  margin: 4px 0;
+}
+.living-crew {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.living-crew button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  padding: 6px 4px 8px;
+}
+.living-crew small {
+  font: 12px/1.25 var(--f-ui);
+}
+.living-crew .living-portrait {
+  width: 60px;
+  height: 66px;
+}
+.living-finds {
+  display: grid;
+  gap: 8px;
+}
+.living .living-finds button {
+  padding: 10px 14px;
+  text-align: left;
+}
+.living-finds :is(b, small) {
+  display: block;
+  font: 700 16px/1.3 var(--f-ui);
+}
+.living-finds small {
+  font: 14px/1.35 var(--f-ui);
+}
+.living-owned {
+  margin: 0;
+  font: 12px/1.3 var(--f-ui);
+  text-align: center;
+}
+.living-card-actions:empty {
+  display: none;
+}
+.living-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.living-card-actions button {
+  flex: 1;
+}
+.living-hint {
+  color: var(--c-inkSoft);
+  font: 14px/1.3 var(--f-ui);
+}
+.living-facts {
+  margin: 10px 0 0;
+  font: 14px/1.4 var(--f-ui);
+}
+.living-facts div {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid var(--c-boneDeep);
+  padding: 4px 0;
+}
+.living-facts dd {
+  margin: 0;
+  font-weight: 700;
+}
+@media (min-width: 900px), (orientation: landscape) and (max-height: 520px) and (min-width: 600px) {
+  .living-play {
+    grid-template: auto 1fr / 1fr 300px;
+  }
+  .living-march {
+    grid-column: 1 / -1;
+    padding: 0 24px 6px;
+  }
+  .living-dock {
+    align-content: start;
+    padding: 14px;
+    gap: 12px;
+  }
+  .living-heroes,
+  .living-acts {
+    flex-direction: column;
+  }
+  .living-acts button {
+    flex: none;
+  }
+  .living-note {
+    font-size: 15px;
+    min-height: 84px;
+    place-items: start;
+    text-align: left;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .living-title {
+    animation: none;
+  }
+}
+
+/* B: the climb */
+.living-climb-dock {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 8px;
+}
+.living-meters {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 8px;
+  align-items: center;
+  font: 700 13px/1.2 var(--f-ui);
+}
+.living-bar {
+  height: 14px;
+  border: 1.5px solid var(--c-ink);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--c-paperDeep);
+}
+.living-bar i {
+  display: block;
+  height: 100%;
+  background: var(--c-mossDeep);
+  transform-origin: left;
+}
+.living-bar i.is-low {
+  background: var(--c-danger);
+}
+.living .living-brace {
+  min-height: 76px;
+  font-size: 18px;
+  touch-action: none;
+}
+.living .living-brace.is-held,
+.living .living-brace.is-held:hover {
+  background: var(--c-ink);
+  color: var(--c-bone);
+}
+.living .living-brace.is-now {
+  background: var(--c-danger);
+  color: #fff;
+}
+@media (min-width: 900px), (orientation: landscape) and (max-height: 520px) and (min-width: 600px) {
+  .living-climb-dock {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .living-note {
+    min-height: 0;
+    font-size: 13px;
+  }
+  .living-play {
+    grid-template-columns: 1fr 250px;
+  }
+  .living-dock {
+    padding: 4px 8px;
+    gap: 6px;
+    overflow: auto;
+  }
+  .living-acts {
+    flex-direction: row;
+  }
+  .living .living-acts button {
+    flex: 1;
+    padding: 0 4px;
+  }
+  .living-veil {
+    place-items: start center;
+  }
+}
+/* The card can open under a finger that is still tapping holds, so it takes no taps at first. */
+.living-finds {
+  animation: living-finds 0.5s both;
+}
+@keyframes living-finds {
+  0% { pointer-events: none; opacity: 0.3; }
+  99% { pointer-events: none; }
+  100% { pointer-events: auto; opacity: 1; }
+}
+
+.living .living-acts button {
+  padding: 0 6px;
+}
+.living-finds .living-way {
+  font-size: 18px;
+}
+.living-finds small + b {
+  margin-top: 6px;
+  font-size: 14px;
+}
+/* Short phones: less around the board. */
+@media (max-height: 640px) and (orientation: portrait) {
+  .living-top {
+    padding: 4px 8px 0;
+  }
+  .living-road {
+    height: 52px;
+  }
+  .living-march {
+    padding-bottom: 0;
+  }
+  .living-dock {
+    padding-top: 2px;
+    gap: 4px;
+  }
+  .living-note {
+    min-height: 30px;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .living .living-hero {
+    padding-block: 0;
+  }
+  .living-hero .living-portrait {
+    height: 42px;
+  }
+}
+@media (max-height: 640px) and (orientation: portrait) {
+  .living-place {
+    top: 26px;
+  }
+  .living-road::before {
+    top: 34px;
+  }
+  .living-road canvas {
+    bottom: 17px;
+  }
+}
+@media (max-width: 380px) {
+  .living-next {
+    min-width: 0;
+    gap: 3px;
+    padding-right: 5px;
+  }
+  .living-next b,
+  .living-next small {
+    font-size: 11px;
+  }
+  .living-road {
+    margin: 0 14px 0 8px;
+  }
+  .living-place {
+    font-size: 9px;
+    letter-spacing: -0.2px;
+  }
+}
+
+.living-tools {
+  display: flex;
+  gap: 6px;
+}
+.living .living-tools button {
+  padding: 0 11px;
+}
