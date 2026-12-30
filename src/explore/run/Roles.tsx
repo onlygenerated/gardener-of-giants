@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import type { CampJob } from '../../econ/people';
+import type { Attribute, CampJob } from '../../econ/people';
 import { RES, type ResId } from '../../econ/data';
 import { Glyph, type GlyphId } from '../../ui/EconIcons';
 import { SharedJobs, type Shared } from '../../ui/EconJobs';
@@ -21,6 +21,13 @@ const ABOUT: Partial<Record<CampJob, string>> = {
   ranger: 'The giant: says where it will walk, further ahead with more Agility',
   trader: 'The giant: asks around for its weakness, faster with more Wits',
   crafter: 'The giant: studies its parts to counter what makes it special, faster with more Knack',
+};
+/** On someone's page, under each attribute: the jobs against the giant that it speeds up. */
+const HELPS: Record<Attribute, string> = {
+  strength: 'Bone carver (fight parts)',
+  agility: 'Ranger (its way)',
+  knack: 'Silk weaver (silk parts), Crafter (a counter)',
+  wits: 'Engineer (machines), Trader (its weakness)',
 };
 const round = (n: number) => String(Math.round(n * 100) / 100);
 
@@ -81,10 +88,11 @@ export function useRoles(s: RunEcon, hushed: boolean, onChange: (next: RunEcon) 
       name: r.name,
       uses: r.uses,
       ...LOOK[r.id],
-      brings: (who) => (r.way === 'machine' ? `Adds ${round(who.attributes[r.uses] * RUN.buildMore)}x to building, ${round(speedOf(who, r.way))} cranks a day` : `${round(speedOf(who, r.way))} parts a day`),
+      brings: (who) => (r.way === 'machine' ? `Building speed +${round(who.attributes[r.uses] * RUN.buildMore)}, ${round(speedOf(who, r.way))} cranks a day` : `${round(speedOf(who, r.way))} parts a day`),
       work: () => <RoleWork s={s} role={r} onChange={onChange} />,
     })),
     about: (job) => ABOUT[job],
+    helps: (a) => HELPS[a],
     block: (_, id, job) => (roleById(job) ? roleBlock(s, id) : null),
     move: (_, id, job) => giveRole(s, id, roleById(job)!.id),
   };

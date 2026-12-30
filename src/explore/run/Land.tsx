@@ -28,7 +28,7 @@ export function Land({ s, at, size }: { s: RunEcon; at(h: Hex): Point; size: num
   return (
     <>
       <svg className="run-land" aria-hidden="true">
-        {s.run.trampled.filter((id) => s.explored[places[id].at]).map((id) => {
+        {s.run.trampled.filter((id) => s.explored[places[id].at] && (awake || places[id].at !== s.run.lair)).map((id) => {
           const p = spot(places[id].at);
           return <path key={id} d={`M${p.x - size * 0.6} ${p.y}q${size * 0.3} ${-size * 0.3} ${size * 0.6} 0t${size * 0.6} 0M${p.x - size * 0.4} ${p.y + size * 0.3}l${size * 0.3} ${-size * 0.12}M${p.x + size * 0.1} ${p.y + size * 0.3}l${size * 0.35} ${-size * 0.1}`} className="run-flat" strokeWidth={size * 0.12} />;
         })}

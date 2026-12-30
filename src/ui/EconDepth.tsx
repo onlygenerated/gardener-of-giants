@@ -29,7 +29,7 @@ export const Bar = ({ glyph, name, share, tone = '', children }: { glyph: GlyphI
 );
 
 /** How far it has been explored, and the infestation if there is one. */
-export function DepthBars({ s, p, keepers }: Props) {
+export function DepthBars({ s, p, keepers, onSend }: Props & { /** Offers to send the squad to a new level that waits. */ onSend?(): void }) {
   if (!goesDeeper(p)) return null;
   if (!hasFocus(s, p)) return isSettled(s, p) ? <div className="cs-mine"><Tag>Nothing more {depthDef(p)!.from}</Tag></div> : null;
   const { explored, infested, focus, found } = depthOf(s, p);
@@ -41,6 +41,11 @@ export function DepthBars({ s, p, keepers }: Props) {
   return (
     <div className="cs-mine">
       {waits && <Tag tone="warn">{`${depthDef(p)!.ways[found - 2]}: not cleared yet`}</Tag>}
+      {waits && onSend && (
+        <button type="button" className="st-fix" onClick={onSend}>
+          Send the squad
+        </button>
+      )}
       {warn && left !== null && <Tag tone="warn">Overrun in {days(left)}</Tag>}
       {(!waits || infested > 0) && <div className="st-costs st-yield" role="list">
         {!waits && (

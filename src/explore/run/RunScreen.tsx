@@ -7,7 +7,7 @@ import { knownOf,estimateOf,needsOf,titleOf,whereOf } from '../../econ/advisor';
 import { ECON,spotDef,SIZES,type Amounts } from '../../econ/data';
 import { enter,foeHarder,foeHealth,siteHealth,siteHarder,foodLeft,foodNames,goOn,hasWon,haul,isWon,kindOf,leave,mapOf,roomsToWin,see,stairsBlock,takeStairs,worthLine,worthOf } from '../../econ/inside';
 import {
-atBase,atCamp,buildOutpost,clearNow,dayOf,field,healthNow,healthOf,findOf,giantAt,isOver,needsClearing,hasLeft,nameOf,outpostBlock,keepersOf,leftAt,nameAt,placeHere,roads,route,squadOf,step,strengthOf,type Econ
+atBase,atCamp,buildOutpost,clearNow,dayOf,field,healthNow,healthOf,findOf,giantAt,isOver,needsClearing,hasLeft,nameOf,ordersOf,outpostBlock,keepersOf,leftAt,nameAt,placeHere,roads,route,squadOf,step,strengthOf,type Econ
 } from '../../econ/economy';
 import { clearedLayers,dangerOf,depthDef,depthOf,isOverrun,layerWaits } from '../../econ/depths';
 import { findName } from '../../econ/sites';
@@ -31,7 +31,7 @@ import { CorpseScreen,type LevelWays,type Pilot } from '../../ui/CorpseScreen';
 import { BuildScreen,CampFrame,CampHome,CampSub,FixSheet,RestSheet,Sheet,StoresScreen,type CampView } from './Camp';
 import { DaysScreen,NewsBanner,StopCard } from '../../ui/EconNews';
 import { Find,InsideStrip,StoresStrip,Supplies,TestBox } from '../../ui/EconStores';
-import { HexBoard,type CanvasLayers,type TapPoint } from './MapBoard';
+import { HexBoard,type CanvasLayers,type HexBoardHandle,type TapPoint } from './MapBoard';
 import { namedAt } from '../../ui/canvas/names';
 import type { Run } from '../../econ/runs';
 import { nextNews,resultLines,tellNews,type News } from '../../econ/news';
@@ -45,11 +45,11 @@ import { EndScreen } from './EndScreen';
 import { FightScreen } from './FightScreen';
 import { GiantPage } from './GiantPage';
 import { useRoles } from './Roles';
-import { SharedJobs } from '../../ui/EconJobs';
+import { OrderSheet,SharedJobs } from '../../ui/EconJobs';
 import { Land } from './Land';
 import { PartRow,days as daysText } from './Bits';
 import { VisitorSheet } from './Visitor';
-import { daysToCamp,follow,giantHex,isAwake,isHushed,openRun,toldNews,tryBlock,waitRun,wakesIn,type RunEcon } from './giant';
+import { daysToCamp,follow,giantSpot,isAwake,isHushed,openRun,toldNews,tryBlock,waitRun,wakesIn,type RunEcon } from './giant';
 import { GearAsk,JobAsk } from './Start';
 import { asksAtEntrance,gearDue } from './send';
 import { Mark } from './Mark';
@@ -123,6 +123,9 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   const [hero, setHero] = useKept<{ id: string; from: CampView }>('econ.hero', { id: FIRST[0].id, from: 'people' });
   /** A way back from the stores: to the map when the strip there opened them. */
   const [fromMap, setFromMap] = useKept('econ.fromMap', false);
+  /** The news of the giant led to the map, and the player is asked to tap it. */
+  const [finding, setFinding] = useKept('run.finding', false);
+  const boardRef = useRef<HexBoardHandle>(null);
   const [sheet, setSheet] = useKept<'rest' | 'fix' | 'visitor' | null>('econ.sheet', null);
   /** Days of a wait still to go, when a stop card came in between. */
   const [waiting, setWaiting] = useKept('econ.waiting', 0);
@@ -255,6 +258,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   }, [goal, s, paused, !stop, !giantNews]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = (v: CampView) => {
+    setFinding(false);
     setGoal(null);
     setCard(null);
     setFromMap(view === null);
@@ -277,6 +281,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   };
 
   const go = (to: number) => {
+    setFinding(false);
     closeCamp();
     setCard(null);
     setHint('');
@@ -303,6 +308,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
     setSending({ place: p.id, ask });
   };
   const openPlace = (p: Place) => {
+    setFinding(false);
     closeCamp();
     setGoal(null);
     setCard({ kind: 'place', place: p });
@@ -341,6 +347,19 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
     } else open(n.kind === 'hungry' ? 'stores' : n.kind === 'made' ? 'craft' : 'people');
   };
 
+  /** To the giant on the map, where a tap on it opens its page. */
+  const showGiant = () => {
+    setS(toldNews(s));
+    setWaiting(0);
+    setGoal(null);
+    setCard(null);
+    closeCamp();
+    setFinding(true);
+  };
+  const spotted = giantSpot(s);
+  useEffect(() => {
+    if (finding && spotted !== undefined) boardRef.current?.centerOn(hexOf(spotted));
+  }, [finding, spotted]);
   const carryOnGiant = () => {
     const next = toldNews(s);
     if (!waiting || next.run.news.length || next.run.arrived) {
@@ -360,7 +379,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
     if (named) hex = named.hex;
     const i = LAYOUT.index(hex.q, hex.r);
     const p = world.places[world.placeAt[i]];
-    if (isAwake(s) && hexDistance(hex, hexOf(giantHex(s))) <= 1) return open('giant');
+    if (spotted !== undefined && hexDistance(hex, hexOf(spotted)) <= 1) return open('giant');
     if (p && s.run.trampled.includes(p.id)) {
       if (s.explored[i]) go(i);
       return;
@@ -373,7 +392,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   };
 
   // ---- the map ----
-  const explored = useMemo(() => (reveal ? ALL : new Set(KEYS.filter((_, i) => s.explored[i] || (test && world.placeAt[i] >= 0)))), [reveal, test, world, s.explored]);
+  const explored = useMemo(() => (reveal ? ALL : new Set(KEYS.filter((_, i) => s.explored[i] || i === s.run.lair || (test && world.placeAt[i] >= 0)))), [reveal, test, world, s.explored, s.run.lair]);
   const tracks = useMemo(() => roads(s), [s.holdings, s.outposts, s.explored]); // eslint-disable-line react-hooks/exhaustive-deps
   const roadHexes = useMemo(() => tracks.map((t) => t.map(hexOf)), [tracks]);
   const board = useMemo(() => withGround(world.board, roadHexes.flat().map((h) => [h, 'meadow'] as const)), [world, roadHexes]);
@@ -402,9 +421,10 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
         test: test && !cleared ? exactLine(s, p) : undefined,
       });
     }
+    if (s.run.lair !== undefined && !isAwake(s)) out.push({ hex: hexOf(s.run.lair), sprite: 'heart', label: 'Breathing', calling: false, giant: true, scale: 1.3 });
     // Larger markers last, so they lie over their neighbors.
     return out.sort((a, b) => (a.scale ?? 1) - (b.scale ?? 1));
-  }, [test, world, s.holdings, s.depths, s.outposts, s.explored, s.read, s.visited, s.items, s.run.trampled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [test, world, s.holdings, s.depths, s.outposts, s.explored, s.read, s.visited, s.items, s.run.trampled, s.run.lair, s.run.woke]); // eslint-disable-line react-hooks/exhaustive-deps
   const slideMs = OVERWORLD.stepMs + OVERWORLD.slideOverlapMs;
   const shown = squadOf(s).map(kindOf);
   const scene: CanvasLayers = {
@@ -600,7 +620,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
     >
       {view === 'home' && <CampHome s={s} test={test} onView={(v) => (setFromMap(false), setView(v))} onFix={() => setSheet('fix')} onJobs={() => setLater(false)} onVisitor={() => setSheet('visitor')} onHero={openHero} onPlace={openPlace} onWait={restFor} onChange={setS} />}
       {view === 'stores' && <StoresScreen s={s} test={test} />}
-      {view === 'people' && <PeopleScreen s={s} onChange={setS} onHero={openHero} />}
+      {view === 'people' && <PeopleScreen s={s} onChange={setS} onHero={openHero} onPlace={openPlace} />}
       {view === 'hero' && who && <HeroScreen key={who.id} s={s} who={who} onChange={setS} />}
       {view === 'days' && <DaysScreen s={s} onView={setView} />}
       {view === 'creatures' && <CreaturesScreen s={s} onView={setView} />}
@@ -619,8 +639,9 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   const toGear = free ? gearDue(s) : undefined;
   const toJob = free && !toGear && !later && camp ? s.people.find((x) => x.id === s.jobless?.[0]) : undefined;
 
+  const toOrder = free && !toGear && !toJob && !story && !!s.run.askOrder && ordersOf(s).length > 0;
   /** A banner waits for whatever covers the screen and asks something first. */
-  const banner = news && !stop && !giantNews && !facing && !story && !sheet && !toGear && !toJob ? news : null;
+  const banner = news && !stop && !giantNews && !facing && !story && !sheet && !toGear && !toJob && !toOrder ? news : null;
 
   // ---- inside a place ----
   if (s.inside) {
@@ -755,13 +776,14 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
     <div className="economy-root">
       <MapShell className={`economy${test ? ' is-test' : ''}`} title={`Day ${dayOf(s)}`} menu={menu} hint={card || banner ? { text: '', n: hint.n } : hint} dock={dock}>
       <HexBoard
+        ref={boardRef}
         wide
         board={board}
         hexSize={isDesktop ? boardTheme.hexSizeDesktop : boardTheme.hexSizePhone}
         selected={null}
         onTap={onTap}
         onLongPress={onTap}
-        beacon={isAwake(s) && !s.run.over && !card ? { hex: hexOf(giantHex(s)), name: 'Giant' } : null}
+        beacon={spotted !== undefined && !s.run.over && !card ? { hex: hexOf(spotted), name: 'Giant' } : null}
         describe={(h) => {
           const p = world.places[world.placeAt[LAYOUT.index(h.q, h.r)]];
           return p ? `${titleOf(s, p)} (place ${p.id})` : hexKey(h) === hexKey(hexOf(world.camp)) ? 'camp' : TERRAIN[terrainOf(world.board, h)!].name;
@@ -778,6 +800,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
           {isAwake(s) ? `${daysText(daysToCamp(s))} to camp` : wakes !== null ? `Wakes in ${daysText(wakes)}` : ''}
         </button>
       )}
+      {finding && !card && <p className="run-prompt" role="status">Tap the giant</p>}
       {card?.kind === 'place' && placeCard(card.place)}
       {card?.kind === 'done' && doneCard(card.place, card.before)}
       </MapShell>
@@ -785,6 +808,14 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
       {sheet === 'rest' && <RestSheet s={s} onRest={restFor} onClose={() => setSheet(null)} />}
       {toGear && <GearAsk key={toGear.id} s={s} who={toGear} onChange={setS} />}
       {toJob && <JobAsk key={toJob.id} s={s} who={toJob} onChange={setS} onLater={() => setLater(true)} />}
+      {toOrder && (
+        <OrderSheet
+          s={s}
+          title="The visitor left. What should the next one bring?"
+          onChange={setS}
+          onClose={() => setS((cur) => ({ ...cur, run: { ...(cur as RunEcon).run, askOrder: false } }) as RunEcon)}
+        />
+      )}
       {facing && <FightScreen s={s} onChange={setS} onClose={() => setTrying(false)} />}
       {sheet === 'visitor' && s.visitor && <VisitorSheet s={s} onChange={setS} onClose={() => setSheet(null)} />}
       {sheet === 'fix' && <FixSheet s={s} onChange={setS} onClose={() => setSheet(null)} />}
@@ -798,7 +829,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
             </p>
           ))}
           <div className="cs-buttons">
-            {giantNews.go && !s.run.arrived && (
+            {giantNews.go && !giantNews.map && !s.run.arrived && (
               <button
                 type="button"
                 onClick={() => {
@@ -810,9 +841,14 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
                 See the giant
               </button>
             )}
-            <button type="button" className="cs-amber" onClick={carryOnGiant}>
+            <button type="button" className={giantNews.map && !s.run.arrived ? undefined : 'cs-amber'} onClick={carryOnGiant}>
               {s.run.arrived ? 'Stand together' : 'Carry on'}
             </button>
+            {giantNews.map && !s.run.arrived && (
+              <button type="button" className="cs-amber" onClick={showGiant}>
+                See the giant
+              </button>
+            )}
           </div>
         </Sheet>
       )}

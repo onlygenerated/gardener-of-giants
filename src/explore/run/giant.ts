@@ -2,6 +2,7 @@ import { ECON, amountsText, type Cost, type ResId } from '../../econ/data';
 import {
   atBase, atCamp, canPay, clearedPlaces, dayOf, elapse, healthNow, hexLine, isCleared, isHungry, isOver, leavePerson, nameOf, newEcon, personOn, rest, squadOf, working, type Econ,
 } from './rules';
+import { ordersOf } from '../../econ/economy';
 import { armorOf, leave } from '../../econ/inside';
 import { hexOf, spotOnPage, worldOf, type Place } from '../../econ/world';
 import { hexDistance } from '../../hex/hex';
@@ -93,6 +94,8 @@ export interface News {
   lines: string[];
   /** Where it opens: the giant's page. */
   go?: boolean;
+  /** News of where it is: the button leads to it on the map first, and a tap there opens the page. */
+  map?: boolean;
 }
 export interface Fight {
   /** The base's hex. */
@@ -167,6 +170,11 @@ export interface Run {
   over: Over | null;
   /** Those who have been asked what they carry and wear. Left out, nobody is asked. */
   geared?: string[];
+  /** The hex the living giant lies on, from the day camp hears it breathing until it wakes. */
+  lair?: number;
+  /** A visitor is at camp, and after they go, whether the Trader still has to be told what the next one should bring. */
+  hosted?: boolean;
+  askOrder?: boolean;
 }
 export interface RunEcon extends Econ {
   run: Run;
@@ -191,6 +199,13 @@ const change = (s: RunEcon, more: Partial<Run>): RunEcon => ({ ...s, run: { ...s
 /** A line in the Journal. */
 const log = (s: RunEcon, text: string, place?: number): RunEcon => ({ ...s, log: [...s.log, { day: dayOf(s), text, place }] });
 const tell = (s: RunEcon, title: string, ...lines: string[]): RunEcon => change(log(s, [title, ...lines].map((x) => (/[.!?]$/.test(x) ? x : `${x}.`)).join(' ')), { news: [...s.run.news, { title, lines, go: true }] });
+/** News of where it is: its button leads to the giant on the map first. */
+const tellWhere = (s: RunEcon, title: string, ...lines: string[]): RunEcon => {
+  const next = tell(s, title, ...lines);
+  return change(next, { news: next.run.news.map((n, i) => (i === next.run.news.length - 1 ? { ...n, map: true } : n)) });
+};
+/** Where the living giant is on the map: its lair until it wakes, then wherever it has walked. Nobody knows before camp hears of it. */
+export const giantSpot = (s: RunEcon): number | undefined => (s.run.woke !== undefined ? s.run.path[s.run.done] : s.run.lair);
 export const toldNews = (s: RunEcon): RunEcon => change(s, { news: s.run.news.slice(1) });
 
 /** Before the first zoom out, or before one stands up, nobody knows what the parts are for: no roles, no work on them. */
@@ -215,6 +230,14 @@ export const hintOf = (seed: number): Way[] => {
 };
 /** What the kind it is weak to counts for: more for each person in the role that makes it. */
 export const weakTimes = (s: RunEcon) => FIGHT.weak + FIGHT.helper * onRole(s, weakOf(s.seed)).length;
+/** What it is weak to, what that counts for now, and what one more person in the suiting role would make it. */
+export function weakLine(s: RunEcon): string {
+  const way = weakOf(s.seed);
+  const { name } = roleFor(way);
+  const n = onRole(s, way).length;
+  const now = `${WAY_WORDS[way]} do ${weakTimes(s)}x to this giant${n ? ` with ${n} ${name}${n > 1 ? 's' : ''}` : ''}.`;
+  return `${now} ${n ? n + 1 : `1 ${name}`} would make it ${weakTimes(s) + FIGHT.helper}x.`;
+}
 export const foeOf = (s: RunEcon): Foe => ({
   health: s.run.health, most: RUN.health, calm: s.run.calm, need: RUN.need, poison: s.run.poison, nature: hasCounter(s) ? null : natureOf(s).nature, weak: knowsWeak(s) ? weakOf(s.seed) : null, weakTimes: weakTimes(s),
 });
@@ -272,13 +295,21 @@ export function nearsIn(s: RunEcon, base: number): number | null {
   return apart(giantHex(s), base) <= RUN.reach ? 0 : i < 0 ? null : ((i + 1) * turnsPerStep(s)) / ECON.turnsPerDay;
 }
 
-function wake(s: RunEcon): RunEcon {
+/** The farthest giant nobody has beaten, which is the one that turns out to be alive. */
+function lairOf(s: RunEcon): Place {
   const { places, camp } = worldOf(s.seed);
   const lying = places.filter((p) => p.corpse !== undefined && !isCleared(s, p) && s.at !== p.at && s.inside?.place !== p.id);
-  const start = (lying.length ? lying : places).reduce((a, p) => (apart(p.at, camp) > apart(a.at, camp) ? p : a));
-  const next = change(s, { woke: s.turn, named: s.run.named ?? s.turn, path: pathFrom(s.seed, start.at), done: 0, trampled: [...s.run.trampled, start.id] });
+  return (lying.length ? lying : places).reduce((a, p) => (apart(p.at, camp) > apart(a.at, camp) ? p : a));
+}
+/** Nothing is left there to go into: the hill is the giant itself. */
+const without = (s: RunEcon, p: Place) => (s.run.trampled.includes(p.id) ? s.run.trampled : [...s.run.trampled, p.id]);
+
+function wake(s: RunEcon): RunEcon {
+  const { places } = worldOf(s.seed);
+  const start = places.find((p) => p.at === s.run.lair) ?? lairOf(s);
+  const next = change(s, { woke: s.turn, named: s.run.named ?? s.turn, lair: start.at, path: pathFrom(s.seed, start.at), done: 0, trampled: without(s, start) });
   const { name, does } = natureOf(s);
-  return tell(next, `${name} wakes`, 'Far off, a hill stands up. This giant is alive, and it is walking toward camp.', `${does}.`, `It will be here in about ${RUN.walkDays} days, and it flattens what it walks over.`);
+  return tellWhere(next, `${name} wakes`, 'Far off, a hill stands up. This giant is alive, and it is walking toward camp.', `${does}.`, `It will be here in about ${RUN.walkDays} days, and it flattens what it walks over.`);
 }
 
 /** What is under its feet is gone: places with their Keepers' work, and outposts. */
@@ -339,7 +370,11 @@ function search(s: RunEcon): RunEcon {
     s = together(change(s, { searched: [...s.run.searched, p.id] }), squadOf(s).map((x) => x.id));
     if (p.corpse !== undefined && s.run.named === undefined) {
       s = change(s, { named: s.turn });
-      if (!isAwake(s)) s = tell(s, 'One of them is breathing', 'Now that camp knows what the hills are, everyone looks at them again. One far off rises and falls, very slowly.', `It will wake in about ${Math.max(1, Math.round(wakesIn(s)!))} days. What the squad has been finding came from giants, and may stop one.`);
+      if (!isAwake(s)) {
+        const lair = lairOf(s);
+        s = change(s, { lair: lair.at, trampled: without(s, lair) });
+        s = tellWhere(s, 'One of them is breathing', 'Now that camp knows what the hills are, everyone looks at them again. One far off rises and falls, very slowly.', `It will wake in about ${Math.max(1, Math.round(wakesIn(s)!))} days. What the squad has been finding came from giants, and may stop one.`);
+      }
     }
   }
   return s;
@@ -459,7 +494,7 @@ function day(s: RunEcon): RunEcon {
   const trader = working(s, 'trader');
   if (trader && !isHushed(s) && !knowsWeak(s)) {
     s = change(s, { heard: Math.min(1, s.run.heard + trader.attributes.wits * RUN.learnRate) });
-    if (knowsWeak(s)) s = tell(s, 'Its weakness', `${trader.name} heard it on the road, from three people who never met.`, `${WAY_WORDS[weakOf(s.seed)]} do ${FIGHT.weak}x to this giant, and ${FIGHT.helper}x more for each ${roleFor(weakOf(s.seed)).name}.`);
+    if (knowsWeak(s)) s = tell(s, 'Its weakness', `${trader.name} heard it on the road, from three people who never met.`, weakLine(s));
   }
   if (isAwake(s)) {
     if (working(s, 'ranger')) s = change(s, { watched: s.run.watched + 1 });
@@ -471,13 +506,26 @@ function day(s: RunEcon): RunEcon {
 }
 export const WAY_WORDS: Record<Way, string> = { fight: 'Fight parts', silk: 'Silk parts', machine: 'Machines' };
 
+/** When a visitor goes and there is a Trader who takes orders, the player is asked what the next one should bring. */
+function hosting(s: RunEcon): RunEcon {
+  if (s.visitor) return s.run.hosted ? s : change(s, { hosted: true, askOrder: false });
+  if (!s.run.hosted) return s;
+  return change(s, { hosted: false, askOrder: !!personOn(s, 'trader') && ordersOf(s).length > 0 && !s.order });
+}
+
 /** Catches the giant and its parts up with the game. Called after everything that changes the game. */
 export function follow(econ: Econ): RunEcon {
   let s = econ as RunEcon;
   if (s.run.over) return s;
   // Whoever has been given something to do is no longer waiting for it.
   if (s.jobless?.some((id) => s.people.find((x) => x.id === id)?.job !== 'free')) s = { ...s, jobless: s.jobless.filter((id) => s.people.find((x) => x.id === id)?.job === 'free') };
+  s = hosting(s);
   s = search(s);
+  // A run saved before the giant had a place on the map, or one told of it by the test tools, is given one.
+  if (s.run.named !== undefined && !isAwake(s) && s.run.lair === undefined) {
+    const lair = lairOf(s);
+    s = change(s, { lair: lair.at, trampled: without(s, lair) });
+  }
   while (s.run.day < dayOf(s)) s = day(change(s, { day: s.run.day + 1 }));
   if (!isAwake(s) && s.turn >= wakeTurn(s)) s = wake(s);
   if (isAwake(s) && !s.run.arrived) {
