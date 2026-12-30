@@ -51,7 +51,7 @@ export const GIANTS: GiantDef[] = [
   { id: 'mossback', name: 'Mossback', sprite: 'hill', gives: 'resin', oddity: 'quill', item: { id: 'lamp', name: 'Resin lamp', does: 'The squad sees 1 hex farther.' } },
   { id: 'rootstag', name: 'Rootstag', sprite: 'deer', gives: 'bone', item: { weapon: 'antlerStaff' } },
   { id: 'mireback', name: 'Mireback', sprite: 'rib', gives: 'moss', oddity: 'pearl', resident: { foes: ['vineSnake'], intro: 'One of the vines lets go of its branch, and it has eyes.' }, item: { id: 'charm', name: 'Pearl charm', does: 'Everyone in the squad has 2 more health.' } },
-  { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'bone', item: { id: 'claw', name: 'Digging claw', does: 'Clearing takes 0.75x the time, inside a giant too.' } },
+  { id: 'burrowback', name: 'Burrowback', sprite: 'glowBeetle', gives: 'bone', item: { id: 'claw', name: 'Digging claw', does: 'Each turn the squad spends inside a place counts as 0.75x of a turn on the day clock. It does nothing in a fight.' } },
   { id: 'puffwarden', name: 'Puffwarden', sprite: 'puffcap', gives: 'spores', item: { id: 'bladder', name: 'Drift bladder', does: 'Food places give 1.25x.' } },
   { id: 'skywhale', name: 'Skywhale', sprite: 'lookout', gives: 'silk', item: { id: 'oilskin', name: 'Oilskin boots', does: 'Walking takes 0.8x the time.' } },
 ];

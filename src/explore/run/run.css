@@ -4,6 +4,11 @@
 .run-spot { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .run-spot.is-giant { transition: transform 0.8s linear; }
 .run-figure { display: block; pointer-events: none; }
+/* The giant stays big enough to make out when the whole land is in view. */
+.run-far { width: 0; height: 0; transform: scale(max(1, calc(0.6 / var(--zoom, 1)))); }
+.run-beacon { position: absolute; z-index: 4; left: 0; top: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1.5px solid var(--c-danger); border-radius: 20px; background: var(--c-panel); color: var(--c-ink); font: 700 14px/1 var(--f-ui); }
+.run-beacon[hidden] { display: none; }
+.run-beacon span { color: var(--c-danger); transform: rotate(var(--turn, 0rad)); }
 .run-trail { fill: none; stroke: rgb(70 52 32 / 0.22); stroke-linecap: round; stroke-linejoin: round; }
 .run-ahead { fill: none; stroke: var(--c-danger); stroke-linecap: round; stroke-linejoin: round; }
 .run-flat { fill: none; stroke: rgb(60 44 28 / 0.6); stroke-linecap: round; }

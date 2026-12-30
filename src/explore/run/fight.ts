@@ -147,7 +147,10 @@ export function strike(foe: Foe, row: Block[], lost: number): Strike {
     else if (id === 'snare') {
       soothe(P.snare);
       times *= P.snareTimes;
-    }
+    } else if (id === 'ram') hit(P.ram);
+    else if (id === 'pot') poison += P.pot * x;
+    else if (id === 'gong') soothe(P.gong);
+    else if (id === 'loom') softer += P.loom;
     harm = Math.round(harm);
     calm = Math.round(calm);
     poison = Math.round(poison);

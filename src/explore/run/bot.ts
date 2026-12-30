@@ -5,7 +5,7 @@ import { worldOf } from '../../econ/world';
 import { buildMachine, buyPart, canBuildMachine, canBuyPart, canStart, doStrike, endTry, follow, hasCounter, isAwake, isHushed, newRun, nearsIn, outpostsNear, plans, readyAt, startPart, startTry, stopLine, teamMost, teamPool, toldNews, tryBlock, type RunEcon } from './giant';
 import { isMachineKey, reorder, strongest, suggest, usePlan, type Plan } from './plan';
 import { createRng } from '../../rng';
-import { WAYS, isMachine, offered, partDef, type PartId, type Way } from './parts';
+import { MACHINES, WAYS, isMachine, offered, partDef, type PartId, type Way } from './parts';
 import { giveRole, onRole, roleFor } from './roles';
 
 // A scripted player of a whole run. The camp and the map are played by the game's own scripted player, which is handed in
@@ -116,7 +116,7 @@ function manage(s: RunEcon, style: Style): RunEcon {
     if (pick) s = startPart(s, pick);
   }
   if ((!style.only || style.only === 'machine') && !isHushed(s)) {
-    const known = plans(s).sort((a, b) => ['ballista', 'thrower', 'snare'].indexOf(a) - ['ballista', 'thrower', 'snare'].indexOf(b));
+    const known = plans(s).sort((a, b) => MACHINES.indexOf(a) - MACHINES.indexOf(b));
     for (const id of [...known, ...known]) if (canBuildMachine(s, id) && (atCamp(s) || (isAwake(s) && nearsIn(s, s.at) !== null))) s = buildMachine(s, id);
   }
   return s;

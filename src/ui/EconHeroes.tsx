@@ -138,8 +138,8 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
 
 // ---- 7. Gear picker ----
 
-const Pick = ({ on, missing, disabled, onPick, children }: { on: boolean; missing?: boolean; disabled: boolean; onPick(): void; children: ReactNode }) => (
-  <button type="button" className={`cs-card cs-gear${on ? ' is-open' : ''}${missing ? ' is-locked' : ''}`} aria-pressed={on} disabled={disabled} onClick={onPick}>
+const Pick = ({ on, disabled, onPick, children }: { on: boolean; disabled: boolean; onPick(): void; children: ReactNode }) => (
+  <button type="button" className={`cs-card cs-gear${on ? ' is-open' : ''}`} aria-pressed={on} disabled={disabled} onClick={onPick}>
     {children}
   </button>
 );
@@ -159,18 +159,16 @@ export function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Pe
   const fixed = gearBlock(s, who.id);
   const holds = (w: WeaponDef) => loadsOf(s).find((x) => x.who.id !== who.id && x.load.some((y) => y.id === w.id))?.who;
   const card = (w: WeaponDef) => {
-    const owned = s.weapons.includes(w.id);
     const on = load.some((x) => x.id === w.id);
     const other = holds(w);
-    const where = owned ? '' : w.forge ? (forgeMakes(s, w) ? ' Make it at the forge.' : ` Needs forge level ${w.forge}.`) : '';
-    const block = owned && !on ? weaponBlock(s, who.id, w.id) : null;
+    const block = !on ? weaponBlock(s, who.id, w.id) : null;
     return (
-      <Pick key={w.id} on={on} missing={!owned} disabled={!owned || !!weaponBlock(s, who.id, w.id)} onPick={() => onChange(pickWeapon(s, who.id, w.id))}>
+      <Pick key={w.id} on={on} disabled={!!weaponBlock(s, who.id, w.id)} onPick={() => onChange(pickWeapon(s, who.id, w.id))}>
         <span className="cs-line">
           <Glyph id={WEAPON_GLYPH[w.id]} size={20} />
           <strong>{w.name}</strong>
           <span className="cs-gap" />
-          <Glyph id={on ? 'check' : owned ? 'hand' : w.forge ? 'anvil' : 'giant'} size={18} className={on ? 'is-good' : 'is-soft'} />
+          <Glyph id={on ? 'check' : 'hand'} size={18} className={on ? 'is-good' : 'is-soft'} />
         </span>
         <span className="cs-facts">
           <span>
@@ -178,20 +176,19 @@ export function GearSheet({ s, who, hand, onChange, onClose }: Props & { who: Pe
             {w.hand === 'two' && <Glyph id="hand" />} <small>{w.hand === 'two' ? '2 hands' : '1 hand'}</small>
           </span>
         </span>
-        <span className="cs-words">
-          {w.does}
-          {where}
-        </span>
+        <span className="cs-words">{w.does}</span>
         <WeaponStats w={w} />
         {block && block !== fixed ? <small className="is-warn">{block}</small> : other && <small>{other.name} carries it now.</small>}
       </Pick>
     );
   };
-  const choices = choicesFor(s, hand).filter((w) => knowsWeapon(s, w));
+  // Only what camp has. What could be made is on the Build page.
+  const choices = choicesFor(s, hand).filter((w) => s.weapons.includes(w.id));
   return (
     <Sheet title={`${hand === 'melee' ? 'Melee' : 'Ranged'} for ${who.name}`} onClose={onClose}>
       {fixed && <p className="cs-soft">{fixed}</p>}
       <div className="cs-pick">{choices.map(card)}</div>
+      {!choices.length && <p className="cs-soft">Camp has no {hand === 'melee' ? 'melee' : 'ranged'} weapon yet.</p>}
       <Done onClose={onClose}>
         {s.picks[who.id] && (
           <button type="button" disabled={!!fixed} onClick={() => onChange(pickStrongest(s, who.id))}>
@@ -217,15 +214,14 @@ export function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person;
     <Sheet title={`Armor for ${who.name}`} onClose={onClose}>
       {fixed && <p className="cs-soft">{fixed}</p>}
       <div className="cs-pick">
-        {[null, ...ARMOR].map((made) => {
+        {[null, ...ARMOR.filter((a) => s.armors[a.id])].map((made) => {
           const id = made && made.id;
           const a = armorById(id);
           const on = (s.armor[who.id] ?? null) === id;
-          const missing = !!id && !s.armors[id];
-          const other = id && !missing && giverOf(s, who.id, id);
-          const block = !on && !missing ? armorBlock(s, who.id, id) : null;
+          const other = id && giverOf(s, who.id, id);
+          const block = !on ? armorBlock(s, who.id, id) : null;
           return (
-            <Pick key={a.id} on={on} missing={missing} disabled={missing || !!armorBlock(s, who.id, id)} onPick={() => onChange(wear(s, who.id, id))}>
+            <Pick key={a.id} on={on} disabled={!!armorBlock(s, who.id, id)} onPick={() => onChange(wear(s, who.id, id))}>
               <span className="cs-line">
                 <Glyph id="armor" size={20} dashed={!id} />
                 <strong>{a.name}</strong>
@@ -234,9 +230,8 @@ export function ArmorSheet({ s, who, onChange, onClose }: Props & { who: Person;
               </span>
               <span className="cs-words">{a.note}</span>
               <Lines lines={armorLines(a)} />
-              {id && !missing && !on && !other && <small>{spareArmor(s, id)} to spare</small>}
+              {id && !on && !other && <small>{spareArmor(s, id)} to spare</small>}
               {block && block !== fixed ? <small className="is-warn">{block}</small> : other && <small>{other.name} wears it now.</small>}
-              {missing && <small>An Armorer with Strength {made!.strength} makes it.</small>}
             </Pick>
           );
         })}

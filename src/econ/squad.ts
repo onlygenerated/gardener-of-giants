@@ -511,7 +511,10 @@ export function drive(s: Econ): Drive {
   // a new layer.
   const p = placeInside(s);
   const read = giant ? isCleared(s, p) : stay.level === 1 || stay.level <= clearedLayers(s, p);
-  const done = won && (!all || (read && !map.finds.some((f) => !corpse.taken.includes(f.id))));
+  // A giant is won once its heart is down, with creatures maybe still about in its side rooms. What they would leave behind
+  // is there to be carried out too.
+  const uncleared = all ? map.chambers.filter((ch) => ch.fight?.loot.length && !corpse.cleared.includes(ch.id)) : [];
+  const done = won && (!all || (read && !uncleared.length && !map.finds.some((f) => !corpse.taken.includes(f.id))));
   if (done && seenStairs) return goOnward();
   if (done && !on) auto.out = 'done';
   if (auto.out) return end(walk(v, waysFrom(v, idle), map.mouth), 'Heading out');
@@ -540,20 +543,29 @@ export function drive(s: Econ): Drive {
   if (edge) return end(walk(v, w, edge.hex), 'Exploring');
   if (heart) return attack(heart.id, heart.hex);
   if (seenStairs) return goOnward();
-  if (won) {
+  if (won && !uncleared.length) {
     auto.out = 'done';
     return end(walk(v, w, map.mouth), 'Heading out');
   }
 
-  // Nothing left in sight and not won: something hides, or has wandered off. It looks into cover, then through the rooms.
+  // Nothing left in sight, and not won or not every creature down: something hides, or has wandered off. It looks into cover, then through the rooms.
   const spots = v.board.layout.hexes.filter((h) => TERRAIN[v.board.cells[v.board.layout.index(h.q, h.r)].terrain].hides);
   const cover = nearestOf(spots.filter((h) => !auto.searched.includes(hexKey(h))).map((hex) => ({ hex, cost: costTo(v, w, hex) })));
   if (cover) return end(walk(v, w, cover.hex), 'Searching');
-  const rooms = map.chambers.filter((ch) => ch.at && v.known.has(hexKey(ch.at)) && ch.type !== 'entry' && !corpse.cleared.includes(ch.id) && !auto.searched.includes(`room:${ch.id}`));
-  const room = nearestOf(rooms.map((ch) => ({ id: ch.id, hex: ch.at!, cost: costTo(v, w, ch.at!) })));
+  const rooms = map.chambers.flatMap((ch) => {
+    // A room with a creature and nothing to mark it is looked for where its creature stood.
+    const hex = ch.at ?? (ch.fight ? ch.hexes[0] : undefined);
+    return hex && v.known.has(hexKey(hex)) && ch.type !== 'entry' && !corpse.cleared.includes(ch.id) && !auto.searched.includes(`room:${ch.id}`) ? [{ id: ch.id, hex }] : [];
+  });
+  const room = nearestOf(rooms.map(({ id, hex }) => ({ id, hex, cost: costTo(v, w, hex) })));
   if (room) {
     if (hexDistance(room.hex, v.lead.hex) <= 1) auto.searched = [...auto.searched, `room:${room.id}`];
     return end(walk(v, w, room.hex), 'Searching');
+  }
+  // It has been everywhere. In a place that is won, what is left has got away.
+  if (won) {
+    auto.out = 'done';
+    return end(walk(v, w, map.mouth), 'Heading out');
   }
   auto.searched = [];
   return end(WAIT, 'Searching');

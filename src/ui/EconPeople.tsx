@@ -10,7 +10,7 @@ import { CAMP_JOB_USES, GOODS, ATTRIBUTES, visitorDef, type Job, type Person, ty
 import { worldOf, type Place } from '../econ/world';
 import { Sheet, type CampView } from './EconCamp';
 import { useDragPeople } from './EconDrag';
-import { hasFocus } from '../econ/depths';
+import { depthOf, hasFocus, isOverrun } from '../econ/depths';
 import { CAMP_JOBS, JobWork, SharedJobs, blockFor, moveFor, sharedJob, unlocks, type Shared } from './EconJobs';
 import { DailyLines } from './EconPlaces';
 import { DepthBars, KeeperFocus } from './EconDepth';
@@ -99,7 +99,11 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
   const open = [...empty, ...crewed];
   const unfolded = new Set((all ? open : open.slice(0, EMPTY_SHOWN)).map((p) => p.id));
   // In an order of their own, so that a card stays where it is when someone is dropped on it.
-  const shown = rankedPlaces(s).filter((p) => manned.has(p.id) || unfolded.has(p.id));
+  // Infested places come first, where they are seen, and are never folded away.
+  const infested = (p: Place) => isOverrun(s, p) || depthOf(s, p).infested >= ECON.depth.warnAt;
+  const shown = rankedPlaces(s)
+    .filter((p) => manned.has(p.id) || unfolded.has(p.id) || (infested(p) && open.includes(p)))
+    .sort((a, b) => Number(infested(b)) - Number(infested(a)));
   const twice = (p: Place) => shown.some((x) => x !== p && nameOf(s, x) === nameOf(s, p));
   const dragged = drag && s.people.find((x) => x.id === drag.id);
   const blocked = drag?.over ? blockFor(shared, s, drag.id, drag.over.job, drag.over.onto) : null;
@@ -197,7 +201,8 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
               <Glyph id={j.glyph} size={20} />
               <span className="cs-slot-text">
                 <strong>{j.name}</strong>
-                <small>{j.does}</small>
+                <small>{j.does}. Uses {ATTRIBUTES[CAMP_JOB_USES[j.id]]}</small>
+                {shared.about?.(j.id) && <small>{shared.about(j.id)}</small>}
               </span>
             </button>
             {on ? person(on) : nobody(j.id, 'Empty')}
@@ -213,7 +218,7 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
               <Glyph id={j.glyph} size={20} />
               <span className="cs-slot-text">
                 <strong>{j.name}</strong>
-                <small>{j.does}</small>
+                <small>{j.does}. Uses {ATTRIBUTES[j.uses]}</small>
               </span>
             </button>
             <span className="cs-shared">

@@ -4,7 +4,7 @@ import { Face } from '../../ui/EconPeople';
 import { Glyph, type GlyphId } from '../../ui/EconIcons';
 import { CostRows, Lines, Tag, type Line } from '../../ui/Stats';
 import { hexOf, worldOf } from '../../econ/world';
-import type { CampJob } from '../../econ/people';
+import { ATTRIBUTES, type CampJob } from '../../econ/people';
 import { GiantBars, PartRow, days, natureText } from './Bits';
 import { Figure } from './Figure';
 import { FIGHT } from './fight';
@@ -161,8 +161,8 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap }: { s: RunEcon;
       )}
       <Forecast s={s} />
       <h3>Learning about it</h3>
-      <Job s={s} job="ranger" title="Ranger: its way" glyph="eye" onPeople={onPeople} text={!sees ? 'Says where it goes, from 2 days ahead up to the whole way' : !awake ? `Will see ${Number.isFinite(sees) ? `${days(sees)} ahead` : 'its whole way'} once it walks` : Number.isFinite(sees) ? `Sees ${days(sees)} ahead, and more every day` : 'Knows its whole way'} />
-      <Job s={s} job="trader" title="Trader: its weakness" glyph="swap" onPeople={onPeople} share={heard} done={knowsWeak(s)} text={knowsWeak(s) ? `${WAY_WORDS[weakOf(s.seed)]} do ${weakTimes(s)}x` : `Asks around until one kind of part does ${FIGHT.weak}x`} />
+      <Job s={s} job="ranger" title="Ranger: its way" glyph="eye" onPeople={onPeople} text={!sees ? 'Uses Agility. Says where it goes, from 2 days ahead up to the whole way' : !awake ? `Will see ${Number.isFinite(sees) ? `${days(sees)} ahead` : 'its whole way'} once it walks` : Number.isFinite(sees) ? `Sees ${days(sees)} ahead, and more every day` : 'Knows its whole way'} />
+      <Job s={s} job="trader" title="Trader: its weakness" glyph="swap" onPeople={onPeople} share={heard} done={knowsWeak(s)} text={knowsWeak(s) ? `${WAY_WORDS[weakOf(s.seed)]} do ${weakTimes(s)}x` : `Uses Wits. Asks around until one kind of part does ${FIGHT.weak}x`} />
       <Job
         s={s}
         job="crafter"
@@ -171,7 +171,7 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap }: { s: RunEcon;
         onPeople={onPeople}
         share={(studied.length + studying) / RUN.studies}
         done={hasCounter(s)}
-        text={hasCounter(s) ? `Its gift is gone, and its blows do ${RUN.counterBlow}x` : `Studied ${studied.length} of ${RUN.studies} kinds of part. ${work ? 'Busy making a part' : next ? `Next: ${partDef(next).name.toLowerCase()}` : 'Needs a kind camp has not found yet'}`}
+        text={hasCounter(s) ? `Its gift is gone, and its blows do ${RUN.counterBlow}x` : `Uses Knack. Studied ${studied.length} of ${RUN.studies} kinds of part. ${work ? 'Busy making a part' : next ? `Next: ${partDef(next).name.toLowerCase()}` : 'Needs a kind camp has not found yet'}`}
       />
       <h3>Making parts</h3>
       <p className="cs-soft">
@@ -185,6 +185,7 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap }: { s: RunEcon;
             <strong>
               {r.name}: {WAY_WORDS[r.way].toLowerCase()}
             </strong>
+            <small>Uses {ATTRIBUTES[r.uses]}</small>
             {knowsWeak(s) ? weakOf(s.seed) === r.way && <Tag tone="good">Suits this giant</Tag> : hintOf(s.seed).includes(r.way) && <Tag tone="">May suit</Tag>}
             <small>{onRole(s, r.way).map((x) => x.name).join(', ') || 'Nobody'}</small>
           </span>
@@ -195,7 +196,7 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap }: { s: RunEcon;
         </div>
       ))}
       <h3>Machines</h3>
-      {!plans(s).length && <p className="cs-soft">No plans yet. They turn up where it is dangerous.</p>}
+      <p className="cs-soft">Camp can think up a ram, a spore pot, a gong and a loom for itself, from iron and heartwood. Plans for other machines turn up where it is dangerous.</p>
       {s.run.machines.map((m, i) => (
         <PartRow key={i} id={m.id}>
           <span className="run-side">

@@ -3,10 +3,10 @@ import { turn, walkTo } from '../../../tests/econBot';
 import { worldOf } from '../../econ/world';
 import { playRun, type Style } from './bot';
 import { FIGHT, strike, type Foe } from './fight';
-import { RUN, daysToCamp, foeOf, hintOf, weakOf, weakTimes, doStrike, endTry, follow, isAwake, isHushed, newRun, setHold, setRow, startPart, startTry, stopLine, toldNews, type RunEcon } from './giant';
+import { RUN, buildMachine, plans, daysToCamp, foeOf, hintOf, weakOf, weakTimes, doStrike, endTry, follow, isAwake, isHushed, newRun, setHold, setRow, startPart, startTry, stopLine, toldNews, type RunEcon } from './giant';
 import { ECON } from '../../econ/data';
 import { beds, newEcon, nextLevel } from './rules';
-import { P, PARTS, WAYS, offered, type PartId } from './parts';
+import { INVENTED, P, PARTS, WAYS, offered, type PartId } from './parts';
 import { giveRole, lineRate, onRole, speedOf } from './roles';
 import { rest } from './rules';
 import { read, write } from './store';
@@ -27,11 +27,12 @@ const arrived = (seed = 3): RunEcon => {
 };
 
 describe('the parts', () => {
-  it('are 20, with 8 on each map and some of every way', () => {
-    expect(PARTS).toHaveLength(20);
+  it('are 24, with 8 on each map and some of every way', () => {
+    expect(PARTS).toHaveLength(24);
     for (let seed = 1; seed < 60; seed++) {
       const here = offered(seed);
       expect(new Set(here).size).toBe(8);
+      expect(here.filter((id) => (INVENTED as PartId[]).includes(id))).toEqual([]);
       for (const way of WAYS) expect(PARTS.some((p) => p.way === way && here.includes(p.id))).toBe(true);
     }
   });
@@ -45,6 +46,25 @@ describe('the parts', () => {
   it('count double against a weakness, and plain weapons barely scratch', () => {
     expect(strike({ ...foe, weak: 'machine' }, [{ machine: 'ballista' }], 0).harm).toBe(P.ballista * 2);
     expect(strike(foe, [{ who: 'a', parts: [null, null], bond: 1 }], 0).harm).toBe(FIGHT.scratch * 2);
+  });
+});
+
+describe('the machines camp thinks up', () => {
+  it('need no plan once the giant is known of, and take iron or heartwood', () => {
+    const before = newRun(3);
+    expect(plans(before)).toEqual([]);
+    const known = { ...before, run: { ...before.run, named: 0 }, stores: { ...before.stores, wood: 20, iron: 20, heartwood: 20 }, at: worldOf(3).camp };
+    expect(plans(known)).toEqual(INVENTED);
+    expect(INVENTED.every((id) => RUN.machine[id].cost.iron || RUN.machine[id].cost.heartwood)).toBe(true);
+    const built = buildMachine(known, 'ram');
+    expect(built.run.machines).toHaveLength(1);
+    expect(built.stores.iron).toBe(20 - RUN.machine.ram.cost.iron!);
+  });
+  it('hit, poison and calm, and a loom adds to silk parts after it', () => {
+    expect(strike(foe, [{ machine: 'ram' }], 0).harm).toBe(P.ram);
+    expect(strike(foe, [{ machine: 'pot' }], 0).harm).toBe(P.pot);
+    expect(strike(foe, [{ machine: 'gong' }], 0).calm).toBe(P.gong);
+    expect(strike(foe, [{ machine: 'loom' }, { who: 'a', parts: ['cord', null], bond: 1 }], 0).calm).toBe(P.cord + P.loom);
   });
 });
 

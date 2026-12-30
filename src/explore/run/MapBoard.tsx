@@ -24,6 +24,8 @@ export interface HexBoardHandle {
 }
 
 interface HexBoardProps {
+  /** Something far off that is pointed to from the edge of the view while it is out of sight. A tap goes there. */
+  beacon?: { hex: Hex; name: string } | null;
   /** A big overland: zooms out until all of it fits, as a dungeon does. */
   wide?: boolean;
   overview?: boolean;
@@ -79,7 +81,7 @@ export interface Follow {
  * wheel scrolls the board, two fingers, ctrl or cmd and the wheel, or a trackpad pinch zoom, a long press or right click
  * asks for details. Pan and zoom live in refs and go straight to the painter, so scrolling never re-renders anything.
  */
-export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, onTap, onLongPress, describe, noHover, follow, reveal, scene, over, ref }: HexBoardProps) {
+export function HexBoard({ beacon, wide, overview, board, hexSize: baseSize, selected, onTap, onLongPress, describe, noHover, follow, reveal, scene, over, ref }: HexBoardProps) {
   const { tilted } = useMapView();
   const tilt = tilted ? TILT : 1;
   const hexSize = tilted ? baseSize * TILTED_SCALE : baseSize;
@@ -138,7 +140,33 @@ export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, o
     placeOver();
   };
   const placeOver = () => {
-    if (overRef.current) overRef.current.style.transform = `translate(${pan.current.x}px, ${pan.current.y}px) scale(${zoom.current})`;
+    if (overRef.current) {
+      overRef.current.style.transform = `translate(${pan.current.x}px, ${pan.current.y}px) scale(${zoom.current})`;
+      overRef.current.style.setProperty('--zoom', String(zoom.current));
+    }
+    placeBeacon();
+  };
+  const beaconRef = useRef<HTMLButtonElement>(null);
+  const sought = useRef(beacon);
+  sought.current = beacon;
+  /** Puts the pointer on the edge of the view, on the way from its middle to what it points at. */
+  const placeBeacon = () => {
+    const el = beaconRef.current;
+    const b = sought.current;
+    if (!el) return;
+    const { width, height } = view.current;
+    if (!b || !width || !height) return void (el.hidden = true);
+    const at = center(b.hex);
+    const x = pan.current.x + at.x * zoom.current - width / 2;
+    const y = pan.current.y + at.y * zoom.current - height / 2;
+    // Clear of the bars above and the buttons below. The pointer is out of the way once the thing itself shows.
+    const across = width / 2 - 48;
+    const down = Math.max(40, height / 2 - 140);
+    const k = Math.max(Math.abs(x) / across, Math.abs(y) / down);
+    el.hidden = k <= 1;
+    if (el.hidden) return;
+    el.style.transform = `translate(${width / 2 + x / k}px, ${height / 2 + y / k}px) translate(-50%, -50%)`;
+    el.style.setProperty('--turn', `${Math.atan2(y, x)}rad`);
   };
 
   /** Zooms about a point on screen, keeping the board point under it in place. */
@@ -529,6 +557,7 @@ export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, o
     placeOver();
     painter.current?.setScene({ ...scene, board, hexSize, hover: shownHover, selected });
   });
+  useLayoutEffect(placeBeacon);
 
   return (
     <div
@@ -552,6 +581,21 @@ export function HexBoard({ wide, overview, board, hexSize: baseSize, selected, o
         <div ref={overRef} className="run-over">
           {over(center, hexSize)}
         </div>
+      )}
+      {beacon && (
+        <button
+          type="button"
+          ref={beaconRef}
+          className="run-beacon"
+          aria-label={`${beacon.name} is this way. Show it.`}
+          // A press on it is not a press on the ground under it.
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          onClick={() => (stopGlide(), centerOnPoint(center(beacon.hex)))}
+        >
+          <span aria-hidden="true">➤</span>
+          {beacon.name}
+        </button>
       )}
     </div>
   );

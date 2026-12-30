@@ -1,6 +1,6 @@
 import { createRng } from '../../rng';
 
-// The 20 parts of the row that is set against the living giant, and which of them a map has. A strike runs the row from left
+// The 24 parts of the row that is set against the living giant, and which of them a map has. A strike runs the row from left
 // to right (fight.ts). Fight parts do harm up close, silk parts calm it, and machines hit from far away, but only where
 // they were built. No drawing here.
 
@@ -12,7 +12,7 @@ export type PartId =
   | 'point' | 'teeth' | 'borer' | 'spore' | 'rot' | 'ember' | 'echo' | 'wound'
   | 'cord' | 'bell' | 'amber' | 'pearl' | 'thread' | 'veil' | 'drum' | 'quill'
   | 'crank' | MachineId;
-export type MachineId = 'ballista' | 'thrower' | 'snare';
+export type MachineId = 'ballista' | 'thrower' | 'snare' | 'ram' | 'pot' | 'gong' | 'loom';
 
 export interface PartDef {
   id: PartId;
@@ -26,7 +26,7 @@ export interface PartDef {
 export const P = {
   point: 24, teeth: 5, teethTimes: 4, borer: 6, borerAdds: 4, spore: 9, rot: 2, ember: 2, wound: 2,
   cord: 9, bell: 2, bellFirst: 3, amber: 2, amberMost: 4, pearl: 4, pearlBeside: 7, thread: 0.3, veil: 4, veilBlow: 0.5, drumEvery: 4, drum: 1.5, quill: 2, quillAdds: 3,
-  crank: 1, ballista: 60, thrower: 20, throwerEach: 6, snare: 20, snareTimes: 1.25,
+  crank: 1, ballista: 60, thrower: 20, throwerEach: 6, snare: 20, snareTimes: 1.25, ram: 90, pot: 15, gong: 40, loom: 5,
 };
 
 export const PARTS: PartDef[] = [
@@ -50,9 +50,15 @@ export const PARTS: PartDef[] = [
   { id: 'ballista', way: 'machine', name: 'Ballista', does: `Hits for ${P.ballista} from far away` },
   { id: 'thrower', way: 'machine', name: 'Stone thrower', does: `Hits for ${P.thrower} from far away, and ${P.throwerEach} more for each part that went off before it` },
   { id: 'snare', way: 'machine', name: 'Snare', does: `Calms ${P.snare} from far away. The rest of the strike counts ${P.snareTimes}x` },
+  { id: 'ram', way: 'machine', name: 'Ram', does: `Hits for ${P.ram} from far away` },
+  { id: 'pot', way: 'machine', name: 'Spore pot', does: `Adds ${P.pot} poison from far away, which hurts the giant after the strike` },
+  { id: 'gong', way: 'machine', name: 'Gong', does: `Calms ${P.gong} from far away` },
+  { id: 'loom', way: 'machine', name: 'Loom', does: `Every silk part after it calms ${P.loom} more` },
 ];
 export const partDef = (id: PartId): PartDef => PARTS.find((p) => p.id === id)!;
-export const MACHINES: MachineId[] = ['ballista', 'thrower', 'snare'];
+/** Machines camp thinks up for itself once it knows of the giant. No plan is found for these, and they take iron or heartwood. */
+export const INVENTED: MachineId[] = ['ram', 'pot', 'gong', 'loom'];
+export const MACHINES: MachineId[] = ['ballista', 'thrower', 'snare', ...INVENTED];
 export const isMachine = (id: PartId): id is MachineId => (MACHINES as PartId[]).includes(id);
 
 /** What does something by itself, so that a map's kinds can always be used. */
@@ -78,7 +84,7 @@ export function offered(seed: number): PartId[] {
   out = [];
   for (const way of WAYS) {
     const first = draw([...PLAIN[way]]);
-    const rest = PARTS.filter((p) => p.way === way && p.id !== first).map((p) => p.id);
+    const rest = PARTS.filter((p) => p.way === way && p.id !== first && !(INVENTED as PartId[]).includes(p.id)).map((p) => p.id);
     const mine = [first];
     while (mine.length < SHARE[lean][way]) {
       const id = draw(rest);

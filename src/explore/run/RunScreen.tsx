@@ -761,6 +761,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
         selected={null}
         onTap={onTap}
         onLongPress={onTap}
+        beacon={isAwake(s) && !s.run.over && !card ? { hex: hexOf(giantHex(s)), name: 'Giant' } : null}
         describe={(h) => {
           const p = world.places[world.placeAt[LAYOUT.index(h.q, h.r)]];
           return p ? `${titleOf(s, p)} (place ${p.id})` : hexKey(h) === hexKey(hexOf(world.camp)) ? 'camp' : TERRAIN[terrainOf(world.board, h)!].name;

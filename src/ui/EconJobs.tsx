@@ -38,6 +38,8 @@ export interface SharedJob {
 }
 export interface Shared {
   jobs: SharedJob[];
+  /** What one of the camp's four jobs does about the giant, once a run knows of one. */
+  about?(job: CampJob): string | undefined;
   block(s: Econ, id: string, job: Job): string | null;
   move(s: Econ, id: string, job: Job): Econ;
 }

@@ -8,7 +8,7 @@ import { hexDistance } from '../../hex/hex';
 import { createRng } from '../../rng';
 import type { Person } from '../../econ/people';
 import { FIGHT, isBeaten, strike, struck, type Block, type Foe, type Strike } from './fight';
-import { MACHINES, WAYS, findAt, isMachine, leanOf, offered, partDef, type MachineId, type PartId, type Way } from './parts';
+import { INVENTED, MACHINES, WAYS, findAt, isMachine, leanOf, offered, partDef, type MachineId, type PartId, type Way } from './parts';
 import { lineRate, onRole, roleFor, trainRoles } from './roles';
 import { ROOMY } from './roomy';
 
@@ -53,6 +53,10 @@ export const RUN = {
     ballista: { cost: { wood: 16, bone: 4 }, days: 4 },
     thrower: { cost: { stone: 18, wood: 8 }, days: 4 },
     snare: { cost: { fiber: 14, silk: 4 }, days: 3 },
+    ram: { cost: { wood: 10, iron: 8, heartwood: 4 }, days: 6 },
+    pot: { cost: { stone: 8, spores: 8, iron: 4 }, days: 4 },
+    gong: { cost: { iron: 10, heartwood: 2 }, days: 5 },
+    loom: { cost: { fiber: 10, silk: 8, heartwood: 8 }, days: 5 },
   } as Record<MachineId, { cost: Cost; days: number }>,
   /** Machines that fit at an outpost, and at camp. */
   room: { outpost: 2, camp: 3 },
@@ -306,7 +310,7 @@ const holding = (s: RunEcon, id: PartId) => Object.values(s.run.hold).flat().fil
 export const spare = (s: RunEcon, id: PartId) => partsOwned(s, id) - holding(s, id);
 /** Every kind of part camp has that is carried. */
 export const carriedKinds = (s: RunEcon) => offered(s.seed).filter((id) => !isMachine(id) && partsOwned(s, id) > 0);
-export const plans = (s: RunEcon): MachineId[] => MACHINES.filter((id) => partsOwned(s, id) > 0);
+export const plans = (s: RunEcon): MachineId[] => MACHINES.filter((id) => partsOwned(s, id) > 0 || (INVENTED.includes(id) && !isHushed(s)));
 const gain = (s: RunEcon, id: PartId) => change(s, { parts: { ...s.run.parts, [id]: isMachine(id) ? 1 : partsOwned(s, id) + 1 } });
 export const holdOf = (s: RunEcon, id: string): (PartId | null)[] => s.run.hold[id] ?? [null, null];
 
@@ -421,7 +425,7 @@ function makeLines(s: RunEcon): RunEcon {
 export const roleBusy = (s: RunEcon, way: Way) => !!s.run.lines[way]?.paid || (way === 'machine' && s.run.machines.some((m) => m.left > 0));
 
 export const roomAt = (s: RunEcon, base: number) => (base === worldOf(s.seed).camp ? RUN.room.camp : RUN.room.outpost) - s.run.machines.filter((m) => m.at === base).length;
-export const canBuildMachine = (s: RunEcon, id: MachineId) => atBase(s) && !s.run.arrived && partsOwned(s, id) > 0 && roomAt(s, s.at) > 0 && canPay(s, RUN.machine[id].cost);
+export const canBuildMachine = (s: RunEcon, id: MachineId) => atBase(s) && !s.run.arrived && plans(s).includes(id) && roomAt(s, s.at) > 0 && canPay(s, RUN.machine[id].cost);
 export function buildMachine(s: RunEcon, id: MachineId): RunEcon {
   if (!canBuildMachine(s, id)) return s;
   return log(change(spend(s, RUN.machine[id].cost), { machines: [...s.run.machines, { id, at: s.at, left: RUN.machine[id].days }] }), `Work on a ${partDef(id).name.toLowerCase()} began.`);
