@@ -85,17 +85,29 @@ export function setsIn(row: Block[]): boolean[][] {
 export const needNow = (f: Pick<Foe, 'health' | 'most' | 'need'>, health = f.health) => Math.ceil(f.need * (0.5 + (0.5 * Math.max(0, health)) / f.most));
 export const isBeaten = (f: Foe): 'down' | 'steered' | null => (f.health <= 0 ? 'down' : f.calm >= needNow(f) ? 'steered' : null);
 
-interface Slot {
+/** A hand or a machine, with everything where it stands does for it. */
+export interface Slot {
   id: PartId | null;
   block: number;
   slot: number;
   bond: number;
+  /** In a matching set. */
+  set: boolean;
+  /** Silk parts right beside it. */
+  silk: number;
 }
 
 export function strike(foe: Foe, row: Block[], lost: number): Strike {
-  const slots: Slot[] = row.flatMap((b, block): Slot[] => ('machine' in b ? [{ id: b.machine, block, slot: 0, bond: 1 }] : b.parts.map((id, slot) => ({ id, block, slot, bond: b.bond }))));
-  const beats: Beat[] = [];
   const set = setsIn(row);
+  const slots = row.flatMap((b, block): Slot[] => ('machine' in b ? [{ id: b.machine, block, slot: 0, bond: 1, set: set[block][0], silk: 0 }] : b.parts.map((id, slot) => ({ id, block, slot, bond: b.bond, set: set[block][slot], silk: 0 }))));
+  const isSilk = (x?: Slot) => !!x?.id && partDef(x.id).way === 'silk';
+  slots.forEach((x, i) => (x.silk = [slots[i - 1], slots[i + 1]].filter(isSilk).length));
+  return { ...runSlots(foe, slots, lost), set };
+}
+
+/** The strike itself: the slots go off one after another, in the order they are given. */
+export function runSlots(foe: Foe, slots: Slot[], lost: number): Omit<Strike, 'set'> {
+  const beats: Beat[] = [];
   const by: Record<Way, number> = { fight: 0, silk: 0, machine: 0 };
   const hide = foe.nature === 'hide' ? FIGHT.hide : 0;
   // One drum is enough: a second one adds nothing but its place in the count.
@@ -113,7 +125,7 @@ export function strike(foe: Foe, row: Block[], lost: number): Strike {
     count++;
     if (drums && count % P.drumEvery === 0) times *= P.drum;
     const way = id ? partDef(id).way : 'fight';
-    const x = bond * times * (id && foe.weak === way ? (foe.weakTimes ?? FIGHT.weak) : 1) * (id === 'amber' ? 1 : lens) * (set[slots[at].block][slots[at].slot] ? FIGHT.setTimes : 1);
+    const x = bond * times * (id && foe.weak === way ? (foe.weakTimes ?? FIGHT.weak) : 1) * (id === 'amber' ? 1 : lens) * (slots[at].set ? FIGHT.setTimes : 1);
     if (id === 'amber') lens = Math.min(P.amberMost, lens * P.amber);
     else lens = 1;
     let harm = 0;
@@ -133,7 +145,7 @@ export function strike(foe: Foe, row: Block[], lost: number): Strike {
     else if (id === 'wound') hit(P.wound * lost);
     else if (id === 'cord') soothe(P.cord);
     else if (id === 'bell') soothe(P.bellFirst + P.bell * before);
-    else if (id === 'pearl') soothe(P.pearl + P.pearlBeside * [at - 1, at + 1].filter((i) => slots[i]?.id && partDef(slots[i].id!).way === 'silk').length);
+    else if (id === 'pearl') soothe(P.pearl + P.pearlBeside * slots[at].silk);
     else if (id === 'thread') soothe(P.thread * harmed);
     else if (id === 'veil') {
       soothe(P.veil);
@@ -172,7 +184,7 @@ export function strike(foe: Foe, row: Block[], lost: number): Strike {
   // A row can go far past what a giant feels at once.
   const harm = Math.min(harmed, Math.round(foe.most * FIGHT.most));
   const calm = Math.min(calmed, Math.round(foe.need * FIGHT.most));
-  return { beats, harm, calm, over: harm < harmed || calm < calmed, poison, count, by, blow, set };
+  return { beats, harm, calm, over: harm < harmed || calm < calmed, poison, count, by, blow };
 }
 
 /** The giant after a strike. */

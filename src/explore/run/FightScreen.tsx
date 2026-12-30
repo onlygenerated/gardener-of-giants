@@ -28,7 +28,8 @@ export function FightScreen({ s, onChange, onClose }: { s: RunEcon; onChange(nex
   const machines = readyAt(s, s.at).map((m) => `m${m.i}`);
   /** The row while the team gets ready. Once it stands, the row is part of the game. */
   const [ready, setReady] = useState<string[]>(() => [...machines, ...strongest(s, pool, most)]);
-  const row = fight ? fight.row : ready;
+  // A machine the giant broke in the try that just ended is still in `ready`.
+  const row = fight ? fight.row : ready.filter((x) => !isMachineKey(x) || machines.includes(x));
   const team = row.filter((x) => !isMachineKey(x));
   const [picked, setPicked] = useState<string | null>(null);
   const [slot, setSlot] = useState<{ who: string; slot: number } | null>(null);

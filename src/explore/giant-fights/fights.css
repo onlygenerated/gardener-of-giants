@@ -1,0 +1,72 @@
+/* Three ways to fight the giant (src/explore/giant-fights/). The rest of the look is the full run's and the game's. */
+.gf.economy-root { display: flex; flex-direction: column; background: var(--c-panel); }
+.gf-bar { flex: none; display: flex; justify-content: center; gap: 8px; padding: calc(env(safe-area-inset-top) + 8px) 8px 6px; }
+.gf-bar .cs-seg { flex: 1; max-width: 390px; }
+.gf-bar .cs-seg button { padding: 0 4px; font: 600 13px/1.1 var(--f-ui); }
+.gf-menu { flex: none; padding: 0 12px; border-radius: 14px; background: none; font: 600 13px/1 var(--f-ui); }
+.gf-main { position: relative; flex: 1; min-height: 0; }
+.gf-main .cs-head { padding-top: 4px; }
+
+.gf-body { gap: 6px; padding: 2px 8px 8px; }
+.gf-head { display: flex; align-items: center; gap: 10px; padding: 0 4px; font: 13px/1.2 var(--f-ui); }
+.gf-head h2 { flex: 1; min-width: 0; font: 700 19px/1.1 var(--f-body); }
+.gf .gf-help { min-height: 32px; padding: 0 12px; border-radius: 12px; background: none; font: 600 13px/1 var(--f-ui); }
+.gf-body .run-bars { gap: 3px; padding: 0 4px; }
+.gf-scene { overflow: hidden; border-radius: 14px; background: linear-gradient(#e9e2cc 0 72px, #b7bd92 72px); padding-bottom: 6px; }
+.gf-stage { position: relative; height: 90px; }
+.gf-stage .run-figure { position: absolute; left: 50%; bottom: -13px; margin: 0 !important; transform: translateX(-50%); }
+.gf-stage.is-hit .run-figure { animation: gf-shake 0.18s; }
+.gf-stage.is-blow .run-figure { animation: gf-lunge 0.7s; }
+@keyframes gf-shake { 30% { transform: translateX(calc(-50% - 5px)); } 70% { transform: translateX(calc(-50% + 4px)); } }
+@keyframes gf-lunge { 35% { transform: translate(-50%, 14px) scale(1.18); } }
+.gf-next { position: absolute; left: 8px; top: 6px; width: 118px; display: flex; flex-direction: column; font: 12px/1.25 var(--f-ui); }
+.gf-next b { font: 700 18px/1.15 var(--f-ui); color: var(--c-danger); }
+.gf-next small { font-size: 11px; color: var(--c-inkSoft); }
+.gf-wrap { display: flex; justify-content: center; }
+.gf-board { position: relative; flex: none; }
+.gf-board svg { display: block; }
+.gf-hex { fill: #f4eedd; stroke: #a99f86; stroke-width: 1.5; }
+.gf-hex.is-front { fill: #dfe7c6; }
+.gf-hex.is-hit { fill: #f3cdbf; stroke: var(--c-danger); stroke-width: 2.5; }
+.gf-hex.is-hit.is-front { fill: #ecd0b4; }
+.gf-hex.is-struck { fill: #d98974; stroke: var(--c-danger); stroke-width: 3; }
+.gf-hex.is-lit { fill: #f6dc9c; stroke: #a87415; stroke-width: 3; }
+.gf-hex.is-picked { stroke: var(--c-ink); stroke-width: 4; }
+.gf .gf-tap { position: absolute; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none !important; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+.gf .gf-tap:focus-visible { background: rgb(43 38 32 / 0.15) !important; outline: none; }
+.gf-unit { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; pointer-events: none; font: 11px/1 var(--f-ui); }
+.gf-n { position: absolute; left: 8%; top: 50%; transform: translateY(-50%); font: 700 10px/1 var(--f-ui); color: #7d745f; }
+.gf-unit.is-empty .gf-n { left: 50%; transform: translate(-50%, -50%); font-size: 13px; }
+.gf-who { display: flex; align-items: center; gap: 3px; }
+.gf-health { display: inline-flex; align-items: center; gap: 1px; font-size: 12px; }
+.gf-loss { position: absolute; right: 7%; top: 50%; transform: translateY(-50%); font: 800 12px/1 var(--f-ui); }
+.gf-parts { display: flex; gap: 2px; }
+.gf-part, .gf-machine { position: relative; display: flex; }
+.gf-part.is-quiet { opacity: 0.32; }
+.gf-part.is-lit { transform: scale(1.2); }
+.gf-part i, .gf-machine i { position: absolute; right: -3px; bottom: -2px; padding: 0 3px; border-radius: 5px; background: var(--c-ink); color: var(--c-panel); font: 800 9px/1.4 var(--f-ui); }
+.gf-machine { width: 60%; justify-content: center; }
+.gf-machine .run-figure { flex: none; margin: -4px 0 -6px !important; }
+.gf-name { max-width: 70%; overflow: hidden; white-space: nowrap; font: 600 10px/1.1 var(--f-ui); }
+.gf-unit .run-pop { top: 0; }
+
+.gf-foot { display: flex; flex-direction: column; gap: 5px; padding: 5px 12px 8px; border-top: 1px solid var(--c-boneDeep); }
+.gf-tip { margin: 0; min-height: 17px; font: 13px/1.3 var(--f-ui); }
+.gf-name .is-bad { letter-spacing: -0.03em; }
+.gf-plan { display: flex; flex-direction: column; gap: 2px; font: 14px/1.35 var(--f-ui); }
+.gf-plan b { font-size: 16px; }
+.gf-foot .is-bad, .gf-unit .is-bad { color: var(--c-danger); }
+.gf-detail { display: flex; flex-direction: column; gap: 5px; font: 13px/1.3 var(--f-ui); }
+.gf-line { display: flex; align-items: center; gap: 10px; }
+.gf-line > b { font-size: 16px; }
+.gf-line .st-health { flex: 1; }
+.gf .gf-line button { min-height: 36px; padding: 0 12px; border-radius: 12px; background: none; font: 600 13px/1 var(--f-ui); }
+.gf-does { display: flex; align-items: center; gap: 7px; }
+.gf-detail small { font-size: 12px; }
+.gf-rules { font: 14px/1.4 var(--f-ui); }
+.gf-rules p, .gf-rules ul { margin: 0; }
+.gf-rules ul { padding-left: 18px; }
+.gf-table { width: 100%; border-collapse: collapse; font: 14px/1.3 var(--f-ui); }
+.gf-table :is(th, td) { padding: 7px 4px; border-bottom: 1px solid var(--c-boneDeep); text-align: right; }
+.gf-table th:first-child { text-align: left; }
+.gf-table thead th { font-size: 12px; color: var(--c-inkSoft); }

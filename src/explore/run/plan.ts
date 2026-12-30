@@ -1,7 +1,7 @@
 import { createRng } from '../../rng';
 import { healthNow } from './rules';
 import type { Person } from '../../econ/people';
-import { needNow } from './fight';
+import { needNow, type Foe, type Strike } from './fight';
 import { blocksOf, foeOf, isMachineKey, partsOwned, setHold, setRow, blowOn, strikeNow, isFriends, type Run, type RunEcon } from './giant';
 import { isMachine, offered, partDef, type PartId, type Way } from './parts';
 import { strike } from './fight';
@@ -12,7 +12,9 @@ import { strike } from './fight';
 /** How far one strike with this row brings the end, from 0. Both bars count, the one that is closer to done the most. */
 export function worthOf(s: RunEcon, row: string[]): number {
   const foe = foeOf(s);
-  const hit = strike(foe, blocksOf(s, row), s.run.fight?.lost ?? 0);
+  return worthOfHit(foe, strike(foe, blocksOf(s, row), s.run.fight?.lost ?? 0));
+}
+export function worthOfHit(foe: Foe, hit: Pick<Strike, 'harm' | 'calm' | 'poison'>): number {
   const harm = hit.harm / Math.max(1, foe.health);
   const calm = hit.calm / Math.max(1, needNow(foe) - foe.calm);
   // Poison that stays goes on hurting.
