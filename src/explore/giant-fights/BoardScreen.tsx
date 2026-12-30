@@ -4,18 +4,17 @@ import { Face } from '../../ui/EconPeople';
 import { Glyph } from '../../ui/EconIcons';
 import { Tag } from '../../ui/Stats';
 import { useMediaQuery } from '../../ui/useMediaQuery';
-import { Figure } from '../run/Figure';
-import { MACHINE_KIND } from '../run/Land';
-import { FIGHT, struck, type Beat, type Strike } from '../run/fight';
+import { FIGHT, type Beat } from '../run/fight';
 import { foeOf, holdOf, isFriends, isMachineKey } from '../run/giant';
-import { partDef, type MachineId, type PartId } from '../run/parts';
 import { healthNow, healthOf } from '../run/rules';
 import { chord, pluck } from '../run/sound';
+import type { PartId } from '../run/parts';
 import { Chip, GiantBox, Kind, HowList, KeyList } from './Info';
 import { isFront } from './board';
+import { pieceDef, rangeOf, reaches, type PieceId } from './pieces';
 import { useDrag } from './drag';
 import {
-  ATTACKS, addsOf, arrange, begin, boardIn, breaksNext, canGrab, changeText, doBoardStrike, doesHere, drop, hitBy, lossesOf, nameIn, partsAt, peopleIn, planOf, rangeOf, stockOf, unitAt, waiting, whyOf,
+  ATTACKS, addsOf, arrange, begin, boardIn, breaksNext, canGrab, changeText, doBoardStrike, drop, hitsOf, lossesOf, machinesLeft, nameIn, partsAt, peopleIn, placed, planOf, stockOf, unitAt, waiting, whyOf,
   type BoardFight, type Piece, type Target,
 } from './fight';
 
@@ -56,7 +55,8 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
   const board = boardIn(f);
   const plan = useMemo(() => planOf(f), [f]);
   const losses = useMemo(() => lossesOf(f, plan.blow), [f, plan]);
-  const hit = useMemo(() => hitBy(f), [f]);
+  const hits = useMemo(() => hitsOf(f), [f]);
+  const hit = useMemo(() => Object.keys(hits).map(Number), [hits]);
   const breaks = breaksNext(f);
   const foe = foeOf(s);
   const busy = !!play || !!blow || !!f.over;
@@ -98,7 +98,7 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
     setNote({ piece: 'part' in piece ? { part: piece.part } : piece, lines: [...(to === 'inventory' ? ['Back in the inventory.'] : moved ? whyOf(next, moved) : []), ...changeText(f, next, 'key' in piece ? moved : undefined)] });
     // The next kind of thing to place, once all of one kind is on the board.
     if (!next.begun) {
-      const left = { people: waiting(next, next.team).length, machines: waiting(next, next.machines).length, parts: stockOf(next).length };
+      const left = { people: waiting(next, next.team).length, machines: machinesLeft(next), parts: stockOf(next).length };
       if (tab === 'people' && !left.people) setTab(left.machines ? 'machines' : 'parts');
       if (tab === 'machines' && !left.machines) setTab(left.people ? 'people' : 'parts');
     }
@@ -168,17 +168,17 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
     return () => window.clearTimeout(id);
   }, [blow, isOver]);
   const now = play && play.i > 0 ? play.beats[play.i - 1] : null;
-  const shown = now ? struck(foe, { ...plan, harm: Math.min(now.harmed, FIGHT.most * foe.most), calm: Math.min(now.calmed, FIGHT.most * foe.need) } as unknown as Strike) : foe;
+  const shown = now ? { health: Math.max(0, foe.health - Math.min(now.harmed, FIGHT.most * foe.most)), calm: foe.calm + Math.min(now.calmed, FIGHT.most * foe.need) } : foe;
 
   // ---- words about a piece ----
 
-  const partLine = (id: PartId, quiet = false) => (
+  const partLine = (id: PieceId, quiet = false) => (
     <div className="gf-does" key={id}>
       <Chip id={id} size={32} />
       <span>
-        <b>{partDef(id).name}</b> <Kind id={id} quiet={quiet} />
+        <b>{pieceDef(id).name}</b> <Kind id={id} quiet={quiet} />
         <br />
-        {doesHere(id)}.
+        {pieceDef(id).does}.
       </span>
     </div>
   );
@@ -186,11 +186,11 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
     const more = lines.length > 0 && <p className="gf-change">{lines.join(' ')}</p>;
     if ('part' in piece) return <>{partLine(piece.part)}{more}</>;
     const { key } = piece;
-    if (isMachineKey(key)) return <>{partLine(partsAt(f, key)[0]!)}{more}</>;
+    if (isMachineKey(key)) return <>{partLine(partsAt(f, key)[0]!, key in f.at && !reaches(partsAt(f, key)[0], board.spots[f.at[key]].depth))}{more}</>;
     const who = s.people.find((x) => x.id === key);
     if (!who) return null;
     const friends = f.team.filter((k) => k !== key && s.people.some((x) => x.id === k) && isFriends(s, key, k)).map((k) => nameIn(f, k));
-    const quiet = (id: PartId) => key in f.at && partDef(id).way === 'fight' && !isFront(board, f.at[key]);
+    const quiet = (id: PieceId) => key in f.at && !reaches(id, board.spots[f.at[key]].depth);
     if (f.begun) return <>{holdOf(s, key).map((id, i) => id && <div key={i}>{partLine(id, quiet(id))}</div>)}<p className="gf-change">{who.name}: {lines.join(' ')}</p></>;
     return (
       <>
@@ -202,8 +202,9 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
     );
   };
   const adds = useMemo(() => addsOf(f, plan), [f, plan]);
+  const full = !f.begun && !machinesLeft(f);
   let info: ReactNode = null;
-  if (held) info = about(held.piece, lands ? changeText(f, landed, 'key' in held.piece ? held.piece.key : undefined) : [over === 'inventory' || over === null ? 'Drag it to a hex.' : 'It cannot go there.']);
+  if (held) info = about(held.piece, lands ? changeText(f, landed, 'key' in held.piece ? held.piece.key : undefined) : [over === 'inventory' || over === null ? 'Drag it to a hex.' : full && 'key' in held.piece && isMachineKey(held.piece.key) && !(held.piece.key in f.at) ? `You have placed ${f.room} machines, which is the most. Take one back first.` : 'It cannot go there.']);
   else if (picked) {
     const mine = 'key' in picked && picked.key in f.at ? adds[picked.key] : null;
     info = about(picked, [...('key' in picked ? whyOf(f, picked.key) : []), ...(mine && (mine.harm || mine.calm) ? [`Adds ${mine.harm} harm, ${mine.calm} calm.`] : []), ...(canGrab(f, picked) ? ['part' in picked ? 'Now tap a person on the board.' : 'Now tap a hex.'] : [])]);
@@ -211,8 +212,9 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
 
   const out = { people: waiting(f, f.team), machines: waiting(f, f.machines), parts: stockOf(f) };
   const partsLeft = out.parts.reduce((n, x) => n + x.n, 0);
-  const isLeft = out.people.length + out.machines.length + partsLeft;
-  const tip = { people: 'Drag a person onto the board. The green hexes are the front, where fight parts work and sweeps land.', machines: 'Drag a machine onto the board. It works from any hex, so the back is fine. It stays there once the fight starts.', parts: peopleIn(f).length ? 'Drag a part to a person. Each carries 2.' : 'Put a person on the board first. Then drag parts to them.' };
+  const partsAll = f.team.length * 2;
+  const isLeft = out.people.length + machinesLeft(f) + partsLeft;
+  const tip = { people: 'Drag a person onto the board. The green hexes are the front. Some pieces only work there, and sweeps land there.', machines: `Choose up to ${f.room} and drag them onto the board. They cannot move once the fight starts. ▲ works in front only.`, parts: peopleIn(f).length ? 'Drag a part to a person. Each carries 2.' : 'Put a person on the board first. Then drag parts to them.' };
   const falls = Object.entries(losses).filter(([id, n]) => n >= healthNow(s, s.people.find((x) => x.id === id)!)).map(([id]) => nameIn(f, id));
   const hurt = Object.entries(losses).filter(([, n]) => n);
 
@@ -226,8 +228,8 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
   const personArt = (key: string, px: number) => <Face who={s.people.find((x) => x.id === key)} size={px} />;
   const tray =
     tab === 'people' ? out.people.map((k) => token({ key: k }, personArt(k, 40), nameIn(f, k), `${healthNow(s, s.people.find((x) => x.id === k)!)} health`))
-    : tab === 'machines' ? out.machines.map((k) => token({ key: k }, <Chip id={partsAt(f, k)[0]!} size={44} />, nameIn(f, k), 'Any hex'))
-    : tab === 'parts' ? out.parts.map(({ id, n }) => token({ part: id }, <Chip id={id} size={44}>{n > 1 && <i className="gf-count">{n}</i>}</Chip>, partDef(id).name, rangeOf(id)))
+    : tab === 'machines' ? out.machines.map((k) => token({ key: k }, <Chip id={partsAt(f, k)[0]!} size={44} />, nameIn(f, k), rangeOf(partsAt(f, k)[0]!)))
+    : tab === 'parts' ? out.parts.map(({ id, n }) => token({ part: id }, <Chip id={id} size={44}>{n > 1 && <i className="gf-count">{n}</i>}</Chip>, pieceDef(id).name, rangeOf(id)))
     : null;
 
   const fightWords = info ?? (f.said ? <p><b>{f.said}</b></p> : <p>Drag a person to another hex to move them. Tap one to see what they carry.</p>);
@@ -242,8 +244,8 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
     </div>
   );
   const tabs: [Tab, string][] = [
-    ...(f.begun ? ([['fight', 'Fight']] as [Tab, string][]) : ([['people', `People ${out.people.length}`], ['machines', `Machines ${out.machines.length}`], ['parts', `Parts ${partsLeft}`]] as [Tab, string][])),
-    ...(isWide ? [] : ([['key', 'Key'], ['how', 'How it works']] as [Tab, string][])),
+    ...(f.begun ? ([['fight', 'Fight']] as [Tab, string][]) : ([['people', `People ${f.team.length - out.people.length}/${f.team.length}`], ['machines', `Machines ${placed(f)}/${f.room}`], ['parts', `Parts ${partsAll - partsLeft}/${partsAll}`]] as [Tab, string][])),
+    ...(isWide ? [] : ([['key', 'Key'], ['how', 'Rules']] as [Tab, string][])),
   ];
 
   const pieceArt = (piece: Piece) => ('part' in piece ? <Chip id={piece.part} size={52} /> : isMachineKey(piece.key) ? <Chip id={partsAt(f, piece.key)[0]!} size={60} /> : personArt(piece.key, 48));
@@ -288,6 +290,7 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
             const isLit = !!now && now.block === n && n >= 0;
             const piece = key ? { key } : null;
             const quiet = !!human && partsAt(f, key!).some((id, slot) => id && !plan.slots.some((x) => x.block === n && x.slot === slot));
+            const isBack = !!key && !human && !reaches(partsAt(f, key)[0], board.spots[i].depth);
             const setMark = (slot: number) => plan.slots.some((x) => x.block === n && x.slot === slot && x.set) && <i className="gf-x">{FIGHT.setTimes}x</i>;
             return (
               <div key={i}>
@@ -301,7 +304,7 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
                   onClick={(e) => tapHex(e, i)}
                 />
                 <div className={`gf-unit${key ? '' : ' is-empty'}${held && 'key' in held.piece && held.piece.key === key ? ' is-held' : ''}`} style={style}>
-                  {!key && <span className="gf-n">{i + 1}</span>}
+                  {!key && <span className="gf-n">{i + 1}{!busy && f.next.id !== 'roar' && hits[i] > 0 && <b className="gf-loss">-{hits[i]}</b>}</span>}
                   {human && (
                     <>
                       <span className="gf-who">
@@ -313,14 +316,14 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
                       <span className="gf-hands">
                         {partsAt(f, key!).map((id, slot) => {
                           const px = Math.round(size * 0.7);
-                          const part: Piece | null = id && { part: id, from: { who: key!, slot } };
+                          const part: Piece | null = id && { part: id as PartId, from: { who: key!, slot } };
                           const isQuiet = !!id && !plan.slots.some((x) => x.block === n && x.slot === slot);
                           return (
                             <button
                               key={slot} type="button" tabIndex={part && !f.begun ? 0 : -1}
                               className={`gf-hand${isQuiet ? ' is-quiet' : ''}${isLit && now!.slot === slot ? ' is-lit' : ''}${part && same(active, part) ? ' is-active' : ''}`}
                               style={{ width: px, height: px, pointerEvents: !f.begun && part ? 'auto' : 'none' }}
-                              aria-label={id ? `${human.name}'s ${partDef(id).name}, ${rangeOf(id)}` : 'Empty hand'}
+                              aria-label={id ? `${human.name}'s ${pieceDef(id).name}, ${rangeOf(id)}` : 'Empty hand'}
                               onPointerDown={part ? hold(part) : undefined}
                               onClick={(e) => tapHex(e, i, part ?? undefined)}
                             >
@@ -329,16 +332,15 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
                           );
                         })}
                       </span>
-                      <span className="gf-name"><i>{i + 1}</i> {quiet ? <b className="is-bad">Too far back</b> : human.name}</span>
+                      <span className="gf-name">{!quiet && <i>{i + 1}</i>} {quiet ? <b className="is-bad">Too far</b> : human.name}</span>
                     </>
                   )}
                   {key && !human && (
                     <>
-                      <span className="gf-machine" style={{ height: size }}>
-                        <Figure kind={MACHINE_KIND[partsAt(f, key)[0] as MachineId]} unit={size * 0.72} pose={{ side: 'us', strike: isLit ? 0.7 : 0 }} />
-                        {setMark(0)}
+                      <span className={`gf-hand${isBack ? ' is-quiet' : ''}${isLit ? ' is-lit' : ''}`}>
+                        <Chip id={partsAt(f, key)[0]!} size={Math.round(size * 1.05)}>{setMark(0)}</Chip>
                       </span>
-                      <span className="gf-name"><i>{i + 1}</i> {breaks === key && !busy ? <b className="is-bad">Breaks next</b> : partsAt(f, key)[0] === 'thrower' ? 'Thrower' : nameIn(f, key)}</span>
+                      <span className="gf-name">{!isBack && !(breaks === key && !busy) && <i>{i + 1}</i>} {breaks === key && !busy ? <b className="is-bad">Breaks next</b> : isBack ? <b className="is-bad">Too far</b> : partsAt(f, key)[0] === 'thrower' ? 'Thrower' : nameIn(f, key)}</span>
                     </>
                   )}
                   {isLit && (
@@ -379,7 +381,7 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
           )}
         </div>
         {f.begun && outlook}
-        {!f.begun && sure && isLeft > 0 && <p className="gf-warn is-bad">Still in the inventory: {[many(out.people.length, 'person', 'people'), many(out.machines.length, 'machine', 'machines'), many(partsLeft, 'part', 'parts')].filter(Boolean).join(', ')}. They cannot join later.</p>}
+        {!f.begun && sure && isLeft > 0 && <p className="gf-warn is-bad">Still in the inventory: {[many(out.people.length, 'person', 'people'), many(machinesLeft(f), 'machine', 'machines'), many(partsLeft, 'part', 'parts')].filter(Boolean).join(', ')}. They cannot join later.</p>}
         <div className="cs-buttons">
           <button type="button" disabled={busy} onClick={() => (setPicked(null), setNote(null), setSure(false), onChange(arrange(f)))}>
             Suggest

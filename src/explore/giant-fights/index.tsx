@@ -154,7 +154,7 @@ export default function GiantFights() {
                     Outpost try
                   </button>
                 </div>
-                <p className="cs-soft">A last stand has 5 or 6 people, up to 3 machines and 5 strikes. An outpost try has 3 people, up to 2 machines and 3 strikes. Fight {seed}.</p>
+                <p className="cs-soft">A last stand has 5 or 6 people, 3 of 5 machines and 5 strikes. An outpost try has 3 people, 2 of 3 machines and 3 strikes. Fight {seed}.</p>
                 <div className="cs-buttons">
                   <button type="button" onClick={() => again(way)}>
                     Same fight again

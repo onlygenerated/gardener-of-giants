@@ -1,21 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { FIGHT } from '../run/fight';
-import { RUN, holdOf, isFriends, isMachineKey, type GiantKind } from '../run/giant';
-import { P, isMachine, type PartId } from '../run/parts';
+import { RUN, foeOf, holdOf, isFriends, isMachineKey, type GiantKind } from '../run/giant';
+import { P, isMachine, type PartId, type Way } from '../run/parts';
 import { healthNow } from '../run/rules';
 import { BOARDS, isFront } from './board';
 import { boardOfDeal, deal } from './deal';
-import { arrange, attackAt, begin, canGrab, changeText, doBoardStrike, drop, stockOf, waiting, whyOf, hitBy, lossesOf, move, openBoard, peopleIn, planOf, slotsOf, unitsOf, type AttackId, type BoardFight } from './fight';
+import { arrange, attackAt, begin, canGrab, changeText, doBoardStrike, drop, stockOf, waiting, whyOf, hitBy, lossesOf, move, openBoard, peopleIn, planOf, slotsOf, unitsOf, placed, type AttackId, type BoardFight } from './fight';
+import { ANY, M, MACHINE_KINDS, PIECES, isWeakTo, pieceDef, rangeOf, reaches, rowsText, type MachineKind } from './pieces';
+import { runSlots } from './strike';
 
 const { rings, rows } = BOARDS;
 
 /** A fight with these parts on these hexes, against a giant with no nature and no known weakness. Hexes count from 1, as on the page. */
-function setUp(board: 'rings' | 'rows', people: [number, PartId, PartId][], next: AttackId = 'roar', kind: GiantKind = 'rootstag', machines: number[] = []): BoardFight {
+function setUp(board: 'rings' | 'rows', people: [number, PartId, PartId][], next: AttackId = 'roar', kind: GiantKind = 'rootstag', machines: (number | [number, MachineKind])[] = []): BoardFight {
+  const set = machines.map((x): [number, MachineKind] => (typeof x === 'number' ? [x, 'ballista'] : x));
   const d = deal(3, 'last');
   const team = d.team.slice(0, people.length);
-  const s = { ...d.s, people: d.s.people.slice(0, people.length), run: { ...d.s.run, kind, heard: 0, bonds: {}, hold: Object.fromEntries(team.map((id, i) => [id, [people[i][1], people[i][2]]])), machines: machines.map(() => ({ id: 'ballista' as const, at: d.s.at, left: 0 })) } };
-  const f = openBoard(s, board, team, machines.map((_, i) => `m${i}`), true);
-  return { ...f, begun: true, at: { ...Object.fromEntries(team.map((id, i) => [id, people[i][0] - 1])), ...Object.fromEntries(machines.map((x, i) => [`m${i}`, x - 1])) }, next: { id: next, lane: 0 } };
+  const s = { ...d.s, people: d.s.people.slice(0, people.length), run: { ...d.s.run, kind, heard: 0, bonds: {}, hold: Object.fromEntries(team.map((id, i) => [id, [people[i][1], people[i][2]]])), machines: [] } };
+  const f = openBoard(s, board, team, Object.fromEntries(set.map((x, i) => [`m${i}`, x[1]])), true);
+  return { ...f, begun: true, at: { ...Object.fromEntries(team.map((id, i) => [id, people[i][0] - 1])), ...Object.fromEntries(set.map((x, i) => [`m${i}`, x[0] - 1])) }, next: { id: next, lane: 0, spots: [] } };
 }
 const numbers = (list: number[]) => list.map((i) => i + 1).sort((a, b) => a - b);
 
@@ -46,37 +49,41 @@ describe('the boards', () => {
 });
 
 describe('a strike on a board', () => {
-  it('has fight parts work only from the front, and silk from anywhere', () => {
+  it('leaves out what is too far back', () => {
     const front = planOf(setUp('rows', [[1, 'point', 'cord']]));
     expect([front.harm, front.calm]).toEqual([P.point, P.cord]);
-    const back = planOf(setUp('rows', [[2, 'point', 'cord']]));
-    expect([back.harm, back.calm, back.count]).toEqual([0, P.cord, 1]);
+    const back = planOf(setUp('rows', [[2, 'point', 'quill']]));
+    expect([back.harm, back.calm, back.count]).toEqual([0, P.quill, 1]);
+    // Fight parts can reach from the back too, and silk ones may not.
+    const other = planOf(setUp('rows', [[4, 'teeth', 'cord']]));
+    expect([other.harm, other.calm]).toEqual([P.teeth * P.teethTimes, 0]);
   });
   it('goes off by the numbers, and an echo repeats what went off just before', () => {
     // 8 and 10 are front hexes of the rings, too far apart for a set.
     expect(planOf(setUp('rings', [[10, 'echo', 'teeth'], [8, 'cord', 'point']])).harm).toBe(P.point * 2 + P.teeth * P.teethTimes);
     // The point is too far back, so the echo repeats the cord.
-    expect(planOf(setUp('rows', [[2, 'cord', 'point'], [5, 'echo', 'borer']])).calm).toBe(P.cord * 2);
+    expect(planOf(setUp('rows', [[2, 'quill', 'point'], [6, 'echo', 'borer']])).calm).toBe(P.quill * 2 + P.quillAdds);
   });
   it('counts all six neighbors for a pearl', () => {
-    const f = setUp('rings', [[1, 'pearl', 'point'], [2, 'cord', 'point'], [5, 'cord', 'point'], [17, 'cord', 'point']]);
+    const f = setUp('rings', [[1, 'pearl', 'point'], [2, 'bell', 'point'], [5, 'bell', 'point'], [17, 'bell', 'point']]);
     expect(slotsOf(f)[0].silk).toBe(2);
     const lone = setUp('rings', [[1, 'pearl', 'point'], [8, 'cord', 'point']]);
     expect(planOf(lone).calm).toBe(P.pearl + P.cord);
   });
   it('makes a set of three touching parts of one kind, and not across a gap', () => {
-    const set = setUp('rows', [[2, 'cord', 'point'], [3, 'cord', 'point'], [4, 'cord', 'point']]);
-    expect(planOf(set).calm).toBe(P.cord * 3 * FIGHT.setTimes);
-    expect(planOf(setUp('rows', [[2, 'cord', 'point'], [3, 'cord', 'point'], [17, 'cord', 'point']])).calm).toBe(P.cord * 3);
+    const set = setUp('rows', [[2, 'quill', 'point'], [3, 'amber', 'point'], [4, 'quill', 'point']]);
+    expect(planOf(set).slots.map((x) => x.set)).toEqual([true, true, true]);
+    expect(planOf(set).calm).toBe(P.quill * FIGHT.setTimes + (P.quill + P.quillAdds) * FIGHT.setTimes * P.amber);
+    expect(planOf(setUp('rows', [[2, 'quill', 'point'], [3, 'amber', 'point'], [17, 'quill', 'point']])).slots.some((x) => x.set)).toBe(false);
     // Machines make one too.
     expect(planOf(setUp('rows', [[20, 'cord', 'cord']], 'roar', 'rootstag', [2, 3, 4])).harm).toBe(P.ballista * 3 * FIGHT.setTimes);
   });
   it('counts friends right beside each other', () => {
-    const f = setUp('rows', [[2, 'cord', 'point'], [3, 'cord', 'point']]);
+    const f = setUp('rows', [[2, 'quill', 'point'], [3, 'point', 'point']]);
     const [a, b] = peopleIn(f).sort();
     const friends = { ...f, s: { ...f.s, run: { ...f.s.run, bonds: { [`${a}|${b}`]: RUN.friendAfter } } } };
-    expect(planOf(friends).calm).toBe(Math.round(P.cord * FIGHT.friend) * 2);
-    expect(planOf(move(friends, a, 19)).calm).toBe(P.cord * 2);
+    expect(planOf(friends).calm).toBe(Math.round(P.quill * FIGHT.friend));
+    expect(planOf(move(friends, b, 19)).calm).toBe(P.quill);
   });
   it('does what was shown before it', () => {
     let f = begin(arrange(boardOfDeal(deal(5, 'last'), 'B')));
@@ -95,16 +102,70 @@ describe('a strike on a board', () => {
   });
 });
 
+describe('ranges', () => {
+  it('mix front only and any hex in both kinds, for parts and machines', () => {
+    for (const machine of [false, true]) for (const kind of ['fight', 'silk'] as Way[]) {
+      expect(new Set(PIECES.filter((p) => p.machine === machine && p.kind === kind).map((p) => rangeOf(p.id)))).toEqual(new Set(['Front only', 'Any hex']));
+    }
+    expect(PIECES.filter((p) => p.rows === 1).map((p) => p.id).sort()).toEqual(['borer', 'cord', 'ember', 'gong', 'point', 'ram', 'thread', 'veil', 'wound']);
+  });
+  it('are a number of rows, and a bare hand needs the front', () => {
+    expect([1, 2, ANY].map(rowsText)).toEqual(['Front only', 'First 2 rows', 'Any hex']);
+    expect([reaches('point', 0), reaches('point', 1), reaches('teeth', 3), reaches(null, 0), reaches(null, 1)]).toEqual([true, false, true, true, false]);
+  });
+});
+
+describe('the machines', () => {
+  const withOne = (id: MachineKind, spot: number, people: [number, PartId, PartId][] = [[20, 'point', 'point']]) => planOf(setUp('rows', people, 'roar', 'rootstag', [[spot, id]]));
+  it('do what they say, and the ram and gong only from the front', () => {
+    expect([withOne('ram', 1).harm, withOne('ram', 2).harm]).toEqual([M.ram, 0]);
+    expect([withOne('gong', 1).calm, withOne('gong', 2).calm]).toEqual([M.gong, 0]);
+    expect([withOne('pot', 4).harm, withOne('pot', 4).poison]).toEqual([M.pot, Math.floor(M.pot / 2)]);
+    expect(MACHINE_KINDS).toHaveLength(7);
+  });
+  it('have a loom help every silk piece that touches it, before or after it', () => {
+    // Hex 6 touches 2 and 10. Hex 20 touches neither.
+    const people: [number, PartId, PartId][] = [[2, 'quill', 'point'], [10, 'pearl', 'point'], [20, 'pearl', 'point']];
+    const bare = planOf(setUp('rows', people));
+    const loom = withOne('loom', 6, people);
+    const calms = (p: typeof loom) => p.beats.filter((x) => x.calm).map((x) => x.calm);
+    expect(calms(bare)).toHaveLength(3);
+    // The loom is a silk piece itself, so it counts beside the pearl and makes a set of three.
+    expect(calms(loom)).toEqual([(P.quill + M.loom) * FIGHT.setTimes, (P.pearl + P.quillAdds + P.pearlBeside + M.loom) * FIGHT.setTimes, P.pearl + P.quillAdds]);
+  });
+  it('count as fight or silk, in a set and beside a pearl', () => {
+    const f = setUp('rows', [[2, 'quill', 'pearl']], 'roar', 'rootstag', [[3, 'snare'], [6, 'ballista']]);
+    expect(planOf(f).slots.map((x) => x.set)).toEqual([true, true, true, false]);
+    expect(planOf(f).slots[1].silk).toBe(2);
+  });
+  it('are doubled by a weakness to their kind or to machines, and only once', () => {
+    expect([isWeakTo('ram', 'fight'), isWeakTo('ram', 'machine'), isWeakTo('ram', 'silk'), isWeakTo('snare', 'silk'), isWeakTo('point', 'machine'), isWeakTo('ram', null)]).toEqual([true, true, false, true, false, false]);
+    const f = setUp('rows', [[20, 'point', 'point']], 'roar', 'rootstag', [[1, 'ram']]);
+    for (const weak of ['fight', 'machine'] as Way[]) expect(runSlots({ ...foeOf(f.s), weak, weakTimes: 2 }, slotsOf(f), 0).harm).toBe(M.ram * 2);
+  });
+  it('can only be placed up to the most', () => {
+    for (const stand of ['last', 'outpost'] as const) {
+      let f = boardOfDeal(deal(8, stand), 'C');
+      const most = stand === 'last' ? 3 : 2;
+      f.machines.forEach((key, i) => (f = drop(f, { key }, { spot: i, side: 0 })));
+      expect(placed(f)).toBe(most);
+      // Taking one back makes room for another.
+      f = drop(drop(f, { key: f.machines[0] }, 'inventory'), { key: f.machines[most] }, { spot: 9, side: 0 });
+      expect(f.at[f.machines[most]]).toBe(9);
+    }
+  });
+});
+
 describe('the attacks', () => {
   const lane = (f: BoardFight, n: number): BoardFight => ({ ...f, next: { ...f.next, lane: n } });
   it('hit one lane, the whole front, or everyone', () => {
     const f = setUp('rows', [[1, 'point', 'cord'], [4, 'cord', 'cord'], [5, 'cord', 'cord']], 'stomp');
     expect(numbers(hitBy(f))).toEqual([1, 2, 3, 4]);
     expect(Object.values(lossesOf(f))).toEqual([6, 6, 0]);
-    const sweep = { ...f, next: { id: 'sweep' as const, lane: 0 } };
+    const sweep = { ...f, next: { id: 'sweep' as const, lane: 0, spots: [] } };
     expect(numbers(hitBy(sweep))).toEqual([1, 5, 9, 13, 17]);
     expect(Object.values(lossesOf(sweep))).toEqual([4, 0, 4]);
-    expect(Object.values(lossesOf({ ...f, next: { id: 'roar', lane: 0 } }))).toEqual([2, 2, 2]);
+    expect(Object.values(lossesOf({ ...f, next: { id: 'roar', lane: 0, spots: [] } }))).toEqual([2, 2, 2]);
     expect(hitBy(lane(setUp('rings', [[1, 'cord', 'cord']], 'stomp'), 2))).toHaveLength(5);
   });
   it('miss whoever moved away, and reach farther from a giant with wide blows', () => {
@@ -113,13 +174,41 @@ describe('the attacks', () => {
     const wide = setUp('rows', [[2, 'cord', 'cord']], 'stomp', 'puffwarden');
     expect(hitBy(wide)).toHaveLength(8);
     expect(hitBy(lane(wide, 4))).toHaveLength(8);
-    expect(hitBy({ ...wide, next: { id: 'sweep', lane: 0 } })).toHaveLength(10);
+    expect(hitBy({ ...wide, next: { id: 'sweep', lane: 0, spots: [] } })).toHaveLength(10);
   });
   it('are softened by a veil', () => {
-    expect(Object.values(lossesOf(setUp('rows', [[2, 'veil', 'cord']], 'stomp')))).toEqual([3]);
+    expect(Object.values(lossesOf(setUp('rows', [[1, 'veil', 'cord']], 'stomp')))).toEqual([3]);
   });
-  it('come in all three kinds in every three', () => {
-    for (let seed = 1; seed < 30; seed++) for (const from of [0, 3]) expect(new Set([0, 1, 2].map((n) => attackAt(seed, from + n, [0]).id)).size).toBe(3);
+  it('lob onto one hex, and half as much on every hex around it', () => {
+    const f = { ...setUp('rows', [[6, 'cord', 'cord'], [7, 'cord', 'cord'], [20, 'cord', 'cord']]), next: { id: 'lob' as const, lane: 0, spots: [5] } };
+    expect(numbers(hitBy(f))).toEqual([2, 3, 5, 6, 7, 10, 11]);
+    expect(Object.values(lossesOf(f))).toEqual([8, 4, 0]);
+    expect(Object.values(lossesOf({ ...f, camp: false }))).toEqual([6, 3, 0]);
+    expect(doBoardStrike(f).said).toContain('The lob landed on hex 6 and the hexes around it:');
+  });
+  it('scatter over five hexes, wherever people stand', () => {
+    const f = { ...setUp('rings', [[1, 'cord', 'cord'], [2, 'cord', 'cord']]), next: { id: 'scatter' as const, lane: 0, spots: [0, 4, 9, 11, 18] } };
+    expect(Object.values(lossesOf(f))).toEqual([4, 0]);
+    expect(Object.values(lossesOf({ ...f, camp: false }))).toEqual([3, 0]);
+    expect(doBoardStrike(f).said).toContain('hit hexes 1, 5, 10, 12 and 19');
+  });
+  it('all come once in every five, and aim at someone', () => {
+    const orders = new Set<string>();
+    for (let seed = 1; seed < 40; seed++) for (const board of ['rings', 'rows'] as const) {
+      for (const from of [0, 5]) {
+        const five = [0, 1, 2, 3, 4].map((n) => attackAt(seed, from + n, board, [3, 12]));
+        expect(new Set(five.map((x) => x.id)).size).toBe(5);
+        orders.add(five.map((x) => x.id).join());
+        for (const x of five) {
+          if (x.id === 'lob') expect([[3], [12]]).toContainEqual(x.spots);
+          if (x.id === 'stomp') expect([3, 12].map((i) => BOARDS[board].spots[i].lane)).toContain(x.lane);
+          if (x.id === 'scatter') expect([new Set(x.spots).size, x.spots.every((i) => !!BOARDS[board].spots[i])]).toEqual([5, true]);
+        }
+      }
+      // It can be aimed before anyone is placed.
+      expect(attackAt(seed, 0, board, []).id).toBe(attackAt(seed, 0, board, [3]).id);
+    }
+    expect(orders.size).toBeGreaterThan(20);
   });
   it('break the last machine of a giant with long arms, and no other', () => {
     const f = doBoardStrike(setUp('rows', [[1, 'cord', 'cord']], 'roar', 'titan', [3, 8]));
@@ -194,13 +283,13 @@ describe('setting up', () => {
     expect(drop(f, { key: a }, 'inventory')).toBe(f);
   });
   it('says what a move changes for the strike, for others and for the blow', () => {
-    const f = setUp('rows', [[1, 'pearl', 'point'], [10, 'cord', 'point']], 'stomp');
+    const f = setUp('rows', [[1, 'pearl', 'point'], [10, 'quill', 'point']], 'stomp');
     const next = move(f, peopleIn(f)[1], 1);
     const lines = changeText(f, next, peopleIn(f)[1]);
-    expect(lines[0]).toBe(`Strike: ${P.pearl + P.cord} → ${P.pearl + P.pearlBeside + P.cord} calm.`);
+    expect(lines[0]).toBe(`Strike: ${P.pearl + P.quill} → ${P.pearl + P.pearlBeside + P.quill} calm.`);
     expect(lines[1]).toContain(`+${P.pearlBeside} calm`);
     expect(lines[2]).toBe('Stomp: your team loses 6 → 12 health.');
-    expect(whyOf(next, peopleIn(next)[0])).toEqual(['Bog pearl has 1 silk part beside it.']);
+    expect(whyOf(next, peopleIn(next)[0])).toEqual(['Bog pearl has 1 silk piece beside it.']);
     expect(changeText(f, f)).toEqual([]);
   });
   it('can be finished by Suggest, which leaves what was placed', () => {
@@ -212,7 +301,8 @@ describe('setting up', () => {
       const full = arrange(f);
       expect(full.at[a]).toBe(9);
       expect(holdOf(full.s, a)[0]).toBe(id);
-      expect(Object.keys(full.at).sort()).toEqual([...f.team, ...f.machines].sort());
+      expect(Object.keys(full.at).filter((k) => !isMachineKey(k)).sort()).toEqual([...f.team].sort());
+      expect(placed(full)).toBe(full.room);
       expect(parts(full)).toBe(0);
       expect(new Set(Object.values(full.at)).size).toBe(Object.keys(full.at).length);
       // Nothing is made or lost on the way.
@@ -227,9 +317,13 @@ describe('the same fight', () => {
       const d = deal(seed, stand);
       expect(deal(seed, stand)).toEqual(d);
       expect(stand === 'last' ? [5, 6] : [3]).toContain(d.team.length);
-      expect(d.machines.length).toBeLessThanOrEqual(stand === 'last' ? 3 : 2);
+      // Enough machines to choose from, all different, with some of each kind.
+      const ids = Object.values(d.machines);
+      expect([ids.length, new Set(ids).size]).toEqual(stand === 'last' ? [5, 5] : [3, 3]);
+      expect(new Set(ids.map((id) => pieceDef(id).kind))).toEqual(new Set(['fight', 'silk']));
       const [x, y] = [boardOfDeal(d, 'B'), boardOfDeal(d, 'C')];
-      expect({ ...x, board: 0 }).toEqual({ ...y, board: 0 });
+      // The first attack is the same, though it falls on other hexes.
+      expect({ ...x, board: 0, next: x.next.id }).toEqual({ ...y, board: 0, next: y.next.id });
       expect(x.s.run.health).toBe(RUN.health);
       expect(stockOf(x).every((p) => !isMachine(p.id))).toBe(true);
       expect(d.team.some((k) => d.team.some((o) => o !== k && isFriends(d.s, k, o)))).toBe(true);
