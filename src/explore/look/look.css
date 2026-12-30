@@ -1,0 +1,210 @@
+.look {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  background: #2b2620;
+  color: #2b2620;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.look-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.look-side {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+.look-side button {
+  pointer-events: auto;
+}
+
+/* Stepped corners, as on the style proposal's UI kit. The dark layer shows as an outline round the pale one. */
+.look-plate {
+  --cut: 6px;
+  position: relative;
+  margin: 0;
+  padding: 9px 16px;
+  background: #2b2620;
+  clip-path: polygon(
+    var(--cut) 0,
+    calc(100% - var(--cut)) 0,
+    calc(100% - var(--cut)) var(--cut),
+    100% var(--cut),
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    var(--cut) 100%,
+    var(--cut) calc(100% - var(--cut)),
+    0 calc(100% - var(--cut)),
+    0 var(--cut),
+    var(--cut) var(--cut)
+  );
+  z-index: 0;
+}
+
+.look-plate::before {
+  content: '';
+  position: absolute;
+  inset: 1.5px;
+  z-index: -1;
+  background: #f6ecd2;
+  clip-path: inherit;
+}
+
+.look-top h1 {
+  font-size: 20px;
+  line-height: 1.15;
+}
+
+.look-top p {
+  margin: 1px 0 0;
+  font-size: 14px;
+}
+
+.look-top .look-finds {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  font: 600 14px/1.3 var(--f-ui);
+}
+
+.look-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.look-text {
+  min-height: 42px;
+  font-size: 15px;
+  line-height: 1.3;
+  display: flex;
+  align-items: center;
+}
+
+.look-row {
+  display: flex;
+  gap: 6px;
+}
+
+.look-row button,
+.look-levels button {
+  flex: 1;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1.5px solid #1d1a16;
+  background: #f6ecd2;
+  color: #1d1a16;
+}
+
+.look-styles button {
+  padding: 0 2px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.look-row button:disabled {
+  border-color: #a3977f;
+  color: #8a8070;
+}
+
+.look button[aria-pressed='true'] {
+  background: #2b2620;
+  color: #fff6dc;
+}
+
+.look-sheet {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 12px;
+  background: #f1e7ce;
+}
+
+.look-sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.look-sheet-head h2 {
+  font-size: 20px;
+}
+
+.look-levels {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0;
+  max-width: 420px;
+}
+
+.look-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 10px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.look-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  border-color: #1d1a16;
+}
+
+.look-card canvas {
+  width: 100%;
+  display: block;
+}
+
+.look-card span {
+  padding: 9px 6px;
+}
+
+.look-card em {
+  font-weight: 400;
+}
+
+@media (min-width: 900px) {
+  .look-side {
+    right: auto;
+    width: 320px;
+    padding: 20px;
+  }
+
+  .look-row {
+    flex-wrap: wrap;
+  }
+
+  .look-row button {
+    flex: 1 1 45%;
+  }
+
+  .look-sheet {
+    padding: 24px;
+  }
+
+  .look-sheet-head,
+  .look-levels {
+    margin-left: auto;
+    margin-right: auto;
+    max-width: 1100px;
+  }
+}
