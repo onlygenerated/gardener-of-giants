@@ -1,0 +1,151 @@
+.frontier { position: relative; height: 100%; display: flex; flex-direction: column; background: #1d2130; color: #20222e; font: 14px/1.35 var(--f-ui); overflow: hidden; }
+.frontier button { font: 600 14px/1.1 var(--f-ui); min-height: 44px; min-width: 44px; padding: 4px 12px; border: 2px solid #20222e; border-radius: 8px; background: #fbeecb; color: #20222e; }
+.frontier button:active:not(:disabled) { transform: translateY(1px); }
+.frontier button:disabled { background: #d9ccaa; color: #7d7460; border-color: #9c917a; }
+.frontier button[aria-pressed='true'] { background: #20222e; color: #fbeecb; }
+.frontier p { margin: 4px 0; }
+.frontier h2 { font: 700 18px/1.2 var(--f-body); }
+.frontier h2 small, .frontier small { font: 500 12px/1.2 var(--f-ui); color: #5d553f; }
+.frontier .is-bad { color: #a8202c; }
+.frontier-bar-top { display: flex; justify-content: space-between; gap: 6px; padding: calc(env(safe-area-inset-top) + 4px) 6px 4px; background: #1d2130; }
+.frontier-bar-top div { display: flex; gap: 4px; }
+.frontier-bar-top button { padding: 4px 9px; font-size: 13px; }
+.frontier-bar-top button[aria-pressed='true'] { background: #ffbf46; color: #20222e; }
+
+.frontier-game { flex: 1; min-height: 0; position: relative; display: grid; grid-template: auto minmax(0, 1fr) auto / 100%; }
+.frontier-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 10px; background: #fbeecb; border-bottom: 2px solid #20222e; overflow: hidden; }
+.frontier-day, .frontier-clock { display: flex; flex-direction: column; line-height: 1.15; white-space: nowrap; }
+.frontier-clock { text-align: right; }
+.frontier-stat { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+.frontier-stat b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.frontier-stat em { font: 600 12px var(--f-ui); color: #1e6b4d; }
+.frontier-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: #20222e; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; vertical-align: middle; }
+
+.frontier-stage { position: relative; min-height: 0; overflow: hidden; }
+.frontier-map { position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; }
+.frontier-map canvas { width: 100%; height: 100%; display: block; }
+.frontier-raids { position: absolute; left: 6px; top: 6px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 62%; max-height: 70%; overflow: hidden; pointer-events: none; }
+.frontier-raids button { pointer-events: auto; display: flex; align-items: center; gap: 6px; text-align: left; padding: 2px 8px 2px 3px; box-shadow: 0 2px 0 #20222e; }
+.frontier-raids button.is-bad { border-left: 7px solid #c2313c; color: #20222e; }
+.frontier-raids button.is-safe { border-left: 7px solid #17917f; }
+.frontier-raids .frontier-face { width: 32px; height: 32px; }
+.frontier-raids small, .frontier-raids b { display: block; font-size: 12px; }
+.frontier-toasts { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
+.frontier-toasts button { pointer-events: auto; max-width: 480px; animation: frontier-in 0.25s ease-out; font-weight: 600; box-shadow: 0 2px 0 #20222e; text-align: left; }
+.frontier-toasts .is-bad { background: #7d1a2c; color: #fbeecb; }
+.frontier-toasts .is-good { background: #125a50; color: #fbeecb; }
+@keyframes frontier-in { from { opacity: 0; transform: translateY(12px); } }
+
+.frontier-side { background: #f4e7c6; border-top: 2px solid #20222e; display: flex; flex-direction: column; min-height: 0; max-height: 52vh; }
+.frontier-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 5px 6px 0; }
+.frontier-tabs button { min-height: 44px; }
+.frontier-sheet { overflow: auto; padding: 6px 10px calc(env(safe-area-inset-bottom) + 8px); }
+.frontier-card { display: flex; flex-direction: column; gap: 5px; }
+.frontier-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.frontier-main { position: sticky; bottom: -8px; padding: 6px 0 4px; background: #f4e7c6; }
+.frontier-main > .frontier-row { margin-top: 5px; }
+.frontier-main button { flex: 1 1 auto; padding: 4px 9px; }
+.frontier button.frontier-go { background: #20222e; color: #fbeecb; }
+.frontier-face { display: inline-block; width: 40px; height: 40px; flex: none; }
+.frontier-face img { width: 100%; height: 100%; object-fit: contain; object-position: bottom; display: block; pointer-events: none; }
+.frontier-bar { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.frontier-bar > span { width: 92px; flex: none; }
+.frontier-bar i { flex: 1; min-width: 24px; height: 9px; border: 1.5px solid #20222e; border-radius: 5px; background: #fffaf0; overflow: hidden; }
+.frontier-bar i b { display: block; height: 100%; transition: width 0.3s; }
+.frontier-bar .is-good { background: #17917f; }
+.frontier-bar .is-bad { background: #c2313c; }
+.frontier-bar .is-gold { background: #e79c2b; }
+.frontier-bar em { font: 700 13px var(--f-ui); min-width: 22px; text-align: right; font-variant-numeric: tabular-nums; }
+.frontier-pay { display: flex; gap: 12px; align-items: center; }
+.frontier-squad { display: grid; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); gap: 6px; border-top: 1.5px solid #b9aa85; padding-top: 5px; }
+.frontier-squad > div { text-align: center; font-size: 12px; }
+.frontier-squad .frontier-face { width: 28px; height: 28px; }
+.frontier-squad span { display: block; }
+.frontier-squad .frontier-face { margin: 0 auto; }
+.frontier-squad .frontier-bar { gap: 3px; }
+.frontier-squad em { font-size: 11px; }
+.frontier-pack { display: grid; gap: 6px; }
+.frontier-pack > div { display: flex; gap: 8px; align-items: flex-start; }
+.frontier-pack small { display: block; }
+.frontier-pack p { margin: 1px 0; font-size: 13px; }
+.frontier-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.frontier-chips button { display: flex; align-items: center; gap: 5px; padding: 2px 9px 2px 3px; }
+.frontier-chips .frontier-face { width: 32px; height: 32px; }
+.frontier-people, .frontier-gear { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.frontier-people li { display: grid; grid-template-columns: 40px 82px 1fr auto; gap: 6px; align-items: center; border-bottom: 1px solid #cbbd97; padding-bottom: 4px; }
+.frontier-people li > div > small { display: block; }
+.frontier-people .frontier-bar > span { width: 52px; }
+.frontier-people button { padding: 4px 8px; font-size: 13px; }
+.frontier-gear li { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; border-bottom: 1px solid #cbbd97; padding-bottom: 5px; }
+.frontier-gear .frontier-bar > span { width: 46px; }
+.frontier-gear p { font-size: 12.5px; }
+.frontier-gear .is-done { opacity: 0.75; }
+
+.frontier-fight { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; padding: 10px 8px calc(env(safe-area-inset-bottom) + 10px); animation: frontier-in 0.2s ease-out; overflow: auto; }
+.frontier-fight header { display: flex; justify-content: space-between; color: #fbeecb; font: 700 18px var(--f-body); text-shadow: 0 2px 0 #20222e; }
+.frontier-foes, .frontier-line { display: flex; justify-content: center; gap: 6px; }
+.frontier-foes button { position: relative; flex: 0 1 170px; min-width: 0; background: rgba(251, 238, 203, 0.9); padding: 30px 6px 8px; }
+.frontier-foes button:disabled { background: rgba(251, 238, 203, 0.55); }
+.frontier-foes .is-aim { outline: 4px solid #ffbf46; outline-offset: 1px; }
+.frontier-foes .is-down { filter: grayscale(1); opacity: 0.45; }
+.frontier-foes .frontier-face { width: 100%; max-width: 116px; height: 96px; }
+.frontier-foes .frontier-face.is-giant { max-width: 220px; height: 170px; }
+.frontier-foes span { position: relative; display: block; margin: 0 auto; }
+.frontier-foes .frontier-intent { position: absolute; top: 4px; left: 4px; right: 4px; background: #a8202c; color: #fff4d8; border-radius: 5px; padding: 4px 2px; font-size: 13px; white-space: nowrap; }
+.frontier-foes .frontier-intent.is-rest { background: #17695f; }
+.frontier-hint { align-self: center; max-width: 440px; min-height: 3.6em; text-align: center; color: #fbeecb; font-size: 14px; text-shadow: 0 1px 2px #20222e; }
+.frontier-line button { flex: 0 1 120px; min-width: 0; padding: 4px 4px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.frontier-line button > span { position: relative; }
+.frontier-line button:first-child { transform: translateY(-10px); }
+.frontier-line .frontier-face { width: 58px; height: 58px; }
+.frontier-line .frontier-bar, .frontier-foes .frontier-bar { width: 100%; gap: 3px; }
+.frontier-line em, .frontier-foes em { font-size: 12px; font-style: normal; }
+.frontier-fight footer { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; width: 100%; max-width: 560px; align-self: center; align-items: center; }
+.frontier-fight footer button { min-height: 62px; }
+.frontier-fight footer button b { display: block; font-size: 16px; margin-bottom: 3px; }
+.frontier-fight footer button span { display: block; font-size: 13px; }
+.frontier-got { display: grid; gap: 3px; background: #fbeecb; border: 2px solid #20222e; border-radius: 8px; padding: 8px 12px; font-weight: 700; }
+.frontier-shake { animation: frontier-shake 0.32s ease-out; }
+.frontier-pop { position: absolute; left: 50%; top: 10%; font: 800 30px var(--f-ui); color: #fff4d8; -webkit-text-stroke: 5px #a8202c; paint-order: stroke fill; animation: frontier-pop 0.95s ease-out forwards; pointer-events: none; }
+@keyframes frontier-shake { 20% { transform: translate(-7px, 2px) rotate(-3deg); filter: brightness(1.8); } 50% { transform: translate(6px, 0) rotate(2deg); } 80% { transform: translate(-3px, 0); } }
+@keyframes frontier-pop { from { transform: translate(-50%, 10px) scale(0.5); } 25% { transform: translate(-50%, -14px) scale(1.25); } 70% { opacity: 1; } to { opacity: 0; transform: translate(-50%, -48px); } }
+
+.frontier-over { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 16px; background: rgba(20, 16, 30, 0.72); animation: frontier-in 0.4s ease-out; }
+.frontier-over > div { max-width: 420px; background: #fbeecb; border: 3px solid #20222e; border-radius: 12px; padding: 18px; display: grid; gap: 8px; }
+.frontier-over h2 { font-size: 24px; }
+
+@media (min-width: 900px) {
+  .frontier-game { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 380px; }
+  .frontier-top { grid-column: 1 / -1; justify-content: flex-start; gap: 34px; }
+  .frontier-side { max-height: none; border-top: 0; border-left: 2px solid #20222e; }
+  .frontier-sheet { flex: 1; }
+  .frontier-raids { max-width: 300px; }
+}
+@media (max-width: 480px) { .frontier-stat small { display: none; } }
+@media (prefers-reduced-motion: reduce) { .frontier * { animation-duration: 0.01s !important; } }
+
+/* B: the living land */
+.frontier-squads { display: grid; grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); gap: 5px; }
+.frontier-squads button { display: flex; align-items: center; justify-content: center; gap: 2px; padding: 2px 4px; font-size: 12px; text-align: left; }
+.frontier-squads button small, .frontier-acts button small { display: block; color: inherit; font-weight: 500; }
+.frontier-squads .frontier-face { width: 32px; height: 38px; }
+.frontier-squads button[aria-pressed='true'] { background: #ffbf46; color: #20222e; }
+.frontier-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 5px; }
+.frontier-acts button { padding: 4px 5px; font-size: 13px; }
+.frontier-acts small { font-size: 11px; }
+.frontier-info { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; min-height: 24px; }
+.frontier-tip { min-height: 20px; font-size: 13px; }
+.frontier-anger .frontier-bar > span { width: 118px; }
+.frontier-over button small { color: #5d553f; }
+.frontier-help { display: grid; grid-template-columns: 44px 1fr; gap: 8px; align-items: center; }
+
+.frontier-shake::after { content: ''; position: absolute; left: 4%; right: 4%; top: 46%; height: 9px; border-radius: 50%; background: linear-gradient(90deg, transparent, #fff4d8 30%, #ffbf46 70%, transparent); transform: rotate(-32deg) scaleX(0); animation: frontier-slash 0.34s ease-out; pointer-events: none; }
+@keyframes frontier-slash { 0% { transform: rotate(-32deg) scaleX(0); opacity: 1; } 45% { transform: rotate(-32deg) scaleX(1.15); opacity: 1; } 100% { transform: rotate(-32deg) scaleX(1.25); opacity: 0; } }
+
+.frontier-lunge-0 { animation: frontier-lunge-0 0.42s ease-in; }
+.frontier-lunge-1 { animation: frontier-lunge-1 0.42s ease-in; }
+@keyframes frontier-lunge-0 { 30% { transform: translateY(-12px) scale(0.96); } 60% { transform: translateY(46px) scale(1.1); z-index: 2; } }
+@keyframes frontier-lunge-1 { 30% { transform: translateY(-12px) scale(0.96); } 60% { transform: translateY(46px) scale(1.1); z-index: 2; } }
+
+.frontier button.frontier-next { display: block; width: 100%; margin-bottom: 6px; text-align: left; font-weight: 500; line-height: 1.3; }
+.frontier-next b { margin-right: 4px; padding: 2px 7px; border-radius: 5px; background: #ffbf46; }
