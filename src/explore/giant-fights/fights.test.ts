@@ -3,9 +3,9 @@ import { FIGHT } from '../run/fight';
 import { RUN, foeOf, holdOf, isFriends, isMachineKey, type GiantKind } from '../run/giant';
 import { P, isMachine, type PartId, type Way } from '../run/parts';
 import { healthNow } from '../run/rules';
-import { BOARDS, isFront } from './board';
+import { BOARDS, FIRST_ORDER, isFront, placesOf, type Order } from './board';
 import { boardOfDeal, deal } from './deal';
-import { arrange, attackAt, begin, canGrab, changeText, doBoardStrike, drop, stockOf, waiting, whyOf, hitBy, lossesOf, move, openBoard, peopleIn, planOf, slotsOf, unitsOf, placed, type AttackId, type BoardFight } from './fight';
+import { arrange, attackAt, begin, canGrab, changeText, doBoardStrike, drop, stockOf, waiting, whyOf, hitBy, dentsOf, machineHealth, MACHINE, lossesOf, move, openBoard, peopleIn, planOf, slotsOf, unitsOf, placed, type AttackId, type BoardFight } from './fight';
 import { ANY, M, MACHINE_KINDS, PIECES, isWeakTo, pieceDef, rangeOf, reaches, rowsText, type MachineKind } from './pieces';
 import { runSlots } from './strike';
 
@@ -32,15 +32,51 @@ describe('the boards', () => {
     expect(rings.spots.filter((_, i) => isFront(rings, i))).toHaveLength(5);
     expect(rows.spots.filter((_, i) => isFront(rows, i))).toHaveLength(5);
   });
-  it('go off from the middle outward, clockwise, or lane by lane, front to back', () => {
-    expect(rings.spots[0].hex).toEqual({ q: 0, r: 0 });
-    // Straight up, then clockwise.
-    expect(rings.spots.slice(1, 7).map((x) => x.hex)).toEqual([{ q: 0, r: -1 }, { q: 1, r: -1 }, { q: 1, r: 0 }, { q: 0, r: 1 }, { q: -1, r: 1 }, { q: -1, r: 0 }]);
-    expect(rings.spots[7]).toMatchObject({ lane: 2, depth: 0 });
-    expect(rows.spots.map((x) => [x.lane, x.depth]).slice(0, 5)).toEqual([[0, 0], [0, 1], [0, 2], [0, 3], [1, 0]]);
+  it('go off in any of the eight orders, on both boards', () => {
+    /** The numbers as they read on the page: each row of the board from the front, from the left. */
+    const read = (id: 'rings' | 'rows', byRow: boolean, fromRight: boolean, fromBottom: boolean) => {
+      const b = BOARDS[id];
+      const places = placesOf(b, { byRow, fromRight, fromBottom });
+      expect([...places].sort((x, y) => x - y)).toEqual(b.spots.map((_, i) => i));
+      const deep = Math.max(...b.spots.map((x) => x.depth)) + 1;
+      return Array.from({ length: deep }, (_, d) => b.spots.map((x, i) => ({ ...x, n: places[i] + 1 })).filter((x) => x.depth === d).sort((x, y) => x.lane - y.lane).map((x) => x.n).join(' '));
+    };
+    const [no, yes] = [false, true];
+    expect(read('rows', no, no, no)).toEqual(['1 5 9 13 17', '2 6 10 14 18', '3 7 11 15 19', '4 8 12 16 20']);
+    expect(read('rows', no, no, yes)).toEqual(['4 8 12 16 20', '3 7 11 15 19', '2 6 10 14 18', '1 5 9 13 17']);
+    expect(read('rows', no, yes, no)).toEqual(['17 13 9 5 1', '18 14 10 6 2', '19 15 11 7 3', '20 16 12 8 4']);
+    expect(read('rows', no, yes, yes)).toEqual(['20 16 12 8 4', '19 15 11 7 3', '18 14 10 6 2', '17 13 9 5 1']);
+    expect(read('rows', yes, no, no)).toEqual(['1 2 3 4 5', '6 7 8 9 10', '11 12 13 14 15', '16 17 18 19 20']);
+    expect(read('rows', yes, no, yes)).toEqual(['16 17 18 19 20', '11 12 13 14 15', '6 7 8 9 10', '1 2 3 4 5']);
+    expect(read('rows', yes, yes, no)).toEqual(['5 4 3 2 1', '10 9 8 7 6', '15 14 13 12 11', '20 19 18 17 16']);
+    expect(read('rows', yes, yes, yes)).toEqual(['20 19 18 17 16', '15 14 13 12 11', '10 9 8 7 6', '5 4 3 2 1']);
+    expect(read('rings', no, no, no)).toEqual(['1 4 8 13 17', '2 5 9 14 18', '3 6 10 15 19', '7 11 16', '12']);
+    expect(read('rings', no, no, yes)).toEqual(['3 7 12 16 19', '2 6 11 15 18', '1 5 10 14 17', '4 9 13', '8']);
+    expect(read('rings', no, yes, no)).toEqual(['17 13 8 4 1', '18 14 9 5 2', '19 15 10 6 3', '16 11 7', '12']);
+    expect(read('rings', no, yes, yes)).toEqual(['19 16 12 7 3', '18 15 11 6 2', '17 14 10 5 1', '13 9 4', '8']);
+    expect(read('rings', yes, no, no)).toEqual(['1 2 3 4 5', '6 7 8 9 10', '11 12 13 14 15', '16 17 18', '19']);
+    expect(read('rings', yes, no, yes)).toEqual(['15 16 17 18 19', '10 11 12 13 14', '5 6 7 8 9', '2 3 4', '1']);
+    expect(read('rings', yes, yes, no)).toEqual(['5 4 3 2 1', '10 9 8 7 6', '15 14 13 12 11', '18 17 16', '19']);
+    expect(read('rings', yes, yes, yes)).toEqual(['19 18 17 16 15', '14 13 12 11 10', '9 8 7 6 5', '4 3 2', '1']);
+  });
+  it('set off a strike in the order chosen, before any strike, and Suggest leaves it alone', () => {
+    const f = setUp('rows', [[2, 'quill', 'point'], [17, 'bell', 'point']]);
+    const by = (order: Partial<Order>): BoardFight => ({ ...f, order: { ...FIRST_ORDER, ...order } });
+    const [a, b] = f.team;
+    expect(unitsOf(f)).toEqual([a, b]);
+    // The bell gains from what went off before it, and from the quill.
+    const first = planOf(f).calm;
+    for (const order of [{ fromRight: true }, { byRow: true }]) {
+      expect(unitsOf(by(order))).toEqual([b, a]);
+      expect(planOf(by(order)).calm).toBeLessThan(first);
+    }
+    const later = doBoardStrike(by({ fromRight: true }));
+    expect(planOf({ ...later, order: FIRST_ORDER }).calm).toBe(first);
+    expect(arrange(by({ byRow: true })).order).toEqual({ ...FIRST_ORDER, byRow: true });
   });
   it('know every neighbor both ways, six in the middle', () => {
-    expect(numbers(rings.beside[0])).toEqual([2, 3, 4, 5, 6, 7]);
+    // The tenth is the middle of the rings, and the eighth its tip.
+    expect(numbers(rings.beside[9])).toEqual([5, 6, 9, 11, 14, 15]);
     expect(rings.beside[7]).toHaveLength(3);
     for (const b of [rings, rows]) b.beside.forEach((all, i) => all.forEach((j) => expect(b.beside[j]).toContain(i)));
     // The second hex of the second lane touches two of the lane on either side.
@@ -59,15 +95,15 @@ describe('a strike on a board', () => {
     expect([other.harm, other.calm]).toEqual([P.teeth * P.teethTimes, 0]);
   });
   it('goes off by the numbers, and an echo repeats what went off just before', () => {
-    // 8 and 10 are front hexes of the rings, too far apart for a set.
-    expect(planOf(setUp('rings', [[10, 'echo', 'teeth'], [8, 'cord', 'point']])).harm).toBe(P.point * 2 + P.teeth * P.teethTimes);
+    // 8 and 17 are front hexes of the rings, too far apart for a set.
+    expect(planOf(setUp('rings', [[17, 'echo', 'teeth'], [8, 'cord', 'point']])).harm).toBe(P.point * 2 + P.teeth * P.teethTimes);
     // The point is too far back, so the echo repeats the cord.
     expect(planOf(setUp('rows', [[2, 'quill', 'point'], [6, 'echo', 'borer']])).calm).toBe(P.quill * 2 + P.quillAdds);
   });
   it('counts all six neighbors for a pearl', () => {
-    const f = setUp('rings', [[1, 'pearl', 'point'], [2, 'bell', 'point'], [5, 'bell', 'point'], [17, 'bell', 'point']]);
-    expect(slotsOf(f)[0].silk).toBe(2);
-    const lone = setUp('rings', [[1, 'pearl', 'point'], [8, 'cord', 'point']]);
+    const f = setUp('rings', [[10, 'pearl', 'point'], [9, 'bell', 'point'], [11, 'bell', 'point'], [1, 'bell', 'point']]);
+    expect(slotsOf(f).find((x) => x.id === 'pearl')!.silk).toBe(2);
+    const lone = setUp('rings', [[10, 'pearl', 'point'], [8, 'cord', 'point']]);
     expect(planOf(lone).calm).toBe(P.pearl + P.cord);
   });
   it('makes a set of three touching parts of one kind, and not across a gap', () => {
@@ -210,10 +246,36 @@ describe('the attacks', () => {
     }
     expect(orders.size).toBeGreaterThan(20);
   });
-  it('break the last machine of a giant with long arms, and no other', () => {
-    const f = doBoardStrike(setUp('rows', [[1, 'cord', 'cord']], 'roar', 'titan', [3, 8]));
-    expect(unitsOf(f).filter(isMachineKey)).toEqual(['m0']);
-    expect(planOf(f).harm).toBe(P.ballista);
+  it('hurt machines where they land, and leave the rest alone', () => {
+    const f = setUp('rows', [[1, 'cord', 'cord']], 'stomp', 'rootstag', [3, 8]);
+    expect(dentsOf(f)).toEqual({ m0: 6, m1: 0 });
+    expect(Object.values(lossesOf(f))).toEqual([6]);
+    expect(dentsOf({ ...f, camp: false })).toEqual({ m0: 5, m1: 0 });
+    for (const [id, spots, want] of [['sweep', [], [0, 0]], ['roar', [], [2, 2]], ['lob', [1], [4, 0]], ['scatter', [2, 7], [4, 4]]] as [AttackId, number[], number[]][]) {
+      expect(Object.values(dentsOf({ ...f, next: { id, lane: 0, spots } }))).toEqual(want);
+    }
+    const after = doBoardStrike(f);
+    expect([machineHealth(after, 'm0'), machineHealth(after, 'm1')]).toEqual([MACHINE.health - 6, MACHINE.health]);
+    expect(after.said).toContain('the ballista lost 6 health');
+    // The next fight starts with it whole.
+    expect(boardOfDeal(deal(3, 'last'), 'C').dents).toEqual({});
+  });
+  it('do 2x to machines from a giant with long arms, which breaks none by itself', () => {
+    let f = setUp('rows', [[1, 'cord', 'cord']], 'stomp', 'titan', [3, 8]);
+    expect(dentsOf(f)).toEqual({ m0: 12, m1: 0 });
+    expect(Object.values(lossesOf(f))).toEqual([6]);
+    // One blow never breaks a whole machine.
+    f = doBoardStrike(f);
+    expect(unitsOf(f).filter(isMachineKey)).toEqual(['m0', 'm1']);
+    f = doBoardStrike({ ...f, next: { id: 'roar', lane: 0, spots: [] } });
+    expect([unitsOf(f).filter(isMachineKey), machineHealth(f, 'm1')]).toEqual([['m1'], MACHINE.health - 4]);
+    expect(f.said).toContain('The ballista broke.');
+    expect(planOf(f).slots.some((x) => x.id === 'ballista')).toBe(true);
+  });
+  it('are kept off machines by Suggest when nothing is lost by it', () => {
+    let f = boardOfDeal(deal(8, 'last'), 'C');
+    f = arrange({ ...f, next: { id: 'stomp', lane: 2, spots: [] } });
+    expect(Object.values(dentsOf(f)).every((n) => !n)).toBe(true);
   });
 });
 

@@ -1,13 +1,13 @@
-import { hexToPixel, neighbors, hexKey, hexesInRange, type Hex } from '../../hex/hex';
+import { neighbors, hexKey, hexesInRange, type Hex } from '../../hex/hex';
 
 // The two boards a team can stand on against the giant. The giant is always at the top of the page. A board is a list of
-// hexes in the order they go off, so a hex's place in the list is also its number on the board. No drawing here.
+// hexes, column by column from the left. The order they go off in, and so their numbers, is the player's choice. No drawing here.
 
 export type BoardId = 'rings' | 'rows';
 
 export interface Spot {
   hex: Hex;
-  /** Its lane, from the left, and how many hexes of the lane lie between it and the giant. */
+  /** Its column, from the left, and how many hexes of the column lie between it and the giant. */
   lane: number;
   depth: number;
 }
@@ -32,17 +32,34 @@ export const RINGS = 2;
 export const WIDE = 5;
 export const DEEP = 4;
 
-/** How far around from straight up a hex lies, clockwise. */
-const around = (h: Hex) => {
-  const { x, y } = hexToPixel(h, 1);
-  return (Math.atan2(x, -y) + 2 * Math.PI) % (2 * Math.PI);
-};
-/** From the middle outward, and clockwise in each ring from the hex nearest the giant. */
-const rings = Array.from({ length: RINGS + 1 }, (_, n) =>
-  hexesInRange({ q: 0, r: 0 }, n).filter((h) => Math.max(Math.abs(h.q), Math.abs(h.r), Math.abs(h.q + h.r)) === n).sort((a, b) => around(a) - around(b)),
-).flat();
-/** Lane by lane from the left, front to back. */
+const rings = hexesInRange({ q: 0, r: 0 }, RINGS).sort((a, b) => a.q - b.q || a.r - b.r);
 const rows = Array.from({ length: WIDE }, (_, q) => Array.from({ length: DEEP }, (_, d): Hex => ({ q, r: d - Math.floor(q / 2) }))).flat();
 
 export const BOARDS: Record<BoardId, Board> = { rings: boardOf('rings', rings, -RINGS), rows: boardOf('rows', rows, 0) };
 export const isFront = (b: Board, i: number) => b.spots[i].depth === 0;
+
+/** The order hexes go off in. As it starts, column by column, left to right, and top to bottom in each. */
+export interface Order {
+  /** Row by row. A row is all hexes equally far from the front, so on the rings it bends with the edge. */
+  byRow: boolean;
+  fromRight: boolean;
+  fromBottom: boolean;
+}
+export const FIRST_ORDER: Order = { byRow: false, fromRight: false, fromBottom: false };
+/** The place of each spot in the order, from 0. Its number on the board is one more. */
+export function placesOf(b: Board, o: Order): number[] {
+  const across = (x: Spot) => (o.fromRight ? -x.lane : x.lane);
+  const down = (x: Spot) => (o.fromBottom ? -x.depth : x.depth);
+  const inOrder = b.spots.map((_, i) => i).sort((i, j) => {
+    const [x, y] = [b.spots[i], b.spots[j]];
+    const [side, deep] = [across(x) - across(y), down(x) - down(y)];
+    return o.byRow ? deep || side : side || deep;
+  });
+  const places: number[] = [];
+  inOrder.forEach((spot, n) => (places[spot] = n));
+  return places;
+}
+export const orderText = (o: Order) => {
+  const [side, deep] = [o.fromRight ? 'right to left' : 'left to right', o.fromBottom ? 'bottom to top' : 'top to bottom'];
+  return o.byRow ? `row by row, ${deep}, and ${side} in each` : `column by column, ${side}, and ${deep} in each`;
+};

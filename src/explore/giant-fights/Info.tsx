@@ -2,10 +2,12 @@ import type { ReactNode } from 'react';
 import { GiantBars } from '../run/Bits';
 import { Figure } from '../run/Figure';
 import { Mark } from '../run/Mark';
+import { Glyph } from '../../ui/EconIcons';
 import { FIGHT } from '../run/fight';
 import { RUN, foeOf, natureOf, partsOwned, weakOf, weakTimes } from '../run/giant';
 import { isMachine, offered, type PartId } from '../run/parts';
-import { ATTACKS, SCATTER, boardIn, natureHere, type AttackId, type BoardFight } from './fight';
+import { orderText } from './board';
+import { ATTACKS, MACHINE, SCATTER, boardIn, natureHere, type AttackId, type BoardFight } from './fight';
 import { WEAK_WORDS, kindOf, pieceDef, rangeOf, type MachineKind, type PieceId } from './pieces';
 
 // What the player can read during the fight: this giant, the key and the general rules.
@@ -50,8 +52,8 @@ export function attackWords(f: BoardFight, id: AttackId): string {
   const where = f.camp ? 'camp' : 'outpost';
   const n = ATTACKS[id][where];
   return {
-    stomp: `${n} health in ${wide ? '2 lanes' : '1 lane'}, front to back`,
-    sweep: `${n} health from ${wide ? 'the front 2 hexes of every lane' : 'every front hex'}`,
+    stomp: `${n} health in ${wide ? '2 columns' : '1 column'}, front to back`,
+    sweep: `${n} health from ${wide ? 'the front 2 hexes of every column' : 'every front hex'}`,
     roar: `${n} health from everyone`,
     lob: `${n} health on one hex, ${ATTACKS.lob.around![where]} on each hex around it`,
     scatter: `${n} health on each of ${SCATTER} random hexes`,
@@ -113,6 +115,7 @@ export function KeyList({ f }: { f: BoardFight }) {
       <Row icon={<span className="gf-chip is-fixed gf-blank" />} name="Thick edge">A machine. It cannot move once the fight starts.</Row>
       <Row icon={<span className="gf-swatch is-front" />} name="Green hex">The front, next to the giant.</Row>
       <Row icon={<span className="gf-swatch is-hit" />} name="Red hex">Where its next attack lands. The red number is the health it takes there.</Row>
+      <Row icon={<Glyph id="heart" size={18} className="is-bad" />} name="Health">At 0 a person falls, and a machine is gone for this fight.</Row>
       <Row icon={<b className="gf-num">7</b>} name="Small number">The order hexes go off in, from 1.</Row>
     </ul>
   );
@@ -123,7 +126,8 @@ export function HowList({ f }: { f: BoardFight }) {
   return (
     <ul className="gf-how">
       <li>You win when its health is 0, or its calm bar is full. The weaker it is, the less calm it takes.</li>
-      <li>A strike sets off every hex once, by number: {f.board === 'rings' ? 'the middle first, then outward, clockwise' : 'lane by lane from the left, front to back'}. In one hex, the left part goes first.</li>
+      <li>A strike sets off every hex once, by number: {orderText(f.order)}. In one hex, the left part goes first.</li>
+      <li>You choose that order with the three switches above the board, before any strike.</li>
       <li>Pieces with an arrow only work from the {boardIn(f).lanes} green front hexes. The rest work from any hex.</li>
       <li>Machines count as fight or silk too, by their color.</li>
       <li>{FIGHT.set} or more touching pieces of one kind do {FIGHT.setTimes}x. Friends side by side do {FIGHT.friend}x.</li>
@@ -135,7 +139,7 @@ export function HowList({ f }: { f: BoardFight }) {
         </ul>
       </li>
       <li>People can move between strikes. Parts and machines stay where they are once the fight starts.</li>
-      <li>Attacks do not hurt machines.</li>
+      <li>Attacks hurt machines like people. A machine has {MACHINE.health} health, and is gone for this fight at 0. A giant with long arms does {MACHINE.longArms}x to them.</li>
     </ul>
   );
 }

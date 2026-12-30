@@ -30,9 +30,11 @@ const START = {
   stand: (query.get('stand') === 'outpost' ? 'outpost' : 'last') as Stand,
   way: (WAYS2.find((x) => x.id === query.get('way')?.toUpperCase())?.id ?? 'B') as Way2,
 };
-const open = (seed: number, stand: Stand): Games => {
+/** A new fight on both boards. Each keeps the order the player last set on it. */
+const open = (seed: number, stand: Stand, old?: Games): Games => {
   const d = deal(seed, stand);
-  return { B: boardOfDeal(d, 'B'), C: boardOfDeal(d, 'C') };
+  const one = (id: Way2) => ({ ...boardOfDeal(d, id), ...(old && { order: old[id].order }) });
+  return { B: one('B'), C: one('C') };
 };
 
 export default function GiantFights() {
@@ -49,7 +51,7 @@ export default function GiantFights() {
   const start = (nextSeed: number, nextStand: Stand) => {
     setSeed(nextSeed);
     setStand(nextStand);
-    setGames(open(nextSeed, nextStand));
+    setGames(open(nextSeed, nextStand, games));
     setResults({});
     setEnded({});
     setMenu(false);
@@ -57,7 +59,7 @@ export default function GiantFights() {
   };
   /** The same giant, people and parts from the start, in one version. */
   const again = (id: Way2) => {
-    setGames({ ...games, [id]: open(seed, stand)[id] });
+    setGames({ ...games, [id]: open(seed, stand, games)[id] });
     setEnded({ ...ended, [id]: false });
     setWay(id);
     setMenu(false);

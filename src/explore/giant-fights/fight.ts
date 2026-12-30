@@ -4,7 +4,7 @@ import { FIGHT, isBeaten } from '../run/fight';
 import { RUN, carriedKinds, spare, foeOf, hasCounter, holdOf, isFriends, isMachineKey, natureOf, type RunEcon } from '../run/giant';
 import { WAYS, type PartId, type Way } from '../run/parts';
 import { healthNow, leavePerson } from '../run/rules';
-import { BOARDS, type Board, type BoardId } from './board';
+import { BOARDS, FIRST_ORDER, placesOf, type Board, type BoardId, type Order } from './board';
 import { KIND_NAME, M, pieceDef, reaches, type MachineKind, type PieceId } from './pieces';
 import { runSlots, worthOf, type Hit, type Slot } from './strike';
 
@@ -35,6 +35,8 @@ export const ATTACKS: Record<AttackId, Harm & { name: string; around?: Harm }> =
 const ALL = Object.keys(ATTACKS) as AttackId[];
 /** Hexes a scatter falls on. */
 export const SCATTER = 5;
+/** A machine's health, and how many times as much an attack takes from it when the giant has long arms. */
+export const MACHINE = { health: 15, longArms: 2 };
 /** Machines that can be set up, out of how many. */
 export const ROOM = { last: { most: 3, of: 5 }, outpost: { most: 2, of: 3 } };
 
@@ -49,6 +51,10 @@ export interface BoardFight {
   /** What each machine is, and how many of them can be placed. */
   kinds: Record<string, MachineKind>;
   room: number;
+  /** Health each machine has lost. */
+  dents: Record<string, number>;
+  /** The order hexes go off in, as the player set it. */
+  order: Order;
   /** The hex of each of them that stands on the board. The rest are in the inventory. */
   at: Record<string, number>;
   /** The fight has begun: parts and machines stay where they are. */
@@ -67,8 +73,13 @@ export interface BoardFight {
 }
 
 export const boardIn = (f: BoardFight): Board => BOARDS[f.board];
+/** Each hex's place in the order, from 0. */
+export const placesIn = (f: BoardFight) => placesOf(boardIn(f), f.order);
 /** Everything on the board, in the order it goes off. */
-export const unitsOf = (f: BoardFight) => Object.keys(f.at).sort((a, b) => f.at[a] - f.at[b]);
+export const unitsOf = (f: BoardFight) => {
+  const places = placesIn(f);
+  return Object.keys(f.at).sort((a, b) => places[f.at[a]] - places[f.at[b]]);
+};
 export const peopleIn = (f: BoardFight) => unitsOf(f).filter((x) => !isMachineKey(x));
 export const nameIn = (f: BoardFight, key: string) => (isMachineKey(key) ? pieceDef(partsAt(f, key)[0]!).name : f.s.people.find((x) => x.id === key)!.name);
 export const partsAt = (f: BoardFight, key: string): (PieceId | null)[] => (isMachineKey(key) ? [f.kinds[key]] : holdOf(f.s, key));
@@ -121,27 +132,33 @@ export function hitsOf(f: BoardFight, a: Attack = f.next): Record<number, number
   const on = (spots: number[], n = all[where]) => Object.fromEntries(spots.map((i) => [i, n]));
   if (a.id === 'lob') return { ...on(b.beside[a.spots[0]], around![where]), ...on(a.spots) };
   if (a.id === 'scatter') return on(a.spots);
-  // The second lane of a wide stomp is the next one, or the one before at the right edge.
+  // The second column of a wide stomp is the next one, or the one before at the right edge.
   const lanes = [a.lane, ...(more ? [a.lane + 1 < b.lanes ? a.lane + 1 : a.lane - 1] : [])];
   return on(b.spots.flatMap((x, i) => (a.id === 'roar' || (a.id === 'stomp' ? lanes.includes(x.lane) : x.depth <= more) ? [i] : [])));
 }
 export const hitBy = (f: BoardFight, a: Attack = f.next) => Object.keys(hitsOf(f, a)).map(Number);
-/** What the next attack takes from each person where they stand. Machines feel none of them. */
+const blowOf = (f: BoardFight, times: number) => times * (hasCounter(f.s) ? RUN.counterBlow : 1);
+/** What the next attack takes from each person where they stand. */
 export function lossesOf(f: BoardFight, times = planOf(f).blow): Record<string, number> {
   const hits = hitsOf(f);
-  const all = times * (hasCounter(f.s) ? RUN.counterBlow : 1);
+  const all = blowOf(f, times);
   return Object.fromEntries(peopleIn(f).map((id) => {
     const who = f.s.people.find((x) => x.id === id)!;
     const n = hits[f.at[id]];
     return [id, n ? Math.max(1, Math.round(n * all) - (f.next.id === 'roar' ? 0 : armorOf(f.s, who))) : 0];
   }));
 }
-/** The machine a giant with long arms breaks after the strike: the last to go off. */
-export const breaksNext = (f: BoardFight) => (foeOf(f.s).nature === 'breaker' ? (unitsOf(f).filter(isMachineKey).at(-1) ?? null) : null);
+export const machineHealth = (f: BoardFight, key: string) => MACHINE.health - (f.dents[key] ?? 0);
+/** What it takes from each machine: the same as from a person without armor, and more from a giant with long arms. */
+export function dentsOf(f: BoardFight, times = planOf(f).blow): Record<string, number> {
+  const hits = hitsOf(f);
+  const all = blowOf(f, times) * (foeOf(f.s).nature === 'breaker' ? MACHINE.longArms : 1);
+  return Object.fromEntries(unitsOf(f).filter(isMachineKey).map((key) => [key, hits[f.at[key]] ? Math.max(1, Math.round(hits[f.at[key]] * all)) : 0]));
+}
 
 /**
  * The attack after n strikes. All five come once before any comes again, in the same order on both boards. A stomp goes for a
- * lane someone stands in and a lob for someone, by the hexes of the people on the board. A scatter falls anywhere.
+ * column someone stands in and a lob for someone, by the hexes of the people on the board. A scatter falls anywhere.
  */
 export function attackAt(seed: number, n: number, board: BoardId, people: number[]): Attack {
   const b = BOARDS[board];
@@ -160,7 +177,7 @@ export function attackAt(seed: number, n: number, board: BoardId, people: number
 /** A board with nothing on it. All people, parts and machines are in the inventory. */
 export function openBoard(s: RunEcon, board: BoardId, team: string[], kinds: Record<string, MachineKind>, camp: boolean): BoardFight {
   return {
-    s, board, camp, team, machines: Object.keys(kinds), kinds, room: ROOM[camp ? 'last' : 'outpost'].most, at: {}, begun: false, left: camp ? RUN.strikes.camp : RUN.strikes.outpost, made: 0,
+    dents: {}, order: FIRST_ORDER, s, board, camp, team, machines: Object.keys(kinds), kinds, room: ROOM[camp ? 'last' : 'outpost'].most, at: {}, begun: false, left: camp ? RUN.strikes.camp : RUN.strikes.outpost, made: 0,
     next: attackAt(s.seed, 0, board, []), lost: 0, fell: [], said: '', from: { health: s.run.health, calm: s.run.calm }, over: null,
   };
 }
@@ -244,6 +261,8 @@ export function changeText(a: BoardFight, b: BoardFight, moved?: string): string
   });
   if (others.length) lines.push(`Changes others: ${others.slice(0, 3).join('; ')}${others.length > 3 ? `; and ${others.length - 3} more` : ''}.`);
   if (lost[0] !== lost[1]) lines.push(`${ATTACKS[b.next.id].name}: your team loses ${lost[0]} → ${lost[1]} health.`);
+  const dents = [dentsOf(a, p.blow), dentsOf(b, q.blow)].map((x) => Object.values(x).reduce((n, y) => n + y, 0));
+  if (dents[0] !== dents[1]) lines.push(`${ATTACKS[b.next.id].name}: machines lose ${dents[0]} → ${dents[1]} health.`);
   return lines;
 }
 /** Why someone's parts count as they do where they stand. */
@@ -292,18 +311,25 @@ export function doBoardStrike(f: BoardFight): BoardFight {
       said.push(`${who.name} fell.`);
     }
   }
-  const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
-  for (const [n, names] of Object.entries(hurt)) said.push(`${list(names)} lost ${n} health.`);
-  const at0 = f.next.spots.map((i) => String(i + 1));
-  const where = { roar: 'reached everyone', sweep: 'hit the front', stomp: `hit lane ${f.next.lane + 1}`, lob: `landed on hex ${at0[0]} and the hexes around it`, scatter: `hit hexes ${list(at0)}` }[f.next.id];
-  said.unshift(`The ${ATTACKS[f.next.id].name.toLowerCase()} ${where}${said.length ? ':' : ', where nobody stood.'}`);
-  const broken = breaksNext(f);
-  if (broken) {
-    delete at[broken];
-    said.push(`It broke the ${nameIn(f, broken).toLowerCase()}.`);
+  const dents = { ...f.dents };
+  for (const [key, n] of Object.entries(dentsOf(f, hit.blow))) {
+    if (!n) continue;
+    dents[key] = (dents[key] ?? 0) + n;
+    const name = `The ${nameIn(f, key).toLowerCase()}`;
+    if (dents[key] >= MACHINE.health) {
+      delete at[key];
+      said.push(`${name} broke.`);
+    } else hurt[n] = [...(hurt[n] ?? []), name];
   }
+  const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+  const inside = (names: string[]) => list(names.map((x, i) => (i ? x.replace(/^The /, 'the ') : x)));
+  for (const [n, names] of Object.entries(hurt)) said.push(`${inside(names)} lost ${n} health.`);
+  const places = placesIn(f);
+  const at0 = f.next.spots.map((i) => places[i] + 1).sort((x, y) => x - y).map(String);
+  const where = { roar: 'reached everyone', sweep: 'hit the front', stomp: `hit column ${f.next.lane + 1}`, lob: `landed on hex ${at0[0]} and the hexes around it`, scatter: `hit hexes ${list(at0)}` }[f.next.id];
+  said.unshift(`The ${ATTACKS[f.next.id].name.toLowerCase()} ${where}${said.length ? ':' : ', where nothing stood.'}`);
   for (const id of fell) s = leavePerson(s, id) as RunEcon;
-  const next: BoardFight = { ...f, s, at, lost, last: f.next.id, fell: [...f.fell, ...fell], said: said.join(' '), left: f.left - 1, made: f.made + 1 };
+  const next: BoardFight = { ...f, s, at, dents, lost, last: f.next.id, fell: [...f.fell, ...fell], said: said.join(' '), left: f.left - 1, made: f.made + 1 };
   const out = !next.left || !peopleIn(next).length;
   return { ...next, next: attackAt(s.seed, next.made, next.board, peopleIn(next).map((k) => next.at[k])), over: out ? { won: false } : null };
 }
@@ -311,13 +337,13 @@ export function doBoardStrike(f: BoardFight): BoardFight {
 /**
  * Suggest. While setting up it brings in whatever is still in the inventory and leaves what the player placed, or changes
  * everything when nothing is left to bring in. In the fight it only moves people. It starts over a few times and keeps the
- * best it found, which may not be the best there is.
+ * best it found, which may not be the best there is. It goes by the player's order and leaves that alone.
  */
 export function arrange(f: BoardFight, tries = 700, starts = f.begun ? 1 : 3): BoardFight {
   const foe = foeOf(f.s);
   const score = (g: BoardFight) => {
     const hit = planOf(g);
-    const pain = Object.entries(lossesOf(g, hit.blow)).reduce((n, [id, x]) => n + (x >= healthNow(g.s, g.s.people.find((p) => p.id === id)!) ? 0.25 : x * 0.006), 0);
+    const pain = Object.entries(lossesOf(g, hit.blow)).reduce((n, [id, x]) => n + (x >= healthNow(g.s, g.s.people.find((p) => p.id === id)!) ? 0.25 : x * 0.006), 0) + Object.entries(dentsOf(g, hit.blow)).reduce((n, [key, x]) => n + (x >= machineHealth(g, key) ? 0.1 : x * 0.004), 0);
     return worthOf(foe, hit) - pain;
   };
   let [best, top] = [f, -Infinity];
@@ -391,9 +417,9 @@ function arrangeOnce(f: BoardFight, score: (g: BoardFight) => number, tries: num
 
 export const natureHere = (s: RunEcon) =>
   ({
-    wide: 'Wide blows: a stomp hits 2 lanes, a sweep the front 2 hexes of every lane',
+    wide: 'Wide blows: a stomp hits 2 columns, a sweep the front 2 hexes of every column',
     mender: 'Mends 4% of its health a day, so not during a fight',
     restless: 'Loses 10% of its calm a day, so not during a fight',
     hide: natureOf(s).does,
-    breaker: 'Long arms: breaks a machine after every strike',
+    breaker: `Long arms: its attacks do ${MACHINE.longArms}x to machines`,
   })[natureOf(s).nature];

@@ -10,11 +10,11 @@ import { healthNow, healthOf } from '../run/rules';
 import { chord, pluck } from '../run/sound';
 import type { PartId } from '../run/parts';
 import { Chip, GiantBox, Kind, HowList, KeyList } from './Info';
-import { isFront } from './board';
+import { isFront, orderText, type Order } from './board';
 import { pieceDef, rangeOf, reaches, type PieceId } from './pieces';
 import { useDrag } from './drag';
 import {
-  ATTACKS, addsOf, arrange, begin, boardIn, breaksNext, canGrab, changeText, doBoardStrike, drop, hitsOf, lossesOf, machinesLeft, nameIn, partsAt, peopleIn, placed, planOf, stockOf, unitAt, waiting, whyOf,
+  ATTACKS, addsOf, arrange, begin, boardIn, canGrab, changeText, doBoardStrike, drop, dentsOf, hitsOf, lossesOf, machineHealth, machinesLeft, nameIn, partsAt, peopleIn, placed, placesIn, planOf, stockOf, unitAt, waiting, whyOf,
   type BoardFight, type Piece, type Target,
 } from './fight';
 
@@ -34,7 +34,7 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
   /** Tapped, and waiting for a second tap to say where it goes. */
   const [picked, setPicked] = useState<Piece | null>(null);
   /** The last piece put down, and what that changed. */
-  const [note, setNote] = useState<{ piece: Piece; lines: string[] } | null>(null);
+  const [note, setNote] = useState<{ piece?: Piece; lines: string[] } | null>(null);
   const [sure, setSure] = useState(false);
   const [play, setPlay] = useState<{ beats: Beat[]; i: number } | null>(null);
   const [blow, setBlow] = useState<{ on: number[]; losses: Record<number, number> } | null>(null);
@@ -57,7 +57,8 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
   const losses = useMemo(() => lossesOf(f, plan.blow), [f, plan]);
   const hits = useMemo(() => hitsOf(f), [f]);
   const hit = useMemo(() => Object.keys(hits).map(Number), [hits]);
-  const breaks = breaksNext(f);
+  const dents = useMemo(() => dentsOf(f, plan.blow), [f, plan]);
+  const places = useMemo(() => placesIn(f), [f]);
   const foe = foeOf(s);
   const busy = !!play || !!blow || !!f.over;
 
@@ -142,7 +143,7 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
     if (next.over?.won) chord(12);
     else {
       chord(plan.harm + plan.calm > 200 ? 2 : 0.5);
-      setBlow({ on: hit, losses: Object.fromEntries(Object.entries(losses).filter(([, n]) => n).map(([id, n]) => [f.at[id], n])) });
+      setBlow({ on: hit, losses: Object.fromEntries(Object.entries({ ...losses, ...dents }).filter(([, n]) => n).map(([id, n]) => [f.at[id], n])) });
     }
     onChange(next);
   };
@@ -208,7 +209,7 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
   else if (picked) {
     const mine = 'key' in picked && picked.key in f.at ? adds[picked.key] : null;
     info = about(picked, [...('key' in picked ? whyOf(f, picked.key) : []), ...(mine && (mine.harm || mine.calm) ? [`Adds ${mine.harm} harm, ${mine.calm} calm.`] : []), ...(canGrab(f, picked) ? ['part' in picked ? 'Now tap a person on the board.' : 'Now tap a hex.'] : [])]);
-  } else if (note) info = about(note.piece, note.lines);
+  } else if (note) info = note.piece ? about(note.piece, note.lines) : <p className="gf-change">{note.lines.join(' ')}</p>;
 
   const out = { people: waiting(f, f.team), machines: waiting(f, f.machines), parts: stockOf(f) };
   const partsLeft = out.parts.reduce((n, x) => n + x.n, 0);
@@ -217,6 +218,8 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
   const tip = { people: 'Drag a person onto the board. The green hexes are the front. Some pieces only work there, and sweeps land there.', machines: `Choose up to ${f.room} and drag them onto the board. They cannot move once the fight starts. ▲ works in front only.`, parts: peopleIn(f).length ? 'Drag a part to a person. Each carries 2.' : 'Put a person on the board first. Then drag parts to them.' };
   const falls = Object.entries(losses).filter(([id, n]) => n >= healthNow(s, s.people.find((x) => x.id === id)!)).map(([id]) => nameIn(f, id));
   const hurt = Object.entries(losses).filter(([, n]) => n);
+  const dented = Object.entries(dents).filter(([, n]) => n);
+  const breaks = dented.filter(([key, n]) => n >= machineHealth(f, key)).map(([key]) => nameIn(f, key));
 
   const token = (piece: Piece, art: ReactNode, name: string, sub: string) => (
     <button key={JSON.stringify(piece)} type="button" className={`gf-token${same(active, piece) ? ' is-active' : ''}`} aria-pressed={same(picked, piece)} onPointerDown={hold(piece)} onClick={() => tap(piece)}>
@@ -233,13 +236,18 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
     : null;
 
   const fightWords = info ?? (f.said ? <p><b>{f.said}</b></p> : <p>Drag a person to another hex to move them. Tap one to see what they carry.</p>);
+  const everyone = peopleIn(f).length;
+  const said = [
+    ...Object.entries(groups(hurt, f)).map(([n, who]) => `${who.length > 2 && who.length === everyone ? 'everyone' : names(who)} ${who.length > 1 && who.length < Math.max(3, everyone) ? 'lose' : 'loses'} ${n}`),
+    ...Object.entries(groups(dented, f)).map(([n, which]) => `${names(which)} ${which.length > 1 ? 'lose' : 'loses'} ${n}`),
+  ];
   const outlook = (
     <div className="gf-plan">
       <p>
         Your strike: <b>{plan.harm}</b> harm, <b>{plan.calm}</b> calm {plan.over && <Tag>Its limit a strike</Tag>}
       </p>
       <p>
-        Then the {ATTACKS[f.next.id].name.toLowerCase()}: {hurt.length ? <span className="is-bad">{Object.entries(groups(hurt, f)).map(([n, who]) => `${who.length > 2 && who.length === peopleIn(f).length ? 'everyone' : names(who)} ${who.length > 1 && who.length < Math.max(3, peopleIn(f).length) ? 'lose' : 'loses'} ${n}`).join('; ')} health</span> : 'hits nobody'} {falls.length > 0 && <Tag tone="bad">{names(falls)} will fall</Tag>} {plan.blow < 1 && <Tag>Veil: {plan.blow}x</Tag>}
+        Then the {ATTACKS[f.next.id].name.toLowerCase()}: {said.length ? <span className="is-bad">{said.join('; ')} health</span> : 'hits nothing'} {falls.length > 0 && <Tag tone="bad">{names(falls)} will fall</Tag>} {breaks.length > 0 && <Tag tone="bad">{names(breaks)} will break</Tag>} {plan.blow < 1 && <Tag>Veil: {plan.blow}x</Tag>}
       </p>
     </div>
   );
@@ -257,12 +265,36 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
     onChange(begin(f));
   };
 
+  const setOrder = (change: Partial<Order>) => {
+    const next = { ...f, order: { ...f.order, ...change } };
+    const words = orderText(next.order);
+    setPicked(null);
+    setNote({ lines: [`${words[0].toUpperCase()}${words.slice(1)}.`, ...changeText(f, next)] });
+    if (f.begun) setTab('fight');
+    onChange(next);
+  };
+  const toggle = (id: keyof Order, show: string[], says: string[]) => (
+    <div className="cs-seg">
+      {[false, true].map((on, i) => (
+        <button key={i} type="button" disabled={busy} aria-pressed={f.order[id] === on} aria-label={says[i]} title={says[i]} onClick={() => f.order[id] !== on && setOrder({ [id]: on })}>
+          {show[i]}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="gf-fight">
       <GiantBox
         f={f} shown={shown} blow={!!blow} hit={!!now?.harm}
         total={now ? <p className="gf-sum"><b>{now.harmed}</b> harm <b>{now.calmed}</b> calm {now.times > 1.01 && <>all at <b>{Math.round(now.times * 100) / 100}x</b></>}</p> : blow ? <p className="gf-next"><b>{ATTACKS[f.last!].name}!</b></p> : undefined}
       />
+      <div className="gf-order" role="group" aria-label="The order hexes go off in">
+        <b>Order</b>
+        {toggle('byRow', ['Columns', 'Rows'], ['Column by column', 'Row by row'])}
+        {toggle('fromRight', ['→', '←'], ['Left to right', 'Right to left'])}
+        {toggle('fromBottom', ['↓', '↑'], ['Top to bottom', 'Bottom to top'])}
+      </div>
       <div ref={mid} className="gf-mid" onClick={() => (play ? setPlay({ ...play, i: play.beats.length }) : !justDragged.current && setPicked(null))}>
         <div ref={boardEl} className="gf-board" style={{ width: w, height: h }}>
           <svg width={w} height={h} aria-hidden="true">
@@ -270,7 +302,7 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
               hexes.map((_, i) => {
                 const here = unitAt(f, i);
                 const isLit = !!now && now.block >= 0 && here === plan.units[now.block];
-                const marked = blow ? blow.on.includes(i) : !busy && hit.includes(i) && (f.next.id !== 'roar' || (!!here && !isMachineKey(here)));
+                const marked = blow ? blow.on.includes(i) : !busy && hit.includes(i) && (f.next.id !== 'roar' || !!here);
                 const isOver = !!held && over !== 'inventory' && over?.spot === i;
                 const state = [isLit && 'is-lit', !!active && 'key' in active && !!here && active.key === here && 'is-picked', marked && (blow ? 'is-struck' : 'is-hit'), isOver && (lands ? 'is-over' : 'is-no')].filter(Boolean);
                 // Marked outlines go on top, so their neighbors do not cover them.
@@ -284,9 +316,9 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
             const key = unitAt(f, i);
             const n = key ? plan.units.indexOf(key) : -1;
             const style = { left: p.x - size, top: p.y - size * 0.866, width: size * 2, height: size * 1.732 };
-            const loss = key && !busy ? (losses[key] ?? 0) : 0;
+            const loss = key && !busy ? (losses[key] ?? dents[key] ?? 0) : 0;
             const human = key && !isMachineKey(key) ? s.people.find((x) => x.id === key) : undefined;
-            const health = human ? healthNow(s, human) : 0;
+            const health = human ? healthNow(s, human) : key ? machineHealth(f, key) : 0;
             const isLit = !!now && now.block === n && n >= 0;
             const piece = key ? { key } : null;
             const quiet = !!human && partsAt(f, key!).some((id, slot) => id && !plan.slots.some((x) => x.block === n && x.slot === slot));
@@ -299,12 +331,12 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
                   className="gf-tap"
                   style={{ ...style, touchAction: piece && !busy && canGrab(f, piece) ? 'none' : undefined }}
                   aria-pressed={!!piece && same(picked, piece)}
-                  aria-label={`Hex ${i + 1}${isFront(board, i) ? ', front' : ''}: ${key ? nameIn(f, key) : 'empty'}${human ? `, ${health} health${loss ? `, will lose ${loss}` : ''}` : ''}`}
+                  aria-label={`Hex ${places[i] + 1}${isFront(board, i) ? ', front' : ''}: ${key ? nameIn(f, key) : 'empty'}${human ? '' : key ? ', machine' : ''}${key ? `, ${health} health${loss ? `, will lose ${loss}` : ''}` : ''}`}
                   onPointerDown={piece ? hold(piece) : undefined}
                   onClick={(e) => tapHex(e, i)}
                 />
                 <div className={`gf-unit${key ? '' : ' is-empty'}${held && 'key' in held.piece && held.piece.key === key ? ' is-held' : ''}`} style={style}>
-                  {!key && <span className="gf-n">{i + 1}{!busy && f.next.id !== 'roar' && hits[i] > 0 && <b className="gf-loss">-{hits[i]}</b>}</span>}
+                  {!key && <span className="gf-n">{places[i] + 1}{!busy && f.next.id !== 'roar' && hits[i] > 0 && <b className="gf-loss">-{hits[i]}</b>}</span>}
                   {human && (
                     <>
                       <span className="gf-who">
@@ -332,15 +364,20 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
                           );
                         })}
                       </span>
-                      <span className="gf-name">{!quiet && <i>{i + 1}</i>} {quiet ? <b className="is-bad">Too far</b> : human.name}</span>
+                      <span className="gf-name">{!quiet && <i>{places[i] + 1}</i>} {quiet ? <b className="is-bad">Too far</b> : human.name}</span>
                     </>
                   )}
                   {key && !human && (
                     <>
-                      <span className={`gf-hand${isBack ? ' is-quiet' : ''}${isLit ? ' is-lit' : ''}`}>
-                        <Chip id={partsAt(f, key)[0]!} size={Math.round(size * 1.05)}>{setMark(0)}</Chip>
+                      <span className="gf-who">
+                        <Glyph id="heart" size={12} className="is-bad" />
+                        <b>{health}</b>
+                        {loss > 0 && <b className="gf-loss">-{loss}</b>}
                       </span>
-                      <span className="gf-name">{!isBack && !(breaks === key && !busy) && <i>{i + 1}</i>} {breaks === key && !busy ? <b className="is-bad">Breaks next</b> : isBack ? <b className="is-bad">Too far</b> : partsAt(f, key)[0] === 'thrower' ? 'Thrower' : nameIn(f, key)}</span>
+                      <span className={`gf-hand${isBack ? ' is-quiet' : ''}${isLit ? ' is-lit' : ''}`}>
+                        <Chip id={partsAt(f, key)[0]!} size={Math.round(size * 0.8)}>{setMark(0)}</Chip>
+                      </span>
+                      <span className="gf-name">{!isBack && !(loss >= health) && <i>{places[i] + 1}</i>} {loss >= health ? <b className="is-bad">Will break</b> : isBack ? <b className="is-bad">Too far</b> : partsAt(f, key)[0] === 'thrower' ? 'Thrower' : nameIn(f, key)}</span>
                     </>
                   )}
                   {isLit && (
