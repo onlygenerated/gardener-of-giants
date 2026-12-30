@@ -1,0 +1,102 @@
+/* The giant fight lab (src/explore/giant-lab/). The board and pieces take their look from ../giant-fights/fights.css. */
+.gl-fight p { line-height: 1.25; }
+.gl-strip { flex: none; background: var(--c-panel); font: 13px/1.25 var(--f-ui); }
+.gl-strip:has(> *) { border-bottom: 1px solid var(--c-boneDeep); }
+.gl-goal { padding: 4px 10px; background: var(--c-paperDeep); }
+.gl-bonus { padding: 0 8px 4px; text-align: center; }
+.gl-camp { display: flex; align-items: center; gap: 3px; font: 12px/1 var(--f-ui); }
+.gl-camp b { margin-right: 4px; }
+.gl-camp i { flex: 1; max-width: 16px; height: 9px; border: 1px solid var(--c-ink); border-radius: 3px 3px 0 0; background: #a9bd86; }
+.gl-camp i.is-gone { border-color: #b7ab91; background: none; height: 3px; align-self: flex-end; }
+.gl-camp span { margin-left: 4px; font-weight: 700; }
+.gl-stages { display: flex; gap: 5px; }
+.gl-stages > div { flex: 1.35; white-space: nowrap; min-width: 0; opacity: 0.55; font: 12px/1.2 var(--f-ui); }
+.gl-stages > .is-now { flex: 3; opacity: 1; }
+.gl-stages .st-health { width: 100%; }
+.gl-stages .st-health > b, .gl-stages .st-health > svg { display: none; }
+.gl-plays { display: flex; gap: 4px; padding: 5px 6px; align-items: center; justify-content: center; }
+.gf .gl-plays button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 2px; border: 1.5px solid var(--c-ink); border-radius: 10px; background: none; color: var(--c-ink); font: 600 12px/1.05 var(--f-ui); }
+.gf .gl-plays button[aria-pressed='true'] { background: var(--c-ink); color: var(--c-panel); }
+.gf .gl-plays button:disabled { border-color: #b7ab91; background: var(--c-paperDeep); color: #857a63; }
+.gf .gl-plays button:disabled[aria-pressed='true'] { background: #857a63; color: var(--c-panel); }
+.gl-plays small { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; }
+.gl-moods { padding: 5px 8px 3px; }
+.gl-moods > div { display: flex; gap: 3px; }
+.gl-moods span { flex: 1; padding: 4px 0; border: 1.5px solid #c3b99f; border-radius: 8px; text-align: center; font: 600 12px/1 var(--f-ui); color: var(--c-inkSoft); }
+.gl-moods .is-now { border-color: var(--c-ink); background: var(--c-ink); color: var(--c-panel); }
+.gl-moods .is-next { border: 1.5px dashed var(--c-ink); color: var(--c-ink); }
+.gl-moods p { margin-top: 3px; }
+.gl-tricks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 5px 6px 3px; }
+.gf .gl-tricks button { min-height: 28px; padding: 2px 3px; border: 1px solid #c3b99f; border-radius: 7px; background: none; color: var(--c-inkSoft); font: 11px/1 var(--f-ui); white-space: nowrap; overflow: hidden; }
+.gf .gl-tricks button[aria-pressed='true'] { border: 2px solid var(--c-ink); color: var(--c-ink); font-weight: 700; }
+.gl-tricks i { font-style: normal; }
+.gl-tricks .is-fresh i { color: #4d6b35; }
+.gl-tricks .is-stale i { color: var(--c-danger); }
+.gl-energy { display: flex; align-items: center; gap: 8px; padding: 6px 10px 3px; }
+.gl-energy span { flex: 1; display: flex; gap: 2px; }
+.gl-energy i { flex: 1; max-width: 18px; height: 12px; border: 1px solid #2f5f73; border-radius: 3px; background: #6fa7bb; }
+.gl-energy i.is-spent { background: none; border-color: #b7ab91; }
+.gl-tally { display: flex; align-items: center; gap: 8px; min-height: 30px; font: 13px/1 var(--f-ui); }
+.gl-tally span { flex: 1; }
+.gf .gl-tally button { min-height: 32px; padding: 0 10px; border: 1.5px solid var(--c-ink); border-radius: 10px; background: none; color: var(--c-ink); font: 600 12px/1 var(--f-ui); }
+.gl-route { fill: none; stroke: rgb(43 38 32 / 0.16); stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; }
+.gl-route.is-path { stroke: rgb(168 116 21 / 0.65); stroke-width: 9; }
+.gf-board.is-drawing { touch-action: none; cursor: crosshair; }
+.gf-hex.is-crack { fill: #d9cbac; }
+.gf-hex.is-hole { fill: #4b4236; stroke: #2b2620; }
+.gl-crack { fill: none; stroke: #5d4a35; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gl-ground { fill: #cfc49f; stroke: #8b8060; stroke-width: 1.5; }
+.gl-face { fill: var(--c-danger); stroke: var(--c-ink); stroke-width: 1.5; }
+.gl-face.is-next { fill: #f4eedd; stroke: var(--c-danger); }
+.gl-middle { position: absolute; pointer-events: none; }
+.gl-middle .run-figure { position: absolute; }
+.gl-gift { padding: 2px 5px; border-radius: 7px; background: #f6dc9c; border: 1px solid var(--c-ink); color: var(--c-ink); font: 700 11px/1 var(--f-ui); }
+.gf-unit.is-empty > .gl-gift { font-size: 14px; }
+.gf-name .gl-gift { padding: 0 4px; font-size: 11px; }
+.gl-gift.is-spring { background: #b9d8de; }
+.gl-gift.is-echo { background: #d9cdea; }
+.gl-gift.is-back { background: #b9d39a; }
+.gl-gift.is-face { background: #e9b7a5; }
+.gl-wait, .gl-charge, .gl-cost, .gl-stamina { font: 800 11px/1.3 var(--f-ui); font-style: normal; border-radius: 6px; padding: 0 4px; }
+.gl-wait { background: #857a63; color: var(--c-panel); }
+.gl-charge { background: #f6dc9c; color: var(--c-ink); border: 1px solid var(--c-ink); }
+.gl-cost, .gl-stamina { background: #2f5f73; color: #fff; }
+.gf-chip > :is(.gl-wait, .gl-charge, .gl-cost) { position: absolute; right: -4px; top: -5px; }
+.gl-moved { color: #2f5f73; }
+.gf-hands.is-pack { flex-wrap: wrap; justify-content: center; max-width: 68%; gap: 2px; }
+.gl-fight .gf-panel { gap: 3px; }
+.gl-fight .gf-name { max-width: 84%; text-overflow: ellipsis; }
+@media (max-width: 899px) { .gl-fight .gf-chip > .gf-x { padding: 0 3px; font-size: 9px; right: -2px; bottom: -3px; } }
+.gl-fight .gf-page.is-fight { height: 62px; padding-top: 5px; }
+.gl-fight .gf-page.is-fight.is-open { height: 46vh; }
+@media (min-height: 800px) { .gl-fight .gf-page.is-fight { height: 80px; } }
+.gl-portrait { position: relative; flex: none; width: 62px; height: 66px; }
+.gl-portrait .run-figure { position: absolute; left: 50%; bottom: -12px; margin: 0 !important; transform: translateX(-50%); }
+
+.gl-home { height: 100%; overflow-y: auto; padding: calc(env(safe-area-inset-top) + 14px) 14px 40px; box-sizing: border-box; background: var(--c-paper); font: 14px/1.4 var(--f-ui); }
+.gl-home > * { max-width: 760px; margin-inline: auto; }
+.gl-home h1 { margin-block: 0 6px; font: 700 26px/1.15 var(--f-body); }
+.gl-home h2 { margin-block: 22px 8px; font: 700 19px/1.2 var(--f-body); }
+.gl-home p { margin-block: 0 8px; }
+.gl-list { display: grid; gap: 8px; }
+@media (min-width: 700px) { .gl-list { grid-template-columns: 1fr 1fr; } }
+.gf .gl-list button { display: block; width: 100%; padding: 11px 13px; border: 1.5px solid var(--c-ink); border-radius: 14px; background: var(--c-panel); color: var(--c-ink); text-align: left; font: 14px/1.35 var(--f-ui); }
+.gl-list b { font: 700 17px/1.2 var(--f-body); }
+.gl-list button > span { display: block; margin-top: 3px; }
+.gl-list em { float: right; font: 600 12px/1.6 var(--f-ui); }
+.gl-list .is-pick { border-width: 3px; }
+.gl-team { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--c-boneDeep); border-radius: 14px; background: var(--c-panel); }
+.gl-team > span { flex: 1; }
+.gf .gl-team button { min-height: 40px; padding: 0 12px; border: 1.5px solid var(--c-ink); border-radius: 12px; background: none; color: var(--c-ink); font: 600 14px/1 var(--f-ui); }
+.gl-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(env(safe-area-inset-top) + 4px) 8px 4px; }
+.gl-bar b { flex: 1; text-align: center; font: 700 16px/1.1 var(--f-body); }
+.gf .gl-bar button { min-height: 34px; padding: 0 12px; border: 1.5px solid var(--c-ink); border-radius: 12px; background: none; color: var(--c-ink); font: 600 13px/1 var(--f-ui); }
+.gl-kept { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; font: 13px/1.3 var(--f-ui); }
+.gl-kept .is-gone { color: #857a63; text-decoration: line-through; }
+
+@media (min-width: 900px) {
+  .gl-fight { grid-template: auto auto 1fr / 1fr 430px; }
+  .gl-strip { grid-area: 2 / 2; border-left: 1px solid var(--c-boneDeep); }
+  .gl-strip .gf-order { border: 0; }
+  .gl-fight .gf-page, .gl-fight .gf-page.is-fight { height: auto; min-height: 96px; }
+}
