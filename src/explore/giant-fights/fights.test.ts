@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { FIGHT } from '../run/fight';
 import { RUN, foeOf, holdOf, isFriends, isMachineKey, type GiantKind } from '../run/giant';
-import { P, isMachine, type PartId, type Way } from '../run/parts';
+import { ANY, P, isMachine, type PartId, type Way } from '../run/parts';
 import { healthNow } from '../run/rules';
 import { BOARDS, FIRST_ORDER, isFront, placesOf, type Order } from './board';
 import { boardOfDeal, deal } from './deal';
 import { arrange, attackAt, begin, canGrab, changeText, doBoardStrike, drop, stockOf, waiting, whyOf, hitBy, dentsOf, machineHealth, MACHINE, lossesOf, move, openBoard, peopleIn, planOf, slotsOf, unitsOf, placed, type AttackId, type BoardFight } from './fight';
-import { ANY, M, MACHINE_KINDS, PIECES, isWeakTo, pieceDef, rangeOf, reaches, rowsText, type MachineKind } from './pieces';
+import { MACHINE_KINDS, PIECES, isWeakTo, pieceDef, rangeOf, reaches, rowsText, type MachineKind } from './pieces';
 import { runSlots } from './strike';
 
 const { rings, rows } = BOARDS;
@@ -141,7 +141,7 @@ describe('a strike on a board', () => {
 describe('ranges', () => {
   it('mix front only and any hex in both kinds, for parts and machines', () => {
     for (const machine of [false, true]) for (const kind of ['fight', 'silk'] as Way[]) {
-      expect(new Set(PIECES.filter((p) => p.machine === machine && p.kind === kind).map((p) => rangeOf(p.id)))).toEqual(new Set(['Front only', 'Any hex']));
+      expect(new Set(PIECES.filter((p) => isMachine(p.id) === machine && p.kind === kind).map((p) => rangeOf(p.id)))).toEqual(new Set(['Front only', 'Any hex']));
     }
     expect(PIECES.filter((p) => p.rows === 1).map((p) => p.id).sort()).toEqual(['borer', 'cord', 'ember', 'gong', 'point', 'ram', 'thread', 'veil', 'wound']);
   });
@@ -154,9 +154,9 @@ describe('ranges', () => {
 describe('the machines', () => {
   const withOne = (id: MachineKind, spot: number, people: [number, PartId, PartId][] = [[20, 'point', 'point']]) => planOf(setUp('rows', people, 'roar', 'rootstag', [[spot, id]]));
   it('do what they say, and the ram and gong only from the front', () => {
-    expect([withOne('ram', 1).harm, withOne('ram', 2).harm]).toEqual([M.ram, 0]);
-    expect([withOne('gong', 1).calm, withOne('gong', 2).calm]).toEqual([M.gong, 0]);
-    expect([withOne('pot', 4).harm, withOne('pot', 4).poison]).toEqual([M.pot, Math.floor(M.pot / 2)]);
+    expect([withOne('ram', 1).harm, withOne('ram', 2).harm]).toEqual([P.ram, 0]);
+    expect([withOne('gong', 1).calm, withOne('gong', 2).calm]).toEqual([P.gong, 0]);
+    expect([withOne('pot', 4).harm, withOne('pot', 4).poison]).toEqual([P.pot, Math.floor(P.pot / 2)]);
     expect(MACHINE_KINDS).toHaveLength(7);
   });
   it('have a loom help every silk piece that touches it, before or after it', () => {
@@ -167,7 +167,7 @@ describe('the machines', () => {
     const calms = (p: typeof loom) => p.beats.filter((x) => x.calm).map((x) => x.calm);
     expect(calms(bare)).toHaveLength(3);
     // The loom is a silk piece itself, so it counts beside the pearl and makes a set of three.
-    expect(calms(loom)).toEqual([(P.quill + M.loom) * FIGHT.setTimes, (P.pearl + P.quillAdds + P.pearlBeside + M.loom) * FIGHT.setTimes, P.pearl + P.quillAdds]);
+    expect(calms(loom)).toEqual([(P.quill + P.loom) * FIGHT.setTimes, (P.pearl + P.quillAdds + P.pearlBeside + P.loom) * FIGHT.setTimes, P.pearl + P.quillAdds]);
   });
   it('count as fight or silk, in a set and beside a pearl', () => {
     const f = setUp('rows', [[2, 'quill', 'pearl']], 'roar', 'rootstag', [[3, 'snare'], [6, 'ballista']]);
@@ -177,7 +177,7 @@ describe('the machines', () => {
   it('are doubled by a weakness to their kind or to machines, and only once', () => {
     expect([isWeakTo('ram', 'fight'), isWeakTo('ram', 'machine'), isWeakTo('ram', 'silk'), isWeakTo('snare', 'silk'), isWeakTo('point', 'machine'), isWeakTo('ram', null)]).toEqual([true, true, false, true, false, false]);
     const f = setUp('rows', [[20, 'point', 'point']], 'roar', 'rootstag', [[1, 'ram']]);
-    for (const weak of ['fight', 'machine'] as Way[]) expect(runSlots({ ...foeOf(f.s), weak, weakTimes: 2 }, slotsOf(f), 0).harm).toBe(M.ram * 2);
+    for (const weak of ['fight', 'machine'] as Way[]) expect(runSlots({ ...foeOf(f.s), weak, weakTimes: 2 }, slotsOf(f), 0).harm).toBe(P.ram * 2);
   });
   it('can only be placed up to the most', () => {
     for (const stand of ['last', 'outpost'] as const) {

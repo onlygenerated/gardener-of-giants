@@ -1,8 +1,8 @@
 import { createRng } from '../../rng';
 
-// The 24 parts of the row that is set against the living giant, and which of them a map has. A strike runs the row from left
-// to right (fight.ts). Fight parts do harm up close, silk parts calm it, and machines hit from far away, but only where
-// they were built. No drawing here.
+// The 24 pieces set against the living giant, and which of them a map has. People carry the parts, two each. Machines stand
+// on a hex of their own, at the base where they were built. What a strike does with them is in ../giant-fights/strike.ts.
+// No drawing here.
 
 export type Way = 'fight' | 'silk' | 'machine';
 export const WAYS: Way[] = ['fight', 'silk', 'machine'];
@@ -14,9 +14,16 @@ export type PartId =
   | 'crank' | MachineId;
 export type MachineId = 'ballista' | 'thrower' | 'snare' | 'ram' | 'pot' | 'gong' | 'loom';
 
+/** Works from every row. */
+export const ANY = Infinity;
 export interface PartDef {
   id: PartId;
+  /** The role that makes it, and what a map leans to. */
   way: Way;
+  /** What it counts as for matching sets and the giant's weakness: machines are fight or silk too. */
+  kind: Way;
+  /** It works from this many rows of the board, counted from the giant: 1 is the front, 2 would be the first two rows. */
+  rows: number;
   name: string;
   /** What it does in a strike, in plain numbers. */
   does: string;
@@ -30,33 +37,34 @@ export const P = {
 };
 
 export const PARTS: PartDef[] = [
-  { id: 'point', way: 'fight', name: 'Bone point', does: `Hits for ${P.point}` },
-  { id: 'teeth', way: 'fight', name: 'Loose teeth', does: `Hits ${P.teethTimes} times for ${P.teeth}` },
-  { id: 'borer', way: 'fight', name: 'Hide borer', does: `Hits for ${P.borer}. Every hit after it does ${P.borerAdds} more` },
-  { id: 'spore', way: 'fight', name: 'Spore sac', does: `Adds ${P.spore} poison, which hurts the giant after the strike` },
-  { id: 'rot', way: 'fight', name: 'Rot gland', does: `Makes its poison ${P.rot}x` },
-  { id: 'ember', way: 'fight', name: 'Ember tooth', does: `Burns it for ${P.ember}x its poison` },
-  { id: 'echo', way: 'fight', name: 'Echo shell', does: 'The part to its left goes off again' },
-  { id: 'wound', way: 'fight', name: 'Wound drinker', does: `Hits for ${P.wound}x the health your team has lost` },
-  { id: 'cord', way: 'silk', name: 'Pale silk cord', does: `Calms ${P.cord}` },
-  { id: 'bell', way: 'silk', name: 'Humming bell', does: `Calms ${P.bellFirst}, and ${P.bell} more for each part that went off before it` },
-  { id: 'amber', way: 'silk', name: 'Amber lens', does: `The next part counts ${P.amber}x, up to ${P.amberMost}x` },
-  { id: 'pearl', way: 'silk', name: 'Bog pearl', does: `Calms ${P.pearl}, and ${P.pearlBeside} more for each silk part right beside it` },
-  { id: 'thread', way: 'silk', name: 'Heart thread', does: `Calms ${P.thread}x the harm done so far this strike` },
-  { id: 'veil', way: 'silk', name: 'Moss veil', does: `Calms ${P.veil}. The giant's next blow does ${P.veilBlow}x` },
-  { id: 'drum', way: 'silk', name: 'Skin drum', does: `Every ${P.drumEvery}th part to go off makes the rest of the strike ${P.drum}x` },
-  { id: 'quill', way: 'silk', name: 'Curled quill', does: `Calms ${P.quill}. Every silk part after it calms ${P.quillAdds} more` },
-  { id: 'crank', way: 'machine', name: 'Winding crank', does: 'The next machine goes off twice' },
-  { id: 'ballista', way: 'machine', name: 'Ballista', does: `Hits for ${P.ballista} from far away` },
-  { id: 'thrower', way: 'machine', name: 'Stone thrower', does: `Hits for ${P.thrower} from far away, and ${P.throwerEach} more for each part that went off before it` },
-  { id: 'snare', way: 'machine', name: 'Snare', does: `Calms ${P.snare} from far away. The rest of the strike counts ${P.snareTimes}x` },
-  { id: 'ram', way: 'machine', name: 'Ram', does: `Hits for ${P.ram} from far away` },
-  { id: 'pot', way: 'machine', name: 'Spore pot', does: `Adds ${P.pot} poison from far away, which hurts the giant after the strike` },
-  { id: 'gong', way: 'machine', name: 'Gong', does: `Calms ${P.gong} from far away` },
-  { id: 'loom', way: 'machine', name: 'Loom', does: `Every silk part after it calms ${P.loom} more` },
+  { id: 'point', way: 'fight', kind: 'fight', rows: 1, name: 'Bone point', does: `Hits for ${P.point}` },
+  { id: 'teeth', way: 'fight', kind: 'fight', rows: ANY, name: 'Loose teeth', does: `Hits ${P.teethTimes} times for ${P.teeth}` },
+  { id: 'borer', way: 'fight', kind: 'fight', rows: 1, name: 'Hide borer', does: `Hits for ${P.borer}. Every hit after it does ${P.borerAdds} more` },
+  { id: 'spore', way: 'fight', kind: 'fight', rows: ANY, name: 'Spore sac', does: `Adds ${P.spore} poison, which hurts the giant after the strike` },
+  { id: 'rot', way: 'fight', kind: 'fight', rows: ANY, name: 'Rot gland', does: `Makes its poison ${P.rot}x` },
+  { id: 'ember', way: 'fight', kind: 'fight', rows: 1, name: 'Ember tooth', does: `Burns it for ${P.ember}x its poison` },
+  { id: 'echo', way: 'fight', kind: 'fight', rows: ANY, name: 'Echo shell', does: 'What went off just before it goes off again' },
+  { id: 'wound', way: 'fight', kind: 'fight', rows: 1, name: 'Wound drinker', does: `Hits for ${P.wound}x the health your team has lost` },
+  { id: 'cord', way: 'silk', kind: 'silk', rows: 1, name: 'Pale silk cord', does: `Calms ${P.cord}` },
+  { id: 'bell', way: 'silk', kind: 'silk', rows: ANY, name: 'Humming bell', does: `Calms ${P.bellFirst}, and ${P.bell} more for everything that went off before it` },
+  { id: 'amber', way: 'silk', kind: 'silk', rows: ANY, name: 'Amber lens', does: `What goes off next counts ${P.amber}x, up to ${P.amberMost}x` },
+  { id: 'pearl', way: 'silk', kind: 'silk', rows: ANY, name: 'Bog pearl', does: `Calms ${P.pearl}, and ${P.pearlBeside} more for each silk piece beside it: in the other hand, or on the 6 hexes around` },
+  { id: 'thread', way: 'silk', kind: 'silk', rows: 1, name: 'Heart thread', does: `Calms ${P.thread}x the harm done so far this strike` },
+  { id: 'veil', way: 'silk', kind: 'silk', rows: 1, name: 'Moss veil', does: `Calms ${P.veil}. The giant's next blow does ${P.veilBlow}x` },
+  { id: 'drum', way: 'silk', kind: 'silk', rows: ANY, name: 'Skin drum', does: `Every ${P.drumEvery}th piece to go off makes the rest of the strike ${P.drum}x` },
+  { id: 'quill', way: 'silk', kind: 'silk', rows: ANY, name: 'Curled quill', does: `Calms ${P.quill}. Every silk piece after it calms ${P.quillAdds} more` },
+  { id: 'crank', way: 'machine', kind: 'machine', rows: ANY, name: 'Winding crank', does: 'The next machine goes off twice' },
+  { id: 'ballista', way: 'machine', kind: 'fight', rows: ANY, name: 'Ballista', does: `Hits for ${P.ballista}` },
+  { id: 'thrower', way: 'machine', kind: 'fight', rows: ANY, name: 'Stone thrower', does: `Hits for ${P.thrower}, and ${P.throwerEach} more for everything that went off before it` },
+  { id: 'snare', way: 'machine', kind: 'silk', rows: ANY, name: 'Snare', does: `Calms ${P.snare}. The rest of the strike counts ${P.snareTimes}x` },
+  { id: 'ram', way: 'machine', kind: 'fight', rows: 1, name: 'Ram', does: `Hits for ${P.ram}` },
+  { id: 'pot', way: 'machine', kind: 'fight', rows: ANY, name: 'Spore pot', does: `Adds ${P.pot} poison, which hurts the giant after the strike` },
+  { id: 'gong', way: 'machine', kind: 'silk', rows: 1, name: 'Gong', does: `Calms ${P.gong}` },
+  { id: 'loom', way: 'machine', kind: 'silk', rows: ANY, name: 'Loom', does: `Every silk piece touching it that calms does ${P.loom} more` },
 ];
-export const partDef = (id: PartId): PartDef => PARTS.find((p) => p.id === id)!;
-/** Machines camp thinks up for itself once it knows of the giant. No plan is found for these, and they take iron or heartwood. */
+const byId = new Map(PARTS.map((p) => [p.id, p]));
+export const partDef = (id: PartId): PartDef => byId.get(id)!;
+/** Machines no plan is ever found for, and they take iron or heartwood. The plans of the others make them faster to build (giant.ts). */
 export const INVENTED: MachineId[] = ['ram', 'pot', 'gong', 'loom'];
 export const MACHINES: MachineId[] = ['ballista', 'thrower', 'snare', ...INVENTED];
 export const isMachine = (id: PartId): id is MachineId => (MACHINES as PartId[]).includes(id);

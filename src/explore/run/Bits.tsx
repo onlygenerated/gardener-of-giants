@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { Glyph } from '../../ui/EconIcons';
-import { HealthBar } from '../../ui/Stats';
+import { HealthBar, Tag } from '../../ui/Stats';
 import { needNow, type Foe } from './fight';
 import { RUN, holdOf, partsOwned, spare, type RunEcon } from './giant';
 import { Mark } from './Mark';
-import { WAY_NAME, partDef, type PartId } from './parts';
+import { partDef, type PartId } from './parts';
+import { kindOf, rangeOf } from '../giant-fights/pieces';
 
 // Small pieces the giant's page, the row and the end of a run share.
 
@@ -32,15 +33,23 @@ export const days = (n: number) => {
   return `${whole} ${whole === 1 ? 'day' : 'days'}`;
 };
 
+/** Its kind on the board, and where it works. */
+export const PieceTags = ({ id }: { id: PartId }) => (
+  <span className="run-tags">
+    <Tag>{kindOf(id)}</Tag>
+    <Tag>{rangeOf(id)}</Tag>
+  </span>
+);
+
 export const PartRow = ({ s, id, children }: { s?: RunEcon; id: PartId; children?: ReactNode }) => (
   <div className={`cs-card cs-slot run-part is-${partDef(id).way}`}>
     <Mark id={id} size={36} />
     <span className="cs-slot-text">
       <span className="cs-line">
         <strong>{partDef(id).name}</strong>
-        <span className="st-tag">{WAY_NAME[partDef(id).way]}</span>
         {s && partsOwned(s, id) > 0 && <b className="run-count">{partsOwned(s, id)}</b>}
       </span>
+      <PieceTags id={id} />
       <small>{partDef(id).does}</small>
       {s && partsOwned(s, id) > spare(s, id) && <small>{partsOwned(s, id) - spare(s, id)} carried</small>}
     </span>

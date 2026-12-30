@@ -3,8 +3,10 @@ import { bases, canPay, clearedPlaces, dayOf, giveJob, outpostCost, isOver, rest
 import { CAMP_JOB_USES, visitorDef, type CampJob } from '../../econ/people';
 import { hexOf, worldOf } from '../../econ/world';
 import { hexDistance } from '../../hex/hex';
-import { buildMachine, buyPart, canBuildMachine, canBuyPart, canDefend, canStart, defend, doStrike, endTry, follow, hasCounter, isAwake, isHushed, newRun, nearsIn, outpostsNear, plans, readyAt, startPart, startTry, stopLine, teamMost, teamPool, toldNews, tryBlock, type RunEcon } from './giant';
-import { isMachineKey, reorder, strongest, suggest, usePlan, type Plan } from './plan';
+import { buildMachine, buyPart, canBuildMachine, canBuyPart, canDefend, canStart, defend, follow, hasCounter, isAwake, isHushed, newRun, nearsIn, outpostsNear, plans, startPart, stopLine, toldNews, tryBlock, type RunEcon } from './giant';
+import { BOARDS } from '../giant-fights/board';
+import { arrange, begin, doBoardStrike, peopleIn, type BoardFight } from '../giant-fights/fight';
+import { boardAt, finishTry, keepBoard } from './battle';
 import { createRng } from '../../rng';
 import { MACHINES, WAYS, isMachine, offered, partDef, type PartId, type Way } from './parts';
 import { giveRole, onRole, roleFor } from './roles';
@@ -24,9 +26,9 @@ export interface Style {
   spare?: Way | 'even';
   /** The camp job it fills before the others. */
   first?: CampJob;
-  /** How the parts stand in the row: as suggested, or the same parts shuffled, or in the order camp found them. */
+  /** How the board is set up: as suggested, or the same pieces shuffled, or people from the left with parts in the order camp found them. */
   order?: 'suggested' | 'random' | 'found';
-  /** Small changes it tries when it looks for a good row, if not as many as the button does. */
+  /** Small changes it tries when it looks for a good setup, if not as many as the button does. */
   looks?: number;
   /** Goes on with a try at an outpost after someone fell. */
   stubborn?: boolean;
@@ -141,39 +143,42 @@ function alongWay(s: RunEcon, walker: Walker): Econ | null {
   return there.at === at && !outpostBlock(there) ? buildOutpost(there) : null;
 }
 
-/** The same people with the same parts, not in a chosen order: shuffled, or both as camp got them. Machines stay where they were built, on the left, unless all is shuffled. */
-function unordered(s: RunEcon, plan: Plan, team: string[], order: 'random' | 'found'): Plan {
-  const parts = team.flatMap((id) => plan.hold[id]);
-  let row = [...plan.row.filter(isMachineKey), ...team];
-  if (order === 'found') {
-    const kinds = offered(s.seed);
-    parts.sort((a, b) => (a ? kinds.indexOf(a) : 99) - (b ? kinds.indexOf(b) : 99));
-  } else {
-    const rng = createRng(s.seed * 61 + s.turn);
-    const mix = <T>(all: T[]): T[] => all.map((x) => [rng(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
-    parts.splice(0, parts.length, ...mix(parts));
-    row = mix(row);
-  }
-  return { row, hold: { ...plan.hold, ...Object.fromEntries(team.map((id, i) => [id, [parts[i * 2], parts[i * 2 + 1]]])) } };
+/** The same people with the same parts and machines, not where they do the most: shuffled, or from the left as camp got them. */
+function unordered(f: BoardFight, order: 'random' | 'found'): BoardFight {
+  const kinds = offered(f.s.seed);
+  const rng = createRng(f.s.seed * 61 + f.s.turn);
+  const mix = <T>(all: T[]): T[] => all.map((x) => [rng(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+  const people = peopleIn(f);
+  const parts = people.flatMap((id) => f.s.run.hold[id] ?? [null, null]);
+  const rank = (x: PartId | null) => (x ? kinds.indexOf(x) : 99);
+  const dealt = order === 'random' ? mix(parts) : [...parts].sort((a, b) => rank(a) - rank(b));
+  const spots = BOARDS[f.board].spots.map((_, i) => i);
+  const on = order === 'random' ? mix(spots) : spots;
+  const at = Object.fromEntries(Object.keys(f.at).map((key, i) => [key, on[i]]));
+  return { ...f, at, s: { ...f.s, run: { ...f.s.run, hold: Object.fromEntries(people.map((id, i) => [id, [dealt[i * 2], dealt[i * 2 + 1]]])) } } };
 }
 
+/** One whole try from where the squad stands, or the last stand at camp. */
 export function fightOut(s: RunEcon, style: Style): RunEcon {
+  if (tryBlock(s)) return s;
   const camp = s.run.arrived;
-  const team = strongest(s, teamPool(s, camp), teamMost(s, camp));
-  const machines = style.only && style.only !== 'machine' ? [] : readyAt(s, s.at).map((m) => `m${m.i}`);
-  const suggested = suggest(s, team, machines, style.only, style.looks);
+  const { parts } = s.run;
+  const mine = style.only ? Object.fromEntries(Object.entries(parts).filter(([id]) => partDef(id as PartId).way === style.only)) : parts;
+  let f = boardAt({ ...s, run: { ...s.run, parts: mine } });
+  if (style.only && style.only !== 'machine') f = { ...f, machines: [], kinds: {} };
   const order = style.order ?? 'suggested';
-  const plan = order === 'suggested' ? suggested : unordered(s, suggested, team, order);
-  s = startTry({ ...s, run: { ...s.run, hold: plan.hold } }, team);
-  if (!s.run.fight) return s;
-  s = usePlan(s, plan);
-  while (s.run.fight && !s.run.over) {
-    if (order === 'suggested') s = reorder(s, style.looks && Math.round(style.looks / 5));
-    s = doStrike(s);
+  f = arrange(f, style.looks);
+  if (order !== 'suggested') f = unordered(f, order);
+  f = begin(f);
+  if (!f.begun) return s;
+  while (!f.over) {
+    if (order === 'suggested') f = arrange(f, style.looks ? Math.round(style.looks / 5) : 150);
+    f = doBoardStrike(f);
     // Nobody is thrown away at an outpost.
-    if (s.run.fight && !camp && !style.stubborn && s.run.fight.fell.length) s = endTry(s);
+    if (!camp && !style.stubborn && f.fell.length) break;
   }
-  return s;
+  const kept = keepBoard(f);
+  return finishTry({ ...kept, run: { ...kept.run, parts } });
 }
 
 /** Plays a whole run, and says how it went. */

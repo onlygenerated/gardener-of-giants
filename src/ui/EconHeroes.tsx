@@ -90,6 +90,7 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
         <small className="cs-soft">Change</small>
         <Glyph id="next" className="is-soft" />
       </button>
+      {shared.page?.(who)}
       <h3>{who.job === 'trip' ? 'Carries' : 'Would carry'}</h3>
       {both ? row('melee', 'Both', WEAPON_GLYPH[both.id], both.name) : hand('melee')}
       {hand('ranged')}

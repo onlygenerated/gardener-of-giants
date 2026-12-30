@@ -1,10 +1,11 @@
 import { useContext } from 'react';
-import type { Attribute, CampJob } from '../../econ/people';
+import type { Attribute, CampJob, Person } from '../../econ/people';
 import { RES, type ResId } from '../../econ/data';
 import { Glyph, type GlyphId } from '../../ui/EconIcons';
 import { SharedJobs, type Shared } from '../../ui/EconJobs';
 import { aDay } from '../../econ/advisor';
 import { days } from './Bits';
+import { Friends } from './Friends';
 import { RUN, buildRate, canStart, carriedKinds, startPart, stopLine, type RunEcon } from './giant';
 import { partDef, type PartId } from './parts';
 import { ROLES, giveRole, lineRate, roleBlock, roleById, speedOf, type Role, type RoleId } from './roles';
@@ -81,8 +82,10 @@ export function RoleWork({ s, role, onChange }: { s: RunEcon; role: Role; onChan
 /** What the game's People page and hero page are told about the roles. None before the first zoom out. */
 export function useRoles(s: RunEcon, hushed: boolean, onChange: (next: RunEcon) => void): Shared {
   const none = useContext(SharedJobs);
-  if (hushed) return none;
+  const page = (who: Person) => <Friends s={s} who={who} hushed={hushed} />;
+  if (hushed) return { ...none, page };
   return {
+    page,
     jobs: ROLES.map((r) => ({
       id: r.id as string as Shared['jobs'][number]['id'],
       name: r.name,

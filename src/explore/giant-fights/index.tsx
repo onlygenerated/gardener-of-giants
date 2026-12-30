@@ -8,7 +8,6 @@ import '../run/run.css';
 import { BoardScreen } from './BoardScreen';
 import { WAYS2, boardOfDeal, deal, type Stand, type Way2 } from './deal';
 import type { BoardFight } from './fight';
-import './fights.css';
 
 // Two boards to fight the same giant on, with the same people, parts and machines. Each keeps its place, so the player can
 // go back and forth between them.

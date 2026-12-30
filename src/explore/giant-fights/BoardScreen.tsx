@@ -13,14 +13,15 @@ import { Chip, GiantBox, Kind, HowList, KeyList } from './Info';
 import { isFront, orderText, type Order } from './board';
 import { pieceDef, rangeOf, reaches, type PieceId } from './pieces';
 import { useDrag } from './drag';
+import './fights.css';
 import {
-  ATTACKS, addsOf, arrange, begin, boardIn, canGrab, changeText, doBoardStrike, drop, dentsOf, hitsOf, lossesOf, machineHealth, machinesLeft, nameIn, partsAt, peopleIn, placed, placesIn, planOf, stockOf, unitAt, waiting, whyOf,
+  ATTACKS, addsOf, arrange, begin, boardIn, canGrab, changeText, doBoardStrike, drop, dentsOf, hitsOf, lossesOf, machineHealth, machinesLeft, nameIn, partsAt, partsIn, peopleIn, peopleLeft, placed, placesIn, planOf, stockOf, unitAt, waiting, whyOf,
   type BoardFight, type Piece, type Target,
 } from './fight';
 
-// One fight on the rings or the rows. First the player brings people, machines and parts from the inventory onto the board,
-// one by one. Then strike after strike. Pieces are dragged, or tapped and then put down with a second tap. The box under
-// the board says what the piece in hand does and what it would change. All rules are in fight.ts and board.ts.
+// One fight on the rings or the rows, in the full run and in the sandbox. First the player brings people, machines and parts from the inventory onto the board,
+// one by one. Then strike after strike. Pieces move by dragging only. A tap just says what a piece does, in the box under
+// the board, which also says what a piece in hand would change. All rules are in fight.ts and board.ts.
 
 type Tab = 'people' | 'machines' | 'parts' | 'fight' | 'key' | 'how';
 const beatMs = (i: number) => Math.max(70, 330 * 0.93 ** i);
@@ -28,10 +29,10 @@ const same = (a: Piece | null, b: Piece) => !!a && JSON.stringify(a) === JSON.st
 const many = (n: number, one: string, more: string) => n > 0 && `${n} ${n === 1 ? one : more}`;
 const names = (all: string[]) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 
-export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(next: BoardFight): void; onOver(): void }) {
+export function BoardScreen({ f, onChange, onOver, onLeave }: { f: BoardFight; onChange(next: BoardFight): void; onOver(): void; /** Puts the fight off, or steps back from it. Left out where there is no way back. */ onLeave?(): void }) {
   const isWide = useMediaQuery('(min-width: 900px)');
   const [tab, setTab] = useState<Tab>(f.begun ? 'fight' : 'people');
-  /** Tapped, and waiting for a second tap to say where it goes. */
+  /** Tapped, to read about it. */
   const [picked, setPicked] = useState<Piece | null>(null);
   /** The last piece put down, and what that changed. */
   const [note, setNote] = useState<{ piece?: Piece; lines: string[] } | null>(null);
@@ -99,7 +100,7 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
     setNote({ piece: 'part' in piece ? { part: piece.part } : piece, lines: [...(to === 'inventory' ? ['Back in the inventory.'] : moved ? whyOf(next, moved) : []), ...changeText(f, next, 'key' in piece ? moved : undefined)] });
     // The next kind of thing to place, once all of one kind is on the board.
     if (!next.begun) {
-      const left = { people: waiting(next, next.team).length, machines: machinesLeft(next), parts: stockOf(next).length };
+      const left = { people: Math.min(peopleLeft(next), waiting(next, next.team).length), machines: machinesLeft(next), parts: partsIn(next).most - partsIn(next).held };
       if (tab === 'people' && !left.people) setTab(left.machines ? 'machines' : 'parts');
       if (tab === 'machines' && !left.machines) setTab(left.people ? 'people' : 'parts');
     }
@@ -112,20 +113,17 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
   const hold = (piece: Piece) => (!busy && canGrab(f, piece) ? grab(piece) : undefined);
   const tap = (piece: Piece) => {
     if (justDragged.current || busy) return;
-    setPicked(same(picked, piece) ? null : piece);
+    setPicked(piece);
   };
   const tapHex = (e: MouseEvent, spot: number, on?: Piece) => {
     e.stopPropagation();
     if (play) return setPlay({ ...play, i: play.beats.length });
     if (justDragged.current || busy) return;
     const there = unitAt(f, spot);
-    if (picked && !(on && same(picked, on))) {
-      const r = boardEl.current!.getBoundingClientRect();
-      // A key press has no place, and counts as the left side.
-      if (put(picked, { spot, side: e.detail && e.clientX - r.left > at(spot).x ? 1 : 0 })) return;
-    }
     const piece = on ?? (there ? { key: there } : null);
-    setPicked(piece && !same(picked, piece) ? piece : null);
+    setPicked(piece);
+    // An empty hex closes the box.
+    if (!piece) setNote(null);
     if (piece && f.begun) setTab('fight');
   };
   /** The piece the player is thinking about, and the board as it would be with it there. */
@@ -203,19 +201,21 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
     );
   };
   const adds = useMemo(() => addsOf(f, plan), [f, plan]);
-  const full = !f.begun && !machinesLeft(f);
+  /** Why someone or something from the inventory has no room any more. */
+  const full = (key: string) => (f.begun || key in f.at ? '' : isMachineKey(key) ? (machinesLeft(f) ? '' : `You have placed ${f.room} machines, which is the most. Take one back first.`) : peopleLeft(f) ? '' : `You have placed ${f.most} people, which is the most. Take one back first.`);
   let info: ReactNode = null;
-  if (held) info = about(held.piece, lands ? changeText(f, landed, 'key' in held.piece ? held.piece.key : undefined) : [over === 'inventory' || over === null ? 'Drag it to a hex.' : full && 'key' in held.piece && isMachineKey(held.piece.key) && !(held.piece.key in f.at) ? `You have placed ${f.room} machines, which is the most. Take one back first.` : 'It cannot go there.']);
+  if (held) info = about(held.piece, lands ? changeText(f, landed, 'key' in held.piece ? held.piece.key : undefined) : [over === 'inventory' || over === null ? 'Drag it to a hex.' : ('key' in held.piece && full(held.piece.key)) || 'It cannot go there.']);
   else if (picked) {
     const mine = 'key' in picked && picked.key in f.at ? adds[picked.key] : null;
-    info = about(picked, [...('key' in picked ? whyOf(f, picked.key) : []), ...(mine && (mine.harm || mine.calm) ? [`Adds ${mine.harm} harm, ${mine.calm} calm.`] : []), ...(canGrab(f, picked) ? ['part' in picked ? 'Now tap a person on the board.' : 'Now tap a hex.'] : [])]);
+    info = about(picked, [...('key' in picked ? whyOf(f, picked.key) : []), ...(mine && (mine.harm || mine.calm) ? [`Adds ${mine.harm} harm, ${mine.calm} calm.`] : []), ...(canGrab(f, picked) ? ['part' in picked ? 'Drag it to a person.' : full(picked.key) || 'Drag it to a hex.'] : [])]);
   } else if (note) info = note.piece ? about(note.piece, note.lines) : <p className="gf-change">{note.lines.join(' ')}</p>;
 
   const out = { people: waiting(f, f.team), machines: waiting(f, f.machines), parts: stockOf(f) };
-  const partsLeft = out.parts.reduce((n, x) => n + x.n, 0);
-  const partsAll = f.team.length * 2;
-  const isLeft = out.people.length + machinesLeft(f) + partsLeft;
-  const tip = { people: 'Drag a person onto the board. The green hexes are the front. Some pieces only work there, and sweeps land there.', machines: `Choose up to ${f.room} and drag them onto the board. They cannot move once the fight starts. ▲ works in front only.`, parts: peopleIn(f).length ? 'Drag a part to a person. Each carries 2.' : 'Put a person on the board first. Then drag parts to them.' };
+  const hands = partsIn(f);
+  const partsLeft = f.begun ? 0 : Math.max(0, hands.most - hands.held);
+  const peopleOut = Math.min(peopleLeft(f), out.people.length);
+  const isLeft = peopleOut + machinesLeft(f) + partsLeft;
+  const tip = { people: `${f.team.length > f.most ? `Choose up to ${f.most}. ` : ''}Drag a person onto the board. The green hexes are the front. Some pieces only work there, and sweeps land there.`, machines: `Choose up to ${f.room} and drag them onto the board. They cannot move once the fight starts. ▲ works in front only.`, parts: peopleIn(f).length ? 'Drag a part to a person. Each carries 2.' : 'Put a person on the board first. Then drag parts to them.' };
   const falls = Object.entries(losses).filter(([id, n]) => n >= healthNow(s, s.people.find((x) => x.id === id)!)).map(([id]) => nameIn(f, id));
   const hurt = Object.entries(losses).filter(([, n]) => n);
   const dented = Object.entries(dents).filter(([, n]) => n);
@@ -252,7 +252,7 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
     </div>
   );
   const tabs: [Tab, string][] = [
-    ...(f.begun ? ([['fight', 'Fight']] as [Tab, string][]) : ([['people', `People ${f.team.length - out.people.length}/${f.team.length}`], ['machines', `Machines ${placed(f)}/${f.room}`], ['parts', `Parts ${partsAll - partsLeft}/${partsAll}`]] as [Tab, string][])),
+    ...(f.begun ? ([['fight', 'Fight']] as [Tab, string][]) : ([['people', `People ${peopleIn(f).length}/${f.most}`], ['machines', `Machines ${placed(f)}/${Math.min(f.room, f.machines.length)}`], ['parts', `Parts ${hands.held}/${hands.most}`]] as [Tab, string][])),
     ...(isWide ? [] : ([['key', 'Key'], ['how', 'Rules']] as [Tab, string][])),
   ];
 
@@ -336,7 +336,7 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
                   onClick={(e) => tapHex(e, i)}
                 />
                 <div className={`gf-unit${key ? '' : ' is-empty'}${held && 'key' in held.piece && held.piece.key === key ? ' is-held' : ''}`} style={style}>
-                  {!key && <span className="gf-n">{places[i] + 1}{!busy && f.next.id !== 'roar' && hits[i] > 0 && <b className="gf-loss">-{hits[i]}</b>}</span>}
+                  {!key && <span className="gf-n">{places[i] + 1}{!busy && f.next.id !== 'roar' && hits[i] > 0 && <b className="gf-loss">-{Math.round(hits[i])}</b>}</span>}
                   {human && (
                     <>
                       <span className="gf-who">
@@ -412,14 +412,19 @@ export function BoardScreen({ f, onChange, onOver }: { f: BoardFight; onChange(n
           : f.begun ? fightWords
           : (
             <>
-              <div className="gf-tray">{tray?.length ? tray : <p>{tab === 'people' ? 'Everyone is on the board.' : tab === 'machines' ? 'Every machine is on the board.' : 'Every part is in someone\'s hand.'} Drag one here to take it back.</p>}</div>
+              <div className="gf-tray">{tray?.length ? tray : <p>{tab === 'people' ? 'Everyone is on the board.' : tab === 'machines' ? (f.machines.length ? 'Every machine is on the board.' : 'No machine stands here.') : hands.most ? 'Every part is in someone\'s hand.' : 'Camp has no parts.'}{' '}{(tab === 'people' || (tab === 'machines' ? f.machines.length : hands.most) > 0) && 'Drag one here to take it back.'}</p>}</div>
               <div className="gf-info" aria-live="polite">{info ?? <>{(tray?.length ?? 0) > 0 && <p>{tip[tab as keyof typeof tip]}</p>}{peopleIn(f).length > 0 && outlook}</>}</div>
             </>
           )}
         </div>
         {f.begun && outlook}
-        {!f.begun && sure && isLeft > 0 && <p className="gf-warn is-bad">Still in the inventory: {[many(out.people.length, 'person', 'people'), many(machinesLeft(f), 'machine', 'machines'), many(partsLeft, 'part', 'parts')].filter(Boolean).join(', ')}. They cannot join later.</p>}
+        {!f.begun && sure && isLeft > 0 && <p className="gf-warn is-bad">Still in the inventory: {[many(peopleOut, 'person', 'people'), many(machinesLeft(f), 'machine', 'machines'), many(partsLeft, 'part', 'parts')].filter(Boolean).join(', ')}. They cannot join later.</p>}
         <div className="cs-buttons">
+          {onLeave && (
+            <button type="button" disabled={busy} onClick={onLeave}>
+              {f.begun ? 'Step back' : 'Not now'}
+            </button>
+          )}
           <button type="button" disabled={busy} onClick={() => (setPicked(null), setNote(null), setSure(false), onChange(arrange(f)))}>
             Suggest
           </button>

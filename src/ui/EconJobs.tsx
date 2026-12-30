@@ -42,6 +42,8 @@ export interface Shared {
   about?(job: CampJob): string | undefined;
   /** Which jobs against the giant an attribute speeds up. */
   helps?(attribute: Attribute): string | undefined;
+  /** More about someone, on their page. */
+  page?(who: Person): ReactNode;
   block(s: Econ, id: string, job: Job): string | null;
   move(s: Econ, id: string, job: Job): Econ;
 }

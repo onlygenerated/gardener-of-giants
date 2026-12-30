@@ -57,8 +57,8 @@ import { offered,partDef,type PartId } from './parts';
 import type { RunStore } from './store';
 import { MapShell,RoundButton,type Hint } from '../../ui/MapShell';
 
-// A whole run, from the first camp to the living giant: the game's own screen (src/ui/EconomyScreen.tsx) with the giant on
-// top. What is new here: every change goes through follow(), which catches the giant up; the Giant tab; the giant on the
+// The game on the front page: a whole run, from the first camp to the living giant. It is the screen of the game before it
+// (src/ui/EconomyScreen.tsx) with the giant on top. What is new here: every change goes through follow(), which catches the giant up; the Giant tab; the giant on the
 // map; facing it; the end of a run; jobs and gear asked for at the start; and Send, on a place's card.
 
 /** The test tools, in the game and in the Lab. */
@@ -153,7 +153,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
     if (view !== 'giant') setDefending(null);
   }, [view]);
   /** The team is getting ready to face the giant. */
-  const [trying, setTrying] = useState(false);
+  const [trying, setTrying] = useState(!!s.run.fight);
   // Saving. `latest` only ever holds a game that has been on the screen, so one that breaks it is not saved.
   const latest = useRef({ s, orders, told });
   useEffect(() => {
@@ -212,13 +212,13 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   const here = stood && !s.run.trampled.includes(stood.id) ? stood : null;
   const over = isOver(s);
   const hushed = isHushed(s) && !(s.inside && (revealDue(s) || s.inside.revealed));
-  const facing = !s.inside && card?.kind !== 'done' && !s.run.news.length && !s.run.over && (trying || !!s.run.fight || s.run.arrived);
+  const facing = !s.inside && card?.kind !== 'done' && !s.run.over && (trying || !!s.run.fight || (s.run.arrived && !s.run.news.length));
   /** What the giant did, told one at a time once the squad is out in the open. */
   const giantNews = s.inside || card?.kind === 'done' || facing ? null : (s.run.news[0] ?? null);
 
   // What the player has not been told yet, one at a time. News from inside a place waits for the result card to close.
   const news = useMemo(() => (s.inside || over || card?.kind === 'done' ? null : nextNews(s)), [s, over, card]);
-  const stop = !giantNews && news?.where === 'stop' ? news : null;
+  const stop = !giantNews && !facing && news?.where === 'stop' ? news : null;
   const needs = useMemo(() => needsOf(s).length, [s]);
 
   const arrive = (at: Econ) => {

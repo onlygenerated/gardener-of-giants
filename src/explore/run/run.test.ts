@@ -2,27 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { turn, walkTo } from '../../../tests/econBot';
 import { worldOf } from '../../econ/world';
 import { playRun, type Style } from './bot';
-import { FIGHT, strike, type Foe } from './fight';
-import { RUN, buildMachine, plans, daysToCamp, foeOf, hintOf, weakOf, weakTimes, doStrike, endTry, follow, isAwake, isHushed, newRun, setHold, setRow, startPart, startTry, stopLine, toldNews, type RunEcon } from './giant';
+import { FIGHT } from './fight';
+import { RUN, buildMachine, plans, daysToCamp, foeOf, hintOf, weakOf, weakTimes, follow, isAwake, isHushed, newRun, startPart, stopLine, type RunEcon } from './giant';
 import { ECON } from '../../econ/data';
 import { beds, newEcon, nextLevel } from './rules';
-import { INVENTED, P, PARTS, WAYS, offered, type PartId } from './parts';
+import { INVENTED, MACHINES, PARTS, WAYS, offered, type PartId } from './parts';
 import { giveRole, lineRate, onRole, speedOf } from './roles';
 import { rest } from './rules';
 import { read, write } from './store';
 
 const walker = { turn, walkTo };
-const foe: Foe = { health: 1000, most: 1000, calm: 0, need: 1000, poison: 0, nature: null, weak: null };
 const waited = (days: number, seed = 3) => {
   let s = newRun(seed);
   for (let i = 0; i < days; i++) s = follow(rest(s, 1));
-  return s;
-};
-/** The giant stands at camp. */
-const arrived = (seed = 3): RunEcon => {
-  let s = waited(RUN.wakeDay, seed);
-  while (!s.run.arrived && !s.run.over) s = follow(rest({ ...s, stores: { ...s.stores, food: 50 } }, 1));
-  while (s.run.news.length) s = toldNews(s);
   return s;
 };
 
@@ -36,35 +28,22 @@ describe('the parts', () => {
       for (const way of WAYS) expect(PARTS.some((p) => p.way === way && here.includes(p.id))).toBe(true);
     }
   });
-  it('set each other off from left to right', () => {
-    const one = (parts: ('point' | 'borer' | 'echo')[], bond = 1) => strike(foe, [{ who: 'a', parts, bond }], 0).harm;
-    expect(one(['borer', 'point'])).toBe(P.borer + P.point + P.borerAdds);
-    expect(one(['point', 'borer'])).toBe(P.point + P.borer);
-    expect(one(['point', 'echo'])).toBe(P.point * 2);
-    expect(one(['point', 'point'], FIGHT.friend)).toBe(Math.round(P.point * FIGHT.friend) * 2);
-  });
-  it('count double against a weakness, and plain weapons barely scratch', () => {
-    expect(strike({ ...foe, weak: 'machine' }, [{ machine: 'ballista' }], 0).harm).toBe(P.ballista * 2);
-    expect(strike(foe, [{ who: 'a', parts: [null, null], bond: 1 }], 0).harm).toBe(FIGHT.scratch * 2);
-  });
 });
 
-describe('the machines camp thinks up', () => {
-  it('need no plan once the giant is known of, and take iron or heartwood', () => {
+describe('the machines', () => {
+  it('can all be built once the giant is known of, and a plan that can be found halves the time', () => {
     const before = newRun(3);
     expect(plans(before)).toEqual([]);
     const known = { ...before, run: { ...before.run, named: 0 }, stores: { ...before.stores, wood: 20, iron: 20, heartwood: 20 }, at: worldOf(3).camp };
-    expect(plans(known)).toEqual(INVENTED);
+    expect(plans(known)).toEqual(MACHINES);
     expect(INVENTED.every((id) => RUN.machine[id].cost.iron || RUN.machine[id].cost.heartwood)).toBe(true);
     const built = buildMachine(known, 'ram');
     expect(built.run.machines).toHaveLength(1);
     expect(built.stores.iron).toBe(20 - RUN.machine.ram.cost.iron!);
-  });
-  it('hit, poison and calm, and a loom adds to silk parts after it', () => {
-    expect(strike(foe, [{ machine: 'ram' }], 0).harm).toBe(P.ram);
-    expect(strike(foe, [{ machine: 'pot' }], 0).harm).toBe(P.pot);
-    expect(strike(foe, [{ machine: 'gong' }], 0).calm).toBe(P.gong);
-    expect(strike(foe, [{ machine: 'loom' }, { who: 'a', parts: ['cord', null], bond: 1 }], 0).calm).toBe(P.cord + P.loom);
+    expect(built.run.machines[0].left).toBe(RUN.machine.ram.days);
+    const days = (s: RunEcon) => buildMachine({ ...s, stores: { ...s.stores, bone: 20 } }, 'ballista').run.machines[0].left;
+    expect(days(known)).toBe(RUN.machine.ballista.days * RUN.noPlan);
+    expect(days({ ...known, run: { ...known.run, parts: { ballista: 1 } } })).toBe(RUN.machine.ballista.days);
   });
 });
 
@@ -77,31 +56,6 @@ describe('the giant', () => {
     expect(isAwake(after)).toBe(true);
     expect(isHushed(after)).toBe(false);
     expect(Math.round(daysToCamp(after))).toBeGreaterThanOrEqual(RUN.walkDays - 1);
-  });
-  it('comes to camp, and the run is lost when it cannot be stopped', () => {
-    let s = arrived();
-    expect(s.at).toBe(worldOf(s.seed).camp);
-    s = startTry(s, s.people.map((x) => x.id));
-    while (!s.run.over) s = doStrike(s);
-    expect(s.run.over).toMatchObject({ won: false, camp: true });
-  });
-  it('is down at 0 health, and steered away when its calm is full', () => {
-    const s = arrived();
-    const team = s.people.map((x) => x.id).slice(0, 3);
-    const hurt = startTry({ ...s, run: { ...s.run, health: 3 } }, team);
-    expect(doStrike(hurt).run.over).toMatchObject({ won: true, how: 'down' });
-    const calm = startTry(setHold({ ...s, run: { ...s.run, calm: RUN.need - 1, kind: 'mossback' } }, { [team[0]]: ['cord', null] }), team);
-    expect(doStrike(calm).run.over).toMatchObject({ won: true, how: 'steered', way: 'silk' });
-  });
-  it('keeps the harm from a try', () => {
-    const s = arrived();
-    let t: RunEcon = { ...s, run: { ...s.run, arrived: false, kind: 'mossback' as const, path: Array(400).fill(s.at) }, outposts: [s.at] };
-    t = startTry(t, [s.people[0].id]);
-    t = { ...t, run: { ...t.run, hold: { [s.people[0].id]: ['teeth', 'point'] } } };
-    t = doStrike(setRow(t, t.run.fight!.row));
-    const { health } = t.run;
-    expect(health).toBeLessThan(RUN.health);
-    expect(endTry(t).run.health).toBe(health);
   });
 });
 
@@ -140,19 +94,6 @@ describe('the roles', () => {
     expect(giveRole(alone, alone.people[0].id, 'carver')).toBe(alone);
     const s = carvers(1);
     expect(stopLine(startPart(s, 'point'), 'fight').stores).toEqual(s.stores);
-  });
-});
-
-describe('matching sets', () => {
-  const row = (parts: PartId[]) => strike(foe, [{ who: 'a', parts, bond: 1 }], 0);
-  it('count 2x from 3 of a way side by side', () => {
-    expect(row(['point', 'point']).harm).toBe(P.point * 2);
-    expect(row(['point', 'point', 'point']).harm).toBe(P.point * 3 * FIGHT.setTimes);
-    expect(row(['point', 'point', 'cord', 'point']).harm).toBe(P.point * 3);
-  });
-  it('counts an Echo shell as a fight part and a Winding crank as a machine', () => {
-    expect(row(['point', 'echo', 'point']).set[0]).toEqual([true, true, true]);
-    expect(row(['crank', 'ballista', 'thrower']).set[0]).toEqual([true, true, true]);
   });
 });
 

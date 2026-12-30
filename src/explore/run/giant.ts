@@ -1,33 +1,37 @@
 import { ECON, amountsText, type Cost, type ResId } from '../../econ/data';
 import {
-  atBase, atCamp, bank, canPay, clearedPlaces, dayOf, elapse, healthNow, hexLine, isCleared, isHungry, isOver, leavePerson, nameOf, newEcon, personOn, rest, squadOf, working, type Econ,
+  atBase, atCamp, bank, canPay, clearedPlaces, dayOf, hexLine, isCleared, isHungry, isOver, nameOf, newEcon, personOn, rest, squadOf, working, type Econ,
 } from './rules';
 import { whereOf } from '../../econ/advisor';
 import { ordersOf } from '../../econ/economy';
-import { armorOf, leave } from '../../econ/inside';
+import { clearedLayers } from '../../econ/depths';
+import { leave } from '../../econ/inside';
 import { hexOf, spotOnPage, worldOf, type Place } from '../../econ/world';
 import { hexDistance } from '../../hex/hex';
 import { createRng } from '../../rng';
 import type { Person } from '../../econ/people';
 import { DEFENSE_ROOM, defenseDef, type Defense, type DefenseId } from './defenses';
 import { splitGround } from './iron';
-import { FIGHT, isBeaten, strike, struck, type Block, type Foe, type Strike } from './fight';
+import type { BoardFight } from '../giant-fights/fight';
+import type { Order } from '../giant-fights/board';
+import { FIGHT, MACHINE, isBeaten, type Foe } from './fight';
 import { INVENTED, MACHINES, WAYS, findAt, isMachine, leanOf, offered, partDef, type MachineId, type PartId, type Way } from './parts';
-import { lineRate, onRole, roleFor, trainRoles } from './roles';
+import { ROLES, lineRate, onRole, roleFor, trainRoles } from './roles';
 import { ROOMY } from './roomy';
 
 // The living giant's side of a run, kept beside the game's own state: when it wakes, the way it walks to camp and what it
-// tramples, the parts and machines set against it, what four jobs at camp learn about it, and each try to stop it.
+// tramples, the parts and machines set against it, what four jobs at camp learn about it, and who has worked with whom.
+// Facing it is in battle.ts.
 // follow() catches all of this up with the game's clock after anything the player does. No drawing here.
 
 export type NatureId = 'hide' | 'breaker' | 'mender' | 'restless' | 'wide';
 export type GiantKind = 'mossback' | 'titan' | 'rootstag' | 'burrowback' | 'puffwarden';
 export const NATURES: Record<GiantKind, { name: string; nature: NatureId; does: string }> = {
   mossback: { name: 'The Walking Hill', nature: 'hide', does: `Thick hide: every hit does ${FIGHT.hide} less` },
-  titan: { name: 'The Crowned Ridge', nature: 'breaker', does: 'Long arms: it breaks a machine after every strike' },
+  titan: { name: 'The Crowned Ridge', nature: 'breaker', does: `Long arms: its attacks do ${MACHINE.longArms}x to machines` },
   rootstag: { name: 'The Old Stag', nature: 'mender', does: 'It mends: 4% of its health comes back every day' },
   burrowback: { name: 'The Rolling Fort', nature: 'restless', does: 'Restless: 10% of its calm wears off every day' },
-  puffwarden: { name: 'The Drifting Bloom', nature: 'wide', does: 'Wide blows: each one falls on 2 places in the row' },
+  puffwarden: { name: 'The Drifting Bloom', nature: 'wide', does: 'Wide blows: a stomp hits 2 columns, a sweep the front 2 hexes of every column' },
 };
 const KINDS = Object.keys(NATURES) as GiantKind[];
 
@@ -44,15 +48,19 @@ export const RUN = {
   strikes: { outpost: 3, camp: 5 },
   health: 7200,
   need: 6000,
-  /** What a blow does where it falls, and what everyone else up close takes. */
-  blow: { outpost: 5, camp: 6, near: 1 },
+  /** What a stomp takes from everyone it hits, before armor. */
+  blow: { outpost: 5, camp: 6 },
   /** Turns a try takes, and turns until the next one can start. */
   tryTurns: 50,
   againTurns: 200,
   mends: 0.04,
   calmWears: 0.1,
-  /** Cleared places and tries two people have been through together before they are friends. */
+  /** Two people are friends once their time together comes to this. */
   friendAfter: 5,
+  /** What counts toward it: clearing a place or facing the giant together, and a day in the same role. */
+  together: { trip: 1, role: 0.5 },
+  /** A machine that a plan can be found for takes this many times as long without it. */
+  noPlan: 2,
   machine: {
     ballista: { cost: { wood: 16, bone: 4 }, days: 4 },
     thrower: { cost: { stone: 18, wood: 8 }, days: 4 },
@@ -101,24 +109,8 @@ export interface News {
   /** News of where it is: the button leads to it on the map first, and a tap there opens the page. */
   map?: boolean;
 }
-export interface Fight {
-  /** The base's hex. */
-  at: number;
-  camp: boolean;
-  /** Strikes left. */
-  left: number;
-  /** Who and what stands in the row, from left to right: people by id, machines as "m" and their number in Run.machines. */
-  row: string[];
-  /** Places in the line of people, from 0, that the next blow falls on. */
-  watch: number[];
-  /** Health lost in this try. */
-  lost: number;
-  /** Who fell. */
-  fell: string[];
-  said: string;
-  /** How the giant stood when the team went at it. */
-  from: { health: number; calm: number };
-}
+/** The fight on its board (battle.ts), from the first piece the player puts down. The game itself is kept around it. */
+export type Fight = Omit<BoardFight, 's'>;
 export interface Over {
   won: boolean;
   /** Won: it fell or it was steered away, and by which way most of it was done. */
@@ -153,11 +145,18 @@ export interface Run {
   /** Every find, in order. */
   finds: { id: PartId; place: number; turn: number }[];
   searched: number[];
-  /** The two parts each person carries. */
+  /** The two parts each person carries in a fight. Outside one everything lies at camp. */
   hold: Record<string, (PartId | null)[]>;
   /** The order people stand in. */
   line: string[];
+  /** How much two people have done together, by both their ids. Friends from RUN.friendAfter on. */
   bonds: Record<string, number>;
+  /** Levels of each cleared place that have been counted toward that. Left out for a place, nobody knows. */
+  levels?: Record<number, number>;
+  /** Strikes made in the tries so far, so the next one goes on with the giant's attacks where the last one stopped. */
+  strikes?: number;
+  /** The order hexes go off in, as the player last set it. */
+  order?: Order;
   machines: Machine[];
   /** The Crafter's: a part being made, how far along, the kinds studied, and how far the next one is. */
   work: PartId | null;
@@ -198,7 +197,7 @@ export const newRun = (seed: number): RunEcon => ({
   tune: ROOMY,
   run: {
     kind: KINDS[Math.floor(createRng(seed * 41 + 17)() * KINDS.length)], path: [], done: 0, arrived: false, health: RUN.health, calm: 0, poison: 0, by: { fight: 0, silk: 0, machine: 0 }, tries: [], again: 0, fight: null, day: 1,
-    parts: {}, finds: [], searched: [], hold: {}, line: [], bonds: {}, machines: [], work: null, worked: 0, lines: {}, studied: [], studying: 0, heard: 0, watched: 0, bought: -1, trampled: [], news: [], over: null, defenses: [],
+    parts: {}, finds: [], searched: [], hold: {}, line: [], bonds: {}, machines: [], work: null, worked: 0, lines: {}, studied: [], studying: 0, heard: 0, watched: 0, bought: -1, trampled: [], news: [], over: null, defenses: [], levels: {},
   },
 });
 
@@ -208,10 +207,10 @@ export function openRun(seed: number): RunEcon {
   return { ...s, people: s.people.map((x) => ({ ...x, job: 'free' as const })), jobless: s.people.map((x) => x.id), run: { ...s.run, geared: [] } };
 }
 
-const change = (s: RunEcon, more: Partial<Run>): RunEcon => ({ ...s, run: { ...s.run, ...more } });
+export const change = (s: RunEcon, more: Partial<Run>): RunEcon => ({ ...s, run: { ...s.run, ...more } });
 /** A line in the Journal. */
-const log = (s: RunEcon, text: string, place?: number): RunEcon => ({ ...s, log: [...s.log, { day: dayOf(s), text, place }] });
-const tell = (s: RunEcon, title: string, ...lines: string[]): RunEcon => change(log(s, [title, ...lines].map((x) => (/[.!?]$/.test(x) ? x : `${x}.`)).join(' ')), { news: [...s.run.news, { title, lines, go: true }] });
+export const log = (s: RunEcon, text: string, place?: number): RunEcon => ({ ...s, log: [...s.log, { day: dayOf(s), text, place }] });
+export const tell = (s: RunEcon, title: string, ...lines: string[]): RunEcon => change(log(s, [title, ...lines].map((x) => (/[.!?]$/.test(x) ? x : `${x}.`)).join(' ')), { news: [...s.run.news, { title, lines, go: true }] });
 /** News of where it is: its button leads to the giant on the map first. */
 const tellWhere = (s: RunEcon, title: string, ...lines: string[]): RunEcon => {
   const next = tell(s, title, ...lines);
@@ -248,7 +247,7 @@ export function weakLine(s: RunEcon): string {
   const way = weakOf(s.seed);
   const { name } = roleFor(way);
   const n = onRole(s, way).length;
-  const now = `${WAY_WORDS[way]} do ${weakTimes(s)}x to this giant${n ? ` with ${n} ${name}${n > 1 ? 's' : ''}` : ''}.`;
+  const now = `${WEAK_TO[way]} do ${weakTimes(s)}x to this giant${n ? ` with ${n} ${name}${n > 1 ? 's' : ''}` : ''}.`;
   return `${now} ${n ? n + 1 : `1 ${name}`} would make it ${weakTimes(s) + FIGHT.helper}x.`;
 }
 export const foeOf = (s: RunEcon): Foe => ({
@@ -360,7 +359,11 @@ const holding = (s: RunEcon, id: PartId) => Object.values(s.run.hold).flat().fil
 export const spare = (s: RunEcon, id: PartId) => partsOwned(s, id) - holding(s, id);
 /** Every kind of part camp has that is carried. */
 export const carriedKinds = (s: RunEcon) => offered(s.seed).filter((id) => !isMachine(id) && partsOwned(s, id) > 0);
-export const plans = (s: RunEcon): MachineId[] => MACHINES.filter((id) => partsOwned(s, id) > 0 || (INVENTED.includes(id) && !isHushed(s)));
+/** Machines camp can build: all of them once it knows of the giant. Before that, only plans that were found. */
+export const plans = (s: RunEcon): MachineId[] => MACHINES.filter((id) => partsOwned(s, id) > 0 || !isHushed(s));
+/** A plan for it can be found, and camp has none yet. */
+export const lacksPlan = (s: RunEcon, id: MachineId) => !INVENTED.includes(id) && partsOwned(s, id) < 1;
+export const machineDays = (s: RunEcon, id: MachineId) => RUN.machine[id].days * (lacksPlan(s, id) ? RUN.noPlan : 1);
 const gain = (s: RunEcon, id: PartId) => change(s, { parts: { ...s.run.parts, [id]: isMachine(id) ? 1 : partsOwned(s, id) + 1 } });
 export const holdOf = (s: RunEcon, id: string): (PartId | null)[] => s.run.hold[id] ?? [null, null];
 
@@ -368,25 +371,37 @@ export const holdOf = (s: RunEcon, id: string): (PartId | null)[] => s.run.hold[
 export const findsIn = (s: RunEcon, p: Place) => (s.run.searched.includes(p.id) ? 0 : p.corpse !== undefined ? 2 : p.danger >= ECON.hardDanger ? 1 : 0);
 
 const pair = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
-export const isFriends = (s: RunEcon, a: string, b: string) => (s.run.bonds[pair(a, b)] ?? 0) >= RUN.friendAfter;
-function together(s: RunEcon, ids: string[]): RunEcon {
+/** How much two people have done together. */
+export const bondOf = (s: RunEcon, a: string, b: string) => s.run.bonds[pair(a, b)] ?? 0;
+export const isFriends = (s: RunEcon, a: string, b: string) => bondOf(s, a, b) >= RUN.friendAfter;
+/** Everyone in a group knows each other better by this much. */
+export function together(s: RunEcon, ids: string[], by: number): RunEcon {
+  if (ids.length < 2) return s;
   const bonds = { ...s.run.bonds };
-  ids.forEach((a, i) => ids.slice(i + 1).forEach((b) => (bonds[pair(a, b)] = (bonds[pair(a, b)] ?? 0) + 1)));
+  ids.forEach((a, i) => ids.slice(i + 1).forEach((b) => (bonds[pair(a, b)] = (bonds[pair(a, b)] ?? 0) + by)));
   const name = (id: string) => s.people.find((x) => x.id === id)?.name;
   const made = Object.keys(bonds).filter((k) => bonds[k] >= RUN.friendAfter && (s.run.bonds[k] ?? 0) < RUN.friendAfter);
   return made.reduce((n, k) => log(n, `${k.split('|').map(name).join(' and ')} are friends now.`), change(s, { bonds }));
 }
+const squadTrip = (s: RunEcon) => together(s, squadOf(s).map((x) => x.id), RUN.together.trip);
 
 /** Newly cleared places give up their finds, and whoever cleared them knows each other better. */
 function search(s: RunEcon): RunEcon {
   for (const p of clearedPlaces(s)) {
-    if (s.run.searched.includes(p.id)) continue;
+    const levels = clearedLayers(s, p);
+    const known = s.run.levels?.[p.id];
+    if (known === undefined || levels > known) s = change(s, { levels: { ...s.run.levels, [p.id]: levels } });
+    if (s.run.searched.includes(p.id)) {
+      // A deeper level of a mine or a great tree is a trip of its own.
+      if (known !== undefined && levels > known) s = squadTrip(s);
+      continue;
+    }
     const n = findsIn(s, p);
     for (let i = 0; i < n; i++) {
       const id = findAt(s.seed, s.run.finds.length);
       s = log(change(gain(s, id), { finds: [...s.run.finds, { id, place: p.id, turn: s.turn }] }), `Found: ${partDef(id).name}${isMachine(id) ? ' plan' : ''}.`, p.id);
     }
-    s = together(change(s, { searched: [...s.run.searched, p.id] }), squadOf(s).map((x) => x.id));
+    s = squadTrip(change(s, { searched: [...s.run.searched, p.id] }));
     if (p.corpse !== undefined && s.run.named === undefined) {
       s = change(s, { named: s.turn });
       if (!isAwake(s)) {
@@ -482,7 +497,7 @@ export const roomAt = (s: RunEcon, base: number) => (base === worldOf(s.seed).ca
 export const canBuildMachine = (s: RunEcon, id: MachineId) => atBase(s) && !s.run.arrived && plans(s).includes(id) && roomAt(s, s.at) > 0 && canPay(s, RUN.machine[id].cost);
 export function buildMachine(s: RunEcon, id: MachineId): RunEcon {
   if (!canBuildMachine(s, id)) return s;
-  return log(change(spend(s, RUN.machine[id].cost), { machines: [...s.run.machines, { id, at: s.at, left: RUN.machine[id].days }] }), `Work on a ${partDef(id).name.toLowerCase()} began.`);
+  return log(change(spend(s, RUN.machine[id].cost), { machines: [...s.run.machines, { id, at: s.at, left: machineDays(s, id) }] }), `Work on a ${partDef(id).name.toLowerCase()} began.`);
 }
 // ---- outpost defenses ----
 
@@ -544,6 +559,7 @@ export const nextStudy = (s: RunEcon): PartId | null => (hasCounter(s) ? null : 
 
 function day(s: RunEcon): RunEcon {
   s = trainRoles(s, (way) => roleBusy(s, way));
+  if (!isHungry(s)) for (const r of ROLES) s = together(s, onRole(s, r.way).map((x) => x.id), RUN.together.role);
   const rate = buildRate(s);
   const ready = s.run.machines.filter((m) => m.left > 0 && m.left <= rate);
   s = change(s, { machines: s.run.machines.map((m) => ({ ...m, left: Math.max(0, m.left - rate) })) });
@@ -577,6 +593,8 @@ function day(s: RunEcon): RunEcon {
   return s;
 }
 export const WAY_WORDS: Record<Way, string> = { fight: 'Fight parts', silk: 'Silk parts', machine: 'Machines' };
+/** All that a weakness covers. */
+export const WEAK_TO: Record<Way, string> = { fight: 'Fight parts and fight machines', silk: 'Silk parts and silk machines', machine: 'All machines' };
 
 /** The giant walks on to where it is by some turn, over whatever is in its way. */
 function walk(s: RunEcon, turn: number): RunEcon {
@@ -619,7 +637,8 @@ export function follow(econ: Econ): RunEcon {
   // Also in a run saved before there was any of this, with the giant already on its way.
   if (isAwake(s) && !s.run.arrived && s.run.split === undefined) s = split(s);
   if (isAwake(s) && !s.run.arrived && s.run.done >= s.run.path.length - 2) s = arrive(s);
-  if (isOver(s) && !s.run.over) s = change(s, { over: { won: false, camp: false, day: dayOf(s) } });
+  // A fight says itself how it ended, once it has been shown (battle.ts).
+  if (isOver(s) && !s.run.over && !s.run.fight) s = change(s, { over: { won: false, camp: false, day: dayOf(s) } });
   return s;
 }
 
@@ -653,132 +672,7 @@ export function tryBlock(s: RunEcon): string | null {
 export const outpostsNear = (s: RunEcon) => (isAwake(s) && !s.run.arrived ? s.outposts.filter((o) => apart(giantHex(s), o) <= RUN.reach) : []);
 export const readyAt = (s: RunEcon, base: number) => s.run.machines.map((m, i) => ({ ...m, i })).filter((m) => m.at === base && !m.left);
 
-/** Who could stand in the row here: the squad at an outpost, everyone at camp. */
+/** Who could stand on the board here: the squad at an outpost, everyone at camp. */
 export const teamPool = (s: RunEcon, camp: boolean): Person[] => (camp ? s.people : squadOf(s));
 
-function watchNext(s: RunEcon, f: Fight): number[] {
-  const n = f.row.filter((x) => !isMachineKey(x)).length;
-  const rng = createRng(s.seed * 83 + s.run.tries.length * 31 + f.left * 7 + 5);
-  const all = Array.from({ length: n }, (_, i) => i);
-  const count = foeOf(s).nature === 'wide' ? 2 : 1;
-  return Array.from({ length: Math.min(n, count) }, () => all.splice(Math.floor(rng() * all.length), 1)[0]).sort();
-}
 export const isMachineKey = (key: string) => /^m\d+$/.test(key);
-
-export function startTry(s: RunEcon, team: string[]): RunEcon {
-  const camp = s.run.arrived;
-  if (tryBlock(s) || s.run.fight) return s;
-  const pool = teamPool(s, camp).map((x) => x.id);
-  const who = [...new Set(team)].filter((id) => pool.includes(id)).slice(0, teamMost(s, camp));
-  if (!who.length) return s;
-  const f: Fight = { at: s.at, camp, left: camp ? RUN.strikes.camp : RUN.strikes.outpost, row: [...readyAt(s, s.at).map((m) => `m${m.i}`), ...who], watch: [], lost: 0, fell: [], said: '', from: { health: s.run.health, calm: s.run.calm } };
-  return change(s, { fight: { ...f, watch: watchNext(s, f) } });
-}
-
-/** The row as the strike runs it. */
-export function blocksOf(s: RunEcon, row: string[]): Block[] {
-  const people = row.filter((x) => !isMachineKey(x));
-  return row.map((key): Block => {
-    if (isMachineKey(key)) return { machine: s.run.machines[Number(key.slice(1))].id };
-    const i = people.indexOf(key);
-    const friends = [people[i - 1], people[i + 1]].filter((x) => x && isFriends(s, x, key)).length;
-    return { who: key, parts: holdOf(s, key), bond: FIGHT.friend ** friends };
-  });
-}
-export const strikeNow = (s: RunEcon, row = s.run.fight!.row, lost = s.run.fight?.lost ?? 0): Strike => strike(foeOf(s), blocksOf(s, row), lost);
-
-/** Whether someone stands up close: they carry a fight part. */
-export const isClose = (s: RunEcon, id: string) => holdOf(s, id).some((p) => p && partDef(p).way === 'fight');
-/** What the next blow would do to each in the row, after armor. */
-export function blowOn(s: RunEcon, f: Fight, times = 1): Record<string, number> {
-  const people = f.row.filter((x) => !isMachineKey(x));
-  const hard = (f.camp ? RUN.blow.camp : RUN.blow.outpost) * times * (hasCounter(s) ? RUN.counterBlow : 1);
-  return Object.fromEntries(people.map((id, i) => {
-    const who = s.people.find((x) => x.id === id)!;
-    if (!isClose(s, id)) return [id, 0];
-    return [id, f.watch.includes(i) ? Math.max(1, Math.round(hard) - armorOf(s, who)) : RUN.blow.near];
-  }));
-}
-
-export const setRow = (s: RunEcon, row: string[]): RunEcon => (s.run.fight ? change(s, { fight: { ...s.run.fight, row } }) : s);
-/** Turns someone's own two parts round. */
-export const turnParts = (s: RunEcon, id: string): RunEcon => change(s, { hold: { ...s.run.hold, [id]: [...holdOf(s, id)].reverse() } });
-/** Puts a part in someone's hand, or takes one out. Not while the row stands. */
-export function give(s: RunEcon, id: string, slot: number, part: PartId | null): RunEcon {
-  if (s.run.fight || (part && (isMachine(part) || (spare(s, part) < 1 && holdOf(s, id)[slot] !== part)))) return s;
-  const hold = [...holdOf(s, id)];
-  hold[slot] = part;
-  return change(s, { hold: { ...s.run.hold, [id]: hold } });
-}
-export const setHold = (s: RunEcon, hold: Run['hold']): RunEcon => (s.run.fight ? s : change(s, { hold }));
-
-/** Everyone who is left strikes once, and the giant strikes back. */
-export function doStrike(s: RunEcon): RunEcon {
-  const f = s.run.fight;
-  if (!f || !f.left || !f.row.length) return s;
-  const hit = strikeNow(s);
-  const after = struck(foeOf(s), hit);
-  const by = Object.fromEntries(WAYS.map((w) => [w, s.run.by[w] + hit.by[w]])) as Run['by'];
-  s = change(s, { health: after.health, calm: after.calm, poison: after.poison, by });
-  const beaten = isBeaten(foeOf(s));
-  if (beaten) {
-    const way = WAYS.reduce((a, b) => (by[b] > by[a] ? b : a));
-    s = countTry(s, f);
-    return log(change(s, { fight: null, over: { won: true, how: beaten, way, camp: f.camp, day: dayOf(s) } }), beaten === 'down' ? `${natureOf(s).name} is down.` : `${natureOf(s).name} turned away, and walks with you now.`);
-  }
-  // The blow falls where it was looking.
-  const blows = blowOn(s, f, hit.blow);
-  const said: string[] = [];
-  let lost = f.lost;
-  const fell: string[] = [];
-  for (const [id, n] of Object.entries(blows)) {
-    const who = s.people.find((x) => x.id === id)!;
-    const now = healthNow(s, who);
-    const down = n >= now;
-    lost += Math.min(n, now);
-    if (down) fell.push(id);
-    else if (n) s = { ...s, wounds: { ...s.wounds, [id]: (s.wounds[id] ?? 0) + n } };
-    if (n > RUN.blow.near || down) said.push(down ? `${who.name} fell.` : `${who.name} lost ${n} health.`);
-  }
-  const people = f.row.filter((x) => !isMachineKey(x));
-  if (f.watch.some((i) => people[i] && !isClose(s, people[i]))) said.push(`It could not reach ${f.watch.filter((i) => !isClose(s, people[i])).map((i) => s.people.find((x) => x.id === people[i])!.name).join(' and ')}.`);
-  let row = f.row.filter((x) => !fell.includes(x));
-  if (foeOf(s).nature === 'breaker') {
-    const last = row.filter(isMachineKey).at(-1);
-    if (last) {
-      const i = Number(last.slice(1));
-      said.push(`It broke the ${partDef(s.run.machines[i].id).name.toLowerCase()}.`);
-      // The numbers of the machines after it move down by one.
-      row = row.filter((x) => x !== last).map((x) => (isMachineKey(x) && Number(x.slice(1)) > i ? `m${Number(x.slice(1)) - 1}` : x));
-      s = change(s, { machines: s.run.machines.filter((_, n) => n !== i) });
-    }
-  }
-  for (const id of fell) s = leavePerson(s, id) as RunEcon;
-  s = change(s, { hold: Object.fromEntries(Object.entries(s.run.hold).filter(([id]) => !fell.includes(id))) });
-  const next: Fight = { ...f, row, left: f.left - 1, lost, fell: [...f.fell, ...fell], said: said.join(' ') || 'Its blow hit nobody.' };
-  s = change(s, { fight: { ...next, watch: watchNext(s, next) } });
-  const out = !row.some((x) => !isMachineKey(x));
-  return out || !next.left ? endTry(s) : s;
-}
-
-const countTry = (s: RunEcon, f: Fight): RunEcon =>
-  change(s, { tries: [...s.run.tries, { day: dayOf(s), at: f.at, camp: f.camp, harm: Math.max(0, f.from.health - s.run.health), calm: Math.max(0, s.run.calm - f.from.calm) }] });
-
-/** The team steps back. At camp there is nowhere to step back to. */
-export function endTry(s: RunEcon): RunEcon {
-  const f = s.run.fight;
-  if (!f) return s;
-  s = countTry(s, f);
-  if (f.camp || !s.people.length) return log(change(s, { fight: null, over: { won: false, camp: f.camp, day: dayOf(s) } }), 'The giant walked over the camp.');
-  s = together(s, f.row.filter((x) => !isMachineKey(x)));
-  s = log(change(s, { fight: null, again: s.turn + RUN.againTurns }), `The team tried ${natureOf(s).name}. ${f.said}`);
-  // Nobody is left at the outpost: whoever is at camp goes on.
-  if (!squadOf(s).length) {
-    const { camp } = worldOf(s.seed);
-    const next = s.people.find((x) => x.first) ?? s.people[0];
-    s = tell({ ...s, at: camp, prev: camp, lead: next.id, people: s.people.map((x) => (x === next ? { ...x, job: 'trip' as const } : x)) }, 'Nobody came back', `${next.name} leads the squad now.`);
-  }
-  return follow({ ...elapse(s, RUN.tryTurns), wounds: atBase(s) ? {} : s.wounds });
-}
-
-export type { Strike };

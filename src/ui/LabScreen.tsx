@@ -31,11 +31,12 @@ interface Props {
   isDesktop: boolean;
   switcher: ReactNode;
   onCampaign(): void;
+  onOlder(): void;
 }
 
 const noop = () => {};
 
-export function LabScreen({ isDesktop, switcher, onCampaign }: Props) {
+export function LabScreen({ isDesktop, switcher, onCampaign, onOlder }: Props) {
   const query = new URLSearchParams(location.search);
   const giant = giants.find(name => name.toLowerCase() === query.get('lab'));
   const preview = !!giant || query.get('lab') === 'mossback';
@@ -48,7 +49,7 @@ export function LabScreen({ isDesktop, switcher, onCampaign }: Props) {
       : null,
   );
   const [run, setRun] = useState(0);
-  // The sandbox: the game itself, with nothing saved.
+  // The game from before the living giant, with nothing saved.
   const [economy, setEconomy] = useKept('lab.economy', query.get('lab') === 'economy');
   const [note, setNote] = useKept('lab.note', '');
   const [typed, setTyped] = useState(String(setup.seed));
@@ -138,8 +139,11 @@ export function LabScreen({ isDesktop, switcher, onCampaign }: Props) {
           <h2>Room lab (test)</h2>
           <p className="setup-lead">Straight into a generated Mossback with a squad of your choice. Nothing is saved, and nobody dies for good here.</p>
           <div className="setup-go">
+            <button type="button" onClick={onOlder}>
+              Older game, without the living giant, with its own save
+            </button>
             <button type="button" onClick={() => setEconomy(true)}>
-              Sandbox: the game, unsaved
+              Older game, unsaved
             </button>
             <button type="button" onClick={onCampaign}>
               Old campaign, with its own save

@@ -1,9 +1,9 @@
 import { FIGHT, needNow, type Beat, type Foe } from '../run/fight';
-import { P, type Way } from '../run/parts';
-import { M, isWeakTo, pieceDef, type PieceId } from './pieces';
+import { P, isMachine, partDef, type Way } from '../run/parts';
+import { isWeakTo, type PieceId } from './pieces';
 
-// One strike on a board: the pieces go off one after another and set each other off. This follows strike() in the full
-// run's fight.ts, with machines that count as fight or silk, the four new machines, and neighbors in place of a row.
+// One strike on a board: the pieces go off one after another and set each other off. Plain rules, the same for the same
+// board, so the screen can say what a strike will do before it is made.
 
 /** A hand or a machine, with everything where it stands does for it. */
 export interface Slot {
@@ -24,6 +24,7 @@ export interface Hit {
   calm: number;
   over: boolean;
   poison: number;
+  /** What each way did, in shares of the giant's bars. */
   by: Record<Way, number>;
   count: number;
   /** The giant's next blow does this much of itself. */
@@ -61,7 +62,7 @@ export function runSlots(foe: Foe, slots: Slot[], lost: number): Hit {
       case 'teeth': for (let i = 0; i < P.teethTimes; i++) hit(P.teeth); break;
       case 'borer': hit(P.borer); sharper += P.borerAdds; break;
       case 'spore': poison += P.spore * x; break;
-      case 'pot': poison += M.pot * x; break;
+      case 'pot': poison += P.pot * x; break;
       case 'rot': poison *= P.rot; break;
       case 'ember': harm = P.ember * poison * x; break;
       case 'wound': hit(P.wound * lost); break;
@@ -73,17 +74,17 @@ export function runSlots(foe: Foe, slots: Slot[], lost: number): Hit {
       case 'quill': soothe(P.quill); softer += P.quillAdds; break;
       case 'crank': cranks++; break;
       case 'ballista': hit(P.ballista); break;
-      case 'ram': hit(M.ram); break;
+      case 'ram': hit(P.ram); break;
       case 'thrower': hit(P.thrower + P.throwerEach * before); break;
       case 'snare': soothe(P.snare); times *= P.snareTimes; break;
-      case 'gong': soothe(M.gong); break;
+      case 'gong': soothe(P.gong); break;
     }
     [harm, calm, poison] = [Math.round(harm), Math.round(calm), Math.round(poison)];
     harmed += harm;
     calmed += calm;
-    by[id ? pieceDef(id).kind : 'fight'] += harm / foe.most + calm / foe.need;
+    by[id ? partDef(id).way : 'fight'] += harm / foe.most + calm / foe.need;
     beats.push({ block: lit.block, slot: lit.slot, harm, calm, poison, count, harmed, calmed, times });
-    if (id && pieceDef(id).machine) for (; cranks > 0; ) {
+    if (id && isMachine(id)) for (; cranks > 0; ) {
       cranks--;
       goOff(at, lit);
     }

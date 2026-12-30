@@ -31,6 +31,26 @@ Phil approved this on Dec 26, 2026: the camp, people and big map tried out in th
 - [ ] Whoever falls is gone for good.
 - [ ] A place without a Keeper gives its normal yield, never shown as a loss.
 
+### The living giant
+
+Phil chose this on Dec 30, 2026, after playing it in the Lab. The numbers are in `src/explore/run/`, the board in `src/explore/giant-fights/`.
+
+- [ ] Partway through the run a living giant wakes and walks to camp. The run ends when it is stopped, when camp falls, or when nobody is left.
+- [ ] It is faced at an outpost near its way, with the squad and 3 strikes a try, or at camp, with everyone and 5 strikes. Harm and calm stay between tries, and so does the turn of its attacks.
+- [ ] The fight is on **the rings board**, 19 hexes, 5 wide. Each person takes one hex and carries two parts, and a machine takes a hex of its own. A part or machine works from the front hexes only or from any hex, as its card says.
+- [ ] **What you bring** is what the run made: the people there, the parts in the stores, and the machines built at that base. All 24 pieces can be made in the run. Machines whose plan has not been found take 2x as many days.
+- [ ] Parts and machines are locked once the fight starts. People can still move. Leaving before the first strike costs nothing.
+- [ ] The player picks the order in which pieces go off: by column or row, from the left or right, from the top or bottom. The order is kept for the next fight.
+- [ ] The giant has five attacks, each once in every five: stomp, sweep, roar, lob and scatter. The next one is always shown on the hexes it hits.
+- [ ] A machine has 15 health. A broken one is gone for good, and a damaged one is repaired before the next try.
+- [ ] **Dragging is the only way to place, move, swap or put back a piece. A tap only shows what it is.** (Phil, Dec 30, 2026.)
+
+### Friends
+
+- [ ] The run counts who works with whom from the first day: 1 for clearing a place together, for each deeper level of a mine or great tree, and for facing the giant together, and 0.5 for a day in the same role. At 5 they are friends.
+- [ ] Friends side by side against the giant make each other's parts do 1.25x.
+- [ ] Each person's page shows who they have worked with, the closest first, and how far each pair is from being friends.
+
 ### Telling what happened
 
 A card only talks about what is in its title. Everything else that happened gets a message of its own. (Phil, Dec 27, 2026.)
@@ -63,7 +83,7 @@ They work like a dungeon with stairs. (Phil, Dec 27, 2026.) [Rules and numbers](
 
 ### Saving
 
-- [ ] One game, autosave only, kept in the browser. It has its own save, and the old campaign's is never touched.
+- [ ] One game, autosave only, kept in the browser. It has its own save. The older game without the living giant and the old campaign are in the Lab, and each keeps its own.
 - [ ] It is saved at every change at camp and on the map, on going into a place, at each room entered or cleared, when someone falls, on coming out, and when the page is hidden or closed.
 - [ ] A reload brings the player back to where they were, in the middle of a fight too. It cannot undo a death.
 - [ ] Every level of every place is kept. A save that this version cannot open is not dropped in silence: a card says so.
@@ -77,14 +97,12 @@ They work like a dungeon with stairs. (Phil, Dec 27, 2026.) [Rules and numbers](
 
 ### The end
 
-- [ ] The game is over when nobody is left. A card says how many days it lasted and what was cleared, and starts a new game.
-- [ ] Nothing else ends it.
-- **Open:** whether there should be something to win.
+- [ ] The run is won when the living giant is stopped or calmed, and lost when camp falls or nobody is left. A page says how it went and what would carry on into the next chapter, and starts a new run.
 
 ### Test tools
 
 - [ ] Exact numbers, hidden names, shortcuts and the other screens are behind Test tools in the menu, off by default. The Note button is off by default too.
-- [ ] The Lab has the room lab, a copy of the game that saves nothing, and the old campaign.
+- [ ] The Lab has the room lab, the older game without the living giant, a copy of it that saves nothing, and the old campaign.
 
 ## Goal and player experience
 

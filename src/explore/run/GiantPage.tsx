@@ -5,35 +5,32 @@ import { Glyph, type GlyphId } from '../../ui/EconIcons';
 import { CostRows, Lines, Tag, type Line } from '../../ui/Stats';
 import { hexOf, worldOf } from '../../econ/world';
 import { ATTRIBUTES, type CampJob } from '../../econ/people';
-import { GiantBars, PartRow, days, natureText } from './Bits';
+import { GiantBars, PartRow, PieceTags, days, natureText } from './Bits';
 import { Defenses } from './Defenses';
 import { Figure } from './Figure';
 import { FIGHT } from './fight';
 import {
-  RUN, WAY_WORDS, buildMachine, buildRate, canBuildMachine, canStart, carriedKinds, daysToCamp, foeOf, giantHex, hasCounter, hintOf, isAwake, isHushed, knowsWeak, natureOf, nearsIn, nextStudy, outpostsNear, partsOwned, plans, readyAt, roomAt, seesAhead, startPart, strikeNow, teamMost, tryBlock, wakesIn, weakOf, weakLine, weakTimes, type RunEcon,
+  RUN, WAY_WORDS, WEAK_TO, buildMachine, buildRate, canBuildMachine, canStart, carriedKinds, daysToCamp, foeOf, giantHex, hasCounter, hintOf, isAwake, isHushed, knowsWeak, lacksPlan, machineDays, natureOf, nearsIn, nextStudy, outpostsNear, partsOwned, plans, roomAt, seesAhead, startPart, teamMost, tryBlock, wakesIn, weakOf, weakLine, weakTimes, type RunEcon,
 } from './giant';
 import { hexDistance } from '../../hex/hex';
-import { atBase, atCamp, canPay, nameOf, personOn, squadOf } from './rules';
+import { atBase, atCamp, canPay, nameOf, personOn } from './rules';
 import { Mark } from './Mark';
 import { RoleWork } from './Roles';
 import { ROLES, onRole, roleFor } from './roles';
 import { partDef, type PartId } from './parts';
-import { strongest, suggest } from './plan';
+import { arrange, planOf } from '../giant-fights/fight';
+import { boardAt } from './battle';
 
 // The Giant page at camp: how it stands, when it comes, what a team could do to it now, what four jobs are learning, and
 // the parts and machines set against it.
 
 const costRows = (s: RunEcon, cost: Cost) => (Object.entries(cost) as [ResId, number][]).map(([r, need]) => ({ glyph: r as GlyphId, name: RES.find((x) => x.id === r)!.name, have: s.stores[r], need }));
 
-/** What one strike would do with today's parts, by the best row a quick look finds. */
+/** What one strike would do with today's parts, by the best board a quick look finds. */
 function useForecast(s: RunEcon) {
   return useMemo(() => {
     const of = (camp: boolean) => {
-      const base = camp ? worldOf(s.seed).camp : s.at;
-      const pool = camp ? s.people : squadOf(s);
-      const team = strongest(s, pool, teamMost(s, camp));
-      const plan = suggest(s, team, readyAt(s, base).map((m) => `m${m.i}`), undefined, 250);
-      const hit = strikeNow({ ...s, run: { ...s.run, fight: null, hold: plan.hold } }, plan.row, 0);
+      const hit = planOf(arrange(boardAt(s, camp, camp ? worldOf(s.seed).camp : s.at), 250, 1));
       return { harm: hit.harm, calm: hit.calm };
     };
     return { outpost: of(false), camp: of(true) };
@@ -97,7 +94,7 @@ function Status({ s, onTry, onMap }: { s: RunEcon; onTry(): void; onMap(): void 
   const lines: Line[] = [
     { glyph: 'sun', name: 'Reaches camp in', value: days(daysToCamp(s)) },
     { glyph: 'eye', name: natureText(s, does) },
-    { glyph: 'target', name: 'Weak to', value: knowsWeak(s) ? `${WAY_WORDS[weakOf(s.seed)]}, ${weakTimes(s)}x` : `${hintOf(s.seed).map((w) => WAY_WORDS[w].toLowerCase()).join(' or ')}?` },
+    { glyph: 'target', name: 'Weak to', value: knowsWeak(s) ? `${WEAK_TO[weakOf(s.seed)]}, ${weakTimes(s)}x` : `${hintOf(s.seed).map((w) => WAY_WORDS[w].toLowerCase()).join(' or ')}?` },
     ...near.map((o): Line => ({ glyph: 'tabCamp', name: `In reach of the outpost at ${placeName(s, o)}` })),
     ...coming.map(({ o, n }): Line => ({ glyph: 'tabCamp', name: `Comes near ${placeName(s, o)} in`, value: days(n!) })),
   ];
@@ -164,7 +161,7 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap, outpost = null 
       <Defenses s={s} first={outpost} onChange={onChange} />
       <h3>Learning about it</h3>
       <Job s={s} job="ranger" title="Ranger: its way" glyph="eye" onPeople={onPeople} text={!sees ? 'Uses Agility. Says where it goes, from 2 days ahead up to the whole way' : !awake ? `Will see ${Number.isFinite(sees) ? `${days(sees)} ahead` : 'its whole way'} once it walks` : Number.isFinite(sees) ? `Sees ${days(sees)} ahead, and more every day` : 'Knows its whole way'} />
-      <Job s={s} job="trader" title="Trader: its weakness" glyph="swap" onPeople={onPeople} share={heard} done={knowsWeak(s)} text={knowsWeak(s) ? `${WAY_WORDS[weakOf(s.seed)]} do ${weakTimes(s)}x` : `Uses Wits. Asks around until one kind of part does ${FIGHT.weak}x`} />
+      <Job s={s} job="trader" title="Trader: its weakness" glyph="swap" onPeople={onPeople} share={heard} done={knowsWeak(s)} text={knowsWeak(s) ? `${WEAK_TO[weakOf(s.seed)]} do ${weakTimes(s)}x` : `Uses Wits. Asks around until one kind of part does ${FIGHT.weak}x`} />
       <Job
         s={s}
         job="crafter"
@@ -198,7 +195,7 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap, outpost = null 
         </div>
       ))}
       <h3>Machines</h3>
-      <p className="cs-soft">Camp can think up a ram, a spore pot, a gong and a loom for itself, from iron and heartwood. They only work with a team there. Plans for other machines turn up where it is dangerous.</p>
+      <p className="cs-soft">Camp can build all seven. Each stands on the board at the base where it is built, and only works with a team there. A broken one is gone for good.</p>
       {s.run.machines.map((m, i) => (
         <PartRow key={i} id={m.id}>
           <span className="run-side">
@@ -211,13 +208,15 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap, outpost = null 
         <div key={id} className="cs-card cs-build">
           <div className="cs-line">
             <strong>
-              {partDef(id).name}: {days(RUN.machine[id].days / buildRate(s))}
+              {partDef(id).name}: {days(machineDays(s, id) / buildRate(s))}
             </strong>
             <button type="button" className="cs-go" disabled={!canBuildMachine(s, id)} aria-label={`Build a ${partDef(id).name.toLowerCase()} here`} onClick={() => onChange(buildMachine(s, id))}>
               Build
             </button>
           </div>
-          <small>{partDef(id).does}. It only works from where it is built.</small>
+          <PieceTags id={id} />
+          <small>{partDef(id).does}.</small>
+          {lacksPlan(s, id) && <small className="cs-soft">Takes {RUN.noPlan}x as long without its plan, which can turn up where it is dangerous.</small>}
           <CostRows rows={costRows(s, RUN.machine[id].cost)} />
         </div>
       ))}
