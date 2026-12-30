@@ -78,7 +78,7 @@ type Spot = { job: Job; rank?: number };
 /** How far down People was scrolled, to come back to the same place from someone's page. */
 let scrolled = 0;
 
-export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: string): void }) {
+export function PeopleScreen({ s, onChange, onHero, onPlace }: Props & { onHero(id: string): void; /** Opens a place's card, where the squad can be sent there. */ onPlace?(p: Place): void }) {
   const [spot, setSpot] = useKept<Spot | null>('people.spot', null);
   const [all, setAll] = useKept('people.all', false);
   const shared = useContext(SharedJobs);
@@ -145,7 +145,7 @@ export function PeopleScreen({ s, onChange, onHero }: Props & { onHero(id: strin
           {gain && <span className="cs-gain-over">{isHungry(s) ? <small>Adds nothing while hungry</small> : <Changes rows={gain} />}</span>}
         </span>
         <DailyLines rows={yieldOf(s, p, keepers.get(p.id))} />
-        <DepthBars s={s} p={p} keepers={keepers} />
+        <DepthBars s={s} p={p} keepers={keepers} onSend={onPlace && (() => onPlace(p))} />
         <KeeperFocus s={s} p={p} keepers={keepers} onChange={onChange} />
       </div>
     );

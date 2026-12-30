@@ -35,7 +35,7 @@ export function Land({ s, at, size }: { s: RunEcon; at(h: Hex): Point; size: num
           const n = RUN.reach + 0.5;
           return <polygon key={base} points={[[n, 0], [0, n], [-n, n], [-n, 0], [0, -n], [n, -n]].map(([a, b]) => at({ q: q + a, r: r + b })).map((p) => `${p.x},${p.y}`).join(' ')} className="run-reach" strokeWidth={size * 0.09} strokeDasharray={`${size * 0.35} ${size * 0.25}`} />;
         })}
-        {s.run.trampled.filter((id) => s.explored[places[id].at]).map((id) => {
+        {s.run.trampled.filter((id) => s.explored[places[id].at] && (awake || places[id].at !== s.run.lair)).map((id) => {
           const p = spot(places[id].at);
           return <path key={id} d={`M${p.x - size * 0.6} ${p.y}q${size * 0.3} ${-size * 0.3} ${size * 0.6} 0t${size * 0.6} 0M${p.x - size * 0.4} ${p.y + size * 0.3}l${size * 0.3} ${-size * 0.12}M${p.x + size * 0.1} ${p.y + size * 0.3}l${size * 0.35} ${-size * 0.1}`} className="run-flat" strokeWidth={size * 0.12} />;
         })}

@@ -106,6 +106,7 @@ export function HeroScreen({ s, who, onChange }: Props & { who: Person }) {
               <b>{who.attributes[a]}</b>
               <StatDots n={who.attributes[a]} of={ECON.attributeTop} label={ATTRIBUTES[a]} />
               <small>{GOOD_FOR[a]}</small>
+              {shared.helps?.(a) && <small>Against the giant: {shared.helps(a)}</small>}
               {practice && (used || practice.days > 0) && (
                 <span className="cs-practice">
                   <span className="st-bar" role="img" aria-label={`${ATTRIBUTES[a]} training`}>

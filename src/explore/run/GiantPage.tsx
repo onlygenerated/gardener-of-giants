@@ -10,7 +10,7 @@ import { Defenses } from './Defenses';
 import { Figure } from './Figure';
 import { FIGHT } from './fight';
 import {
-  RUN, WAY_WORDS, buildMachine, buildRate, canBuildMachine, canStart, carriedKinds, daysToCamp, foeOf, giantHex, hasCounter, hintOf, isAwake, isHushed, knowsWeak, natureOf, nearsIn, nextStudy, outpostsNear, partsOwned, plans, readyAt, roomAt, seesAhead, startPart, strikeNow, teamMost, tryBlock, wakesIn, weakOf, weakTimes, type RunEcon,
+  RUN, WAY_WORDS, buildMachine, buildRate, canBuildMachine, canStart, carriedKinds, daysToCamp, foeOf, giantHex, hasCounter, hintOf, isAwake, isHushed, knowsWeak, natureOf, nearsIn, nextStudy, outpostsNear, partsOwned, plans, readyAt, roomAt, seesAhead, startPart, strikeNow, teamMost, tryBlock, wakesIn, weakOf, weakLine, weakTimes, type RunEcon,
 } from './giant';
 import { hexDistance } from '../../hex/hex';
 import { atBase, atCamp, canPay, nameOf, personOn, squadOf } from './rules';
@@ -178,7 +178,7 @@ export function GiantPage({ s, onChange, onPeople, onTry, onMap, outpost = null 
       <h3>Making parts</h3>
       <p className="cs-soft">
         {knowsWeak(s)
-          ? `${roleFor(weakOf(s.seed)).name}s suit this giant: ${WAY_WORDS[weakOf(s.seed)].toLowerCase()} do ${weakTimes(s)}x to it, and ${FIGHT.helper}x more for each ${roleFor(weakOf(s.seed)).name} you add.`
+          ? `${roleFor(weakOf(s.seed)).name}s suit this giant. ${weakLine(s)}`
           : `Talk on the road: ${hintOf(s.seed).map((w) => `${roleFor(w).name}s`).join(' or ')} would suit this giant. The Trader can find out which.`}
       </p>
       {ROLES.map((r) => (
