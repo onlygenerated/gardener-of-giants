@@ -42,6 +42,7 @@ import { savePoint } from '../../save/game';
 import { NotesMenu } from '../../ui/Notes';
 import { CraftScreen } from './Craft';
 import { EndScreen } from './EndScreen';
+import { FastForward } from './FastForward';
 import { FightScreen } from './FightScreen';
 import { GiantPage } from './GiantPage';
 import { useRoles } from './Roles';
@@ -49,7 +50,7 @@ import { OrderSheet,SharedJobs } from '../../ui/EconJobs';
 import { Land } from './Land';
 import { PartRow,days as daysText } from './Bits';
 import { VisitorSheet } from './Visitor';
-import { daysToCamp,didText,follow,giantSpot,isAwake,isHushed,openRun,toldNews,tryBlock,waitRun,wakesIn,type RunEcon } from './giant';
+import { aheadBlock,daysToCamp,didText,follow,giantSpot,isAwake,isHushed,openRun,toldNews,tryBlock,waitRun,wakesIn,type RunEcon } from './giant';
 import { GearAsk,JobAsk } from './Start';
 import { asksAtEntrance,gearDue } from './send';
 import { Mark } from './Mark';
@@ -152,6 +153,8 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   useEffect(() => {
     if (view !== 'giant') setDefending(null);
   }, [view]);
+  /** The game is being played ahead to the giant. */
+  const [ahead, setAhead] = useState(false);
   /** The team is getting ready to face the giant. */
   const [trying, setTrying] = useState(!!s.run.fight);
   // Saving. `latest` only ever holds a game that has been on the screen, so one that breaks it is not saved.
@@ -476,6 +479,30 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
     setHint(FIRST_HINT);
   };
 
+  /** Plays this game on by itself to the day the giant shows on the explored map, and looks at it there. */
+  const fastForward = async () => {
+    setGoal(null);
+    setSending(null);
+    setAhead(true);
+    try {
+      const [{ playAhead }] = await Promise.all([import('./ahead'), new Promise((ok) => window.setTimeout(ok, 50))]);
+      const next = playAhead(s);
+      if (!next) return setHint('Camp did not live to see the giant, so nothing was changed. Try again on another day, or in a new game.');
+      setCard(null);
+      setSheet(null);
+      setWaiting(0);
+      setTold(Object.keys(STORY));
+      setNow(next);
+      closeCamp();
+      setHint('');
+      setFinding(true);
+    } catch {
+      setHint('Fast-forward did not load. Check the connection and try again.');
+    } finally {
+      setAhead(false);
+    }
+  };
+
   const placeCard = (p: Place) => {
     return (
       <PlaceCard
@@ -571,6 +598,7 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
   const menu = (
     <EconMenu saves={store.lasting ? 'yes' : 'no'} onNew={newGame}>
       <h3>For testing</h3>
+      <FastForward block={aheadBlock(s)} onGo={() => void fastForward()} />
       {testSwitch}
       {/* The switcher has the notes too. */}
       {!test && <NotesMenu />}
@@ -829,6 +857,11 @@ export function RunScreen({ isDesktop, switcher, store }: Props) {
           onChange={setS}
           onClose={() => setS((cur) => ({ ...cur, run: { ...(cur as RunEcon).run, askOrder: false } }) as RunEcon)}
         />
+      )}
+      {ahead && (
+        <Sheet title="Fast-forwarding" glyph="sun" onClose={nothing}>
+          <p className="cs-words">Playing on to the day the giant comes into sight.</p>
+        </Sheet>
       )}
       {facing && <FightScreen s={s} onChange={setS} onClose={() => setTrying(false)} />}
       {sheet === 'visitor' && s.visitor && <VisitorSheet s={s} onChange={setS} onClose={() => setSheet(null)} />}

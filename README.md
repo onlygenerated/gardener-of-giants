@@ -29,7 +29,7 @@ The page opens the game, a full run: a camp with three people, one big map under
 
 ### Test tools
 
-In the menu, **Test tools** adds the exact numbers, the hidden names, some shortcuts and buttons to the other screens. It is off on every load, unless the address has `?playtest`. The Lab has more ways to play:
+In the menu, **Test tools** adds the exact numbers, the hidden names, some shortcuts and buttons to the other screens. It is off on every load, unless the address has `?playtest`. **Fast-forward to the giant**, also in the menu, plays the game on by itself until the living giant shows on the explored map (`src/explore/run/ahead.ts`). The Lab has more ways to play:
 
 - **Older game** (`/?lab=older`) is the game without the living giant, with its own save.
 - **Sandbox** (`/?lab=economy`) is the older game with nothing saved. `&seed=5` replays a game.

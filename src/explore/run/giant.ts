@@ -284,6 +284,11 @@ const turnsPerStep = (s: RunEcon) => (RUN.walkDays * ECON.turnsPerDay) / Math.ma
 const stepAt = (s: RunEcon, turn: number) => Math.min(s.run.path.length - 2, Math.floor((turn - s.run.woke!) / turnsPerStep(s)));
 /** The hex it stands on. */
 export const giantHex = (s: RunEcon) => s.run.path[s.run.done];
+/** The living giant stands on ground camp has explored. */
+export const inSight = (s: RunEcon) => isAwake(s) && s.explored[giantHex(s)] === 1;
+/** Why the game cannot be fast-forwarded to the giant now, or null when it can. */
+export const aheadBlock = (s: RunEcon): string | null =>
+  s.run.arrived || s.run.over ? 'The giant is already at camp.' : inSight(s) ? 'The giant is already on your map.' : s.inside || s.run.fight ? 'Not while the squad is inside a place or in a fight.' : null;
 export const daysToCamp = (s: RunEcon) => Math.max(0, ((s.run.path.length - 2) * turnsPerStep(s) - (s.turn - s.run.woke!)) / ECON.turnsPerDay);
 const apart = (a: number, b: number) => hexDistance(hexOf(a), hexOf(b));
 

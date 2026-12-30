@@ -102,6 +102,7 @@ They work like a dungeon with stairs. (Phil, Dec 27, 2026.) [Rules and numbers](
 ### Test tools
 
 - [ ] Exact numbers, hidden names, shortcuts and the other screens are behind Test tools in the menu, off by default. The Note button is off by default too.
+- [ ] **Fast-forward to the giant** is in the menu, without Test tools. It plays the present game on by itself, as a careful player would, until the living giant stands on ground camp has explored. It asks once more first, because the days in between cannot be played again. When camp does not live that long, nothing changes.
 - [ ] The Lab has the room lab, the older game without the living giant, a copy of it that saves nothing, and the old campaign.
 
 ## Goal and player experience
