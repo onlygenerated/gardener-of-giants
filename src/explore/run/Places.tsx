@@ -232,7 +232,7 @@ interface Props {
 const Finds = ({ s, p }: { s: Econ; p: Place }) => {
   const n = findsIn(s as RunEcon, p);
   if ((s as RunEcon).run.split === p.id && !isCleared(s, p)) return <Lines lines={[{ glyph: 'iron', name: 'Iron in the open tunnel under it' }]} />;
-  return n && knownOf(s, p) !== 'unknown' && knownOf(s, p) !== 'unseen' ? <Lines lines={[{ glyph: 'star', name: isHushed(s) ? 'Giant parts' : 'Giant parts for your row', value: n }]} /> : null;
+  return n && knownOf(s, p) !== 'unknown' && knownOf(s, p) !== 'unseen' ? <Lines lines={[{ glyph: 'star', name: isHushed(s) ? 'Giant parts' : 'Giant parts to bring', value: n }]} /> : null;
 };
 
 export function PlaceCard({ s, p, test, fromCamp, way, onClose, onGo, onClear, onChange, orders, onOrders, onSend, waiting, onOutpost, onRest, onPeople, onDefend }: Props) {
