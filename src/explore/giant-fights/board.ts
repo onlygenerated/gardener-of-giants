@@ -29,7 +29,7 @@ function boardOf(id: BoardId, hexes: Hex[], left: number): Board {
 }
 
 export const RINGS = 2;
-export const WIDE = 6;
+export const WIDE = 5;
 export const DEEP = 4;
 
 /** How far around from straight up a hex lies, clockwise. */
