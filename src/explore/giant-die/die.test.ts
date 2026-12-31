@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { D, MARK, MOMENTS, SIDES, SILK, SQUAD, doStrike, newFight, planOf, put, ready, rollOf, silkLeft, strikeOf, whyNot, type AttackId, type Fight, type ItemId, type Roll, type Sign } from './rules';
+import { D, ITEMS, MARK, MOMENTS, SIDES, SILK, SQUAD, doStrike, newFight, planOf, put, ready, rollOf, satchelOf, silkLeft, strikeOf, whyNot, type AttackId, type Fight, type ItemId, type Roll, type Sign } from './rules';
 
 const plain: Sign[] = Array(SIDES).fill('none');
 const row = <T,>(...x: (T | null)[]): (T | null)[] => [...x, ...Array(SIDES - x.length).fill(null)];
@@ -7,8 +7,10 @@ const [ANA, BO, CY, DOT, ELI] = [0, 1, 2, 3, 4];
 /** Bo first, so that Ana's strength is only in what tests it. */
 const LINE = [BO, CY, DOT, ELI, ANA];
 const stand = (...ids: (ItemId | null)[]): Fight['at'] => Array.from({ length: SIDES }, (_, i) => (i < LINE.length ? { who: LINE[i], item: ids[i] ?? null } : null));
-const harm = (ids: (ItemId | null)[], signs = plain) => strikeOf(stand(...ids), signs).harm;
-const fight = (attacks: (AttackId | null)[], more: Partial<Fight> = {}, signs = plain, id: Roll['id'] = 'rears'): Fight => ({ ...newFight(1), roll: { id, signs, attacks: row(...attacks) }, ...more });
+
+const ALL = ITEMS.filter((x) => x.id !== SILK).map((x) => x.id);
+const fight = (attacks: (AttackId | null)[], more: Partial<Fight> = {}, signs = plain, id: Roll['id'] = 'rears'): Fight => ({ ...newFight(1), satchel: ALL, roll: { id, signs, attacks: row(...attacks) }, ...more });
+const harm = (ids: (ItemId | null)[], signs = plain, more: Partial<Fight> = {}, id: Roll['id'] = 'rears') => strikeOf(fight([], { at: stand(...ids), ...more }, signs, id)).harm;
 
 describe('the roll', () => {
   it('never comes twice in a row, has its own signs and attacks, and moves its bellies', () => {
@@ -41,22 +43,45 @@ describe('the roll', () => {
 });
 
 describe('harm', () => {
+  const hide: Sign[] = Array(SIDES).fill('hide');
   it('counts signs', () => {
-    expect(harm(['ember'])).toBe(D.big);
-    expect(harm(['ember'], ['belly', ...plain.slice(1)])).toBe(D.big * 3);
-    expect(harm(['ember'], ['hide', ...plain.slice(1)])).toBe(D.big / 2);
-    expect(harm(['point', 'quill', 'pearl', SILK])).toBe(D.small * 3);
+    expect(harm(['ember'])).toBe(D.ember);
+    expect(harm(['ember'], ['belly', ...plain.slice(1)])).toBe(D.ember * 3);
+    expect(harm(['ember'], hide)).toBe(D.ember / 2);
+    expect(harm(['point'], hide)).toBe(D.point);
+    expect(harm(['ember', 'borer', 'ember'], hide)).toBe(D.ember / 2 + D.borer + D.ember);
+  });
+  it('gives each item its own rule', () => {
+    expect(harm(['quill', 'point', 'ember'])).toBe(D.quill + D.point + D.ember + 2 * D.quillAdds);
+    expect(harm(['bell', 'bell'])).toBe(D.bellFirst + D.bell);
+    expect(harm(['pearl'], plain, { kept: 3 })).toBe(D.pearl + 3 * D.pearlEach);
+    expect(harm(['wound'], plain, { squad: [3, 2, 3, 2, 3] })).toBe(3 * D.woundEach);
+    expect(harm(['rot'], plain, { health: 300 })).toBe(300 / D.rotPer);
+    expect(strikeOf(fight(['foot'], { at: stand('spore', 'spore') })).harm).toBe(D.sporeRisk + D.spore);
+  });
+  it('makes the pearl grow only while it is ready and not used', () => {
+    let f = doStrike(fight([], { at: stand('point') }));
+    expect(f.kept).toBe(1);
+    f = doStrike({ ...f, at: stand('pearl'), roll: fight([]).roll });
+    expect([f.kept, f.rest.pearl]).toEqual([0, D.restSmall]);
+    for (let i = 0; i < D.restSmall; i++) f = doStrike({ ...f, roll: fight([]).roll });
+    expect([f.kept, f.rest.pearl]).toEqual([0, 0]);
+  });
+  it('runs the other way when it swings round, still from the head', () => {
+    expect(harm([null, 'amber', 'ember'], plain, {}, 'swings')).toBe(D.ember);
+    expect(harm([null, 'ember', 'amber'], plain, {}, 'swings')).toBe(D.ember * 1.5);
+    expect(strikeOf(fight([], { at: stand('point', 'ember', 'pearl') }, plain, 'swings')).beats.map((b) => b.side)).toEqual([0, 2, 1]);
   });
   it('goes clockwise, so the order matters', () => {
-    expect(harm(['amber', 'ember'])).toBe(D.big * 1.5);
-    expect(harm(['ember', 'amber'])).toBe(D.big);
-    expect(harm(['amber', null, null, 'ember'])).toBe(D.big * 1.5);
-    expect(harm(['drum', SILK, 'teeth'])).toBe(D.each * 2);
+    expect(harm(['amber', 'ember'])).toBe(D.ember * 1.5);
+    expect(harm(['ember', 'amber'])).toBe(D.ember);
+    expect(harm(['amber', null, null, 'ember'])).toBe(D.ember * 1.5);
+    expect(harm(['drum', SILK, 'teeth'])).toBe(D.teethEach * 2);
   });
   it('echoes the item before it from the echo side, but not silk', () => {
-    expect(harm(['ember', 'echo'], ['none', 'belly', ...plain.slice(2)])).toBe(D.big * 4);
-    expect(harm(['echo', 'ember'])).toBe(D.big);
-    expect(harm(['amber', 'echo', 'ember'])).toBe(D.big * 1.5);
+    expect(harm(['ember', 'echo'], ['none', 'belly', ...plain.slice(2)])).toBe(D.ember * 4);
+    expect(harm(['echo', 'ember'])).toBe(D.ember);
+    expect(harm(['amber', 'echo', 'ember'])).toBe(D.ember * 1.5);
     const f = fight(['foot', 'foot'], { at: stand(SILK, 'echo') });
     expect(planOf(f).wounds).toEqual([0, 0, 1, 0, 0]);
     expect(doStrike(f).silk).toBe(D.silk - 1);
@@ -86,6 +111,13 @@ describe('attacks', () => {
     expect([f.rest.point, f.rest.drum, f.rest.ember]).toEqual([D.restSmall + D.spores, D.restSmall, D.spores]);
     expect(f.squad).toEqual(SQUAD.map((x) => x.health));
   });
+  it('a veil keeps its holder and both sides from harm and stuns, and a thread heals before the attacks', () => {
+    const f = fight(['foot', null, 'foot', 'tail'], { at: stand(null, 'veil') });
+    expect(planOf(f)).toMatchObject({ wounds: [0, 0, 0, 0, 0], stuns: [true, false, false, false, true] });
+    const hurt = fight([null, 'foot'], { at: stand('thread', 'thread'), squad: [3, 2, 1, 3, 3] });
+    expect(doStrike(hurt).squad).toEqual([3, 3, 1, 3, 3]);
+    expect(doStrike({ ...hurt, squad: [3, 4, 3, 3, 3] }).squad).toEqual([3, 4, 2, 3, 3]);
+  });
   it('a stunned person cannot be moved or swapped for one turn, but can use an item', () => {
     let f = doStrike(fight(['tail'], { at: stand() }));
     expect(f.stunned[BO]).toBe(true);
@@ -107,8 +139,8 @@ describe('attacks', () => {
 describe('strengths', () => {
   const one = (who: number, item: ItemId): Fight['at'] => row({ who, item });
   it('Ana does more harm with big items, and Bo has more health', () => {
-    expect(strikeOf(one(ANA, 'ember'), plain).harm).toBe(D.big * D.ana);
-    expect(strikeOf(one(ANA, 'point'), plain).harm).toBe(D.small);
+    expect(strikeOf(fight([], { at: one(ANA, 'ember') })).harm).toBe(D.ember * D.ana);
+    expect(strikeOf(fight([], { at: one(ANA, 'point') })).harm).toBe(D.point);
     expect(newFight(1).squad[BO]).toBe(4);
   });
   it('Cy gets one silk back, only from an attack that it stopped', () => {
@@ -132,7 +164,7 @@ describe('the end', () => {
     const f = (at: Fight['at'], more = {}) => fight(['tail'], { ...low, at, ...more }, reins, 'leans');
     expect(planOf(f(stand(SILK, null, SILK)))).toMatchObject({ over: 'captured', falls: 0 });
     expect(planOf(f(stand(SILK, SILK))).over).toBeNull();
-    expect(planOf(f(stand(SILK, null, SILK, 'ember'), { health: D.big * 3 })).over).toBe('killed');
+    expect(planOf(f(stand(SILK, null, SILK, 'ember'), { health: D.ember * 3 })).over).toBe('killed');
     expect(doStrike(f(stand(SILK, null, SILK)))).toMatchObject({ over: 'captured', buildings: D.buildings, silk: D.silk - 2 });
   });
   it('is lost with the last building, and a win costs none', () => {
@@ -140,6 +172,22 @@ describe('the end', () => {
     while (!f.over) f = doStrike({ ...f, roll: fight([]).roll });
     expect(f).toMatchObject({ over: 'lost', turn: D.buildings, buildings: 0 });
     expect(doStrike(fight([], { health: 3, at: stand('point') }))).toMatchObject({ over: 'killed', health: 0, buildings: D.buildings });
+  });
+});
+
+describe('the satchel', () => {
+  it('has a mix of its own in each fight, and nothing else can be used', () => {
+    const mixes = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const mine = satchelOf(seed);
+      expect(new Set(mine).size).toBe(D.satchel);
+      mixes.add(mine.join());
+      const f = newFight(seed);
+      const not = ALL.find((id) => !mine.includes(id))!;
+      expect(ready(f)).toEqual([...mine, SILK]);
+      expect(put(f, { item: not }, f.at.findIndex(Boolean))).toBe(f);
+    }
+    expect(mixes.size).toBeGreaterThan(20);
   });
 });
 
@@ -154,7 +202,7 @@ describe('moving people and items', () => {
     expect(lines.size).toBeGreaterThan(20);
   });
   it('swaps people with what they hold, and never takes one off', () => {
-    let f: Fight = put({ ...newFight(1), at: stand() }, { item: 'ember' }, 0);
+    let f: Fight = put({ ...newFight(1), satchel: ALL, at: stand() }, { item: 'ember' }, 0);
     f = put(f, { who: BO }, 2);
     expect([f.at[0], f.at[2]]).toEqual([{ who: DOT, item: null }, { who: BO, item: 'ember' }]);
     f = put(f, { who: BO }, 5);
@@ -163,7 +211,7 @@ describe('moving people and items', () => {
     expect(doStrike({ ...f, roll: fight([]).roll }).at.map((x) => x?.who)).toEqual(f.at.map((x) => x?.who));
   });
   it('gives, swaps and takes back items, but not to an empty side', () => {
-    let f: Fight = put(put({ ...newFight(1), at: stand() }, { item: 'ember' }, 0), { item: 'point' }, 1);
+    let f: Fight = put(put({ ...newFight(1), satchel: ALL, at: stand() }, { item: 'ember' }, 0), { item: 'point' }, 1);
     f = put(f, { item: 'ember' }, 1);
     expect([f.at[0]!.item, f.at[1]!.item]).toEqual(['point', 'ember']);
     expect(put(f, { item: 'ember' }, 5)).toBe(f);
