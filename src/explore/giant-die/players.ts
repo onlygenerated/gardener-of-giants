@@ -1,138 +1,155 @@
 import { createRng, type Rng } from '../../rng';
-import { ATTACKS, D, ITEMS, MARK, SIDES, SILK, dangerOf, doStrike, itemOf, newFight, restOf, strikeOf, timesOf, type Fight, type ItemId } from './rules';
+import { ATTACKS, D, ITEMS, MARK, SIDES, SILK, SQUAD, doStrike, itemOf, newFight, planOf, restOf, silkLeft, timesOf, type Fight, type ItemId } from './rules';
 
-// Scripted players, to see if planning pays and if silk is a real choice. None of them knows what the giant rolls next. Run
-// with `node tools/giant-die.mjs`.
+// Scripted players, to see if planning, moving and using people's strengths pay, and if silk is a real choice. None of them
+// knows what the giant rolls next. Run with `node tools/giant-die.mjs`.
 
-type Row = (ItemId | null)[];
-export type Player = (f: Fight, memo: Memo) => Row;
+type At = Fight['at'];
+export type Player = (f: Fight, memo: Memo) => At;
 export interface Memo {
   rng: Rng;
   set?: ItemId[];
-  row?: Row;
 }
 const usable = (f: Fight) => ITEMS.filter((x) => x.id !== SILK && !f.rest[x.id]).map((x) => x.id);
-const hands = (f: Fight) => f.hurt.filter((n) => !n).length;
-const empty = (): Row => Array(SIDES).fill(null);
 
 /** What using an item now costs, in harm it may do later: much for a big one, and little for a small one. */
 const PRICE: Record<ItemId, number> = { ember: 14, teeth: 14, point: 4, quill: 4, pearl: 4, amber: 9, echo: 12, drum: 1, cord: 0 };
+/** What the player thinks other things are worth, in harm. */
+export const WORTH = { silk: 9, wound: 9, last: 30, building: 16, stun: 2 };
 interface Aim {
   from: ItemId[];
   saves: boolean;
-  /** Pieces of silk it may use now, and how much harm one has to be worth. */
+  moves: boolean;
+  /** False for one who does not know what each person is good at. */
+  strengths: boolean;
+  /** Pieces of silk it may use now. */
   silk: number;
-  silkPrice?: number;
-  hit?: number;
-  /** Already lying there, and not to be moved. */
-  fixed?: Row;
-  /** Harm it must stay below, so as not to kill. */
-  most?: number;
+  /** Has to hold both reins, if it can. */
+  reins: boolean;
+  /** Must not kill. */
+  spares: boolean;
 }
-/** The best row it can find by trying changes one by one from several starts. */
-function search(f: Fight, rng: Rng, aim: Aim): { row: Row; worth: number } {
+/** The best way to stand and hold items it can find, by trying changes one by one from several starts. */
+function plan(f: Fight, m: Memo, given: Partial<Aim> = {}): At {
+  const { rng } = m;
+  const aim: Aim = { from: usable(f), saves: true, moves: true, strengths: true, silk: 0, reins: false, spares: false, ...given };
   const { signs, attacks } = f.roll;
-  const { from: pool, silkPrice = 9, hit = Math.min(30, D.hurt * 5.5), fixed = empty() } = aim;
-  const most = hands(f);
-  const held = fixed.filter(Boolean).length;
-  const worthOf = (row: Row) => {
-    const s = strikeOf(row, signs);
-    if (aim.most !== undefined && s.harm >= aim.most) return -1e6;
-    if (s.harm >= f.health) return 1000;
-    let worth = s.harm;
-    const danger = dangerOf(attacks, (i) => row[i] === SILK);
-    s.beats.forEach((b, i) => {
-      if (danger[b.side]) worth -= hit;
-      if (b.id === SILK) return void (worth -= fixed[b.side] ? 0 : silkPrice);
+  // One who does not know the strengths plans as if everyone were Dot, only without her strength either.
+  const { strengths } = aim;
+  const worthOf = (at: At) => {
+    const p = planOf({ ...f, at });
+    let harm = p.strike.harm;
+    if (!strengths) harm = p.strike.beats.reduce((n, b) => n + b.harm / b.hand, 0);
+    if (p.over === 'killed') return aim.spares ? -1e6 : 1000;
+    if (p.over === 'captured') return aim.reins ? 2000 : -1e6;
+    let worth = harm;
+    p.strike.beats.forEach((b, i) => {
+      const who = at[b.side]!.who;
+      if (b.id === SILK) return void (worth -= strengths && SQUAD[who].strength === 'silk' && !f.silkBack && p.stopped[b.side] ? 1 : WORTH.silk);
+      const isFree = p.strike.kept[i] || (strengths && SQUAD[who].strength === 'quick' && !itemOf(b.id).big);
+      if (aim.saves && !isFree) worth -= PRICE[b.id];
       const a = attacks[b.side];
-      const per = PRICE[b.id] / restOf(b.id);
-      if (aim.saves && !s.kept[i]) worth -= PRICE[b.id];
-      if (a) worth -= ATTACKS[a].rests * per;
+      if (a) worth -= (ATTACKS[a].rests * PRICE[b.id]) / restOf(b.id);
     });
-    return worth;
+    at.forEach((x, i) => {
+      if (!x) return;
+      const n = p.lands[i].wounds;
+      // Whoever has more health left can take it better. One who ignores strengths still sees the bars.
+      if (n) worth -= f.squad[x.who] <= n ? WORTH.last : (WORTH.wound * 3) / f.squad[x.who];
+      if (p.lands[i].stuns && !(strengths && SQUAD[x.who].strength === 'steady')) worth -= WORTH.stun;
+    });
+    return worth - (p.falls - 1) * WORTH.building;
   };
-  let best = { row: fixed, worth: worthOf(fixed) };
-  const sides = [0, 1, 2, 3, 4, 5].filter((i) => !fixed[i]);
-  for (let start = 0; start < 12; start++) {
-    let row: Row = [...fixed];
-    const bag = [...pool].sort(() => rng() - 0.5);
-    if (start) for (const side of [...sides].sort(() => rng() - 0.5).slice(0, most - held)) row[side] = bag.pop() ?? null;
-    let worth = worthOf(row);
+  const bare: At = f.at.map((x) => x && { who: x.who, item: null });
+  const free = [...Array(SIDES).keys()].filter((i) => !bare[i] || !f.stunned[bare[i].who]);
+  let best = { at: bare, worth: worthOf(bare) };
+  for (let start = 0; start < 9; start++) {
+    let at = bare;
+    if (start) {
+      const bag = [...aim.from].sort(() => rng() - 0.5);
+      at = at.map((x) => x && { who: x.who, item: bag.pop() ?? null });
+      if (aim.moves && free.length > 1) for (let n = 0; n < 4; n++) at = swapped(at, free[Math.floor(rng() * free.length)], free[Math.floor(rng() * free.length)]);
+      if (aim.reins && start > 2) at = at.map((x, i) => (x && signs[i] === 'reins' ? { ...x, item: SILK } : x?.item === SILK ? { ...x, item: null } : x));
+    }
+    let worth = worthOf(at);
     for (let better = true; better; ) {
       better = false;
-      const tries: Row[] = [];
-      const silks = row.filter((x) => x === SILK).length - held;
-      for (const i of sides) {
-        for (const j of sides) if (j > i) tries.push(row.map((x, k) => (k === i ? row[j] : k === j ? row[i] : x)));
-        if (row[i]) tries.push(row.map((x, k) => (k === i ? null : x)));
-        if (!row[i] && row.filter(Boolean).length >= most) continue;
-        for (const id of pool) if (!row.includes(id)) tries.push(row.map((x, k) => (k === i ? id : x)));
-        if (silks < aim.silk && attacks[i] && row[i] !== SILK) tries.push(row.map((x, k) => (k === i ? SILK : x)));
+      const tries: At[] = [];
+      const has = (id: ItemId) => at.some((x) => x?.item === id);
+      const silks = at.filter((x) => x?.item === SILK).length;
+      for (let i = 0; i < SIDES; i++) {
+        for (let j = i + 1; j < SIDES; j++) {
+          if (aim.moves && free.includes(i) && free.includes(j)) tries.push(swapped(at, i, j));
+          const [a, b] = [at[i], at[j]];
+          if (a && b && a.item !== b.item) tries.push(at.map((x, k) => (k === i ? { ...a, item: b.item } : k === j ? { ...b, item: a.item } : x)));
+        }
+        const here = at[i];
+        if (!here) continue;
+        const give = (item: ItemId | null) => tries.push(at.map((x, k) => (k === i ? { ...here, item } : x)));
+        if (here.item) give(null);
+        for (const id of aim.from) if (!has(id)) give(id);
+        if (here.item !== SILK && silks < (aim.reins ? f.silk : aim.silk) && (attacks[i] || signs[i] === 'reins')) give(SILK);
       }
       for (const t of tries) {
         const w = worthOf(t);
-        if (w > worth + 1e-9) [row, worth, better] = [t, w, true];
+        if (w > worth + 1e-9) [at, worth, better] = [t, w, true];
       }
     }
-    if (worth > best.worth) best = { row, worth };
+    if (worth > best.worth) best = { at, worth };
   }
-  return best;
+  return best.at;
 }
-const plan = (f: Fight, m: Memo, aim: Partial<Aim> = {}) => search(f, m.rng, { from: usable(f), saves: true, silk: 0, ...aim });
+const swapped = (at: At, i: number, j: number): At => at.map((x, k) => (k === i ? at[j] : k === j ? at[i] : x));
 
-/** Goes for the kill. Uses silk on attacks from the start. */
-export const killer: Player = (f, m) => plan(f, m, { silk: f.silk }).row;
-/** The same, but never uses silk. */
-export const bare: Player = (f, m) => plan(f, m).row;
-/** The same as killer, but uses everything it can each turn. */
-export const spender: Player = (f, m) => plan(f, m, { silk: f.silk, saves: false }).row;
+/** Goes for the kill. Moves people, uses their strengths, and uses silk on attacks from the start. */
+export const killer: Player = (f, m) => plan(f, m, { silk: silkLeft(f) });
+export const still: Player = (f, m) => plan(f, m, { silk: silkLeft(f), moves: false });
+export const blind: Player = (f, m) => plan(f, m, { silk: silkLeft(f), strengths: false });
+export const bare: Player = (f, m) => plan(f, m);
+export const spender: Player = (f, m) => plan(f, m, { silk: silkLeft(f), saves: false });
 
-const isLow = (f: Fight) => f.health < MARK();
-const reins = (f: Fight): Row | null => (f.roll.id === 'leans' && f.silk >= 2 && hands(f) >= 2 ? f.roll.signs.map((s) => (s === 'reins' ? SILK : null)) : null);
+const canHold = (f: Fight) => f.roll.id === 'leans' && f.silk >= 2;
 /** Kills if it can, and captures if the chance comes by. Keeps two pieces of silk for it. */
-export const taker: Player = (f, m) => reins(f) ?? plan(f, m, { silk: Math.max(0, f.silk - 2) }).row;
-/** Wants the capture: below the mark it stops doing harm and waits for the rider, until few buildings are left. */
-export const catcher = (keeps: number, until: number): Player => (f, m) => {
-  const row = reins(f);
-  if (row) return row;
-  if (isLow(f) && f.silk >= 2 && f.buildings > until) return empty();
-  return plan(f, m, { silk: Math.max(0, f.silk - keeps), ...(f.silk >= 2 && f.buildings > until && { most: f.health }) }).row;
+export const taker: Player = (f, m) => plan(f, m, { silk: Math.max(0, f.silk - 2), reins: canHold(f) });
+/** Wants the capture: it never kills until few buildings are left, and waits for the rider below the mark. */
+export const catcher = (until: number): Player => (f, m) => {
+  const waits = f.silk >= 2 && f.buildings > until;
+  return plan(f, m, { silk: Math.max(0, f.silk - 2), reins: canHold(f), spares: waits, ...(waits && f.health < MARK() && { from: [] }) });
 };
-/** Puts each item on the sign that suits it, away from attacks, and never thinks of the order or the next turn. */
+/** Gives each item to who stands on the side that suits it, and never moves anyone or thinks of the order. */
 export const matcher: Player = (f, m) => {
-  const row = empty();
-  const { signs, attacks } = f.roll;
-  const danger = dangerOf(attacks, () => false);
-  let left = hands(f);
-  const own = usable(f).map(itemOf).filter((x) => x.kind === 'harm');
-  const pairs = own.flatMap((x) => signs.map((s, side) => ({ x, side, n: (x.id === 'teeth' ? D.each * 2 : x.big ? D.big : D.small) * timesOf(s) - (danger[side] ? 11 : 0) }))).sort((a, b) => b.n - a.n);
-  for (const p of pairs) if (left && p.n > 0 && !row[p.side] && !row.includes(p.x.id)) (row[p.side] = p.x.id), left--;
-  for (const x of usable(f).filter((id) => itemOf(id).kind === 'help').sort(() => m.rng() - 0.5)) {
-    const free = signs.flatMap((_, i) => (!row[i] && !danger[i] ? [i] : []));
-    if (left && free.length) (row[free[Math.floor(m.rng() * free.length)]] = x), left--;
+  const at = f.at.map((x) => x && { who: x.who, item: null as ItemId | null });
+  const own = usable(f).map(itemOf);
+  const pairs = own.filter((x) => x.kind === 'harm').flatMap((x) => f.roll.signs.map((s, i) => ({ id: x.id, i, n: (x.id === 'teeth' ? D.each * 2 : x.big ? D.big : D.small) * timesOf(s) }))).sort((a, b) => b.n - a.n);
+  for (const p of pairs) if (at[p.i] && !at[p.i]!.item && !at.some((x) => x?.item === p.id)) at[p.i]!.item = p.id;
+  for (const x of own.filter((y) => y.kind === 'help').sort(() => m.rng() - 0.5)) {
+    const spot = at.find((y) => y && !y.item);
+    if (spot) spot.item = x.id;
   }
-  return row;
+  return at;
 };
-/** Finds its best five on the first turn, and uses the same five whenever they are ready, on the best sides for them. */
+/** Finds its best five on the first turn, and uses the same five whenever they are ready, in the best way it can. */
 export const repeater: Player = (f, m) => {
-  const { row } = plan(f, m, { saves: false, silk: f.silk, ...(m.set && { from: usable(f).filter((x) => m.set!.includes(x)) }) });
-  m.set ??= row.filter((x): x is ItemId => !!x && x !== SILK);
-  return row;
+  const at = plan(f, m, { saves: false, silk: silkLeft(f), ...(m.set && { from: usable(f).filter((x) => m.set!.includes(x)) }) });
+  m.set ??= at.flatMap((x) => (x?.item && x.item !== SILK ? [x.item] : []));
+  return at;
 };
 
 export function playOut(seed: number, player: Player) {
   let f = newFight(seed);
   const m: Memo = { rng: createRng(seed * 31 + 5) };
-  const uses = {} as Record<ItemId, number>;
-  let hits = 0;
-  let low = 0;
+  let [wounds, stuns, moved, extra] = [0, 0, 0, 0];
   while (!f.over) {
-    const row = player(f, m);
-    const who = f.hurt.flatMap((n, i) => (n ? [] : [i]));
-    if (isLow(f)) low++;
-    f = doStrike({ ...f, at: row.map((id) => (id ? { who: who.shift()!, item: id } : null)) });
-    for (const id of row) if (id) uses[id] = (uses[id] ?? 0) + 1;
-    hits += f.hurt.filter((n) => n === D.hurt).length;
+    const at = player(f, m);
+    for (const [i, x] of at.entries()) if (x && f.at[i]?.who !== x.who) {
+      if (f.stunned[x.who]) throw new Error(`moved ${SQUAD[x.who].name}, who is stunned`);
+      moved++;
+    }
+    const before = f;
+    f = doStrike({ ...f, at });
+    wounds += before.squad.reduce((n, x, i) => n + x - f.squad[i], 0);
+    stuns += f.stunned.filter(Boolean).length;
+    extra += Math.max(0, before.buildings - f.buildings - 1);
   }
-  return { over: f.over, turns: f.turn, left: f.buildings, uses, hits, low };
+  return { over: f.over, turns: f.turn, left: f.buildings, wounds, stuns, moved, extra, out: f.squad.filter((n) => !n).length };
 }

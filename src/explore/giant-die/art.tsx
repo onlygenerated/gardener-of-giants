@@ -40,3 +40,12 @@ export const GiantTop = ({ size }: { size: number }) => (
     </g>
   </svg>
 );
+
+/** Over the head of someone who is stunned, or as an outline, about to be. */
+export const Stars = ({ size, soon }: { size: number; soon: boolean }) => (
+  <svg width={size * 2} height={size} viewBox="0 0 48 24" aria-hidden="true" className={`gd-stars${soon ? ' is-soon' : ''}`}>
+    {[[10, 14, 0.9], [24, 9, 1.1], [38, 14, 0.9]].map(([x, y, k]) => (
+      <path key={x} d="M0-8 2-2.500 8-2.500 3.500 1.500 5 7 0 3.500-5 7-3.500 1.500-8-2.500-2-2.500z" transform={`translate(${x} ${y}) scale(${k})`} fill={soon ? '#fffbe9' : '#e0ab49'} stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+    ))}
+  </svg>
+);
