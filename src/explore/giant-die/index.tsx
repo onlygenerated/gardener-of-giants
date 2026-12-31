@@ -7,8 +7,8 @@ import { useDrag } from '../giant-fights/drag';
 import { Mark } from '../run/Mark';
 import { chord, pluck } from '../run/sound';
 import '../giant-fights/fights.css';
-import { GiantTop, SignIcon } from './art';
-import { D, ITEMS, MOMENTS, SIDES, SIGNS, doStrike, itemOf, newFight, planOf, put, ready, rollOf, waiting, type Beat, type Fight, type ItemId, type Thing } from './rules';
+import { AttackIcon, GiantTop, SignIcon } from './art';
+import { ATTACKS, D, ITEMS, MARK, MOMENTS, SIDES, SIGNS, SILK, doStrike, itemOf, newFight, planOf, put, ready, restOf, silkLeft, waiting, type Beat, type Fight, type ItemId, type Thing } from './rules';
 import './die.css';
 
 // One fight on one phone screen. Drag people and items to the six sides, strike, and see what the giant does next. A tap only
@@ -26,31 +26,27 @@ const BEAT_MS = 420;
 const FEET_MS = 950;
 const names = (all: string[]) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 const turns = (n: number) => (n === 1 ? '1 turn' : `${n} turns`);
-const pullText = (n: number) => `${Math.abs(n)} ${n < 0 ? 'harm' : 'soothing'}`;
-const sizeText = (id: ItemId) => `${itemOf(id).rest === 2 ? 'Big' : 'Small'}: rests ${turns(itemOf(id).rest)}.`;
+const sizeText = (id: ItemId) => (id === SILK ? '' : `${itemOf(id).big ? 'Big' : 'Small'}: rests ${turns(restOf(id))}.`);
 
-type Tapped = { item: ItemId } | { side: number } | { who: number };
+type Tapped = Thing | { side: number } | { mark: true };
 /** The dragging code is the giant fights', which knows people and machines by a key and parts by their id. */
-const pieceOf = (t: Thing): Piece => ('who' in t ? { key: String(t.who) } : { part: t.item });
-const thingOf = (p: Piece): Thing => ('part' in p ? { item: p.part as ItemId } : { who: Number(p.key) });
+const pieceOf = (t: Thing): Piece => ('who' in t ? { key: String(t.who) } : { part: t.item, ...(t.from !== undefined && { from: { who: '', slot: t.from } }) });
+const thingOf = (p: Piece): Thing => ('part' in p ? { item: p.part as ItemId, ...(p.from && { from: p.from.slot }) } : { who: Number(p.key) });
 
 const Chip = ({ id, size }: { id: ItemId; size: number }) => (
-  <span className={`gd-chip is-${itemOf(id).kind}${itemOf(id).rest === 2 ? ' is-big' : ''}`} style={{ width: size, height: size }}>
+  <span className={`gd-chip is-${itemOf(id).kind}${itemOf(id).big ? ' is-big' : ''}`} style={{ width: size, height: size }}>
     <Mark id={id} size={Math.round(size * 0.84)} />
-    {itemOf(id).silk && <i className="gd-silk"><SignIcon id="reins" size={Math.round(size * 0.36)} /></i>}
   </span>
 );
 
-/** One bar: harm fills it to the left, soothing to the right. The striped part is what a strike now would change. */
-function Bar({ bar, next }: { bar: number; next: number }) {
-  const at = (n: number) => 50 + (n / D.bar) * 50;
-  const part = (a: number, b: number): CSSProperties => ({ left: `${at(Math.min(a, b))}%`, width: `${at(Math.max(a, b)) - at(Math.min(a, b))}%` });
+/** One bar, its health. The striped part is what a strike now would take, and the line is the mark for a capture. */
+function Bar({ health, next }: { health: number; next: number }) {
+  const at = (n: number) => `${(n / D.health) * 100}%`;
   return (
-    <div className="gd-bar" role="img" aria-label={`${bar === 0 ? 'The bar is in the middle' : `${pullText(bar)} of ${D.bar}`}. After this strike: ${pullText(next)}`}>
-      <i className={bar < 0 ? 'is-harm' : 'is-calm'} style={part(0, bar)} />
-      <i className={`gd-next ${next < bar ? 'is-harm' : 'is-calm'}`} style={part(bar, next)} />
-      <i className="gd-mid" />
-      <i className="gd-now" style={{ left: `${at(bar)}%` }} />
+    <div className="gd-bar" role="img" aria-label={`Health: ${health} of ${D.health}, ${next} after this strike. The rider may lean out below ${MARK()}`}>
+      <i className="is-left" style={{ left: 0, width: at(next) }} />
+      <i className="is-next" style={{ left: at(next), width: at(health - next) }} />
+      <i className="gd-mark" style={{ left: at(MARK()) }} />
     </div>
   );
 }
@@ -69,9 +65,9 @@ export default function GiantDie() {
 }
 
 function Screen() {
-  const [f, setF] = useKept<Fight>('giantDie.fight', () => newFight(START));
+  const [f, setF] = useKept<Fight>('giantDie.fight2', () => newFight(START));
   /** The fight before each change this turn. */
-  const [past, setPast] = useKept<Fight[]>('giantDie.past', []);
+  const [past, setPast] = useKept<Fight[]>('giantDie.past2', []);
   const [tapped, setTapped] = useState<Tapped | null>(null);
   const [said, setSaid] = useState('');
   const [play, setPlay] = useState<{ beats: Beat[]; i: number; feet: boolean } | null>(null);
@@ -98,7 +94,7 @@ function Screen() {
     return () => el.removeEventListener('touchmove', still);
   }, []);
 
-  const roll = useMemo(() => rollOf(f.seed, f.turn), [f.seed, f.turn]);
+  const { roll } = f;
   const plan = useMemo(() => planOf(f), [f]);
   const busy = !!play || !!f.over;
   const [w, h] = [size * 5, size * 5.2];
@@ -126,7 +122,7 @@ function Screen() {
     const next = put(f, thing, to === 'inventory' ? null : to.spot);
     if (next === f) return setSaid(to !== 'inventory' && 'item' in thing && !f.at[to.spot] ? 'Everyone has an item. Take one back first.' : '');
     setSaid('');
-    setTapped('item' in thing ? thing : to === 'inventory' ? null : { side: to.spot });
+    setTapped('item' in thing ? (thing.item === SILK ? { item: SILK, ...(to !== 'inventory' && { from: to.spot }) } : { item: thing.item }) : to === 'inventory' ? null : { side: to.spot });
     change(next);
   });
   const hold = (t: Thing) => (busy ? undefined : grab(pieceOf(t)));
@@ -159,7 +155,7 @@ function Screen() {
     const id = window.setTimeout(() => {
       if (feet) return done.current();
       if (i < beats.length) {
-        pluck(1 + Math.abs(beats.slice(0, i + 1).reduce((n, b) => n + b.pull, 0)) * 20);
+        pluck(1 + beats.slice(0, i + 1).reduce((n, b) => n + b.harm, 0) * 20);
         return setPlay({ ...play, i: i + 1 });
       }
       if (plan.over) return done.current();
@@ -169,8 +165,8 @@ function Screen() {
     return () => window.clearTimeout(id);
   }, [play, plan.over]);
   const now = play && play.i > 0 && !play.feet ? play.beats[play.i - 1] : null;
-  const soFar = play ? play.beats.slice(0, play.i).reduce((n, b) => n + b.pull, 0) : 0;
-  const bar = Math.max(-D.bar, Math.min(D.bar, f.bar + soFar));
+  const soFar = play ? play.beats.slice(0, play.i).reduce((n, b) => n + b.harm, 0) : 0;
+  const health = Math.max(0, f.health - soFar);
 
   const start = (seed: number) => {
     setF(newFight(seed));
@@ -184,46 +180,65 @@ function Screen() {
   // ---- words ----
 
   /** An item in one line, and what it does from where it lies. */
-  const itemWords = (id: ItemId): ReactNode => {
+  const itemWords = (id: ItemId, from?: number): ReactNode => {
     const it = itemOf(id);
-    const beat = plan.strike.beats.find((b) => b.id === id);
+    const beat = plan.strike.beats.find((b) => b.id === id && (id !== SILK || b.side === from));
+    const attack = beat && roll.attacks[beat.side];
     const why = beat && [beat.sign !== 1 && `${SIGNS[roll.signs[beat.side]].name} ${beat.sign}x`, beat.lens !== 1 && `Lens ${beat.lens}x`].filter(Boolean);
+    const holds = beat && roll.signs[beat.side] === 'reins';
     return (
       <>
-        <b>{it.name}</b> {it.does}. {beat?.pull ? <b>Here: {pullText(beat.pull)}{why!.length > 0 && ` (${why!.join(', ')})`}.</b> : beat && it.kind === 'follow' ? <b>Here: nothing to follow.</b> : sizeText(id)}
+        <b>{it.name}</b> {it.does}. {beat?.harm ? <b>Here: {beat.harm} harm{why!.length > 0 && ` (${why!.join(', ')})`}. </b> : beat && id === SILK ? <b>Here: {holds ? 'holds a rein' : attack ? `stops the ${ATTACKS[attack].name.toLowerCase()}` : 'nothing to stop'}.</b> : sizeText(id)}
+        {beat && id !== SILK && attack && ATTACKS[attack].rests > 0 && <b>Spores: rests {turns(ATTACKS[attack].rests)} longer.</b>}
       </>
     );
   };
-  const sideWords = (i: number) => <><b>{SIGNS[roll.signs[i]].name}</b> {SIGNS[roll.signs[i]].does}.</>;
+  const sideWords = (i: number) => {
+    const attack = roll.attacks[i];
+    return (
+      <>
+        {(roll.signs[i] !== 'none' || !attack) && <><b>{SIGNS[roll.signs[i]].name}</b> {SIGNS[roll.signs[i]].does}. </>}
+        {attack && <><b>{ATTACKS[attack].name}</b> {ATTACKS[attack].does}.</>}
+      </>
+    );
+  };
   const active = held && thingOf(held.piece);
   const over = held?.over ?? null;
   let info: ReactNode;
-  if (play) info = play.feet ? <b>{plan.hit.length ? `Feet hit ${names(plan.hit.map((x) => SQUAD[x].name))}.` : 'Feet come down.'} A building falls.</b> : now ? <><b>{itemOf(now.id).name}</b> {now.pull ? pullText(now.pull) : now.as ? `does what the ${itemOf(now.as).name.toLowerCase()} did` : itemOf(now.id).does.toLowerCase()}</> : 'Strike!';
+  if (play) info = play.feet ? <b>{plan.hit.length ? `It hits ${names(plan.hit.map((x) => SQUAD[x].name))}.` : 'It hits nobody.'} A building falls.</b> : now ? <><b>{itemOf(now.id).name}</b> {now.harm ? `${now.harm} harm` : now.id === SILK && roll.signs[now.side] === 'reins' ? 'holds a rein' : now.as ? `does what the ${itemOf(now.as).name.toLowerCase()} did` : itemOf(now.id).does.toLowerCase()}</> : 'Strike!';
   else if (held && over && over !== 'inventory') info = sideWords(over.spot);
-  else if (active && 'item' in active) info = itemWords(active.item);
+  else if (active && 'item' in active) info = itemWords(active.item, active.from);
   else if (said) info = said;
-  else if (tapped && 'item' in tapped) info = itemWords(tapped.item);
+  else if (tapped && 'item' in tapped) info = itemWords(tapped.item, tapped.from);
   else if (tapped && 'side' in tapped) info = sideWords(tapped.side);
   else if (tapped && 'who' in tapped) info = <><b>{SQUAD[tapped.who].name}</b> {f.hurt[tapped.who] ? `is back ${f.hurt[tapped.who] === 1 ? 'next turn' : `in ${turns(f.hurt[tapped.who])}`}.` : 'carries one item.'}</>;
+  else if (tapped) info = <><b>The mark</b> Below it, the rider may lean out. Silk on both reins then captures the giant.</>;
+  else if (f.over) info = '';
+  else if (roll.id === 'leans') info = f.silk > 1 ? 'Silk on both reins captures it, unless the strike kills it first.' : `Both reins need silk, and you have ${f.silk}.`;
   else info = f.turn || past.length ? 'Tap a sign or an item to read what it does.' : 'Drag items to the giant. Someone goes with each one.';
 
-  const change1 = plan.strike.pull;
-  const reads = play ? `${pullText(bar)} of ${D.bar}` : plan.over && !f.over ? 'This strike wins' : change1 ? `This strike: ${pullText(change1)}` : bar ? `${pullText(bar)} of ${D.bar}` : 'In the middle';
+  const { harm } = plan.strike;
+  const ends = f.over ? null : plan.over;
+  const reads = play ? `${soFar} harm` : f.over ? '' : `${harm} harm: ${ends === 'killed' ? 'kills it' : ends === 'captured' ? 'captures it' : 'it lives'}`;
   const isOn = (t: Tapped) => !busy && JSON.stringify(tapped) === JSON.stringify(t);
   const isHeld = (t: Thing) => !!active && JSON.stringify(active) === JSON.stringify(t);
 
-  const chip = (id: ItemId, px: number, label = false) => (
-    <button key={id} type="button" className={`gd-item${isOn({ item: id }) ? ' is-on' : ''}${isHeld({ item: id }) ? ' is-held' : ''}`} aria-label={itemOf(id).name} onPointerDown={f.rest[id] ? undefined : hold({ item: id })} onClick={(e) => (e.stopPropagation(), tap({ item: id }))}>
-      <Chip id={id} size={px} />
-      {label && <small>{itemOf(id).name}</small>}
-    </button>
-  );
-  const shelf = (n: number, title: string) => (
+  const chip = (id: ItemId, px: number, from?: number) => {
+    const thing: Thing = { item: id, ...(id === SILK && from !== undefined && { from }) };
+    const n = id === SILK && from === undefined ? silkLeft(f) : 0;
+    return (
+      <button key={id} type="button" className={`gd-item${isOn(thing) ? ' is-on' : ''}${isHeld(thing) && n < 2 ? ' is-held' : ''}`} aria-label={`${itemOf(id).name}${n ? `, ${n} left` : ''}`} onPointerDown={f.rest[id] ? undefined : hold(thing)} onClick={(e) => (e.stopPropagation(), tap(thing))}>
+        <Chip id={id} size={px} />
+        {from === undefined && !f.rest[id] && <small>{itemOf(id).name}{n > 0 && <b> {n}</b>}</small>}
+      </button>
+    );
+  };
+  const shelf = (title: string, has: (n: number) => boolean) => (
     <div className="gd-shelf" role="group" aria-label={title}>
       <h3>{title}</h3>
       <div>
-        {f.hurt.map((x, who) => x === n && <button key={who} type="button" className="gd-item" aria-label={`${SQUAD[who].name}, hurt`} onClick={() => tap({ who })}><Face who={SQUAD[who]} size={28} /></button>)}
-        {ITEMS.filter((x) => f.rest[x.id] === n).map((x) => chip(x.id, 28))}
+        {f.hurt.map((x, who) => has(x) && <button key={who} type="button" className="gd-item" aria-label={`${SQUAD[who].name}, hurt`} onClick={() => tap({ who })}><Face who={SQUAD[who]} size={28} /></button>)}
+        {ITEMS.filter((x) => has(f.rest[x.id])).map((x) => chip(x.id, 28))}
       </div>
     </div>
   );
@@ -232,7 +247,7 @@ function Screen() {
   return (
     <div ref={root} className="economy-root gd">
       <header className="gd-head">
-        <h1>{f.over ? { down: 'It is down', control: 'It is yours', lost: 'The camp is gone' }[f.over] : MOMENTS[roll.id].name}</h1>
+        <h1>{f.over ? { killed: 'It is dead', captured: 'It is yours', lost: 'The camp is gone' }[f.over] : MOMENTS[roll.id].name}</h1>
         <span className="gd-camp" role="img" aria-label={`Camp: ${f.buildings} of ${D.buildings} buildings`}>
           <b>Camp</b>
           {Array.from({ length: D.buildings }, (_, i) => <House key={i} gone={i >= f.buildings} falling={!!play?.feet && i === last} />)}
@@ -240,8 +255,9 @@ function Screen() {
         <button type="button" className="gd-menu" aria-expanded={menu} onClick={() => setMenu(true)}>Menu</button>
       </header>
       <section className="gd-pull">
-        <div><b>Bring down</b><span>{reads}</span><b>Take control</b></div>
-        <Bar bar={bar} next={play || f.over ? bar : plan.bar} />
+        <div><span><b>Health</b> {health} of {D.health}</span><span className={ends ? 'is-end' : ''}>{reads}</span></div>
+        <button type="button" onClick={() => tap({ mark: true })}><Bar health={health} next={play || f.over ? health : plan.health} /></button>
+        <small className="gd-mark-name" style={{ left: `calc(8px + ${D.mark} * (100% - 16px))` }}>Capture</small>
       </section>
       <div ref={mid} className="gd-stage" onClick={() => play && done.current()}>
         <div className="gd-squad" role="group" aria-label="Squad">
@@ -257,7 +273,7 @@ function Screen() {
             {roll.signs.map((sign, i) => (
               <polygon
                 key={i} points={corners(at(i).x, at(i).y, size - 2)}
-                className={`gd-hex is-${sign}${now?.side === i ? ' is-lit' : ''}${play?.feet && sign === 'foot' ? ' is-stomp' : ''}${!!held && over !== 'inventory' && over?.spot === i ? ' is-over' : ''}${isOn({ side: i }) ? ' is-on' : ''}`}
+                className={`gd-hex is-${sign}${now?.side === i ? ' is-lit' : ''}${roll.attacks[i] && !plan.stopped[i] ? ' is-attacked' : plan.danger[i] ? ' is-reached' : ''}${play?.feet && plan.danger[i] ? ' is-stomp' : ''}${!!held && over !== 'inventory' && over?.spot === i ? ' is-over' : ''}${isOn({ side: i }) ? ' is-on' : ''}`}
               />
             ))}
             {/* The order: an arrow over each edge between two sides, but not back to the head. */}
@@ -266,20 +282,21 @@ function Screen() {
               return <path key={i} className="gd-arrow" d="M-6-6 8 0-6 6-3 0z" transform={`translate(${w / 2 + ((a.x + b.x) / 2 - w / 2) * 1.3} ${h / 2 + ((a.y + b.y) / 2 - h / 2) * 1.3}) rotate(${(Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI})`} />;
             })}
           </svg>
-          <div className={`gd-giant is-${roll.id}${play?.feet ? ' is-feet' : ''}${now?.pull ? ' is-touched' : ''}${f.over ? ` is-${f.over}` : ''}`} key={`giant ${f.turn}`}>
-            <GiantTop size={size * 2.1} moment={roll.id} />
+          <div className={`gd-giant is-${roll.id}${play?.feet ? ' is-feet' : ''}${now?.harm ? ' is-touched' : ''}${f.over ? ` is-${f.over}` : ''}`} key={`giant ${f.turn}`}>
+            <GiantTop size={size * 2.1} />
           </div>
           {roll.signs.map((sign, i) => {
             const spot = f.at[i];
             const p = at(i);
+            const attack = roll.attacks[i];
             const struck = !!play?.feet && !!spot && plan.hit.includes(spot.who);
             return (
               <div key={`${f.seed} ${f.turn} ${i}`} className="gd-side" style={{ left: p.x - size, top: p.y - size * 0.866, width: size * 2, height: size * 1.732, '--i': i } as CSSProperties}>
-                <button type="button" className="gd-tap" aria-label={`Side ${i + 1}: ${SIGNS[sign].name}${spot ? `, ${SQUAD[spot.who].name}${spot.item ? ` with the ${itemOf(spot.item).name.toLowerCase()}` : ''}` : ''}`} onClick={() => tap({ side: i })} />
-                {sign !== 'none' && (
-                  <span className={`gd-sign${spot ? ' is-small' : ''}`}>
-                    <SignIcon id={sign} size={size * (spot ? 0.36 : 0.72)} />
-                    <b>{SIGNS[sign].name}</b>
+                <button type="button" className="gd-tap" aria-label={`Side ${i + 1}: ${SIGNS[sign].name}${attack ? `, ${ATTACKS[attack].name}` : ''}${spot ? `, ${SQUAD[spot.who].name}${spot.item ? ` with the ${itemOf(spot.item).name.toLowerCase()}` : ''}` : ''}`} onClick={() => tap({ side: i })} />
+                {(sign !== 'none' || attack) && (
+                  <span className={`gd-signs${spot ? ' is-small' : ''}${attack && sign !== 'none' ? ' is-both' : ''}`}>
+                    {sign !== 'none' && <span className="gd-sign"><SignIcon id={sign} size={size * (spot ? 0.34 : attack ? 0.52 : 0.72)} /><b>{SIGNS[sign].name}</b></span>}
+                    {attack && <span className={`gd-sign is-attack${plan.stopped[i] ? ' is-stopped' : ''}`}><AttackIcon id={attack} size={size * (spot ? 0.34 : sign !== 'none' ? 0.52 : 0.72)} /><b>{ATTACKS[attack].name}</b></span>}
                   </span>
                 )}
                 {spot && (
@@ -287,7 +304,7 @@ function Screen() {
                     <button type="button" className={`gd-item${isHeld({ who: spot.who }) ? ' is-held' : ''}`} aria-label={SQUAD[spot.who].name} onPointerDown={hold({ who: spot.who })} onClick={() => tap({ side: i })}>
                       <Face who={SQUAD[spot.who]} size={Math.round(size * 0.6)} />
                     </button>
-                    {spot.item && chip(spot.item, Math.round(size * 0.78))}
+                    {spot.item && chip(spot.item, Math.round(size * 0.74), i)}
                   </span>
                 )}
               </div>
@@ -296,11 +313,12 @@ function Screen() {
         </div>
         {f.over && (
           <div className="gd-end" role="dialog" aria-label="The end">
-            <h2>{{ down: 'You brought it down', control: 'You took control', lost: 'It walked over the camp' }[f.over]}</h2>
+            <h2>{{ killed: 'You killed it', captured: 'You captured it', lost: 'It walked over the camp' }[f.over]}</h2>
             <dl>
               <dt>Turns</dt><dd>{f.turn}</dd>
               <dt>Buildings left</dt><dd>{f.buildings}</dd>
-              <dt>{f.bar < 0 ? 'Harm' : 'Soothing'}</dt><dd>{Math.abs(f.bar)} of {D.bar}</dd>
+              <dt>Silk left</dt><dd>{f.silk}</dd>
+              <dt>Its health</dt><dd>{f.health} of {D.health}</dd>
             </dl>
             <button type="button" onClick={() => start(f.seed + 1)}>New giant</button>
             <button type="button" onClick={() => start(f.seed)}>Same fight again</button>
@@ -309,11 +327,11 @@ function Screen() {
       </div>
       <footer className="gd-foot">
         <p className="gd-info" role="status"><span>{info}</span></p>
-        <div className="gd-ready" role="group" aria-label="Satchel">{ready(f).map((id) => chip(id, itemOf(id).rest === 2 ? 42 : 34, true))}</div>
-        <div className="gd-shelves">{shelf(1, 'Next turn')}{shelf(2, 'In 2 turns')}</div>
+        <div className="gd-ready" role="group" aria-label="Satchel">{ready(f).map((id) => chip(id, itemOf(id).big ? 42 : 34))}</div>
+        <div className="gd-shelves">{shelf('Next turn', (n) => n === 1)}{shelf('In 2 turns', (n) => n === 2)}{shelf('Later', (n) => n > 2)}</div>
         <div className="gd-buttons">
           <button type="button" disabled={busy || !past.length} onClick={() => { setF(past.at(-1)!); setPast(past.slice(0, -1)); setTapped(null); setSaid(''); }}>Undo</button>
-          <button type="button" className="gd-go" disabled={busy} onClick={strike}>{plan.strike.beats.length || f.over ? 'Strike' : 'Let it pass'}</button>
+          <button type="button" className="gd-go" disabled={busy} onClick={strike}>{ends === 'killed' ? 'Strike to kill' : ends === 'captured' ? 'Strike to capture' : plan.strike.beats.length || f.over ? 'Strike' : 'Let it pass'}</button>
         </div>
       </footer>
       {held && (
@@ -327,10 +345,12 @@ function Screen() {
           <div className="cs-sheet gd-sheet" role="dialog" aria-label="Menu">
             <h2>How it works</h2>
             <ul>
-              <li>Fill the bar to one end. Harm pulls left, soothing pulls right.</li>
+              <li>Take its health to 0 to kill it.</li>
+              <li>Or capture it: below the mark, the rider may lean out. Put silk on both reins.</li>
               <li>Items go off clockwise, from the side at its head.</li>
               <li>Every turn it is still standing, a building falls.</li>
-              <li>Used items rest: small ones miss 1 turn, big ones 2.</li>
+              <li>Used items rest: small ones miss {turns(D.restSmall)}, big ones {D.restBig}.</li>
+              <li>Silk stops the attack on its side. You have {D.silk} pieces, each used once.</li>
             </ul>
             <div className="cs-buttons">
               <button type="button" onClick={() => start(f.seed)}>Same fight again</button>
