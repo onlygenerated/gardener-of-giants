@@ -8,13 +8,12 @@ const ART: Record<Exclude<Sign, 'none'> | AttackId, [string, string][]> = {
   belly: [['#e0ab49', 'M24 5c13 0 19 9 19 19s-6 19-19 19S5 34 5 24 11 5 24 5z'], ['#f7efdb', 'M24 14c7 0 10 5 10 10s-3 10-10 10-10-5-10-10 3-10 10-10z'], [INK, 'M24 21a3 3 0 1 1-.01 0']],
   tail: [['#b9594a', 'M5 40c16 2 22-6 21-15S30 6 43 5c-4 5-5 9-4 13 1 14-8 27-34 27z'], ['#f7efdb', 'M26 17 17 12l11-1zM27 27l-10-2 9-5zM21 36l-8-5 11-1z']],
   spores: [['#b9594a', 'M24 9a14 14 0 1 1-.01 0'], ['#f7efdb', 'M18 18a4 4 0 1 1-.01 0M30 20a3 3 0 1 1-.01 0M24 28a4 4 0 1 1-.01 0'], ['#b9594a', 'M7 8a3 3 0 1 1-.01 0M41 8a3 3 0 1 1-.01 0M6 38a3 3 0 1 1-.01 0M42 37a3 3 0 1 1-.01 0']],
-  reins: [['-', 'M4 12c12 2 14 20 22 20s4-14-4-12-8 20 22 18M4 24c8 0 10 14 18 16'], ['#8d7aa8', 'M36 30h9v14h-9z']],
   hide: [['#617a52', 'M5 6h38v18c0 11-10 17-19 20C15 41 5 35 5 24z'], ['-', 'M5 16c5 6 9 6 13 0 4 6 8 6 12 0 4 6 8 6 13 0M8 29c4 5 7 4 10 0 4 5 8 5 12 0 3 4 6 5 10 0']],
 };
 const Icon = ({ id, size }: { id: keyof typeof ART; size: number }) => (
   <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
     {ART[id].map(([fill, d], i) => (
-      <path key={i} d={d} fill={fill === '-' ? 'none' : fill} stroke={fill === '-' && id === 'reins' ? '#6f5b8c' : INK} strokeWidth={id === 'reins' && fill === '-' ? 4 : 2} strokeLinejoin="round" strokeLinecap="round" />
+      <path key={i} d={d} fill={fill === '-' ? 'none' : fill} stroke={INK} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
     ))}
   </svg>
 );

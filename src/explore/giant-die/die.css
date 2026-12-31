@@ -6,7 +6,8 @@
 .gd-head { flex: none; height: calc(env(safe-area-inset-top) + 42px); display: flex; align-items: center; gap: 6px; padding: calc(env(safe-area-inset-top) + 2px) 8px 0; }
 .gd-head h1 { flex: 1; min-width: 0; font: 700 18px/1.05 var(--f-body); }
 .gd-camp { display: flex; align-items: center; font-size: 12px; }
-.gd-camp b { margin-right: 3px; }
+.gd-camp b { margin-right: 4px; }
+.gd-camp span { display: grid; grid-template-columns: repeat(8, auto); gap: 1px; }
 .gd-house path { fill: #c98f4e; stroke: var(--c-ink); stroke-width: 1.200; stroke-linejoin: round; }
 .gd-house.is-gone path { fill: none; stroke: #c3b99f; }
 .gd-house.is-going path { fill: #f0c9bb; stroke: var(--c-danger); }
@@ -14,23 +15,19 @@
 @keyframes gd-fall { 30% { transform: scale(1.7); } 100% { transform: translateY(12px) rotate(50deg); opacity: 0; } }
 .gd .gd-menu { flex: none; min-width: 0; min-height: 36px; padding: 0 8px; border-radius: 12px; background: none; font: 600 13px/1 var(--f-ui); }
 
-.gd-pull { position: relative; flex: none; padding: 0 8px 15px; box-sizing: border-box; }
+.gd-pull { position: relative; flex: none; padding: 0 8px 7px; box-sizing: border-box; }
 .gd-pull > div { display: flex; justify-content: space-between; padding-bottom: 2px; white-space: nowrap; }
 .gd-pull .is-end { padding: 0 6px; border-radius: 6px; background: var(--c-ink); color: var(--c-panel); font-weight: 700; }
-.gd .gd-pull > button { display: block; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 8px; background: none; }
 .gd-bar { position: relative; display: block; height: 16px; border: 1.5px solid var(--c-ink); border-radius: 8px; background: #fffbe9; overflow: hidden; }
 .gd-bar i { position: absolute; top: 0; bottom: 0; transition: left 0.25s, width 0.25s; }
 .gd-bar .is-left { background: #c8604a; }
 .gd-bar .is-next { background: repeating-linear-gradient(115deg, #c8604a 0 4px, transparent 4px 8px); }
-.gd-bar .gd-mark { width: 3px; margin-left: -1.5px; background: var(--c-ink); }
-.gd-mark-name { position: absolute; bottom: 1px; transform: translateX(-50%); font: 600 11px/1.1 var(--f-ui); color: #6f5b8c; }
 
 .gd-stage { position: relative; flex: 1; min-height: 0; background: #b7bd92; }
 .gd-ring { position: absolute; top: 50%; transform: translateY(-50%); }
 .gd-ring > svg { display: block; overflow: visible; }
 .gd-hex { fill: #f4eedd; stroke: #a99f86; stroke-width: 1.5; }
 .gd-hex.is-belly { fill: #f6e0ae; }
-.gd-hex.is-reins { fill: #ded4ec; }
 .gd-hex.is-hide { fill: #c5cfb0; }
 .gd-hex.is-attacked { stroke: var(--c-danger); stroke-width: 3; }
 .gd-hex.is-reached { stroke: var(--c-danger); stroke-width: 2.5; stroke-dasharray: 7 5; }
@@ -81,7 +78,6 @@
 .gd-chip { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid #6b6252; border-radius: 9px; background: #f4eedd; }
 .gd-chip.is-big { border: 2.5px solid var(--c-ink); }
 .gd-chip.is-harm { background: #f0c6a8; }
-.gd-chip.is-silk { background: #d9cdea; }
 
 .gd-foot { flex: none; padding: 0 8px calc(env(safe-area-inset-bottom) + 6px); border-top: 1.5px solid var(--c-ink); }
 .gd-info { height: 35px; display: flex; align-items: center; overflow: hidden; }
@@ -115,8 +111,6 @@
 .gd-giant.is-charges svg { animation-name: gd-charges; animation-duration: 0.35s; }
 .gd-giant.is-shakes svg { animation-name: gd-shakes; animation-duration: 0.12s; }
 .gd-giant.is-swings svg { animation-name: gd-swings; }
-.gd-rider { transform-origin: 50px 58px; }
-.gd-giant.is-leans .gd-rider { transform: translate(17px, -2px) rotate(28deg); }
 @keyframes gd-rears { to { transform: scale(1.16) translateY(-4%); } }
 @keyframes gd-stumbles { from { transform: rotate(-4deg); } to { transform: rotate(13deg) translateX(4%); } }
 @keyframes gd-charges { to { transform: translateY(-5%); } }
@@ -125,6 +119,6 @@
 .gd-giant.is-touched { filter: brightness(1.35); }
 .gd-giant.is-feet svg { animation: gd-stomp 0.5s; }
 @keyframes gd-stomp { 40% { transform: scale(1.25); } 70% { transform: scale(0.93); } }
-.gd-giant:is(.is-killed, .is-captured) svg { animation: none; }
+.gd-giant.is-killed svg { animation: none; }
 .gd-giant.is-killed { filter: grayscale(0.8); }
 @media (prefers-reduced-motion: reduce) { .gd * { animation: none !important; transition: none !important; } }
