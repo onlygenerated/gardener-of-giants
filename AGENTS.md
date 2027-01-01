@@ -9,6 +9,7 @@
 - Build mobile-first, and make it work in desktop browsers too.
 - Keep changes small. Run `npm test` before opening a PR, and state in the PR what you could not check in a browser.
 - For every implementation, open or update a pull request and give the user its review link before merging. Leave the PR open unless the user explicitly asks you to merge it.
+- Before naming, writing, drawing or designing anything new, read the [game tropes list](https://github.com/onlygenerated/game-experiments/blob/main/docs/game-tropes.md) ([plain text](https://raw.githubusercontent.com/onlygenerated/game-experiments/main/docs/game-tropes.md)). It is the canonical copy, so don't copy it here. If something new matches it, pick something else or say in the PR why this game needs it. Don't rename anything already in the game because of it; Phil decides that.
 
 ## Ship something playable first
 
