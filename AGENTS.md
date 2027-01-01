@@ -10,6 +10,7 @@
 - Keep changes small. Run `npm test` before opening a PR, and state in the PR what you could not check in a browser.
 - For every implementation, open or update a pull request and give the user its review link before merging. Leave the PR open unless the user explicitly asks you to merge it.
 - Before naming, writing, drawing or designing anything new, read the [game tropes list](https://github.com/onlygenerated/game-experiments/blob/main/docs/game-tropes.md) ([plain text](https://raw.githubusercontent.com/onlygenerated/game-experiments/main/docs/game-tropes.md)). It is the canonical copy, so don't copy it here. If something new matches it, pick something else or say in the PR why this game needs it. Don't rename anything already in the game because of it; Phil decides that.
+- General guidance for all of Phil's games lives in the [game-experiments docs](https://github.com/onlygenerated/game-experiments/blob/main/docs/README.md) ([plain text](https://raw.githubusercontent.com/onlygenerated/game-experiments/main/docs/README.md)): design, development, mechanics we've tried and lessons from playtests. Read the index, then only the pages your task needs. Link to those pages, don't copy them here. Where they differ from this repo's own files, this repo's files win. When a playtest here teaches something useful for other games, say so in the PR so it can be added to the lessons page there.
 
 ## Ship something playable first
 
